@@ -1,13 +1,30 @@
 import { isSceneMacroAction } from './SceneMacroAction.js';
 import { freezeData } from '../../../core/CanonicalData.js';
 
-const performanceCommands = new Set(['stage', 'stageExit', 'stageGo', 'stagePlay', 'stagePause', 'scenes', 'stopOutput', 'panicOutput', 'transport', 'clearSolos', 'laneMixView',
+const performanceCommands = new Set(['stage', 'stageExit', 'stageGo', 'stageTakeOver', 'stagePlay', 'stagePause', 'scenes', 'stopOutput', 'panicOutput', 'transport', 'clearSolos', 'laneMixView',
   'performSceneMacro', 'beginMacroGesture', 'previewMacroGesture', 'finishMacroGesture', 'commitPerformedMacros', 'reconcileSoundPreview', 'cancelLearn',
   'openQuarryEcho', 'openCrossExcitation', 'openTravelColoration', 'openSpectralFreeze', 'openSympatheticMap', 'openRectangularMembrane', 'openPrelistenMonitor', 'openMasterCapture',
   'openReleaseGestures', 'performReleaseGesture', 'cancelReleaseGestures', 'openPhysicalJunctions', 'requestJunction', 'cancelJunctionRequest',
   'captureInterventionLayer', 'markCausalTake', 'rearmPhysicalMusic', 'retryDisplay', 'observe', 'disarmPhysicalFeedback', 'disarmCausalBranchFeedback',
   'cancelCausalWorkbench', 'cancelProjectPicker', 'cancelExportDelivery', 'discardExport', 'historyBusy', 'historyState', 'preferences']);
 const mixFields = new Set(['gain', 'pan', 'mute', 'solo', 'instrumentControls']);
+// Only an explicit browser action can transfer a performance. MIDI device
+// selection and permissions stay with the ordinary output controls.
+export function stageOutputState(output, transferring = false) {
+  const lease = output?.performanceLease || output?.audio?.performanceLease;
+  const browser = output?.selectedBackend === 'synth';
+  const heldElsewhere = lease?.status === 'busy';
+  const preparing = output?.status === 'starting' || lease?.status === 'requesting';
+  const waiting = transferring || lease?.status === 'stopping' || preparing;
+  const blocked = lease?.status === 'blocked' || lease?.status === 'disposed';
+  const needsReview = heldElsewhere && !browser;
+  const message = blocked ? 'Output release is unconfirmed. Review output before playing.' :
+    waiting ? (lease?.status === 'owned' ? 'Preparing browser output' : 'Waiting for output release') :
+      needsReview ? 'Another tab owns output. Exit Stage to review your MIDI destination.' :
+        heldElsewhere ? (lease.reason === 'old-owner-stop-unconfirmed' ? 'Previous tab did not confirm release. Retry takeover.' : 'Another tab owns performance output.') : '';
+  return { unavailable: blocked || waiting || heldElsewhere, canTakeOver: !waiting && browser && heldElsewhere, message };
+}
+
 export function createPerformanceStageSession({ canEnter = () => true, getIdentity, setPresentation, getCandidate = () => null, applyCandidate, cancelCandidate = async () => {}, onStatus = () => {} } = {}) {
   if (typeof getIdentity !== 'function' || typeof setPresentation !== 'function' || typeof applyCandidate !== 'function') throw new TypeError('Stage mode needs the current document and the existing prepared scene owner.');
   let active = false, disposed = false, enteringIdentity = null, applying = null, leaving = null;

@@ -22,7 +22,7 @@ import { createMidiParameterEvidence } from './MidiParameterEvidence.js';
 import { getActiveExecutionIdentity } from '../../../runtime/ActiveExecutionIdentity.js';
 import { prepareSceneMacroAction } from './SceneMacroAction.js';
 import { performanceSceneHash } from './PerformanceScene.js';
-import { createPerformanceStageSession } from './PerformanceStageSession.js';
+import { createPerformanceStageSession, stageOutputState } from './PerformanceStageSession.js';
 import { sealMidiProjectSnapshot } from '../../../midi/project/MidiProjectSnapshot.js';
 import { createPhysicalFeedbackController } from './physical/PhysicalFeedback.js';
 import { validateReleaseGesture } from '../ReleaseGesture.js';
@@ -198,7 +198,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
   let soundLibrary = null, nativeSoundSelection = null, patchVariations = null;
   let linkedMasterId = null, masterCapture = null, soundSeedLab = null, shapeFoundry = null;
   let releaseGestureView = null, releaseGestureSerial = 0, physicalAuthoringView = null, quarryEchoView = null, crossExcitationView = null, travelColorationView = null, spectralFreezeView = null, sympatheticMapView = null, rectangularMembraneView = null, physicalJunctionView = null, junctionRequestSerial = 0, cavityEditSerial = 0;
-  let stageSession = null;
+  let stageSession = null, stageTransferring = false;
   let sceneCatalog = null, sceneLoader = null, sceneBrowser = null, physicalLessonView = null, physicalLessonDefaultId = null, sceneToolsPending = null;
   let prelistenMonitor = null;
   let causalAudioRender = null;
@@ -830,7 +830,10 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
       lastCausalTransport = { playing: position.playing, bpm: position.bpm, speedFactor: position.effectiveSpeed };
     return true;
   }
+  const readStageOutput = () => stageOutputState(legacy.local.getOperationalState?.() || legacy.local.getState(), stageTransferring);
+  const stageBlocked = () => stageSession?.active() && readStageOutput().unavailable;
   const play = () => {
+    if (stageBlocked()) { status(readStageOutput().message); return false; }
     if (causalWorkbench?.state().phase?.startsWith('loop-') && causalWorkbench.state().busy) { status('Stop the physical loop before resuming live playback.'); return; }
     if (causalAudioRender?.state().realtimePrint?.active) { status('Finish or cancel the private real-time print before resuming live playback.'); return; }
     if (ownedCausalArm && !['complete', 'discarded', 'failed'].includes(ownedCausalArm.state().phase)) { status('Finish or discard the retained owned sound-state transaction before ordinary Play.'); return; }
@@ -2262,8 +2265,9 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     macroGestures.reconcile(); storageStatus(); persist();
   };
   const applyPreparedScene = async (reviewOptions = {}) => {
+    if (stageBlocked()) { status(readStageOutput().message); return { status: 'canceled' }; }
     const reviewedCandidate = sceneLoader?.state().prepared?.operationId;
-    const isCurrent = () => reviewedCandidate != null && reviewedCandidate === sceneLoader?.state().prepared?.operationId && (reviewOptions.isCurrent?.() ?? true);
+    const isCurrent = () => !stageBlocked() && reviewedCandidate != null && reviewedCandidate === sceneLoader?.state().prepared?.operationId && (reviewOptions.isCurrent?.() ?? true);
     const result = await runReviewedReplacement('scene', async lease => {
       lease.reportPhase('preparing');
       try {
@@ -2275,7 +2279,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     }, { ...reviewOptions, isCurrent });
     return result || Object.freeze({ status: 'canceled' });
   };
-  function refreshSceneCue() { if (disposed) return; try { sceneBrowser?.refresh(); view?.sceneCue?.(sceneLoader?.state(), project.procgen.sceneOrigin?.manifest || null, stageSession?.active()); } catch { /* Cue display cannot own a performance mutation. */ } }
+  function refreshSceneCue() { if (disposed) return; try { sceneBrowser?.refresh(); view?.sceneCue?.(sceneLoader?.state(), project.procgen.sceneOrigin?.manifest || null, stageSession?.active(), stageSession?.active() ? readStageOutput() : null); } catch { /* Cue display cannot own a performance mutation. */ } }
   const stopScenePreview = () => {
     if (!sceneLoader) return;
     void sceneLoader.stopPreview().catch(error => status('Rehearsal release failed. ' + error.message));
@@ -2283,7 +2287,8 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
   const sceneBaseIdentity = () => {
     if (disposed || !runtime()?.world || worldBusy || pendingHistory || physicalAuthoringAbort || causalTake || causalTakeStart || causalTakeStop || state.recording || masterCapture?.state?.().capture?.unresolvedOwnership || ['preparing', 'recording', 'stopping'].includes(masterCapture?.state?.().capture?.state)) throw new Error('Finish active world, history and recording operations before preparing a scene.');
     const audio = legacy.local.getState(), world = runtime().world, clock = transport.getState();
-    return JSON.stringify([documentGeneration, projectRevision, editRevision, world.generation, world.sourceEditRevision ?? null, state.outputId ?? null, state.inputId ?? null, state.clockOutputId ?? null, !!state.thru, audio.enabled, audio.selectedBackend, audio.outputId ?? audio.selectedOutputId ?? null, audio.outputSinkId ?? null, clock.bpm, clock.baseBpm, clock.gameSpeed, clock.speedMode, clock.linked, clock.clockSource]);
+    const lease = audio.performanceLease || audio.audio?.performanceLease;
+    return JSON.stringify([documentGeneration, projectRevision, editRevision, world.generation, world.sourceEditRevision ?? null, state.outputId ?? null, state.inputId ?? null, state.clockOutputId ?? null, !!state.thru, audio.enabled, audio.selectedBackend, audio.outputId ?? audio.selectedOutputId ?? null, audio.outputSinkId ?? null, lease?.leaseEpoch ?? null, clock.bpm, clock.baseBpm, clock.gameSpeed, clock.speedMode, clock.linked, clock.clockSource]);
   };
   const openPerformanceScenes = async ({ showBrowser = true } = {}) => {
     if (disposed) return;
@@ -3303,7 +3308,17 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
         applyCandidate: options => applyPreparedScene(options), cancelCandidate: () => sceneLoader?.cancel(), onStatus: status });
       const result = await (stageSession.active() ? stageSession.exit() : stageSession.enter()); legacy.refreshShortcutHints?.(); view?.sceneCue?.(sceneLoader?.state(), project.procgen.sceneOrigin?.manifest || null, stageSession.active()); return result;
     }),
-    stageExit: safe(async () => { const result = await stageSession?.exit(); legacy.refreshShortcutHints?.(); return result; }), stageGo: safe(() => stageSession?.go()),
+    stageExit: safe(async () => { const result = await stageSession?.exit(); legacy.refreshShortcutHints?.(); return result; }), stageGo: safe(() => stageBlocked() ? false : stageSession?.go()),
+    stageTakeOver: safe(async () => {
+      if (!stageSession?.active() || !readStageOutput().canTakeOver || typeof legacy.local.takeOverPerformance !== 'function') return false;
+      stageTransferring = true;
+      transport.pause(); pendingResume = false;
+      try {
+        const ready = await legacy.local.takeOverPerformance();
+        if (!disposed && stageSession?.active()) status(ready ? 'Browser output ready. Playback stays paused until Play.' : 'Output transfer was not confirmed. Review the current owner.');
+        return !!ready;
+      } finally { stageTransferring = false; refreshSceneCue(); }
+    }),
     stagePlay: () => play(), stagePause() { transport.pause(); },
     panicOutput() { nativeGestures?.disarm('Panic'); stopPhysicalAudition(); stopScenePreview(); if (simulationWorkbench?.state().output !== undefined && simulationWorkbench.state().output !== 'off') void simulationWorkbench.close({ urgent: true }).then(() => status('Independent worker execution and output closure confirmed.'), error => status('Independent worker Panic: ' + error.message)); else if (nativeSimulationWorkbench) { const receipt = nativeSimulationWorkbench.dispose(); receipt.completion.then(() => { if (receipt.outcome !== 'complete') status('Native worker device cleanup remains unconfirmed.'); }); } midiConnectSerial++; soundSeedLab?.suspend(); shapeFoundry?.suspend(); physicalFeedback?.disarm(); ports.panic(); physicalPlayback?.stop(); physicalPlayback?.setEffectBypass?.('panic'); status('Owned output Panic requested; native device closure is reported separately.'); },
     lessonFromHelp: safe(async id => {
@@ -3715,12 +3730,20 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
   const outputRouteKey = state => JSON.stringify([state.selectedBackend, state.enabled === true, state.outputId ?? null]);
   const expressionOutputKey = state => JSON.stringify([state.selectedBackend, state.enabled === true, state.outputId ?? state.selectedOutputId ?? null, state.outputGeneration ?? null]);
   const initialOutput = legacy.local.getState();
+  const leaseKey = output => {
+    const lease = output.performanceLease || output.audio?.performanceLease;
+    return [lease?.status, lease?.leaseEpoch, lease?.reason, output.status === 'starting'].join('|');
+  };
+  let observedLease = leaseKey(initialOutput);
   let observedOutputRoute = outputRouteKey(initialOutput), observedMidiActivation = initialOutput.selectedBackend === 'midi' && initialOutput.enabled === true;
   let observedExpressionOutput = expressionOutputKey(initialOutput);
   const unsubscribeOutputState = legacy.local.subscribe?.(state => {
     if (disposed) return; const current = state || legacy.local.getState(), next = outputRouteKey(current), midiActivation = current.selectedBackend === 'midi' && current.enabled === true, rearmDefault = midiActivation && !observedMidiActivation;
     observedMidiActivation = midiActivation;
-    if (next !== observedOutputRoute) { observedOutputRoute = next; syncPorts({ rearmDefault }); refreshSceneCue(); }
+    const nextLease = leaseKey(current), changed = next !== observedOutputRoute || nextLease !== observedLease;
+    observedLease = nextLease;
+    if (next !== observedOutputRoute) { observedOutputRoute = next; syncPorts({ rearmDefault }); }
+    if (changed && (stageSession?.active() || sceneLoader)) refreshSceneCue();
     view?.refreshOperational?.();
     const expressionOutput = expressionOutputKey(current);
     if (expressionOutput !== observedExpressionOutput) { observedExpressionOutput = expressionOutput; view?.renderInspector?.(); }

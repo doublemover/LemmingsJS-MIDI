@@ -191,12 +191,15 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
   const cueStrip = node('div', null, 'studio-scene-cue'); cueStrip.setAttribute('aria-label', 'Prepared physical scene transition'); cueStrip.hidden = true;
   const currentCue = node('span', 'CURRENT · Physical world'), nextCue = node('span', 'NEXT · No candidate'), cueState = node('output'); cueState.setAttribute('aria-live', 'polite');
   const cueGo = button('GO · stop and load', () => handlers.stageGo?.()); cueGo.disabled = true;
+  const cuePlay = button('Play', () => handlers.stagePlay?.());
+  const cueTakeOver = button('Take over browser output', () => handlers.stageTakeOver?.());
+  cueTakeOver.hidden = true;
   const stageMonitor = node('details', null, 'studio-stage-monitor');
   stageMonitor.append(node('summary', 'PRELISTEN'));
   stageMonitor.addEventListener('toggle', () => {
     if (stageActive && stageMonitor.open && !disposed) handlers.openPrelistenMonitor?.()?.mount(stageMonitor);
   });
-  cueStrip.append(currentCue, nextCue, cueState, stageMonitor, button('Choose NEXT', () => handlers.scenes?.()), cueGo, button('Play', () => handlers.stagePlay?.()), button('Pause', () => handlers.stagePause?.()), button('Stop', () => handlers.stopOutput?.()), button('Panic', () => handlers.panicOutput?.()), button('Exit stage', () => handlers.stageExit?.())); shell.before(cueStrip);
+  cueStrip.append(currentCue, nextCue, cueState, stageMonitor, button('Choose NEXT', () => handlers.scenes?.()), cueGo, cuePlay, cueTakeOver, button('Pause', () => handlers.stagePause?.()), button('Stop', () => handlers.stopOutput?.()), button('Panic', () => handlers.panicOutput?.()), button('Exit stage', () => handlers.stageExit?.())); shell.before(cueStrip);
   let projection, stroke = null, layoutKey = null, queuedBeat = null, scoreAxisSelection = null;
   const currentLaneIndex = () => ({ get: id => procgenLane(getProject().procgen.lanes, id) });
   let attachedRenderer = null, disposed = false, superseded = false, stageActive = false;
@@ -1940,9 +1943,12 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
       for (const [element, previous] of stageHidden) { element.hidden = previous.hidden; element.inert = previous.inert; } stageHidden.clear(); stageFocus?.focus?.(); stageFocus = null; }
     chrome.stage(stageActive); dock.update(); reflowGeometry();
   };
-  const sceneCue = (value, current, active = stageActive) => {
+  const sceneCue = (value, current, active = stageActive, output = null) => {
     currentCue.textContent = 'CURRENT · ' + (current?.title || 'Physical world'); nextCue.textContent = 'NEXT · ' + (value?.selection?.title || 'No candidate');
-    cueGo.disabled = !active || value?.canApply !== true; cueState.textContent = value?.error?.message || (value?.stoppingPreview ? 'Stopping private rehearsal' : value?.prepared && !value.canApply ? 'Base changed · prepare again' : value?.phase === 'ready' ? 'Prepared stopped replacement · starts paused' : value?.phase || 'No prepared scene');
+    cueTakeOver.hidden = !active || !output?.canTakeOver;
+    cuePlay.disabled = !active || !!output?.unavailable;
+    cueGo.disabled = cuePlay.disabled || value?.canApply !== true;
+    cueState.textContent = output?.message || value?.error?.message || (value?.stoppingPreview ? 'Stopping private rehearsal' : value?.prepared && !value.canApply ? 'Base changed · prepare again' : value?.phase === 'ready' ? 'Prepared stopped replacement · starts paused' : value?.phase || 'No prepared scene');
     sceneControls.refresh();
   };
   const sceneControls = createPerformanceSceneControlView({ document, parent: presentationRoot, displayScheduler,

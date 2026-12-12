@@ -1,6 +1,6 @@
 import { restoreProcgenCheckpoint } from '../js/app/procgen/workstation/ProcgenCheckpoint.js';
 import { createCausalMusicEngine } from '../js/app/procgen/workstation/CausalMusicEngine.js';
-import { createPerformanceStageSession } from '../js/app/procgen/workstation/PerformanceStageSession.js';
+import { createPerformanceStageSession, stageOutputState } from '../js/app/procgen/workstation/PerformanceStageSession.js';
 import { createInstalledPerformanceSceneCatalog } from '../js/app/procgen/workstation/PerformanceSceneInstalledCatalog.js';
 import { createPerformanceSceneWorldAdapter } from '../js/app/procgen/workstation/PerformanceSceneWorldAdapter.js';
 import { renderPerformanceSceneRehearsal } from '../js/app/procgen/workstation/PerformanceSceneRehearsalRender.js';
@@ -264,6 +264,14 @@ describe('installed crossing scores and the existing world candidate adapter', f
 
 
 describe('protected stage sessions consume the same prepared scene owner', () => {
+  it('requires explicit output review during transfer, refusal and hardware ownership', () => {
+    const read = (status, backend = 'synth', transferring = false) => stageOutputState({ selectedBackend: backend, audio: { performanceLease: { status } } }, transferring);
+    expect(read('busy')).to.include({ unavailable: true, canTakeOver: true });
+    expect(read('busy', 'midi')).to.include({ unavailable: true, canTakeOver: false });
+    expect(read('busy', 'synth', true)).to.include({ unavailable: true, canTakeOver: false });
+    for (const state of ['requesting', 'stopping', 'blocked', 'disposed']) expect(read(state)).to.include({ unavailable: true, canTakeOver: false });
+    for (const state of ['idle', 'uncoordinated', 'owned']) expect(read(state)).to.include({ unavailable: false, canTakeOver: false });
+  });
   it('keeps performance and cleanup available while blocking structural edits and endpoint changes', async () => {
     let presentation = false, canceled = 0;
     const stage = createPerformanceStageSession({ getIdentity: () => 'doc:1', setPresentation: value => { presentation = value; }, applyCandidate: async () => { throw new Error('No cue prepared.'); }, cancelCandidate: async () => { canceled++; } });
