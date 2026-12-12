@@ -70,3 +70,28 @@ test('hash-valid malformed causal inputs retain exact desktop diagnostics withou
   expect(result.unchanged).toBe(true); expect(result.audioContexts).toBe(0); expect(result.midiRequests).toBe(0);
   await testInfo.attach('recorded-input-semantic-refusals', { body: JSON.stringify(result), contentType: 'application/json' });
 });
+
+test('desktop startup defers optional editors and a canceled native view cannot claim the next interaction @boundary', async ({ page }) => {
+  test.setTimeout(150000);
+  const scripts = new Set(); page.on('request', request => {
+    if (request.resourceType() === 'script') scripts.add(new URL(request.url()).pathname.split('/').at(-1));
+  });
+  let release, entered;
+  const waiting = new Promise(resolve => { entered = resolve; }), hold = new Promise(resolve => { release = resolve; });
+  await page.route('**/NativeMidiConnectionView.js', async route => { entered(); await hold; await route.continue(); });
+  await page.goto('/procgen.html?e2e=1&recipe=1&seed=42&lanes=1');
+  await pauseWorkstationWhenReady(page, { timeout: 90000, retryLoading: true });
+  const deferred = ['PhysicalDomainEditor.js', 'AcousticFieldEditor.js', 'PhysicalFeedbackView.js', 'PhysicalAuthoringView.js', 'PhysicalJunctionView.js',
+    'NativeMidiConnectionView.js', 'SympatheticMapView.js', 'SoundSeedLabView.js', 'ReleaseGestureView.js', 'CausalTakeAudioRenderView.js'];
+  expect(deferred.filter(file => scripts.has(file))).toEqual([]);
+  const disclosure = page.locator('#midiNativeConnection');
+  const toggle = open => disclosure.evaluate((item, value) => { item.open = value; }, open);
+  await toggle(true); await waiting;
+  await toggle(false); release();
+  await page.evaluate(() => import('/js/app/midi-ui/NativeMidiConnectionView.js'));
+  await expect(disclosure.locator('button')).toHaveCount(0);
+  await toggle(true);
+  await expect.poll(() => disclosure.locator('button').count()).toBeGreaterThan(0);
+  await expect(disclosure.locator('summary').first()).toHaveText('Native MIDI / DAW');
+  expect(await page.evaluate(() => window.__PROCGEN_STUDIO__.getPlaybackState().enabled)).toBe(false);
+});

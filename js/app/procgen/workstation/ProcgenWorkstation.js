@@ -1,10 +1,10 @@
 import { prepareSceneFocusAction } from './SceneFocusAction.js';
 import { prepareSceneAcousticControl } from './SceneAcousticControl.js';
-import { createAcousticFieldEditor } from './AcousticFieldEditor.js';
 import { validateAcousticMap } from '../../../midi/content/AcousticMap.js';
 import { validateSpatialAttachment } from '../../../midi/content/SpatialState.js';
 import { prepareCavityGeometryControl } from './CavityGeometryControl.js';
 import { createAudioLatencyBreakdown } from '../../midi-ui/AudioLatencyBreakdown.js';
+import { createNativeMidiDisclosure } from '../../midi-ui/NativeMidiDisclosure.js';
 import { createLazyWorkstationToolGate } from './LazyWorkstationToolGate.js';
 import { planRecordedMidiExport } from './RecordedMidiExportPlan.js';
 import { planOriginalUmpClip } from './OriginalUmpRecordingSnapshot.js';
@@ -22,19 +22,13 @@ import { getActiveExecutionIdentity } from '../../../runtime/ActiveExecutionIden
 import { prepareSceneMacroAction } from './SceneMacroAction.js';
 import { performanceSceneHash } from './PerformanceScene.js';
 import { createPerformanceStageSession } from './PerformanceStageSession.js';
-import { createSympatheticMapView } from '../../midi-ui/SympatheticMapView.js';
 import { sealMidiProjectSnapshot } from '../../../midi/project/MidiProjectSnapshot.js';
-import { createPhysicalDomainEditor } from './PhysicalDomainEditor.js';
 import { createPhysicalFeedbackController } from './physical/PhysicalFeedback.js';
-import { createPhysicalFeedbackView } from './PhysicalFeedbackView.js';
-import { createReleaseGestureView } from './ReleaseGestureView.js';
 import { validateReleaseGesture } from '../ReleaseGesture.js';
-import { createPhysicalAuthoringView } from './PhysicalAuthoringView.js';
 import { createPhysicalAuthoringHistory } from './PhysicalAuthoringHistory.js';
 import { capturePhysicalScoreFragment, selectSpatialFragmentGraph, planPhysicalScoreFragment, fragmentPlacementCommand } from './PhysicalScoreFragment.js';
 import { normalizeTerrainCommand, planTerrainCommand, digestPlan } from '../TerrainAuthoringAdapter.js';
 import { prepareProjectJunctions } from './PhysicalJunctionProject.js';
-import { createPhysicalJunctionView } from './PhysicalJunctionView.js';
 import { getProcgenRecoveryJournal } from './ProcgenRecoveryJournal.js';
 import { prepareProcgenRecoveryJournal } from './ProcgenRecoveryCapture.js';
 import { createProcgenPreferenceWriter } from './ProcgenPreferenceWriter.js';
@@ -59,14 +53,12 @@ import { createProcgenPhysicalPlayback } from './ProcgenPhysicalPlayback.js';
 import { createCausalMidiSink } from './CausalMidiSink.js';
 import { createCausalNativeMidiSink } from './CausalNativeMidiSink.js';
 import { createNativeMidiRoutes } from '../../../midi/native/NativeMidiRoutes.js';
-import { createNativeMidiConnectionView } from '../../midi-ui/NativeMidiConnectionView.js';
 import { createProcgenCausalJournal } from './ProcgenCausalJournal.js';
 import { PHYSICAL_CAPTURE_PROFILE, createCausalTakeRecorder, querySoundOnlyRevoiceOwned } from './CausalTake.js';
 import { getSupportedInstrumentDefinition } from '../../../midi/content/SoundContentReference.js';
 import { actorTimbreLocksFor, validateActorTimbreLock, actorTimbrePatchKey, EMPTY_ACTOR_TIMBRE_LOCKS } from '../../../midi/content/InstrumentActorLocks.js';
 import { captureCausalPerformanceState, diffCausalPerformanceState, diffCausalLanePerformance } from './CausalPerformanceState.js';
 import { prepareCausalTakeArchive } from './CausalTakeArchive.js';
-import { createPhysicalScoreProjection } from './PhysicalScoreProjection.js';
 import { preparePickupEdit } from './PhysicalGateEdit.js';
 import { createProcgenWorldInspector } from './ProcgenWorldInspector.js';
 import { createProcgenRetirementScope, afterProcgenRetirement } from '../ProcgenRetirement.js';
@@ -84,10 +76,8 @@ import { createNativeSoundSelection } from '../../midi-ui/NativeSoundSelection.j
 import { resolveLegacySoundAlias } from './NativeSoundCollections.js';
 import { createPatchVariationOwner } from '../../midi-ui/PatchVariationOwner.js';
 import { createPatchVariationView } from '../../midi-ui/PatchVariationView.js';
-import { createSoundSeedLabView } from '../../midi-ui/SoundSeedLabView.js';
 import { createMasterCaptureView } from '../../midi-ui/MasterCaptureView.js';
 import { createPrelistenMonitor } from '../../midi-ui/PrelistenMonitor.js';
-import { createCausalTakeAudioRenderView } from '../../midi-ui/CausalTakeAudioRenderView.js';
 
 const STORAGE_KEY = 'lemmings.procgen.workstation.v1';
 const MAX_SESSION_FILE_BYTES = 64 * 1048576;
@@ -1077,6 +1067,8 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
         } finally { retireCausalRead(source); }
       } finally { retireCausalRead(metadata); }
     }
+    if (controller.signal.aborted || serial !== physicalScoreSerial || disposed) return null;
+    const { createPhysicalScoreProjection } = await import('./PhysicalScoreProjection.js');
     if (controller.signal.aborted || serial !== physicalScoreSerial || disposed) return null;
     const projection = physicalScoreProjection ||= createPhysicalScoreProjection({ journal, resourceBudget, jobs: backgroundJobs, maxRecords: 512, maxSourceFacts: 1024, maxGlyphs: 64, maxBytes: 1048576 });
     const prepared = await projection.queryPhysicalScoreOwned({ ...query, cursor: more ? physicalScore.continuation : null,
@@ -2378,7 +2370,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     if (failure) throw failure;
     return committed;
   };
-  const ensureSoundSeedLab = () => { if (disposed || !resourceBudget || !legacy.local.audio) throw new Error('Sound authoring ownership is unavailable.'); return soundSeedLab ||= createSoundSeedLabView({ document, window, audio: legacy.local.audio, getPlayback: () => physicalPlayback, resourceBudget, jobs: backgroundJobs,
+  const ensureSoundSeedLab = createSoundSeedLabView => { if (disposed || !resourceBudget || !legacy.local.audio) throw new Error('Sound authoring ownership is unavailable.'); return soundSeedLab ||= createSoundSeedLabView({ document, window, audio: legacy.local.audio, getPlayback: () => physicalPlayback, resourceBudget, jobs: backgroundJobs,
     displayScheduler: view?.displayScheduler, getTargetIdentity: () => ({ documentGeneration, projectRevision, laneId: selected().id }), onOfferTimbreTuningFit: (fit, options) => handlers.offerTimbreTuningFit(fit, options), onPrepareFoundBell: (prepared, options) => handlers.prepareFoundBell(prepared, options), onPrepareGlacierWeather: (prepared, options) => handlers.prepareGlacierWeather(prepared, options),
     getTravelMappings: () => { const lane = project.procgen.lanes.findIndex(value => value.id === selected().id); return (runtime()?.world.physicalAuthoring?.graph?.instruments || []).filter(value => { const a = value.articulation; return value.route === 'local' && (!value.sourceLanes || value.sourceLanes.includes(lane)) && (value.sourceKind === 'ContactSpanBegan' && value.causeKind === 'support' && value.contactTravel?.lifetimeScope === 'contactSpan' || value.sourceKind === 'MotionCommitted' && a?.sustain && a.lifetimeScope === 'actorJourney' && a.metric === 'axis-projection' && ['signedX', 'signedY'].includes(a.orientation) && a.phaseMode === 'direction-reversing'); }); }, onApply: (candidate, options) => handlers.applyInstalledInstrument(candidate, options), onStatus: status }); };
   const getOperationalSnapshot = () => {
@@ -2523,8 +2515,11 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
       const takeId = selectedCausalTakeId || lastCausalTake?.takeId;
       if (disposed || !resourceBudget || !takeId || causalTake || causalTakeStart || causalTakeStop) throw new Error('Finish and select a saved causal take before rendering its intent.');
       const generation = documentGeneration;
+      const factory = await toolGate.open('Take render', () => import('../../midi-ui/CausalTakeAudioRenderView.js'), module => module);
+      if (!factory) return false;
+      const { createCausalTakeAudioRenderView } = factory;
       await causalWorkbench?.releaseComparisonCache();
-      if (disposed || generation !== documentGeneration || takeId !== (selectedCausalTakeId || lastCausalTake?.takeId)) throw new Error('The selected take changed while releasing comparison resources.');
+      if (disposed || causalTake || causalTakeStart || causalTakeStop || generation !== documentGeneration || takeId !== (selectedCausalTakeId || lastCausalTake?.takeId)) throw new Error('The selected take changed while releasing comparison resources.');
       const journal = causalJournal ||= createProcgenCausalJournal({ storage, resourceBudget, jobs: backgroundJobs });
       causalAudioRender ||= createCausalTakeAudioRenderView({ document, window, journal, resourceBudget, jobs: backgroundJobs, onClose: () => { if (!disposed && physicalScore) view?.renderInspector?.(); },
         audio: legacy.local.audio, onPrelisten: () => handlers.openPrelistenMonitor(),
@@ -2583,7 +2578,8 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     revealTimbreTuningFit: () => {
       const reference = timbreTuningBench?.state().draft?.fitSources?.[0]?.fitRef;
       if (!reference) throw new Error('The selected paired draft has no retained source-fit revision.');
-      return ensureSoundSeedLab().revealReviewedFit(reference);
+      return toolGate.open('Sound seed lab', () => import('../../midi-ui/SoundSeedLabView.js'),
+        ({ createSoundSeedLabView }) => ensureSoundSeedLab(createSoundSeedLabView).revealReviewedFit(reference));
     },
     compareTimbreTuningTake: async () => {
       const bench = timbreTuningBench?.state();
@@ -2660,26 +2656,38 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     acousticOverlayMap: () => runtime()?.world?.physicalAuthoring?.graph?.acousticMap || null,
     acousticFieldState: options => physicalPlayback?.spatialState(options) || null,
     openAcousticFields() {
-      const identity = () => ({ documentEpoch: documentGeneration, worldId: runtime()?.world?.worldId || null, generation: runtime()?.world?.generation ?? null, graphRevision: project.procgen.physicalGraph.revision, laneId: selected().id });
-      acousticFieldEditor ||= createAcousticFieldEditor({ document, window, getGraph: () => project.procgen.physicalGraph, getWorld: () => runtime()?.world, getRenderer: renderer, getIdentity: identity, getLaneIndex: () => project.procgen.lanes.indexOf(selected()), getSpatialState: () => physicalPlayback?.spatialState({ includeSources: true }) || null, onOpenMaterialLibrary: () => handlers.openSoundLibrary(), resourceBudget, displayScheduler: view?.displayScheduler, onStatus: status,
-        commit: command => {
-          if (command?.schema !== 'lemmings-draft-field-edit/v1' || command.fieldKind !== 'acoustic-zone' || JSON.stringify(command.source) !== JSON.stringify(identity())) throw new Error('The acoustic field source changed. Reload before applying.');
-          if (worldBusy || pendingHistory || stageSession?.active() || physicalAuthoringAbort) throw new Error('Finish the current score operation before editing acoustic fields.');
-          const graph = project.procgen.physicalGraph, previous = graph.acousticMap, next = validateAcousticMap(command.map), content = value => { if (!value) return null; const { revision, ...rest } = value; return canonicalDataText(rest, { maxBytes: 131072, maxNodes: 16384 }).text; };
-          const zones = next.zones.map(zone => { const prior = previous?.zones.find(value => value.zoneId === zone.zoneId); return { ...zone, revision: prior ? content(zone) === content(prior) ? prior.revision : prior.revision + 1 : 1 }; }), proposed = { ...next, zones }, acousticMap = previous && content(proposed) === content(previous) ? previous : validateAcousticMap({ ...proposed, revision: previous?.id === next.id ? previous.revision + 1 : 1 });
-          let instruments = graph.instruments; if (command.mapping) { if (!instruments.some(instrument => instrument.id === command.mapping.mappingId)) throw new Error('The physical mapping was removed.'); const attachment = validateSpatialAttachment(command.mapping.attachment); instruments = instruments.map(instrument => instrument.id === command.mapping.mappingId ? { ...instrument, spatialAttachment: attachment } : instrument); }
-          if (dispatch({ type: 'procgen/physicalGraph', graph: { ...graph, revision: graph.revision + 1, acousticMap, instruments } }) === false) throw new Error('The acoustic field edit was not applied.');
-        } }); acousticFieldEditor.open();
+      return toolGate.open('Acoustic fields', () => import('./AcousticFieldEditor.js'), ({ createAcousticFieldEditor }) => {
+        const identity = () => ({ documentEpoch: documentGeneration, worldId: runtime()?.world?.worldId || null, generation: runtime()?.world?.generation ?? null, graphRevision: project.procgen.physicalGraph.revision, laneId: selected().id });
+        acousticFieldEditor ||= createAcousticFieldEditor({ document, window, getGraph: () => project.procgen.physicalGraph, getWorld: () => runtime()?.world, getRenderer: renderer, getIdentity: identity, getLaneIndex: () => project.procgen.lanes.indexOf(selected()), getSpatialState: () => physicalPlayback?.spatialState({ includeSources: true }) || null, onOpenMaterialLibrary: () => handlers.openSoundLibrary(), resourceBudget, displayScheduler: view?.displayScheduler, onStatus: status,
+          commit: command => {
+            if (command?.schema !== 'lemmings-draft-field-edit/v1' || command.fieldKind !== 'acoustic-zone' || JSON.stringify(command.source) !== JSON.stringify(identity())) throw new Error('The acoustic field source changed. Reload before applying.');
+            if (worldBusy || pendingHistory || stageSession?.active() || physicalAuthoringAbort) throw new Error('Finish the current score operation before editing acoustic fields.');
+            const graph = project.procgen.physicalGraph, previous = graph.acousticMap, next = validateAcousticMap(command.map), content = value => { if (!value) return null; const { revision, ...rest } = value; return canonicalDataText(rest, { maxBytes: 131072, maxNodes: 16384 }).text; };
+            const zones = next.zones.map(zone => { const prior = previous?.zones.find(value => value.zoneId === zone.zoneId); return { ...zone, revision: prior ? content(zone) === content(prior) ? prior.revision : prior.revision + 1 : 1 }; }), proposed = { ...next, zones }, acousticMap = previous && content(proposed) === content(previous) ? previous : validateAcousticMap({ ...proposed, revision: previous?.id === next.id ? previous.revision + 1 : 1 });
+            let instruments = graph.instruments; if (command.mapping) { if (!instruments.some(instrument => instrument.id === command.mapping.mappingId)) throw new Error('The physical mapping was removed.'); const attachment = validateSpatialAttachment(command.mapping.attachment); instruments = instruments.map(instrument => instrument.id === command.mapping.mappingId ? { ...instrument, spatialAttachment: attachment } : instrument); }
+            if (dispatch({ type: 'procgen/physicalGraph', graph: { ...graph, revision: graph.revision + 1, acousticMap, instruments } }) === false) throw new Error('The acoustic field edit was not applied.');
+          } }); acousticFieldEditor.open();
+      });
     },
-    openPhysicalScene() { physicalDomainEditor ||= createPhysicalDomainEditor({ document, resourceBudget,
-      getTake: () => ({ trackTakeRead, takeId: selectedCausalTakeId || lastCausalTake?.takeId, journal: causalJournal ||= createProcgenCausalJournal({ storage, resourceBudget, jobs: backgroundJobs }) }),
-      getOwner: () => documentGeneration, getGraph: () => project.procgen.physicalGraph, saveGraph: graph => dispatch({ type: 'procgen/physicalGraph', graph }), getInspection: () => ({ graphRevision: project.procgen.physicalGraph.revision, motifs: physicalPlayback?.engine.diagnostics().motifs, feedback: physicalFeedback?.diagnostics(), terrainRevision: runtime()?.world?.terrainRevision ?? null, preparedSurfaces: physicalPlayback?.engine.diagnostics().preparedSurfaces, bodyBindings: physicalPlayback?.preparedSurfaceBodies(), swarm: physicalPlayback?.engine.diagnostics().swarm, cargo: physicalPlayback?.engine.diagnostics().cargo, physical: physicalPlayback?.engine.physicalAnalysis() }), onStatus: status }); physicalDomainEditor.open(); },
-    openPhysicalFeedback() { physicalFeedbackView ||= createPhysicalFeedbackView({ document, getOwner: () => documentGeneration, getGraph: () => project.procgen.physicalGraph, getState: () => physicalFeedback?.diagnostics(), save: feedback => dispatch({ type: 'procgen/physicalGraph', graph: { ...project.procgen.physicalGraph, revision: project.procgen.physicalGraph.revision + 1, feedback } }), arm: () => handlers.armPhysicalFeedback(), disarm: () => physicalFeedback?.disarm(), mute: (id, muted) => physicalFeedback?.muteLayer(id, muted), capture: input => handlers.captureInterventionLayer(input), onStatus: status }); physicalFeedbackView.open(); },
+    openPhysicalScene() {
+      return toolGate.open('Physical scene', () => import('./PhysicalDomainEditor.js'), ({ createPhysicalDomainEditor }) => {
+        physicalDomainEditor ||= createPhysicalDomainEditor({ document, resourceBudget,
+          getTake: () => ({ trackTakeRead, takeId: selectedCausalTakeId || lastCausalTake?.takeId, journal: causalJournal ||= createProcgenCausalJournal({ storage, resourceBudget, jobs: backgroundJobs }) }),
+          getOwner: () => documentGeneration, getGraph: () => project.procgen.physicalGraph, saveGraph: graph => dispatch({ type: 'procgen/physicalGraph', graph }), getInspection: () => ({ graphRevision: project.procgen.physicalGraph.revision, motifs: physicalPlayback?.engine.diagnostics().motifs, feedback: physicalFeedback?.diagnostics(), terrainRevision: runtime()?.world?.terrainRevision ?? null, preparedSurfaces: physicalPlayback?.engine.diagnostics().preparedSurfaces, bodyBindings: physicalPlayback?.preparedSurfaceBodies(), swarm: physicalPlayback?.engine.diagnostics().swarm, cargo: physicalPlayback?.engine.diagnostics().cargo, physical: physicalPlayback?.engine.physicalAnalysis() }), onStatus: status }); physicalDomainEditor.open();
+      });
+    },
+    openPhysicalFeedback() {
+      return toolGate.open('Feedback', () => import('./PhysicalFeedbackView.js'), ({ createPhysicalFeedbackView }) => {
+        physicalFeedbackView ||= createPhysicalFeedbackView({ document, getOwner: () => documentGeneration, getGraph: () => project.procgen.physicalGraph, getState: () => physicalFeedback?.diagnostics(), save: feedback => dispatch({ type: 'procgen/physicalGraph', graph: { ...project.procgen.physicalGraph, revision: project.procgen.physicalGraph.revision + 1, feedback } }), arm: () => handlers.armPhysicalFeedback(), disarm: () => physicalFeedback?.disarm(), mute: (id, muted) => physicalFeedback?.muteLayer(id, muted), capture: input => handlers.captureInterventionLayer(input), onStatus: status }); physicalFeedbackView.open();
+      });
+    },
     armPhysicalFeedback() { if (!physicalFeedback || worldBusy || pendingHistory || physicalAuthoringAbort) throw new Error('No writable live physical world.'); if (!Number.isSafeInteger(++feedbackEpoch)) throw new Error('Feedback epoch exhausted.'); return physicalFeedback.arm({ mode: 'live', epoch: `live:${documentGeneration}:${runtime().world.generation}:${runtime().world.tickIndex}:${feedbackEpoch}` }); },
     disarmPhysicalFeedback: () => physicalFeedback?.disarm(),
     captureInterventionLayer(input) { if (!physicalFeedback) throw new Error('No physical command capture owner.'); const graph = project.procgen.physicalGraph, layer = physicalFeedback.capture(input), feedback = graph.feedback || { version: 1, conductors: [], layers: [] }; dispatch({ type: 'procgen/physicalGraph', graph: { ...graph, revision: graph.revision + 1, feedback: { ...feedback, layers: [...feedback.layers.filter(value => value.id !== layer.id), layer] } } }); return layer; },
     openReleaseGestures() {
-      releaseGestureView ||= createReleaseGestureView({ document, getOwner: () => documentGeneration, displayScheduler: view?.displayScheduler, getProject: () => project, getState: () => ({ population: runtime()?.world?.population.snapshot(), pending: (runtime()?.world?.interventionState.pending || []).filter(command => command.kind === 'set-release-gesture').map(command => ({ id: command.id, applyAtTick: command.applyAtTick })) }), save: gesture => dispatch({ type: 'procgen/releaseGesture', gesture: { ...gesture, revision: Math.max(gesture.revision, project.procgen.releaseGesture?.id === gesture.id ? project.procgen.releaseGesture.revision : 0) + 1 } }), perform: gesture => handlers.performReleaseGesture(gesture), cancel: () => handlers.cancelReleaseGestures(), onStatus: status }); releaseGestureView.open();
+      return toolGate.open('Release gestures', () => import('./ReleaseGestureView.js'), ({ createReleaseGestureView }) => {
+        releaseGestureView ||= createReleaseGestureView({ document, getOwner: () => documentGeneration, displayScheduler: view?.displayScheduler, getProject: () => project, getState: () => ({ population: runtime()?.world?.population.snapshot(), pending: (runtime()?.world?.interventionState.pending || []).filter(command => command.kind === 'set-release-gesture').map(command => ({ id: command.id, applyAtTick: command.applyAtTick })) }), save: gesture => dispatch({ type: 'procgen/releaseGesture', gesture: { ...gesture, revision: Math.max(gesture.revision, project.procgen.releaseGesture?.id === gesture.id ? project.procgen.releaseGesture.revision : 0) + 1 } }), perform: gesture => handlers.performReleaseGesture(gesture), cancel: () => handlers.cancelReleaseGestures(), onStatus: status }); releaseGestureView.open();
+      });
     },
     performReleaseGesture(input) {
       const world = runtime()?.world; if (!world || worldBusy || pendingHistory || physicalAuthoringAbort) throw new Error('Wait for an available physical command boundary.');
@@ -2699,12 +2707,14 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     },
     cancelReleaseGestures() { const world = runtime()?.world; if (!world || worldBusy || pendingHistory || physicalAuthoringAbort) return { cancelled: 0 }; let cancelled = 0; for (const command of [...world.interventionState.pending]) if (command.kind === 'set-release-gesture') { if (causalTake && causalTake.recordInput({ version: 1, kind: 'intervention-cancel', commandId: command.id }, { tick: world.tickIndex, generation: world.generation }).status !== 'accepted') throw new Error('Take could not admit cancellation.'); if (world.cancelIntervention(command.id, 'release-user-cancelled')) cancelled++; } return { cancelled, alreadyAdmittedCohortsUnchanged: true }; },
     openPhysicalAuthoring() {
-      physicalAuthoringView ||= createPhysicalAuthoringView({ document, resourceBudget, displayScheduler: view?.displayScheduler, getWorld: () => runtime()?.world, getProject: () => project, getAnalysis: () => physicalPlayback?.engine.physicalAnalysis(),
-        previewTerrain: input => handlers.previewTerrainAuthoring(input), applyTerrain: input => handlers.applyTerrainAuthoring(input), captureFragment: input => handlers.capturePhysicalFragment(input),
-        getProjection: () => renderer()?.presentation?.getSnapshot?.(), rehearseFragment: (id, options) => handlers.rehearsePhysicalFragment(id, options),
-        previewFragment: (id, options) => handlers.previewPhysicalFragment(id, options), placeFragment: (id, options) => handlers.placePhysicalFragment(id, options),
-        saveFragments: fragments => dispatch({ type: 'procgen/fragments', fragments }), detachFragment: instanceId => dispatch({ type: 'procgen/detachFragment', instanceId }), cancelPending: () => physicalAuthoringAbort?.abort(), discardPhysicalHistory: () => handlers.discardPhysicalHistory(), onStatus: status });
-      physicalAuthoringView.open();
+      return toolGate.open('Terrain and fragments', () => import('./PhysicalAuthoringView.js'), ({ createPhysicalAuthoringView }) => {
+        physicalAuthoringView ||= createPhysicalAuthoringView({ document, resourceBudget, displayScheduler: view?.displayScheduler, getWorld: () => runtime()?.world, getProject: () => project, getAnalysis: () => physicalPlayback?.engine.physicalAnalysis(),
+          previewTerrain: input => handlers.previewTerrainAuthoring(input), applyTerrain: input => handlers.applyTerrainAuthoring(input), captureFragment: input => handlers.capturePhysicalFragment(input),
+          getProjection: () => renderer()?.presentation?.getSnapshot?.(), rehearseFragment: (id, options) => handlers.rehearsePhysicalFragment(id, options),
+          previewFragment: (id, options) => handlers.previewPhysicalFragment(id, options), placeFragment: (id, options) => handlers.placePhysicalFragment(id, options),
+          saveFragments: fragments => dispatch({ type: 'procgen/fragments', fragments }), detachFragment: instanceId => dispatch({ type: 'procgen/detachFragment', instanceId }), cancelPending: () => physicalAuthoringAbort?.abort(), discardPhysicalHistory: () => handlers.discardPhysicalHistory(), onStatus: status });
+        physicalAuthoringView.open();
+      });
     },
     discardPhysicalHistory() {
       if (worldBusy || physicalAuthoringAbort || pendingHistory) throw new Error('Finish the physical history operation first.');
@@ -2794,16 +2804,18 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
       });
     },
     openPhysicalJunctions() {
-      view?.openInspector?.();
-      physicalJunctionView ||= createPhysicalJunctionView({ document, window, getRuntime: runtime, displayScheduler: view?.displayScheduler,
-        canRequest: () => !disposed && !worldBusy && !pendingHistory && !physicalAuthoringAbort && !causalTakeStart && !causalTakeStop,
-        canAuthor: () => !disposed && !stageSession?.active() && !worldBusy && !pendingHistory && !physicalAuthoringAbort,
-        onRevealLane: lane => { state.firstLane = lane; state.laneId = project.procgen.lanes[lane]?.id || state.laneId; state.tab = 'Physical'; view?.renderInspector?.(); view?.layout?.(); view?.launched?.(); },
-        onObserveCrossing: crossing => { runtime()?.lanes?.renderer?.render?.(true); if (worldInspector?.select(`${crossing.generation}:actor:${crossing.actorId}`)) { worldInspector.reveal(); state.tab = 'Selection'; view?.openInspector?.(); } else status('This observed actor is no longer in the current visible actor index.'); },
-        getDefinitions: () => project.procgen.junctions || [], query: id => runtime()?.world?.queryJunction?.(id, { includeDefinition: false }),
-        save: junctions => { if (stageSession?.active()) throw new Error('Exit Stage before editing junction definitions.'); if (worldBusy || pendingHistory || physicalAuthoringAbort) throw new Error('Wait for the world/history transaction.'); const result = dispatch({ type: 'procgen/junctions', junctions }); if (result === false) throw new Error('Junction definitions were not admitted. Finish the current edit operation.'); return result; },
-        request: (junctionId, configurationId, policy) => handlers.requestJunction(junctionId, configurationId, policy), cancel: id => handlers.cancelJunctionRequest(id), onStatus: status });
-      physicalJunctionView.open();
+      return toolGate.open('Junctions', () => import('./PhysicalJunctionView.js'), ({ createPhysicalJunctionView }) => {
+        view?.openInspector?.();
+        physicalJunctionView ||= createPhysicalJunctionView({ document, window, getRuntime: runtime, displayScheduler: view?.displayScheduler,
+          canRequest: () => !disposed && !worldBusy && !pendingHistory && !physicalAuthoringAbort && !causalTakeStart && !causalTakeStop,
+          canAuthor: () => !disposed && !stageSession?.active() && !worldBusy && !pendingHistory && !physicalAuthoringAbort,
+          onRevealLane: lane => { state.firstLane = lane; state.laneId = project.procgen.lanes[lane]?.id || state.laneId; state.tab = 'Physical'; view?.renderInspector?.(); view?.layout?.(); view?.launched?.(); },
+          onObserveCrossing: crossing => { runtime()?.lanes?.renderer?.render?.(true); if (worldInspector?.select(`${crossing.generation}:actor:${crossing.actorId}`)) { worldInspector.reveal(); state.tab = 'Selection'; view?.openInspector?.(); } else status('This observed actor is no longer in the current visible actor index.'); },
+          getDefinitions: () => project.procgen.junctions || [], query: id => runtime()?.world?.queryJunction?.(id, { includeDefinition: false }),
+          save: junctions => { if (stageSession?.active()) throw new Error('Exit Stage before editing junction definitions.'); if (worldBusy || pendingHistory || physicalAuthoringAbort) throw new Error('Wait for the world/history transaction.'); const result = dispatch({ type: 'procgen/junctions', junctions }); if (result === false) throw new Error('Junction definitions were not admitted. Finish the current edit operation.'); return result; },
+          request: (junctionId, configurationId, policy) => handlers.requestJunction(junctionId, configurationId, policy), cancel: id => handlers.cancelJunctionRequest(id), onStatus: status });
+        physicalJunctionView.open();
+      });
     },
     requestJunction(junctionId, configurationId, policy = 'waitForSafeBoundary') {
       const world = runtime()?.world; if (!world || worldBusy || pendingHistory || physicalAuthoringAbort || causalTakeStart || causalTakeStop) throw new Error('Wait for a committed world boundary.');
@@ -2830,10 +2842,12 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
       });
     },
     openSympatheticMap(foundryModel = null) {
-      if (disposed || !physicalPlayback) { status('Shared audio bodies are unavailable.'); return; }
-      sympatheticMapView ||= createSympatheticMapView({ document, resourceBudget, getPlayback: () => physicalPlayback, getLanes: () => project.procgen.lanes,
-        saveRack: rack => { if (disposed || worldBusy || pendingHistory || causalTake || causalTakeStart || causalTakeStop) throw new Error('Finish the current world or take operation before saving effect defaults.'); dispatch({ type: 'procgen/effectRack', rack }); }, onStatus: status });
-      sympatheticMapView.open(foundryModel);
+      return toolGate.open('Sympathetic map', () => import('../../midi-ui/SympatheticMapView.js'), ({ createSympatheticMapView }) => {
+        if (disposed || !physicalPlayback) { status('Shared audio bodies are unavailable.'); return; }
+        sympatheticMapView ||= createSympatheticMapView({ document, resourceBudget, getPlayback: () => physicalPlayback, getLanes: () => project.procgen.lanes,
+          saveRack: rack => { if (disposed || worldBusy || pendingHistory || causalTake || causalTakeStart || causalTakeStop) throw new Error('Finish the current world or take operation before saving effect defaults.'); dispatch({ type: 'procgen/effectRack', rack }); }, onStatus: status });
+        sympatheticMapView.open(foundryModel);
+      });
     },
     openSpectralFreeze() {
       if (disposed || !physicalPlayback) { status('Physical spectral freeze is unavailable.'); return; }
@@ -2870,7 +2884,8 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     harvestSoundSeed(source) {
       if (disposed || !resourceBudget || !legacy.local.audio) throw new Error('Sound-seed ownership is unavailable.');
 
-      return ensureSoundSeedLab().open(source);
+      return toolGate.open('Sound seed lab', () => import('../../midi-ui/SoundSeedLabView.js'),
+        ({ createSoundSeedLabView }) => ensureSoundSeedLab(createSoundSeedLabView).open(source));
     },
     openMasterCapture() {
       if (disposed || !resourceBudget || !legacy.local.audio) { status('Browser master capture is unavailable.'); return; }
@@ -2924,7 +2939,11 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     async offerMorphSource(index, kind, source, options = {}) {
       if (disposed || !resourceBudget || !legacy.local.audio) throw new Error('Resonator authoring ownership is unavailable.');
 
-      return ensureSoundSeedLab().offerMorphSource(index, kind, source, options);
+      const generation = documentGeneration;
+      const { createSoundSeedLabView } = await import('../../midi-ui/SoundSeedLabView.js');
+      options.signal?.throwIfAborted();
+      if (disposed || generation !== documentGeneration) throw new Error('The resonator source document changed.');
+      return ensureSoundSeedLab(createSoundSeedLabView).offerMorphSource(index, kind, source, options);
     },
     openShapeFoundry() {
       if (disposed || !resourceBudget || !legacy.local.audio) { status('Shape foundry resource ownership is unavailable.'); return; }
@@ -3439,7 +3458,8 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     if (stageSession && !stageSession.permitsCommand(name, args)) return stageSession.reject();
     try { const result = Reflect.apply(action, undefined, args); refreshSceneCue(); return result?.then ? Promise.resolve(result).finally(refreshSceneCue) : result; } catch (error) { refreshSceneCue(); throw error; }
   };
-  nativeMidiView = createNativeMidiConnectionView({ document, container: document.getElementById?.('procgenNativeMidiHost') || document.getElementById?.('midiDevicesView'), routes: nativeMidiRoutes,
+  const nativeHost = document.getElementById?.('procgenNativeMidiHost') || document.getElementById?.('midiDevicesView');
+  if (nativeHost) nativeMidiView = createNativeMidiDisclosure({ document, container: nativeHost, routes: nativeMidiRoutes,
     getLanes: () => project.procgen.lanes, getSelectedLaneId: () => state.laneId, onStatus: status,
     onAssign(laneId, route) { const result = dispatch({ type: 'procgen/lane', laneId, patch: { outputId: route.outputId, channel: route.channel + 1, ...(route.reconnectIntent ? { nativeRouteIntent: route.reconnectIntent } : procgenLane(project.procgen.lanes, laneId)?.outputId !== route.outputId ? { nativeRouteIntent: null } : {}) } }); if (result === false) throw new Error('Finish the current operation before changing lane routes'); },
     onSaveOrgan(laneId, organ) { const result = dispatch({ type: 'procgen/lane', laneId, patch: { organ, ...(organ.routeMode === 'primary' ? { piano: null, orchestral: null, percussion: null, externalPercussion: false } : {}) } }); if (result === false) throw new Error('Finish the current operation before changing organ/rotary policy'); },

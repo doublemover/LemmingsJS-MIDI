@@ -542,8 +542,6 @@
         "js/decorations/NeonCabaretPack.js",
         "js/decorations/NeonCabaretTheme.js",
         "js/decorations/OldVegasPack.js",
-        "js/editor/EditorAssetCache.js",
-        "js/editor/StyleRegistry.js",
         "js/game/Game.js",
         "js/game/GameConfig.js",
         "js/game/GameDisplay.js",
@@ -611,6 +609,8 @@
         "js/level/MapObject.js",
         "js/level/ObjectImageInfo.js",
         "js/level/ObjectManager.js",
+        "js/level/StyleAssetCache.js",
+        "js/level/StyleRegistry.js",
         "js/level/Trigger.js",
         "js/level/TriggerManager.js",
         "js/level/TriggerTypes.js",
@@ -763,7 +763,7 @@
         "js/util/performanceInstrumentation.js"
       ],
       "fileCount": 608,
-      "sha256": "a82ef81f56f73a34cf041a27821b7c85798d29947ffb6e9eb225b3d05a0335ab",
+      "sha256": "06f19d2db35475d339442dfc02eb6bd44c7631f24bea04fb5336a1d8277f465e",
       "inventoryScope": "first-party-artifact"
     },
     {
@@ -819,6 +819,7 @@
         "js/app/midi-ui/NativeMidiCaptureView.js",
         "js/app/midi-ui/NativeMidiConnectionView.js",
         "js/app/midi-ui/NativeMidiDeviceStateView.js",
+        "js/app/midi-ui/NativeMidiDisclosure.js",
         "js/app/midi-ui/NativeMidiEndpointView.js",
         "js/app/midi-ui/NativeMidiOrganView.js",
         "js/app/midi-ui/NativeMidiParameterView.js",
@@ -893,8 +894,8 @@
         "scripts/native-midi/NativeMidiBridgeServer.js",
         "scripts/native-midi/NativeMidiProcess.js"
       ],
-      "fileCount": 77,
-      "sha256": "0f50c7fb8c6fd8091ff816c226a91ac6d1a3ba8e5a09ae1172ef9532f9e1c750",
+      "fileCount": 78,
+      "sha256": "ce43d5439ebd92998c6e59b7d61d5e13d56360f943978a4225c1ff0b532c986f",
       "inventoryScope": "first-party-artifact"
     },
     {
@@ -1297,8 +1298,6 @@
         "js/decorations/NeonCabaretPack.js",
         "js/decorations/NeonCabaretTheme.js",
         "js/decorations/OldVegasPack.js",
-        "js/editor/EditorAssetCache.js",
-        "js/editor/StyleRegistry.js",
         "js/game/Game.js",
         "js/game/GameConfig.js",
         "js/game/GameDisplay.js",
@@ -1366,6 +1365,8 @@
         "js/level/MapObject.js",
         "js/level/ObjectImageInfo.js",
         "js/level/ObjectManager.js",
+        "js/level/StyleAssetCache.js",
+        "js/level/StyleRegistry.js",
         "js/level/Trigger.js",
         "js/level/TriggerManager.js",
         "js/level/TriggerTypes.js",
@@ -1552,7 +1553,7 @@
         "js/util/performanceInstrumentation.js"
       ],
       "fileCount": 642,
-      "sha256": "55c07a51b619ccd0828535068ecf45788e66a3e41a8445ebd1359ad3aeece01c",
+      "sha256": "d7ac25b4fe80d8664311e8d0f623eeb9c80a5cb14585c4c1ab552be37945d548",
       "inventoryScope": "first-party-artifact"
     },
     {
@@ -1971,8 +1972,6 @@
         "js/decorations/NeonCabaretPack.js",
         "js/decorations/NeonCabaretTheme.js",
         "js/decorations/OldVegasPack.js",
-        "js/editor/EditorAssetCache.js",
-        "js/editor/StyleRegistry.js",
         "js/game/Game.js",
         "js/game/GameConfig.js",
         "js/game/GameDisplay.js",
@@ -2040,6 +2039,8 @@
         "js/level/MapObject.js",
         "js/level/ObjectImageInfo.js",
         "js/level/ObjectManager.js",
+        "js/level/StyleAssetCache.js",
+        "js/level/StyleRegistry.js",
         "js/level/Trigger.js",
         "js/level/TriggerManager.js",
         "js/level/TriggerTypes.js",
@@ -2189,7 +2190,7 @@
         "js/util/performanceInstrumentation.js"
       ],
       "fileCount": 620,
-      "sha256": "9693196a90c3494d103547e6c9cc8e643febf4694c0f4c1502f3ef2b88921c4e",
+      "sha256": "b225160afc1d2751a65f5123cf9ffb981b166ceb9afd57a055b4c41a0474fe32",
       "inventoryScope": "first-party-artifact"
     },
     {
@@ -2758,8 +2759,6 @@
         "js/decorations/NeonCabaretPack.js",
         "js/decorations/NeonCabaretTheme.js",
         "js/decorations/OldVegasPack.js",
-        "js/editor/EditorAssetCache.js",
-        "js/editor/StyleRegistry.js",
         "js/game/Game.js",
         "js/game/GameConfig.js",
         "js/game/GameDisplay.js",
@@ -2827,6 +2826,8 @@
         "js/level/MapObject.js",
         "js/level/ObjectImageInfo.js",
         "js/level/ObjectManager.js",
+        "js/level/StyleAssetCache.js",
+        "js/level/StyleRegistry.js",
         "js/level/Trigger.js",
         "js/level/TriggerManager.js",
         "js/level/TriggerTypes.js",
@@ -2987,7 +2988,7 @@
         "js/util/performanceInstrumentation.js"
       ],
       "fileCount": 694,
-      "sha256": "3fef2ee6c7fb569bf803c8f691ad4699761d9122ca81afd616844733030fe7cc",
+      "sha256": "3e545bc14f65d4736b72bfc6f2e280a32c1b01e888d1fda26ac41bb4340b3eea",
       "inventoryScope": "first-party-artifact"
     }
   ]

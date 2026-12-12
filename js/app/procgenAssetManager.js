@@ -1,4 +1,4 @@
-import { EditorAssetCache } from '../editor/EditorAssetCache.js';
+import { StyleAssetCache } from '../level/StyleAssetCache.js';
 import { TriggerTypes } from '../level/TriggerTypes.js';
 
 const hazardTriggerIds = new Set([
@@ -56,7 +56,7 @@ class ProcgenAssetManager {
     this.config = config || null;
     this.fileProvider = fileProvider || null;
     this.random = typeof random === 'function' ? random : Math.random;
-    this.cache = new EditorAssetCache();
+    this.cache = new StyleAssetCache();
     this.assets = null;
 
     this.terrainPieces = [];

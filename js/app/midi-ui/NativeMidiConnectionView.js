@@ -11,10 +11,10 @@ import { createNativeMidiPatchView } from './NativeMidiPatchView.js';
 import { createNativeMidiPropertyView } from './NativeMidiPropertyView.js';
 
 const element = (document, tag, text, className) => { const node = document.createElement(tag); if (text) node.textContent = text; if (className) node.className = className; return node; };
-export function createNativeMidiConnectionView({ document, container, routes, getLanes, getSelectedLaneId, onAssign, onAssignMany, onRequestPatch, onBindPatch, onSaveParameterMappings, onSavePercussion, onSaveArticulation, onSavePiano, onSavePianoControls, onSaveOrgan, onSaveOrganControls, onSaveScoreContext, onStatus = () => {} }) {
+export function createNativeMidiConnectionView({ document, container, disclosure = null, routes, getLanes, getSelectedLaneId, onAssign, onAssignMany, onRequestPatch, onBindPatch, onSaveParameterMappings, onSavePercussion, onSaveArticulation, onSavePiano, onSavePianoControls, onSaveOrgan, onSaveOrganControls, onSaveScoreContext, onStatus = () => {} }) {
   if (!container) return { render() {}, dispose() {} };
-  const root = element(document, 'details', '', 'midi-preset-panel native-midi-connection'); root.id = 'midiNativeConnection';
-  root.append(element(document, 'summary', 'Native MIDI / DAW'));
+  const root = disclosure || element(document, 'details', '', 'midi-preset-panel native-midi-connection'); root.id = 'midiNativeConnection';
+  if (!disclosure) root.append(element(document, 'summary', 'Native MIDI / DAW'));
   root.append(element(document, 'p', 'Pair the optional companion to use native UMP devices or publish a performance source for a DAW. Each connection is explicitly granted.', 'midi-help'));
   const controls = element(document, 'div', '', 'midi-control-group'), routeControls = element(document, 'div', '', 'midi-control-group');
   const removers = [], buttons = [], bindEvent = (node, type, handler) => { node.addEventListener(type, handler); removers.push(() => node.removeEventListener(type, handler)); };
@@ -211,7 +211,7 @@ export function createNativeMidiConnectionView({ document, container, routes, ge
   const ciStatus = element(document, 'output', '', 'midi-status'); ciStatus.setAttribute('role', 'status'); ciStatus.setAttribute('aria-live', 'polite');
   const reportStatus = element(document, 'output', '', 'midi-status'), reportValues = element(document, 'div'); reportStatus.setAttribute('role', 'status'); reportStatus.setAttribute('aria-live', 'polite');
   const profileStatus = element(document, 'output', '', 'midi-status'); profileStatus.setAttribute('role', 'status'); profileStatus.setAttribute('aria-live', 'polite');
-  root.append(controls, networkStatus, routeControls, status, inputStatus, ciStatus, profileStatus, reportStatus, reportValues, message, details); container.append(root);
+  root.append(controls, networkStatus, routeControls, status, inputStatus, ciStatus, profileStatus, reportStatus, reportValues, message, details); if (!disclosure) container.append(root);
   const endpointView = createNativeMidiEndpointView({ document, container: root, routes, getOutputGrant: () => Number(active.value) || null, onStatus });
   const propertyView = createNativeMidiPropertyView({ document, container: root, routes, getCiSession: ensureCi, getPeerMuid: () => ciPeer.value ? Number(ciPeer.value) : null, onStatus });
   const patchView = createNativeMidiPatchView({ document, container: root, routes, getCiSession: ensureCi, getPeerMuid: () => ciPeer.value ? Number(ciPeer.value) : null, getLaneId: () => lane.value,

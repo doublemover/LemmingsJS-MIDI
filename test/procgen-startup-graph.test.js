@@ -20,7 +20,11 @@ describe('ProcGen resource entry and optional runtime graph', function() {
       }
     }
     for (const name of ['js/app/bootstrap.js', 'js/game/GameView.js', 'js/game/game-view/GameViewCore.js', 'js/editor/EditorLevelLoader.js', 'js/editor/EditorSession.js', 'js/app/e2eHarness.js']) expect(files.has(name), name).to.equal(false);
-    expect([...files].filter(name => name.startsWith('js/app/e2e/'))).to.deep.equal([]);
+    expect([...files].filter(name => name.startsWith('js/app/e2e/') || name.startsWith('js/editor/'))).to.deep.equal([]);
+    for (const tool of ['PhysicalDomainEditor', 'PhysicalFeedbackView', 'PhysicalAuthoringView', 'PhysicalJunctionView',
+      'ReleaseGestureView', 'AcousticFieldEditor', 'SoundSeedLabView', 'NativeMidiConnectionView', 'CausalTakeAudioRenderView', 'SympatheticMapView']) {
+      expect([...files].some(path => path.endsWith('/' + tool + '.js')), tool).to.equal(false);
+    }
     expect(files.has('js/app/procgen/ProcgenResourceFactory.js')).to.equal(true);
     expect(files.has('js/game/GameFactory.js')).to.equal(true);
     for (const name of ['RectangularMembraneView', 'SpectralFreezeView', 'TravelColorationView', 'CrossExcitationView', 'QuarryEchoView', 'SoundContentLibrary', 'ShapeFoundryView']) expect(files.has('js/app/midi-ui/' + name + '.js'), name).to.equal(false);

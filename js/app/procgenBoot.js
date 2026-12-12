@@ -21,8 +21,8 @@ import { createProcgenRetirementScope, afterProcgenRetirement, retireProcgenWorl
 import { createResourceBudget } from './resources/ResourceBudget.js';
 import { createProcgenResourceFactory, settleProcgenCollection, ownProcgenResources } from './procgen/ProcgenResourceFactory.js';
 import { GameTypes } from '../game/GameTypes.js';
-import { EditorLevel } from '../editor/EditorLevel.js';
-import { getStyle, getStyleNames } from '../editor/StyleRegistry.js';
+import { LevelDocument } from '../level/LevelDocument.js';
+import { getStyle, getStyleNames } from '../level/StyleRegistry.js';
 import { ProcgenController } from './procgenController.js';
 import { ProcgenAssetManager } from './procgenAssetManager.js';
 import { ProcgenTerrainStamper } from './procgenTerrainStamper.js';
@@ -374,7 +374,7 @@ const buildProcgenControllerOptions = (params, baseOptions = {}) => {
 };
 
 const buildProcgenEditorLevel = (styleName) => {
-  const level = new EditorLevel();
+  const level = new LevelDocument();
   level.setHeader('TITLE', 'Procgen');
   level.setHeader('STYLE', styleName);
   level.setHeader('WIDTH', PROCGEN_LEVEL_WIDTH);
