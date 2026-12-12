@@ -1,3 +1,4 @@
+import { createSwarmReducer } from '../../js/app/procgen/workstation/physical/SwarmReducer.js';
 import { fixedSourceBank } from './fixed-source-bank-fixture.js';
 import { expect } from 'chai';
 import { OwnedGranularKernel as RealGranularKernel, OwnedGranularSource as RealGranularSource, GRANULAR_WIDTH, granularSourceBytes } from '../../js/app/midi-ui/worklet/OwnedGranularProcessor.js';
@@ -17,6 +18,39 @@ const begin = (rate = 48000, seed = 193, spread = 0.2) => {
   command.set([1, 0, 1, BEGIN, 0, 1, 220, 0.5, 1, 0, 0, 0, 1, 240, 0, 0, rate * 4, 1, seed, 0.2, 48, 100, 1, spread, 0, rate, 0, 0, 1, 0, 0, 220, 1]); return command;
 };
 describe('owned deterministic granular source', () => {
+  it('maps 1,024 synthetic contact intents into eight deterministic clouds and clears every freeze on generation replacement',()=>{
+    const rate=48000, actors=Array.from({length:1024},(_,actorId)=>({actorId,laneId:actorId%8,x:actorId%128,y:0,action:'walking',birthCohortId:'c-'+(actorId%8)}));
+    const batch={version:1,worldId:'grain',generation:1,batchId:'contacts',tick:1,sourceTimeMs:60,tickDurationMs:60,
+      completeness:{status:'complete',dropped:0},snapshot:{actors,revision:1},facts:[]};
+    const intents=actors.flatMap(({actorId,laneId})=>['begin','end'].map(kind=>({version:1,kind,worldId:'grain',generation:1,batchId:'contacts',
+      intentId:kind+'-'+actorId,voiceId:'actor-'+actorId,onsetId:'onset-'+actorId,actorId,laneId,role:'texture',route:'local',mappingId:'strikes',
+      physicalSourceKind:'ContactResolved',sourceEventIds:['event-'+actorId],scoreTime:{simTick:1,subTick:0},pitch:{cents:5700,referenceHz:440},
+      expression:{},velocity01:0.6,...(kind==='end'?{terminationReason:'one-shot'}:{})})));
+    const reduce=rows=>{
+      const reducer=createSwarmReducer();reducer.configure({version:1,representation:'densityCloud',groupBy:['cohort'],maxVoices:8,windowInSimTime:54});
+      const result=reducer.reduce(batch,rows);
+      expect(result.summary).to.include({mode:'densityCloud',requestedEventCount:1024,representedEventCount:1024});
+      return result.intents.filter(row=>row.kind==='begin');
+    };
+    const groups=reduce(intents);
+    expect(reduce(intents.slice().reverse())).to.deep.equal(groups);expect(groups).to.have.length(8);
+    const source=new OwnedGranularSource(rate,pcm(),8);
+    for(const [i,group] of groups.entries()){
+      expect(group.swarm.sourceCount).to.equal(128);
+      const command=begin(rate,31+i);command[26]=1;command[20]=Math.min(48,group.swarm.sourceCount);
+      expect(source.begin(i,220,command,0)).to.equal(1);
+    }
+    for(let frame=0;frame<12000;frame++)for(let i=0;i<groups.length;i++)source.sample(i,220,frame);
+    const started=source.inspect();expect(started.activeGrains).to.be.within(8,128);
+    expect(started.clouds.every(c=>c.freezeMode==='source-position-hold')).to.equal(true);
+    for(let i=0;i<8;i++){
+      source.retire(i);
+      const command=begin(rate,131+i);command[17]=2;command[19]=0.75;
+      expect(source.begin(i,220,command,12000)).to.equal(1);
+    }
+    expect(source.inspect().activeGrains).to.equal(0);
+    expect(source.inspect().clouds.every(c=>c.freezeMode==='none' && c.generation===2 && c.sourcePosition01===0.75)).to.equal(true);
+  });
   it('keeps grain selection and PCM invariant across render block sizes with bounded preallocated storage', () => {
     const render = size => {
       const kernel = new OwnedGranularKernel(48000, pcm()), command = begin(); kernel.accept(command, 1, 1); const output = new Float32Array(12000);
