@@ -16,14 +16,15 @@ const expressionFor = value => {
       value.pan01 != null && !bounded(value.pan01, -1, 1)) throw new Error('Choose a qualified lowering for unsupported physical note expression.');
   return value;
 };
-/** @typedef {{channels?: number[], ppq?: number, bendRangeSemitones?: number, program?: number, epoch?: string, origin?: {epoch: string, simTick: number, subTick?: number}, end?: {epoch: string, simTick: number, subTick?: number}}} PhysicalMidiOptions */
+/** @typedef {{deriveBoundary?: boolean, channels?: number[], ppq?: number, bendRangeSemitones?: number, program?: number, epoch?: string, origin?: {epoch: string, simTick: number, subTick?: number}, end?: {epoch: string, simTick: number, subTick?: number}}} PhysicalMidiOptions */
 /** @param {{revoice?: Record<string, any>, options?: PhysicalMidiOptions}} input
  * @param {{signal?: AbortSignal, current?: () => boolean, estimatedPeakBytes?: number, onProgress?: (progress: any) => void, yieldControl?: () => Promise<unknown>}} [controls] */
 export async function encodePhysicalTakeMidi({ revoice, options = {} } = {}, { signal, current = () => true, estimatedPeakBytes,
   onProgress = () => {}, yieldControl = () => new Promise(resolve => setTimeout(resolve, 0)) } = {}) {
   const intents = revoice?.intents, channels = options.channels ?? defaultChannels, ppq = options.ppq ?? 960, bendRange = options.bendRangeSemitones ?? 2, program = options.program ?? 0;
   if (revoice?.version !== 1 || revoice.operation !== 'sound-only-revoice' || !text(revoice.takeId) || !natural(revoice.takeRevision) || !/^[a-f0-9]{64}$/.test(revoice.sourceCanonicalHash) ||
-      Object.keys(options).some(key => !['channels', 'ppq', 'bendRangeSemitones', 'program', 'epoch', 'origin', 'end'].includes(key)) || options.epoch != null && !text(options.epoch) || !Array.isArray(intents) || intents.length > 8192 || revoice.intentCount !== intents.length || revoice.nextSequence != null ||
+      options.deriveBoundary != null && typeof options.deriveBoundary !== 'boolean' || options.deriveBoundary && (!options.origin || !options.end) ||
+      Object.keys(options).some(key => !['deriveBoundary', 'channels', 'ppq', 'bendRangeSemitones', 'program', 'epoch', 'origin', 'end'].includes(key)) || options.epoch != null && !text(options.epoch) || !Array.isArray(intents) || intents.length > 8192 || revoice.intentCount !== intents.length || revoice.nextSequence != null ||
       revoice.coverage?.status !== 'known-covered' || revoice.boundary?.status !== 'captured-initial-state' || !Array.isArray(revoice.boundary.state?.voices) || revoice.boundary.state.voices.length ||
       !Array.isArray(revoice.finalBoundaryState?.voices) || revoice.finalBoundaryState.voices.length || !['finalized', 'partial'].includes(revoice.sourceState) ||
       !Array.isArray(channels) || !channels.length || channels.length > 15 || new Set(channels).size !== channels.length || channels.some(channel => !Number.isInteger(channel) || channel < 1 || channel > 16 || channel === 10) ||
@@ -36,7 +37,7 @@ export async function encodePhysicalTakeMidi({ revoice, options = {} } = {}, { s
   const selection = await selectPhysicalMidiEpoch(revoice, options.epoch, { signal, current, yieldControl });
   const { saved, selected: epoch } = selection;
   const origin = options.origin ?? selection.origin, end = options.end ?? selection.end;
-  const crop = selectPhysicalMidiCrop(revoice, selection, origin, end), { sourceOrdinals } = crop;
+  const crop = selectPhysicalMidiCrop(revoice, selection, origin, end, options.deriveBoundary), { sourceOrdinals } = crop;
   const sourceTime = { version: 1, domain: 'simulation-tick', ordering: 'canonical-intent-order', clock: saved, origin, end };
   const events = [], active = new Map(), seen = new Set(), free = [...channels].sort((a, b) => a - b), initialized = new Set();
   const losses = { velocity7bit: 0, minimumNonzeroVelocity: 0, pressure7bit: 0, pan7bit: 0, pitch14bit: 0, maximumVelocityError: 0, maximumPressureError: 0, maximumPanError: 0, maximumPitchErrorCents: 0,
@@ -54,12 +55,17 @@ export async function encodePhysicalTakeMidi({ revoice, options = {} } = {}, { s
     const encoded = Math.round(64 + value * (value < 0 ? 64 : 63)), decoded = (encoded - 64) / (encoded < 64 ? 64 : 63), error = Math.abs(value - decoded);
     if (error) losses.pan7bit++; losses.maximumPanError = Math.max(losses.maximumPanError, error); return encoded;
   };
-  for (const index of sourceOrdinals) {
-    const intent = intents[index];
-    if (intent?.version !== 1 || !['begin', 'update', 'end'].includes(intent.kind) || !text(intent.intentId) || seen.has(intent.intentId) || !text(intent.voiceId) ||
+  // A derived pickup is the retained onset at the crop origin with the last
+  // captured pitch and expression. Never write it back into the source take.
+  const sequenceLength = crop.pickups.length + sourceOrdinals.length + crop.releases.length;
+  for (let index = 0; index < sequenceLength; index++) {
+    const at = index - crop.pickups.length;
+    const derived = at < 0 || at >= sourceOrdinals.length;
+    const intent = at < 0 ? crop.pickups[index] : at < sourceOrdinals.length ? intents[sourceOrdinals[at]] : crop.releases[at - sourceOrdinals.length];
+    if (intent?.version !== 1 || !['begin', 'update', 'end'].includes(intent.kind) || !text(intent.intentId) || !derived && seen.has(intent.intentId) || !text(intent.voiceId) ||
         !text(intent.worldId) || intent.worldId !== saved.worldId || !natural(intent.generation) || intent.scoreTime?.epoch !== epoch.epoch ||
         intent.route === 'prepared-body' || intent.causalSequence != null && !natural(intent.causalSequence)) throw new Error('Physical MIDI intent identity, clock or source route is unsupported.');
-    seen.add(intent.intentId); if (intent.causalSequence == null) losses.sourceIntentsWithoutFactSequence++;
+    if (!derived) seen.add(intent.intentId); if (!derived && intent.causalSequence == null) losses.sourceIntentsWithoutFactSequence++;
     const key = JSON.stringify([intent.worldId, intent.generation, intent.voiceId]), expression = expressionFor(intent.expression ?? {});
     let voice = active.get(key);
     if (intent.kind === 'begin') {
@@ -96,7 +102,7 @@ export async function encodePhysicalTakeMidi({ revoice, options = {} } = {}, { s
         emit([0x90 | status, voice.note, velocity], intent, index);
       } else updates++;
     }
-    if (index % 128 === 127) await pulse(index + 1);
+    if (index % 128 === 127) await pulse(Math.min(index + 1, intents.length));
   }
   if (active.size) throw new Error('Physical MIDI capture ends with open semantic voices; no releases were invented.');
   guard();
@@ -105,8 +111,11 @@ export async function encodePhysicalTakeMidi({ revoice, options = {} } = {}, { s
     channels: [...channels], program, bendRangeSemitones: bendRange, capacity: channels.length, capacityPolicy: 'reject-no-steal-no-merge', peakVoices, begins, updates, ends, losses };
   const manifest = { schema: 'procgen-physical-take-midi/v1', takeId: revoice.takeId, takeRevision: revoice.takeRevision, sourceCanonicalHash: revoice.sourceCanonicalHash,
     epochSelection: { epoch: epoch.epoch, ordinal: selection.choices.indexOf(epoch) + 1, available: selection.choices.length, selectedIntents: selection.sourceOrdinals.length, excludedIntents: intents.length - selection.sourceOrdinals.length, boundaryPolicy: 'retained-closed-no-crossing-notes' },
-    cropSelection: { selectedIntents: sourceOrdinals.length, excludedIntents: crop.excludedIntents, boundaryPolicy: 'inclusive-closed-no-crossing-notes' },
-    sourceComplete: revoice.sourceComplete === true, noteBoundaries: 'retained-closed-no-derived-pickups-or-releases', timing: timed.report, lowering };
+    cropSelection: { selectedIntents: sourceOrdinals.length, excludedIntents: crop.excludedIntents,
+      boundaryPolicy: options.deriveBoundary ? 'inclusive-derived-playable' : 'inclusive-closed-no-crossing-notes' },
+    ...(options.deriveBoundary ? { derivedBoundary: { pickups: crop.pickups.length, releases: crop.releases.length,
+      state: 'captured-pitch-expression-and-velocity', loss: 'new-attacks-and-terminal-releases-no-original-envelope-or-receiver-state' } } : {}),
+    sourceComplete: revoice.sourceComplete === true, noteBoundaries: options.deriveBoundary ? 'explicit-derived-playable-crop' : 'retained-closed-no-derived-pickups-or-releases', timing: timed.report, lowering };
   const payload = new TextEncoder().encode(JSON.stringify(manifest)); if (payload.length > 4096) throw new RangeError('Physical MIDI manifest exceeds4KiB.');
   const rows = [{ tick: 0, data: smfTempo(timed.bpm) }, { tick: 0, data: [0xff, 1, ...smfVariable(payload.length), ...payload] }];
   for (let index = 0; index < timed.events.length; index++) {

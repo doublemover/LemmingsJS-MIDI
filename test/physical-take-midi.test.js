@@ -135,6 +135,34 @@ describe('captured physical take MIDI1 projection', () => {
     const exact = await encodePhysicalTakeMidi({ revoice: f.revoice, options: { origin: { epoch, simTick: 10 }, end: { epoch, simTick: 18 } } }, controls);
     expect(exact.manifest.lowering).to.include({ begins: 3, ends: 3 });
   });
+  it('derives independent pickups with the last pre-cut expression and ends both voices without changing the take', async () => {
+    const { revoice, clock } = fixture(), epoch = clock.snapshot().timeline.currentEpoch, original = structuredClone(revoice);
+    const options = { deriveBoundary: true, origin: { epoch, simTick: 13 }, end: { epoch, simTick: 14 } };
+    const { bytes, manifest } = await encodePhysicalTakeMidi({ revoice, options }, controls);
+    expect(manifest.derivedBoundary).to.include({ pickups: 2, releases: 2 });
+    expect(manifest.cropSelection).to.include({ selectedIntents: 2, boundaryPolicy: 'inclusive-derived-playable' });
+    expect(manifest.lowering).to.include({ peakVoices: 2, begins: 3, ends: 3 });
+    const raw = Array.from(new JZZ.MIDI.SMF(bytes)[0]), notes = raw.filter(m => (m[0] & 0xf0) === 0x90);
+    expect(notes.map(m => m.tt)).to.deep.equal([0, 0, manifest.timing.endTick]);
+    expect(notes[0][0]).not.to.equal(notes[1][0]);
+    expect(raw.some(m => m.tt === 0 && m[0] === 0xd0 && m[1] === Math.round(0.345 * 127))).to.equal(true);
+    expect(raw.some(m => m.tt === 0 && m[0] === 0xb0 && m[1] === 10 && m[2] === 32)).to.equal(true);
+    expect(raw.filter(m => (m[0] & 0xf0) === 0x80).map(m => m.tt)).to.deep.equal(Array(3).fill(manifest.timing.endTick));
+    expect(revoice).to.deep.equal(original);
+    await reject(encodePhysicalTakeMidi({ revoice, options: { ...options, channels: [1] } }, controls), 'capacity');
+    await reject(encodePhysicalTakeMidi({ revoice, options: { deriveBoundary: true } }, controls));
+    revoice.boundary.state.voices = [{ voiceId: 'unknown' }];
+    await reject(encodePhysicalTakeMidi({ revoice, options }, controls), 'empty note boundaries');
+  });
+  it('derives pickups and releases for an interval containing no source changes and retains no unrelated events', async () => {
+    const { revoice, clock } = fixture(), epoch = clock.snapshot().timeline.currentEpoch;
+    const options = { deriveBoundary: true, origin: { epoch, simTick: 10, subTick: 0.25 }, end: { epoch, simTick: 11 } };
+    const { bytes, manifest } = await encodePhysicalTakeMidi({ revoice, options }, controls);
+    expect(manifest.derivedBoundary).to.include({ pickups: 2, releases: 2 });
+    expect(manifest.cropSelection.selectedIntents).to.equal(0);
+    expect(parseSmf(bytes).filter(row => (row.status & 0xf0) === 0x90).map(row => row.tick)).to.deep.equal([0, 0]);
+    expect(manifest.timing.endTick).to.be.greaterThan(0);
+  });
   it('cancels between bounded lowering slices without a published byte file', async () => {
     const f = fixture(), intents = [];
     for (let index = 0; index < 128; index++) intents.push(f.intent('begin', 10, 'voice-' + index), f.intent('end', 10, 'voice-' + index));

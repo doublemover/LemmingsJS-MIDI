@@ -498,8 +498,15 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
     input.type = 'number'; input.min = '0'; input.step = '1'; input.disabled = true; input.setAttribute('aria-label', label);
     const wrapper = node('label', label + ' '); wrapper.append(input); physicalMidiCropFields.append(wrapper);
   }
-  on(physicalMidiCrop, 'change', () => { physicalMidiOrigin.disabled = physicalMidiEnd.disabled = !physicalMidiCrop.checked; });
-  physicalMidiChoices.append(physicalMidiLabel, physicalMidiCropFields, node('p', 'Revoice the selected finished take using captured physical timing and one melodic program. Uses up to fifteen independent channels; timbre and expression resolution change. Select one captured clock epoch with covered, closed note boundaries. Optional start/end ticks include both boundaries and retain selected silence. Notes crossing either cut refuse export. The file includes a lowering report.'));
+  const deriveMidiCrop = node('input'), deriveLabel = node('label', 'Derive pickups and releases at crop boundaries ');
+  deriveMidiCrop.type = 'checkbox'; deriveMidiCrop.disabled = true; deriveLabel.append(deriveMidiCrop); physicalMidiCropFields.append(deriveLabel);
+  const syncMidiCrop = preparing => {
+    physicalMidiCrop.disabled = preparing;
+    physicalMidiOrigin.disabled = physicalMidiEnd.disabled = deriveMidiCrop.disabled = preparing || !physicalMidiCrop.checked;
+  };
+  on(physicalMidiCrop, 'change', () => { deriveMidiCrop.checked = false; syncMidiCrop(false); });
+  for (const field of [physicalMidiOrigin, physicalMidiEnd]) on(field, 'input', () => { deriveMidiCrop.checked = false; });
+  physicalMidiChoices.append(physicalMidiLabel, physicalMidiCropFields, node('p', 'Revoice the selected finished take using captured physical timing and one melodic program. Uses up to fifteen independent channels; timbre and expression resolution change. Select one captured clock epoch with covered, closed note boundaries. Optional start/end ticks include both boundaries and retain selected silence. By default, a held note crossing either cut blocks export. Choose derived pickups and releases to restart those notes with captured pitch and expression. Their original envelopes cannot be restored. The file lists the added attacks and releases.'));
   const exportDesk = node('details', null, 'studio-export-desk'); exportDesk.setAttribute('aria-label', 'Prepared export'); exportDesk.hidden = true;
   const exportSummary = node('summary', 'No prepared file');
   const exportDetails = node('output', 'Choose Export or MIDI to prepare a file.', 'studio-export-details');
@@ -552,7 +559,7 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
     inMenu('Project', clipExportChoices), inMenu('Project', button('MIDI2 Clip', () => handlers.exportMidi?.({ format: 'ump', sourceLayer: 'authored-intent', placement: midiExportPlacement.value, tempoSource: clipExportTempo.value }), 'Export original authored UMP intent for one recorded output connection')),
     inMenu('Project', button('Inspect Clip', () => inspectClipInput.click(), 'Validate an imported Clip as data; setup and notes are never sent')),
     inMenu('Project', physicalMidiChoices), inMenu('Project', button('Physical take MIDI1', () => handlers.exportPhysicalTakeMidi?.({ program: Number(physicalMidiProgram.value) - 1,
-      ...(physicalMidiCrop.checked ? { originTick: physicalMidiOrigin.value === '' ? NaN : Number(physicalMidiOrigin.value), endTick: physicalMidiEnd.value === '' ? NaN : Number(physicalMidiEnd.value) } : {}) }), 'Prepare a new MIDI1 revoice from the selected finished physical take; preserve captured source timing')),
+      ...(physicalMidiCrop.checked ? { ...(deriveMidiCrop.checked ? { deriveBoundary: true } : {}), originTick: physicalMidiOrigin.value === '' ? NaN : Number(physicalMidiOrigin.value), endTick: physicalMidiEnd.value === '' ? NaN : Number(physicalMidiEnd.value) } : {}) }), 'Prepare a new MIDI1 revoice from the selected finished physical take; preserve captured source timing')),
     inMenu('World tools', button('Physical authoring…', () => handlers.openPhysicalAuthoring?.(), 'Preview and safely apply terrain or pinned fragments with whole-world Undo')),
     inMenu('World tools', button('Release…', () => handlers.openReleaseGestures?.(), 'Perform finite, phased or physically clock-locked cohort releases')),
     inMenu('World tools', button('Acoustic fields…', () => handlers.openAcousticFields?.(), 'Paint world acoustic regions and edit the independent audio listener')),
@@ -1916,7 +1923,7 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
         exportRouteNext.textContent = scope === 'clock-epoch' ? 'Next clock epochs' : 'Next recorded outputs';
         exportRouteFilter.setAttribute('aria-label', scope === 'clock-epoch' ? 'Find captured clock epoch' : 'Find recorded MIDI output');
         exportRouteFilter.placeholder = scope === 'clock-epoch' ? 'Find captured clock epoch' : 'Find recorded MIDI output';
-        exportRouteHelp.textContent = scope === 'clock-epoch' ? 'One file uses one captured score origin. The worker checks retained note boundaries; crossing notes refuse the cut instead of creating pickups or releases.' : (evidence === 'api-accepted' ? 'Recorded output accepted by MIDI APIs.' : 'Authored MIDI intent; no receiver submission is claimed.') +
+        exportRouteHelp.textContent = scope === 'clock-epoch' ? 'One file uses one captured score origin. Only closed clock epochs are eligible. Pickups and releases within an epoch require an explicit derived crop.' : (evidence === 'api-accepted' ? 'Recorded output accepted by MIDI APIs.' : 'Authored MIDI intent; no receiver submission is claimed.') +
           ' Files keep known output connections and route revisions separate. Unrecorded connection identity remains unverified. Import each file onto its corresponding output; original channel numbers are retained.';
         paintExportRoutes(); exportRouteFilter.focus({ preventScroll: true });
       });
@@ -1925,6 +1932,8 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
       const ready = !!artifact?.retained && Date.now() < artifact.expiresAt;
       const writing = ['writing', 'selecting'].includes(delivery?.state);
       midiExportSource.disabled = midiExportPlacement.disabled = clipExportTempo.disabled = physicalMidiProgram.disabled = !!preparation;
+      syncMidiCrop(!!preparation);
+      if (preparation) deriveMidiCrop.checked = false;
       saveClipManifest.disabled = !manifest?.retained || Date.now() >= manifest.expiresAt || !!preparation;
       exportDesk.hidden = !preparation && !artifact?.retained && !delivery?.errorKind && !['writing', 'failed', 'interrupted', 'canceled'].includes(delivery?.state);
       retryExport.disabled = !ready || writing || !artifact.deliveryModes?.includes('anchor');

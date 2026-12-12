@@ -49,6 +49,16 @@ test('native physical MIDI retains captured tempo and speed changes, nominal Ste
   await expect.poll(() => page.evaluate(() => window.__PROCGEN_STUDIO__.getExportState().preparation)).toBeNull();
   const after = await page.evaluate(() => ({ artifact: window.__PROCGEN_STUDIO__.getExportState().artifact.artifactId, project: JSON.stringify(window.__PROCGEN_STUDIO__.getProject()), tick: window.__PROCGEN_LANES__.world.tickIndex }));
   expect(after.artifact).toBe(previous); expect(after.project).toBe(actual.project); expect(after.tick).toBe(actual.tick);
+  const derive = page.getByRole('checkbox', { name: 'Derive pickups and releases at crop boundaries', includeHidden: true });
+  await revealWorkstationControl(page, derive); await expect(derive).not.toBeChecked();
+  await derive.check();
+  const playable = await downloadActualPhysicalMidi(page);
+  expect(playable.filename).toContain('-derived');
+  expect(playable.manifest.derivedBoundary.pickups).toBeGreaterThan(0);
+  expect(playable.manifest.lowering.begins).toBe(playable.manifest.lowering.ends);
+  expect(playable.manifest.sourceCanonicalHash).toBe(cropped.manifest.sourceCanonicalHash);
+  expect(playable.parsed.some(row => row.tick === 0 && (row.status & 0xf0) === 0x90)).toBe(true);
+  await expect(derive).not.toBeChecked();
   await testInfo.attach('actual-physical-midi-clock-crop', { body: JSON.stringify({ actual, full: checked, cropped: checkedCrop, rejectedCrossingPreserved: after, scope: 'Ordinary unposed actors; native nominal Step and crop controls; public transport changes with controlled actual tick batches; native IndexedDB reopen and dedicated export worker; independent SMF reader. No external receiver or hardware.' }), contentType: 'application/json' });
 });
 

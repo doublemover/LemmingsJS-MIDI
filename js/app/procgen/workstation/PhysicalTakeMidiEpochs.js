@@ -61,7 +61,7 @@ export async function selectPhysicalMidiEpoch(revoice, requestedEpoch, { signal,
     origin: { epoch: selected.epoch, simTick: selected.originTick }, end: { epoch: selected.epoch, simTick: selected.endTick } };
 }
 
-export function selectPhysicalMidiCrop(revoice, selection, origin, end) {
+export function selectPhysicalMidiCrop(revoice, selection, origin, end, deriveBoundary = false) {
   const clock = createProcgenPhysicalScoreClock(); clock.restore(selection.saved);
   const mappedOrigin = clock.map(origin), mappedEnd = clock.map(end), epoch = selection.selected;
   const compare = (a, b) => a.simTick - b.simTick || (a.subTick ?? 0) - (b.subTick ?? 0);
@@ -69,20 +69,34 @@ export function selectPhysicalMidiCrop(revoice, selection, origin, end) {
       compare(origin, selection.origin) < 0 || compare(end, selection.end) > 0 || compare(end, origin) < 0 ||
       [origin, end].some((time, index) => time.beat != null && (!Number.isFinite(time.beat) || Math.abs(time.beat - [mappedOrigin, mappedEnd][index].beat) > 1e-10 * Math.max(1, Math.abs(time.beat)))))
     throw new Error('Physical MIDI crop must be covered by the selected captured clock epoch.');
-  const active = new Set(), sourceOrdinals = [];
+  const active = new Map(), sourceOrdinals = [], pickups = [];
   let entered = false;
+  const enter = () => {
+    if (active.size && !deriveBoundary) throw new Error('A semantic note crosses the selected crop origin; no pickup was invented.');
+    if (active.size > 15) throw new Error('Physical MIDI melodic channel capacity exhausted; no voice was stolen or merged.');
+    for (const voice of active.values()) pickups.push({ ...voice, scoreTime: origin });
+    entered = true;
+  };
   for (const index of selection.sourceOrdinals) {
     const intent = revoice.intents[index], time = intent.scoreTime;
-    if (compare(time, origin) >= 0 && !entered) {
-      if (active.size) throw new Error('A semantic note crosses the selected crop origin; no pickup was invented.');
-      entered = true;
-    }
+    if (!entered && compare(time, origin) >= 0) enter();
     if (compare(time, end) > 0) break;
     const key = JSON.stringify([intent.worldId, intent.generation, intent.voiceId]);
-    if (intent.kind === 'begin') active.add(key);
+    if (intent.kind === 'begin') {
+      active.set(key, intent);
+    }
     else if (intent.kind === 'end') active.delete(key);
+    else if (!entered && deriveBoundary) {
+      const voice = active.get(key);
+      if (!voice || intent.route === 'prepared-body' || intent.expression != null && (typeof intent.expression !== 'object' || Array.isArray(intent.expression)))
+        throw new Error('Unsupported held expression before the selected crop.');
+      active.set(key, { ...voice, pitch: intent.pitch ?? voice.pitch, expression: { ...voice.expression, ...intent.expression } });
+    }
     if (entered) sourceOrdinals.push(index);
   }
-  if (active.size) throw new Error('A semantic note crosses the selected crop boundary; no pickup or release was invented.');
-  return { sourceOrdinals, excludedIntents: selection.sourceOrdinals.length - sourceOrdinals.length };
+  if (!entered) enter();
+  if (active.size && !deriveBoundary) throw new Error('A semantic note crosses the selected crop boundary; no pickup or release was invented.');
+  if (active.size > 15) throw new Error('Physical MIDI melodic channel capacity exhausted; no voice was stolen or merged.');
+  const releases = Array.from(active.values(), voice => ({ ...voice, kind: 'end', expression: {}, scoreTime: end }));
+  return { sourceOrdinals, pickups, releases, excludedIntents: selection.sourceOrdinals.length - sourceOrdinals.length };
 }
