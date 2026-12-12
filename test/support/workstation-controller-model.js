@@ -8,6 +8,11 @@ const gainValue = value => Number.isFinite(value) && value >= 0 && value <= 2;
 export function createControllerReference() {
   const state = { generation: 0, seed: 7, gain: 1, playing: false, undo: [], redo: [], version: 0, savedVersion: -1, documentId: null, revision: 0, name: 'Untitled session', stopRevision: 0, importOwner: null, suspendedBy: null, disposed: false };
   const saves = new Map(), imports = new Map();
+  const midi = { armed: false, owner: null, held: false, incomplete: false, packets: [], physicalDown: false };
+  const stopRecording = () => {
+    if (midi.armed && midi.held) midi.incomplete = true;
+    midi.armed = false;
+  };
   const apply = command => {
     if (!command || typeof command.kind !== 'string') return false;
     if (command.kind === 'settle-save') {
@@ -22,14 +27,14 @@ export function createControllerReference() {
     if (command.kind === 'settle-import') {
       const job = imports.get(command.id); if (!job || job.settled || !['success', 'read-failure', 'malformed', 'restart-refused', 'presentation-error'].includes(command.outcome)) return false;
       job.settled = true; job.accepted = !state.disposed && state.importOwner === command.id && job.generation === state.generation && job.version === state.version && ['success', 'presentation-error'].includes(command.outcome);
-      if (job.accepted) { state.generation++; state.seed = job.seed; state.gain = job.gain; state.undo.length = 0; state.redo.length = 0; state.version++; state.savedVersion = -1; state.documentId = null; state.revision = 0; state.name = job.name; state.playing = false; state.stopRevision++; }
+      if (job.accepted) { stopRecording(); state.generation++; state.seed = job.seed; state.gain = job.gain; state.undo.length = 0; state.redo.length = 0; state.version++; state.savedVersion = -1; state.documentId = null; state.revision = 0; state.name = job.name; state.playing = false; state.stopRevision++; }
       if (state.importOwner === command.id) state.importOwner = null;
       return true;
     }
     if (state.disposed) return false;
     if (['pagehide', 'freeze', 'hide'].includes(command.kind)) {
       if (state.suspendedBy) return false;
-      state.suspendedBy = command.kind; state.playing = false; state.stopRevision++;
+      stopRecording(); state.suspendedBy = command.kind; state.playing = false; state.stopRevision++;
       return true;
     }
     if (state.suspendedBy) {
@@ -37,7 +42,21 @@ export function createControllerReference() {
       if (command.kind === 'return') { state.suspendedBy = null; state.playing = false; return true; }
       if (command.kind !== 'dispose') return false;
     }
-    if (command.kind === 'import') {
+    if (command.kind === 'arm-recording') {
+      if (midi.armed) return false;
+      if (midi.owner == null || midi.owner === state.generation) { midi.owner = state.generation; midi.armed = true; }
+    } else if (command.kind === 'stop-recording') {
+      if (!midi.armed) return false;
+      stopRecording();
+    } else if (command.kind === 'clear-recording') {
+      if (midi.armed || midi.owner == null) return false;
+      midi.owner = null; midi.packets.length = 0; midi.held = midi.incomplete = false;
+    } else if (command.kind === 'input-on' || command.kind === 'input-off') {
+      const down = command.kind === 'input-on';
+      if (down === midi.physicalDown) return false;
+      midi.physicalDown = down;
+      if (midi.armed) { midi.packets.push(down ? [144, 60, 90] : [128, 60, 0]); midi.held = down; }
+    } else if (command.kind === 'import') {
       if (typeof command.id !== 'string' || !command.id || command.id.length > 64 || imports.has(command.id) || [...imports.values()].filter(job => !job.settled).length >= 2 || !Number.isSafeInteger(command.seed) || command.seed < 1 || command.seed > 0xffffffff || !gainValue(command.gain) || typeof command.name !== 'string' || !command.name.trim() || command.name.length > 64) return false;
       imports.set(command.id, { seed: command.seed, gain: command.gain, name: command.name, generation: state.generation, version: state.version, settled: false, accepted: false }); state.importOwner = command.id; state.stopRevision++;
     } else if (command.kind === 'gain') {
@@ -57,12 +76,12 @@ export function createControllerReference() {
     } else if (['new', 'new-refused', 'new-presentation-error'].includes(command.kind)) {
       if (!Number.isSafeInteger(command.seed) || command.seed < 1 || command.seed > 0xffffffff || command.seed === state.seed) return false;
       state.stopRevision++; state.importOwner = null;
-      if (command.kind !== 'new-refused') { state.generation++; state.seed = command.seed; state.gain = 1; state.undo.length = 0; state.redo.length = 0; state.version++; state.savedVersion = -1; state.documentId = null; state.revision = 0; state.name = 'Untitled session'; if (command.kind === 'new-presentation-error') state.playing = false; }
+      if (command.kind !== 'new-refused') { stopRecording(); state.generation++; state.seed = command.seed; state.gain = 1; state.undo.length = 0; state.redo.length = 0; state.version++; state.savedVersion = -1; state.documentId = null; state.revision = 0; state.name = 'Untitled session'; if (command.kind === 'new-presentation-error') state.playing = false; }
     } else if (command.kind === 'dispose') { state.disposed = true; state.playing = false; state.stopRevision++; state.importOwner = null; }
     else return false;
     return true;
   };
-  return { state, saves, imports, apply };
+  return { state, saves, imports, midi, apply };
 }
 
 export function generateControllerTrace(seed, { steps = 48 } = {}) {
@@ -78,6 +97,10 @@ export function generateControllerTrace(seed, { steps = 48 } = {}) {
       if (index > steps * 0.75) choices.push({ kind: 'dispose' });
     } else if (!state.disposed) {
       choices.push({ kind: ['hide', 'freeze', 'pagehide'][draw(3)] });
+      const midi = model.midi;
+      choices.push({ kind: midi.armed ? 'stop-recording' : 'arm-recording' });
+      if (!midi.armed && midi.owner != null) choices.push({ kind: 'clear-recording' });
+      if (midi.armed || midi.physicalDown) choices.push({ kind: midi.physicalDown ? 'input-off' : 'input-on' });
       if (pendingImports.length < 2) choices.push({ kind: 'import', id: 'import-' + serial++, seed: draw(0x7ffffffe) + 1, gain: draw(17) / 8, name: 'Imported ' + serial });
       let gain = draw(17) / 8; if (gain === state.gain) gain = gain === 2 ? 0 : gain + 0.125;
       choices.push({ kind: 'gain', value: gain }, { kind: 'play' }, { kind: 'pause' }, { kind: 'seek', beat: draw(64) / 4 });
@@ -120,6 +143,14 @@ export async function replayControllerTrace(trace, { checkBudget = () => {}, wor
     assert.equal(fixture.studio.transport.getState().playing, state.playing, 'controller-model:transport-owner'); assert.equal(document.id, state.documentId, 'controller-model:document-identity'); assert.equal(document.revision, state.revision, 'controller-model:document-revision');
     assert.equal(document.dirty, state.version !== state.savedVersion, 'controller-model:dirty-snapshot'); assert.equal(status.name, state.name, 'controller-model:document-name');
     assert.equal(history.undo, state.undo.length, 'controller-model:undo-document-scope'); assert.equal(history.redo, state.redo.length, 'controller-model:redo-document-scope');
+    if (!state.disposed) {
+      const actual = fixture.studio.getMidiRecordingState(), { midi } = model;
+      assert.equal(actual.recording, midi.armed, 'controller-model:recording-state');
+      assert.equal(actual.foreignRecording, midi.owner != null && midi.owner !== state.generation, 'controller-model:recording-generation');
+      assert.equal(actual.incompleteReasons.includes('open-notes-at-stop'), midi.incomplete, 'controller-model:unclosed-input');
+      const packets = fixture.studio.ports.getRecording().filter(event => event.direction === 'input').map(event => Array.from(event.data));
+      assert.deepEqual(packets, midi.packets, 'controller-model:retained-input');
+    }
     const operation = fixture.studio.getOperationState();
     if (state.importOwner) { assert.ok(operation && operation.kind === 'import' && !operation.aborted, 'controller-model:current-import-owner'); }
     else assert.equal(operation, null, 'controller-model:no-permanent-operation');
@@ -128,7 +159,8 @@ export async function replayControllerTrace(trace, { checkBudget = () => {}, wor
       assert.equal(fixture.studio.ports.getState().thru, false, 'controller-model:suspended-thru');
     }
     if (state.disposed) { assert.equal(fixture.physicalOwner, null, 'controller-model:retired-control-owner'); assert.equal(fixture.view.disposed, true, 'controller-model:retired-view'); }
-    observations.push({ step: index, seed: state.seed, gain: state.gain, document: { id: document.id, revision: document.revision, dirty: document.dirty, name: status.name }, history: { undo: history.undo, redo: history.redo }, playing: state.playing, suspendedBy: state.suspendedBy, disposed: state.disposed, pendingSaves: [...jobs.values()].filter(job => !job.settled).length, pendingImports: [...importJobs.values()].filter(job => !job.settled).length, importOwner: state.importOwner });
+    observations.push({ step: index, recording: model.midi.armed, recordedInputs: model.midi.packets.length,
+      recordingGeneration: model.midi.owner, incomplete: model.midi.incomplete, seed: state.seed, gain: state.gain, document: { id: document.id, revision: document.revision, dirty: document.dirty, name: status.name }, history: { undo: history.undo, redo: history.redo }, playing: state.playing, suspendedBy: state.suspendedBy, disposed: state.disposed, pendingSaves: [...jobs.values()].filter(job => !job.settled).length, pendingImports: [...importJobs.values()].filter(job => !job.settled).length, importOwner: state.importOwner });
   };
   try {
     inspect();
@@ -136,7 +168,13 @@ export async function replayControllerTrace(trace, { checkBudget = () => {}, wor
       checkBudget(); const priorWorld = fixture.runtime.world, priorSuspension = model.state.suspendedBy;
       if (!model.apply(command)) return { valid: false, step: index };
       const state = model.state;
-      if (command.kind === 'import') {
+      if (command.kind === 'arm-recording' || command.kind === 'stop-recording') {
+        assert.equal(fixture.studio.handlers.record(command.kind === 'arm-recording'), model.midi.armed, 'controller-model:arm-refusal');
+      } else if (command.kind === 'clear-recording') {
+        assert.equal(fixture.studio.handlers.clearMidiRecording(), true, 'controller-model:clear-retained-window');
+      } else if (command.kind === 'input-on' || command.kind === 'input-off') {
+        fixture.studio.ports.receiveMidi(command.kind === 'input-on' ? [144, 60, 90] : [128, 60, 0], index * 10);
+      } else if (command.kind === 'import') {
         const expected = model.imports.get(command.id), job = { ...expected, returned: false, reading: false }; importJobs.set(command.id, job);
         const payload = structuredClone(importTemplate); payload.name = job.name; payload.project.procgen.seed = job.seed; payload.project.procgen.lanes[0].gain = job.gain; payload.world.seed = job.seed; payload.settings.seed = job.seed;
         if (payload.physicalState) payload.physicalState.performanceInputs = captureCausalPerformanceState(payload.project.procgen.lanes, payload.project.procgen.actorTimbreLocks);
@@ -170,7 +208,7 @@ export async function replayControllerTrace(trace, { checkBudget = () => {}, wor
       else if (command.kind === 'save') {
         const expected = model.saves.get(command.id), job = { ...expected, settled: false, returned: false, native: null }; jobs.set(command.id, job); capturing = job; fixture.window.prompt = () => job.name;
         job.promise = fixture.studio.handlers.save().then(value => { job.returned = true; job.value = value; }, error => { job.returned = true; job.error = error; });
-        await settle(() => !!job.native || job.returned); capturing = null; assert.ok(job.native, 'controller-model:save-write-boundary');
+        await settle(() => !!job.native || job.returned); capturing = null; assert.ok(job.native, 'controller-model:save-write-boundary ' + (job.error?.message || fixture.statuses.at(-1) || 'no status'));
         assert.equal(job.native.session.project.procgen.seed, job.seed, 'controller-model:captured-save-seed'); assert.equal(job.native.session.project.procgen.lanes[0].gain, job.gain, 'controller-model:captured-save-gain');
       } else if (command.kind === 'settle-save') {
         const job = jobs.get(command.id); job.settled = true;

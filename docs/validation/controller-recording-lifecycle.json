@@ -1,0 +1,86 @@
+{
+  "schema": "workstation-controller-model-campaign/v4",
+  "status": "passed",
+  "agent": "rook",
+  "node": "v20.20.2",
+  "seed": 1979,
+  "runs": 256,
+  "maximumSteps": 80,
+  "maximumMs": 240000,
+  "maximumHeapBytes": 536870912,
+  "scope": "Actual workstation controller with explicit controlled view/storage/runtime adapters and independent document/history/save/transport reference. Covers held import reads and reversed completion, stale edited/imported/New/disposed owners, parse/read/restart/presentation refusal, captured finalizing writes, explicit pause, MIDI arm/stop/clear and held input across document replacement, undo/redo, hidden/page-cache/freeze transitions, denied hidden Play and teardown; not native device, naming/quiescence, Thru/UMP/Active Sensing or exhaustive phase qualification. The source inventory predates the separate export digest retirement fix.",
+  "failure": null,
+  "wallMs": 20362.8187,
+  "peakMeasuredHeapBytes": 224290024,
+  "sourceCount": 1118,
+  "sourceInventorySha256": "92e524faabf486a1064645cfe1391f8fc00d7e02c6fbb3780b46fcb0d3bd4b29",
+  "casesSha256": "96141be96500e3c221232a869d8341d12707b79c50a0d7045c699ee24b4f6ae2",
+  "complete": 256,
+  "transitions": 18653,
+  "recordingRefusals": 367,
+  "incompleteWindows": 101,
+  "acceptedImports": 135,
+  "commands": {
+    "arm-recording": 1116,
+    "clear-recording": 505,
+    "dispose": 256,
+    "freeze": 426,
+    "gain": 1314,
+    "hide": 426,
+    "import": 1185,
+    "input-off": 136,
+    "input-on": 170,
+    "new": 1340,
+    "new-presentation-error": 527,
+    "new-refused": 1280,
+    "pagehide": 442,
+    "pause": 1240,
+    "play": 1368,
+    "redo": 70,
+    "return": 1216,
+    "save": 991,
+    "seek": 1317,
+    "settle-import": 1185,
+    "settle-save": 991,
+    "stop-recording": 226,
+    "try-play": 621,
+    "undo": 305
+  },
+  "firstReproduction": {
+    "kind": "save-write-boundary",
+    "stage": "pre-fix concurrent recovery",
+    "observed": "Causal observer staging is already active.",
+    "trace": [
+      {
+        "kind": "gain",
+        "value": 0.25
+      },
+      {
+        "kind": "play"
+      },
+      {
+        "kind": "gain",
+        "value": 0
+      },
+      {
+        "kind": "new",
+        "seed": 1074617368
+      },
+      {
+        "kind": "pause"
+      },
+      {
+        "kind": "pagehide"
+      },
+      {
+        "kind": "return"
+      },
+      {
+        "kind": "save",
+        "id": "save-13",
+        "name": "Model save 14"
+      }
+    ],
+    "scope": "Scheduling-sensitive reproduction. The controller regression holds the observer explicitly to force the race."
+  }
+}
