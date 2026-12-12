@@ -50,10 +50,17 @@ export function createNativeMidiRoutes({ client = new NativeMidiBridgeClient(), 
   const current = route => route && (route.groupRevisions || [[route.group, 0]]).every(([group, revision]) => (grants.get(route.grant)?.groupMask & 1 << group) && (grants.get(route.grant)?.groupRevisions?.[group] || 0) === revision) && (!patchClaims.has(route.outputId) || patchClaims.get(route.outputId).current()) && (!profileClaims.has(route.outputId) || profileClaims.get(route.outputId).current()) && grants.has(route.grant) && route.connectionEpoch === client.session && route.deviceRevision === grants.get(route.grant)?.deviceRevision && client.state === 'connected';
   const descriptor = (receipt, endpoint = null) => Object.freeze({ ...receipt, originalGroupMask: receipt.originalGroupMask ?? receipt.groupMask, deviceRevision: 0, groupRevisions: Object.freeze(new Array(16).fill(0)), logicalDestination: globalThis.crypto.randomUUID(), endpoint, transport: inspectNativeEndpointTransport(endpoint || receipt), connectionEpoch: client.session });
   const unsubscribeInput = ingress.subscribe(event => {
-    const context = event.event === 'native-packet' ? event.packet?.scoreContext : event.event === 'native-payload' && event.message?.kind === 'flex-text' ? { kind: 'text', value: { text: event.message.text, bank: event.message.bank, status: event.message.status } } : null;
+    if (event.event === 'ingress-loss' || event.event === 'ingress-groups-retired') {
+      for (const [key, row] of receivedContexts) {
+        if (row.grant === event.grant && (event.event === 'ingress-loss' || event.groupMask & 1 << row.group)) receivedContexts.delete(key);
+      }
+    }
+    const context = event.event === 'native-packet' && event.dispatchable ? event.packet?.scoreContext :
+      event.event === 'native-payload' && event.message?.kind === 'flex-text' ? { kind: 'text',
+        value: Object.freeze({ text: event.message.text, bank: event.message.bank, status: event.message.messageStatus }) } : null;
     if (context) { const scope = event.packet || event.message, key = JSON.stringify([event.grant, scope.group, scope.address, scope.channel ?? null, context.kind, context.value.bank ?? null, context.value.status ?? null]);
       receivedContexts.delete(key); while (receivedContexts.size >= 128) receivedContexts.delete(receivedContexts.keys().next().value);
-      receivedContexts.set(key, Object.freeze({ ...context, grant: event.grant, group: scope.group, address: scope.address, channel: scope.channel ?? null, origin: 'received-device-metadata-read-only', observedHostMs: event.observedHostMs ?? client.now() }));
+      receivedContexts.set(key, Object.freeze({ ...context, session: event.session, ingressEpoch: event.ingressEpoch, grant: event.grant, group: scope.group, address: scope.address, channel: scope.channel ?? null, origin: 'received-device-metadata-read-only', observedHostMs: event.observedHostMs ?? client.now() }));
     }
     for (const listener of listeners) { try { listener(event); } catch {} } });
   const unsubscribe = client.subscribe(event => {

@@ -58,9 +58,9 @@ export function createUmpPayloadCollector({ maximumStreams = 32, sysex8Capacity 
     if (packet.kind === 'sysex7') return { key: `sysex7:${packet.group}`, payload: packet.payload, identity: { kind: packet.kind, group: packet.group } };
     if (packet.kind === 'sysex8') return { key: `sysex8:${packet.group}:${packet.streamId}`, payload: packet.payload, identity: { kind: packet.kind, group: packet.group, streamId: packet.streamId } };
     if (packet.kind === 'flex-data' && [1, 2].includes(packet.bank)) return { key: `flex:${packet.group}:${packet.address}:${packet.channel ?? '-'}:${packet.bank}:${packet.status}`, payload: packet.payload, text: true,
-      identity: { kind: 'flex-text', group: packet.group, address: packet.address, ...(packet.channel == null ? {} : { channel: packet.channel }), bank: packet.bank, status: packet.status } };
+      identity: { kind: 'flex-text', group: packet.group, address: packet.address, ...(packet.channel == null ? {} : { channel: packet.channel }), bank: packet.bank, messageStatus: packet.status } };
     if (packet.kind === 'stream' && [3, 4, 18].includes(packet.status)) return { key: `stream:${packet.status}:${packet.status === 18 ? packet.payload[0] : '-'}`, payload: packet.status === 18 ? packet.payload.slice(1) : packet.payload, text: true,
-      identity: { kind: 'stream-text', status: packet.status, ...(packet.status === 18 ? { functionBlock: packet.payload[0] } : {}) } };
+      identity: { kind: 'stream-text', messageStatus: packet.status, ...(packet.status === 18 ? { functionBlock: packet.payload[0] } : {}) } };
     throw failure('unsupported-payload', 'This UMP packet has no supported multi-packet payload.');
   };
   return Object.freeze({

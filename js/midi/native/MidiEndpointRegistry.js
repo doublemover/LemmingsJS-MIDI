@@ -61,10 +61,10 @@ export function createMidiEndpointRegistry({ routes, inputGrant, outputGrant, no
   };
   const accept = value => {
     if (value.kind === 'text') {
-      const message = value.message, maximum = ({ 3: 98, 4: 42, 18: 91 })[message.status];
+      const message = value.message, maximum = ({ 3: 98, 4: 42, 18: 91 })[message.messageStatus];
       if (!maximum || new TextEncoder().encode(message.text).length > maximum) throw new Error('Endpoint text metadata capacity');
-      if (message.status === 3) endpointName = message.text;
-      else if (message.status === 4) productInstanceId = message.text;
+      if (message.messageStatus === 3) endpointName = message.text;
+      else if (message.messageStatus === 4) productInstanceId = message.text;
       else {
         if (!Number.isInteger(message.functionBlock) || message.functionBlock < 0 || message.functionBlock > 31) throw new Error('Invalid function-block text scope');
         names.set(message.functionBlock, message.text); const previous = blocks.get(message.functionBlock); if (previous) blocks.set(message.functionBlock, Object.freeze({ ...previous, name: message.text }));

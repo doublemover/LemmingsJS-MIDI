@@ -5,15 +5,13 @@ export function validateScoreContextPolicy(value) {
   if (value == null) return null;
   if (typeof value.enabled !== 'boolean' || !['group', 'channel'].includes(value.address) || typeof value.title !== 'string' || typeof value.annotation !== 'string') throw new Error('Invalid authored score context');
   encodeFlexText(value.title, target, { bank: 1, status: 2 }); encodeFlexText(value.annotation, target, { bank: 2, status: 0 });
-  if (value.key != null) encodeFlexScoreValue('key', value.key, target);
-  if (value.chord != null) encodeFlexScoreValue('chord', value.chord, target);
   const normalized = (kind, value, status) => value == null ? null : decodeFlexScoreValue(encodeFlexScoreValue(kind, value, target), { bank: 0, status, address: 'group' }).value;
   return Object.freeze({ enabled: value.enabled, address: value.address, title: value.title, annotation: value.annotation, key: normalized('key', value.key, 5), chord: normalized('chord', value.chord, 6) });
 }
 export function createScoreContextEvents(policy, { worldId, generation, laneId, scoreTime, bpm, meter, sourceId }) {
   if (!policy?.enabled) return Object.freeze([]);
   if (!Number.isSafeInteger(generation) || generation < 0 || typeof worldId !== 'string' || !worldId || typeof laneId !== 'string' || !laneId ||
-      typeof sourceId !== 'string' || !sourceId || !Number.isFinite(scoreTime?.beat) || scoreTime.beat < 0 || typeof scoreTime.epoch !== 'string') throw new Error('Score context requires current physical source coordinates');
+      typeof sourceId !== 'string' || !sourceId || !Number.isFinite(scoreTime?.beat) || scoreTime.beat < 0 || typeof scoreTime.epoch !== 'string' || !scoreTime.epoch) throw new Error('Score context requires current physical source coordinates');
   const entries = [['tempo', { bpm }, 'score-timeline']];
   if (meter) entries.push(['meter', { numerator: meter.beats ?? meter.numerator, denominator: meter.unit ?? meter.denominator, thirtySecondsPerQuarter: meter.thirtySecondsPerQuarter ?? 8 }, 'authored-score']);
   if (policy.key) entries.push(['key', policy.key, 'authored-harmonic-context']);

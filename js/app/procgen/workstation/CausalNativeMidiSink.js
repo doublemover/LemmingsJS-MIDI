@@ -63,14 +63,34 @@ export function createCausalNativeMidiSink({ routes, getLanes, now, onReceipt = 
     const policy = lane.scoreContext, owner = entry.wireOwner;
     const empty = { words: [], events: [], commit() {} };
     if (mode !== 'primary' || !policy?.enabled || !sourceContext || !owner || sourceContext.generation !== entry.state.generation) return empty;
+    const omit = reason => {
+      latestContext = Object.freeze({ status: 'unsupported', reason });
+      if (!Object.isFrozen(entry.losses)) entry.losses.push(Object.freeze({ kind: 'score-context-unrepresentable', reason }));
+      return empty;
+    };
+    if (entry.route.protocol !== 'midi2') return omit('Flex metadata omitted on a MIDI1 route');
+    if (sourceContext.executionEpoch !== entry.state.epoch || sourceContext.scoreEpoch !== scoreTime?.epoch ||
+        sourceContext.worldId !== entry.intent.worldId) return omit('Score context belongs to another source');
     const group = entry.route.group, channel = policy.address === 'group' ? '-' : entry.route.channel, key = group + ':' + channel;
-    const groupChanged = owner.contextGroups.get(group) !== sourceContext.baseSignature, prior = owner.contextChannels.get(key), channelChanged = prior !== policy;
+    const signature = sourceContext.baseSignature;
+    const groupChanged = owner.contextGroups.get(group)?.signature !== signature, channelChanged = owner.contextChannels.get(key)?.policy !== policy;
     if (!groupChanged && !channelChanged) return empty;
     let events; try { events = createScoreContextEvents(policy, { worldId: sourceContext.worldId, generation: entry.state.generation, laneId: lane.id, scoreTime, bpm: sourceContext.bpm, meter: sourceContext.meter, sourceId })
       .filter(event => ['tempo', 'meter'].includes(event.kind) ? groupChanged : channelChanged); }
-    catch (error) { latestContext = Object.freeze({ status: 'unsupported', reason: error.message }); entry.losses.push(Object.freeze({ kind: 'score-context-unrepresentable', reason: error.message })); return empty; }
-    const words = []; try { for (const event of events) for (const packet of lowerScoreContextEvent(event, entry.route)) words.push(...packet); } catch (error) { latestContext = Object.freeze({ status: 'unsupported', reason: error.message }); return empty; }
-    return { words, events: Object.freeze(events), commit() { owner.contextGroups.set(group, sourceContext.baseSignature); owner.contextChannels.set(key, policy); } };
+    catch (error) { return omit(error.message); }
+    const words = []; try { for (const event of events) for (const packet of lowerScoreContextEvent(event, entry.route)) words.push(...packet); } catch (error) { return omit(error.message); }
+    return { words, events: Object.freeze(events), commit(completion) {
+      // Coalesce queued duplicates. A failed write can invalidate only the
+      // exact pending revision it introduced, never a newer policy.
+      const pending = { signature, policy };
+      if (groupChanged) owner.contextGroups.set(group, pending);
+      if (channelChanged) owner.contextChannels.set(key, pending);
+      const invalidate = () => {
+        if (owner.contextGroups.get(group) === pending) owner.contextGroups.delete(group);
+        if (owner.contextChannels.get(key) === pending) owner.contextChannels.delete(key);
+      };
+      completion.then(receipt => { if (receipt.kind !== 'driver-submitted') invalidate(); }, invalidate);
+    } };
   };
   const publishScoreContext = score => {
     if (mode !== 'primary' || !sourceContext) return; readLanes(); if (!contextLaneCount) return;
@@ -86,7 +106,7 @@ export function createCausalNativeMidiSink({ routes, getLanes, now, onReceipt = 
           scoreContextEvents: plan.events, sourceOrder: 'before-dependent-physical-onsets', musicalClock: 'none-generated', targetTimeMs: target });
         const queued = batches.enqueue({ grant: entry.route.grant, execution: entry.wireExecution, targetTimeMs: target, priority: 1, words: plan.words, provenance });
         if (queued.status !== 'accepted') { latestContext = Object.freeze({ status: 'rejected', reason: queued.reason }); continue; }
-        plan.commit(); queued.completion.then(receipt => { routes.recordSubmission({ words: plan.words, receipt, provenance }); latestContext = Object.freeze({ status: receipt.kind === 'driver-submitted' ? 'submitted' : 'incomplete', receipt, events: plan.events }); },
+        plan.commit(queued.completion); queued.completion.then(receipt => { routes.recordSubmission({ words: plan.words, receipt, provenance }); latestContext = Object.freeze({ status: receipt.kind === 'driver-submitted' ? 'submitted' : 'incomplete', receipt, events: plan.events }); },
           error => { latestContext = Object.freeze({ status: 'incomplete', reason: error.message }); });
       }
     }
@@ -97,7 +117,7 @@ export function createCausalNativeMidiSink({ routes, getLanes, now, onReceipt = 
   const removeVoice = entry => { if (entry.state.voices.get(entry.voiceId) !== entry) return; entry.state.voices.delete(entry.voiceId); entry.wireOwner?.deviceControllers.removeVoice(entry.voiceId); entry.organPart?.owner.remove(entry.voiceId, entry.lastTarget ?? Math.round(now() * 1000)); entry.pianoPart?.contributors.delete(entry.voiceId); if (entry.controlOnly) return; wireVoices.delete(keyFor(entry.route, entry.note)); const address = channelKey(entry.route), count = channelVoices.get(address) || 0; if (count > 1) channelVoices.set(address, count - 1); else channelVoices.delete(address); };
   const abandon = (entry, reason) => { entry.wireOwner.deviceControllers.removeVoice(entry.voiceId); entry.pianoPart?.contributors.delete(entry.voiceId); entry.organPart?.owner.remove(entry.voiceId, entry.lastTarget); return reject(reason); };
   const report = (entry, intent, admission, receipt, words) => {
-    const provenance = entry.controlProvenance || causal(intent); const successful = receipt.kind === 'driver-submitted';
+    const provenance = entry.controlProvenance || receipt.provenance || causal(intent); const successful = receipt.kind === 'driver-submitted';
     if (Number.isSafeInteger(receipt.acceptedWords)) routes.recordSubmission({ words, receipt, provenance });
     latestReceipt = Object.freeze({ ...provenance, sinkId: 'physical-native-midi' + (mode === 'auxiliary' ? '-controls' : '') + ':' + intent.route, executionEpoch: entry.state.epoch,
       connectionEpoch: entry.route.connectionEpoch, routeRevision: entry.route.routeRevision, outputId: entry.route.outputId,
@@ -304,7 +324,7 @@ export function createCausalNativeMidiSink({ routes, getLanes, now, onReceipt = 
       if (!route.mpe && !route.percussion && !route.piano && !route.organ && unit(intent.expression?.pressure01)) words.push(...(route.protocol === 'midi2' ? encodeIntent({ group: route.group, channel: route.channel, status: 'polyPressure', note, controllerValue: { value: Math.round(intent.expression.pressure01 * 0xffffffff), bits: 32 } }) : midi1(route, 10, note, Math.round(intent.expression.pressure01 * 127))));
       state.voices.set(intent.voiceId, entry); if (!entry.controlOnly) { wireVoices.set(wireKey, entry); channelVoices.set(address, (channelVoices.get(address) || 0) + 1); } state.grants.add(route.grant);
       if (entry.controlOnly && !words.length) return Object.freeze({ status: 'accepted', stage: 'semantic-observation', outputRequested: false });
-      entry.contextEvents = context.events; const queued = send(entry, intent, admission, words, targetMicroseconds, 1, false, true); if (queued.status !== 'accepted') { removeVoice(entry); return queued; } context.commit(); if (entry.setupRequested) state.programs.set(address, program); if (entry.mpeSetupRequested) { state.mpeSetups.add(entry.mpeSetupRequested); wireOwner.mpeKeys.add(entry.mpeSetupRequested); state.mpeGains.set(entry.mpeSetupRequested, { value: Math.min(1, lane.gain ?? 1), pending: true, fault: null }); }
+      entry.contextEvents = context.events; const queued = send(entry, intent, admission, words, targetMicroseconds, 1, false, true); if (queued.status !== 'accepted') { removeVoice(entry); return queued; } context.commit(entry.onsetCompletion); if (entry.setupRequested) state.programs.set(address, program); if (entry.mpeSetupRequested) { state.mpeSetups.add(entry.mpeSetupRequested); wireOwner.mpeKeys.add(entry.mpeSetupRequested); state.mpeGains.set(entry.mpeSetupRequested, { value: Math.min(1, lane.gain ?? 1), pending: true, fault: null }); }
       return Object.freeze({ status: 'degraded', stage: 'accepted', losses: Object.freeze(entry.losses), outputId: route.outputId, channel: route.channel + 1, group: route.group });
     },
     update(voiceId, expression, targetMicroseconds, execution, slewSeconds, causeIntent, admission) {
@@ -382,7 +402,7 @@ export function createCausalNativeMidiSink({ routes, getLanes, now, onReceipt = 
   };
   return {
     enabled, lastOutcome: () => latestReceipt,
-    observe(score, { bpm, executionEpoch, generation, worldId, batchId, scoreContext }) { if (!enabled()) return; if (!Number.isFinite(score?.beat) || !Number.isFinite(bpm) || bpm <= 0) throw new Error('Invalid native score anchor'); if (!anchor || anchor.executionEpoch !== executionEpoch || anchor.scoreEpoch !== score.epoch || anchor.bpm !== bpm) anchor = { executionEpoch, scoreEpoch: score.epoch, beat: score.beat, hostMs: now() + delayMs, bpm }; sourceContext = { bpm, generation, worldId, batchId, meter: scoreContext?.meter || null, baseSignature: JSON.stringify([score.epoch, bpm, scoreContext?.meter || null]) }; publishScoreContext(score); },
+    observe(score, { bpm, executionEpoch, generation, worldId, batchId, scoreContext }) { if (!enabled()) return; if (!Number.isFinite(score?.beat) || !Number.isFinite(bpm) || bpm <= 0) throw new Error('Invalid native score anchor'); if (!anchor || anchor.executionEpoch !== executionEpoch || anchor.scoreEpoch !== score.epoch || anchor.bpm !== bpm) anchor = { executionEpoch, scoreEpoch: score.epoch, beat: score.beat, hostMs: now() + delayMs, bpm }; sourceContext = { bpm, generation, worldId, batchId, executionEpoch, scoreEpoch: score.epoch, meter: scoreContext?.meter || null, baseSignature: JSON.stringify([score.epoch, bpm, scoreContext?.meter || null]) }; publishScoreContext(score); },
     sinks: ['local', 'prepared-body'].map(route => Object.freeze({ id: 'physical-native-midi' + (mode === 'auxiliary' ? '-controls' : '') + ':' + route, route, backend, enabled, executionLease: false, timeDomain: 'performance-microseconds',
       acceptsIntent: intent => intent.kind === 'begin' ? !!resolveLane(laneFor(intent.laneId)) : [...executions.values()].some(state => state.voices.has(intent.voiceId)),
       getAdmissionIdentity: intent => { const current = resolveLane(laneFor(intent.laneId)); return { connectionEpoch: current?.connectionEpoch ?? null, routeRevision: current?.routeRevision ?? 0 }; },

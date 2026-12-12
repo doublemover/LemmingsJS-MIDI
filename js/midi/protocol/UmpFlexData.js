@@ -18,11 +18,13 @@ export function encodeFlexScoreValue(kind, value, scope) {
   let words;
   if (kind === 'tempo') {
     const units = value.tenNanosecondsPerQuarter ?? Math.round(6000000000 / value.bpm); integer(units, 1, 0xffffffff, 'tempo');
-    if (value.bpm != null && (!Number.isFinite(value.bpm) || value.bpm <= 0)) throw new RangeError('Invalid Flex tempo');
+    if (value.bpm != null && (!Number.isFinite(value.bpm) || value.bpm <= 0 || Math.round(6000000000 / value.bpm) !== units)) throw new RangeError('Invalid Flex tempo');
     if (scope.address !== 'group') throw new RangeError('Flex tempo requires group scope'); words = [header(scope, 0, 0), units, 0, 0];
   } else if (kind === 'meter') {
     const numerator = integer(value.numerator, 1, 256, 'meter numerator'), exponent = value.denominatorExponent ?? Math.log2(value.denominator);
-    integer(exponent, 0, 255, 'meter denominator exponent'); const thirtySeconds = integer(value.thirtySecondsPerQuarter ?? 8, 1, 255, '32nd notes per quarter');
+    integer(exponent, 0, 255, 'meter denominator exponent');
+    if (value.denominator != null && value.denominator !== 2 ** exponent) throw new RangeError('Inconsistent Flex meter denominator');
+    const thirtySeconds = integer(value.thirtySecondsPerQuarter ?? 8, 1, 255, '32nd notes per quarter');
     if (scope.address !== 'group') throw new RangeError('Flex meter requires group scope'); words = [header(scope, 0, 1), ((numerator % 256) << 24 | exponent << 16 | thirtySeconds << 8) >>> 0, 0, 0];
   } else if (kind === 'key') {
     const count = integer(value.accidentals, -8, 7, 'key accidentals'), note = tonic(value.tonic);
@@ -33,6 +35,7 @@ export function encodeFlexScoreValue(kind, value, scope) {
     const bassNote = value.bass ? tonic(value.bass.tonic) : 0, bassAccidental = value.bass ? value.bass.accidental ?? 0 : -8, bassType = integer(value.bass?.type ?? 0, 0, 27, 'bass chord type');
     if (bassAccidental === -8 ? bassNote !== 0 : !bassNote) throw new RangeError('Flex bass tonic and accidental disagree');
     if (bassAccidental !== -8) accidental(bassAccidental);
+    else if (bassType || bassChanges.some(Boolean)) throw new RangeError('Absent bass cannot carry chord alterations');
     words = [header(scope, 0, 6), word([((count & 15) << 4) | note, type, changes[0], changes[1]]), word([changes[2], changes[3], 0, 0]), word([((bassAccidental & 15) << 4) | bassNote, bassType, bassChanges[0], bassChanges[1]])];
   } else throw new RangeError('Unsupported score context kind');
   return Object.freeze(words);

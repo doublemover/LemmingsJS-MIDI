@@ -1,3 +1,4 @@
+import { createScoreContextEvents, lowerScoreContextEvent, validateScoreContextPolicy } from '../../js/midi/content/ScoreContext.js';
 import { expect } from 'chai';
 import JZZ from 'jzz';
 import installSmf from 'jzz-midi-smf';
@@ -31,6 +32,21 @@ describe('bounded standards MIDI Clip files with independent jzz-midi-smf 1.9.9 
     expect(Array.from(bytes)).to.deep.equal(Array.from(wire([0x00400000, 0x003003c0, 0x00400000, 0xf0200000, 0, 0, 0, 0x00400000, 0xf0210000, 0, 0, 0])));
     expect(report).to.include({ bytes: 56, quantization: 'none', setupDisposition: 'data-only-never-submitted' });
     const clip = new JZZ.MIDI.Clip(bytes); expect(clip.validate()).to.equal(undefined); expect(clip.ppqn).to.equal(960); expect(clip.at(-1).tt).to.equal(0);
+  });
+  it('retains irregular physical note spacing when a receiver ignores authored Flex metadata', async () => {
+    const policy = validateScoreContextPolicy({ enabled: true, address: 'channel', title: 'First gate 🎶', annotation: 'landing',
+      key: { accidentals: -3, tonic: 4 }, chord: { tonic: 3, type: 13, alterations: [{ type: 1, degree: 9 }] } });
+    const events = createScoreContextEvents(policy, { worldId: 'track', generation: 1, laneId: 'lane', scoreTime: { beat: 0, epoch: 'live' },
+      bpm: 120, meter: { beats: 7, unit: 8 }, sourceId: 'gate' });
+    const packets = events.flatMap(event => lowerScoreContextEvent(event, { group: 1, channel: 2 })).map(packet => [0, packet]);
+    const notes = [[0, on], [7, off], [19, on], [34, off], [337, on], [343, off], [345, on], [445, off]];
+    for (const phrase of [notes, [...packets, ...notes]]) {
+      const { bytes } = await encodeMidiClipFile(source(phrase), fast);
+      const independent = independentEvents(new JZZ.MIDI.Clip(bytes));
+      expect(independent).to.deep.equal(phrase);
+      expect(independent.filter(([, packet]) => packet[0] >>> 28 === 4)).to.deep.equal(notes);
+      expect(eventsOf((await decodeMidiClipFile(bytes, fast)).sequence)).to.deep.equal(phrase);
+    }
   });
   it('independently preserves groups, release velocity, per-note expression, equal-time order, tempo and meter', async () => {
     const events = [[0, tempo], [0, meter], [0, on], [0, on], [0, [0x4f963c00, 0x43210000]],
