@@ -192,3 +192,74 @@ test('sample cue and live replacement keep independent clocks and pins under res
   await testInfo.attach('sample-cue-overlap.json', { body: JSON.stringify(result), contentType: 'application/json' });
   expect(result).toMatchObject({ refusal: 'ResourceBudgetError', assignment: 'fresh', cueVoices: 0, liveAfterRelease: 0, pins: 0, bytes: 0, tickChange: 0 });
 });
+
+test('private cue, rehearsal and Stop reach only their declared PCM taps across route replacement', { tag: '@boundary' }, async ({ page }, testInfo) => {
+  await ready(page);
+  const result = await page.evaluate(async () => {
+    const root = new URL('./js/app/midi-ui/', location.href);
+    const { createOwnedCueRouting } = await import(new URL('OwnedCueRouting.js', root));
+    const { createAudioResourceLeases } = await import(new URL('AudioResourceLeases.js', root));
+    const reports = [];
+    for (const rate of [44100, 48000, 96000]) {
+      for (const mode of ['separate-device', 'rehearsal', 'stop', 'lost']) {
+        // The media selector and secondary sink are controlled adapters.
+        // Browser AudioNodes render both taps together on one sample clock.
+        const audio = new window.OfflineAudioContext(2, rate, rate);
+        const master = audio.createGain(), merge = audio.createChannelMerger(2);
+        master.connect(merge, 0, 0); merge.connect(audio.destination);
+        const destinations = [], elements = [], devices = new window.EventTarget(), context = new window.EventTarget();
+        devices.selectAudioOutput = async () => ({ kind: 'audiooutput', deviceId: 'test-sink' });
+        Object.assign(context, { state: 'running', currentTime: 0,
+          createGain: () => audio.createGain(), createWaveShaper: () => audio.createWaveShaper(),
+          createMediaStreamDestination() {
+            const node = audio.createGain(); node.connect(merge, 0, 1);
+            node.stream = { getTracks: () => [] }; destinations.push(node); return node;
+          }
+        });
+        const resources = createAudioResourceLeases();
+        const route = createOwnedCueRouting({ context, resources, masterInput: master, mediaDevices: devices, createElement() {
+          const element = Object.assign(new window.EventTarget(), { async setSinkId(id) { this.sinkId = id; },
+            async play() {}, pause() {}, load() {} });
+          elements.push(element); return element;
+        } });
+        const pulse = (target, value, start) => {
+          const source = audio.createConstantSource(); source.offset.value = value;
+          source.connect(target); source.start(start); source.stop(start + 0.25);
+        };
+        try {
+          await route.prepare({ mode: 'separate-device' }); route.activate();
+          const receipt = await route.prepare({ mode: mode === 'rehearsal' ? mode : 'separate-device' });
+          route.activate(); pulse(master, 0.125, 0.125); pulse(route.getInput(), 0.4, 0.625);
+          for (const type of ['pause', 'error', 'ended', 'sinkchange']) elements[0].dispatchEvent(new Event(type));
+          if (mode === 'stop') route.stop();
+          if (mode === 'lost') elements.at(-1).dispatchEvent(new Event('sinkchange'));
+          const rendered = await audio.startRendering();
+          const peak = (channel, start, end) => {
+            const plane = rendered.getChannelData(channel); let maximum = 0;
+            for (let i = Math.floor(start * rate); i < Math.floor(end * rate); ++i) maximum = Math.max(maximum, Math.abs(plane[i]));
+            return maximum;
+          };
+          reports.push({ rate, mode, captured: receipt.cueIncludedInMasterCapture, state: route.state().state,
+            liveMaster: peak(0, 0, 0.5), liveSecondary: peak(1, 0, 0.5),
+            cueMaster: peak(0, 0.5, 1), cueSecondary: peak(1, 0.5, 1) });
+        } finally {
+          const retired = route.dispose(); await retired.completion;
+          if (retired.outcome !== 'complete' || resources.diagnostics().reservations) throw new Error('Cue routing leaked resources.');
+          for (const node of [master, merge, ...destinations]) node.disconnect();
+        }
+      }
+    }
+    return { scope: 'Browser offline PCM, controlled picker and media sink. Master input and secondary route only. No device or acoustic inference.', reports };
+  });
+  await testInfo.attach('cue-route-pcm', { contentType: 'application/json', body: JSON.stringify(result) });
+  expect(result.reports).toHaveLength(12);
+  for (const row of result.reports) {
+    expect(row.liveMaster).toBe(0.125); expect(row.liveSecondary).toBe(0);
+    expect(row.captured).toBe(row.mode === 'rehearsal');
+    expect(row.state).toBe(row.mode === 'lost' ? 'requires-revalidation' : row.mode === 'stop' ? 'ready' : 'playing-route');
+    if (row.mode === 'rehearsal') expect(row.cueMaster).toBeGreaterThan(0.1);
+    else expect(row.cueMaster).toBe(0);
+    if (row.mode === 'separate-device') expect(row.cueSecondary).toBeGreaterThan(0.01);
+    else expect(row.cueSecondary).toBe(0);
+  }
+});

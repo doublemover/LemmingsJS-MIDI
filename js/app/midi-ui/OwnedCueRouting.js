@@ -97,17 +97,26 @@ export function createOwnedCueRouting({ context, masterInput, resources, createE
   const prepare = ({ mode, selectOutput } = {}) => {
     if (disposed || uncertain.size || graphError || !['rehearsal', 'separate-device'].includes(mode) || context.state !== 'running' || pending.size >= 2) return Promise.reject(failure('Prelisten routing is unavailable.'));
     if (mode === 'separate-device' && (!context.createMediaStreamDestination || !mediaDevices?.selectAudioOutput)) return Promise.reject(failure('This browser cannot select a separate cue output.'));
-    selectedMode = mode; const epoch = ++generation; mute('Preparing the selected prelisten route.');
+    // Reserve before notifying observers or invoking the picker. Either can
+    // synchronously Stop, start a replacement or dispose this owner.
+    let complete;
+    const epoch = ++generation, operation = { epoch, promise: new Promise(resolve => { complete = resolve; }) };
+    pending.add(operation); selectedMode = mode;
+    const check = () => {
+      if (disposed || generation !== epoch || context.state !== 'running')
+        throw failure('Prelisten route selection was superseded.');
+    };
     let selection;
     // Called inside the routing button gesture; no microphone permission request.
-    try { selection = mode === 'separate-device' ? (selectOutput || (() => mediaDevices.selectAudioOutput()))() : null; }
+    try {
+      mute('Preparing the selected prelisten route.'); check();
+      selection = mode === 'separate-device' ? (selectOutput || (() => mediaDevices.selectAudioOutput()))() : null; }
     catch (error) { selection = Promise.reject(error); }
-    const operation = { epoch, promise: null }; pending.add(operation); report();
-    operation.promise = (async () => {
+    return (async () => {
       let candidate = null;
       try {
         const selected = await selection;
-        if (disposed || generation !== epoch) throw failure('Prelisten route selection was superseded.');
+        check();
         ensureGraph();
         const lease = resources.reserve({ kind: 'cue-output-route', owner: 'prelisten', estimateBytes: mode === 'separate-device' ? 256 * 1024 : 4096 });
         candidate = { id: ++cueRouteSerial, mode, lease, element: null, destination: null, connected: false, listeners: createOwnedAudioListeners(), retirement: createProcgenRetirementScope(), invalid: false };
@@ -134,7 +143,11 @@ export function createOwnedCueRouting({ context, masterInput, resources, createE
         const previous = current; current = null;
         const retired = retireRoute(previous);
         if (retired?.outcome !== 'complete' && retired) throw failure('Previous cue output retirement is unresolved.');
-        ceiling.connect(candidate.destination); candidate.connected = true; current = candidate; candidate = null; revision++;
+        check();
+        ceiling.connect(candidate.destination); candidate.connected = true;
+        check();
+        if (candidate.invalid) throw failure('Cue output changed while connecting.');
+        current = candidate; candidate = null; revision++;
         message = mode === 'rehearsal' ? 'Rehearsal on live output. Included in master capture.' :
           'Selected separate device ready. Physical socket isolation is unverified; secondary buffering is asynchronous.';
         return Object.freeze({ schema: 'lemmings-monitor-route-commit/v1', state: 'ready', mode, revision,
@@ -145,8 +158,8 @@ export function createOwnedCueRouting({ context, masterInput, resources, createE
         if (!disposed && generation === epoch) { message = safe.message; if (current) current.invalid = true; }
         if (retired?.outcome !== 'complete' && retired) uncertain.add(candidate);
         throw safe;
-      } finally { pending.delete(operation); report(); }
-    })(); return operation.promise;
+      } finally { pending.delete(operation); complete(); report(); }
+    })();
   };
   const stop = () => { generation++; mute('Prelisten stopped. The live master continues.'); return state(); };
   return Object.freeze({ state, prepare, stop,

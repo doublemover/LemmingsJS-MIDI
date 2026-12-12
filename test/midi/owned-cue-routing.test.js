@@ -3,7 +3,7 @@ import { createOwnedCueRouting } from '../../js/app/midi-ui/OwnedCueRouting.js';
 import { createAudioResourceLeases } from '../../js/app/midi-ui/AudioResourceLeases.js';
 import { createResourceBudget } from '../../js/app/resources/ResourceBudget.js';
 
-function fixture({ play = async () => {}, setSink = async function (id) { this.sinkId = id; } } = {}) {
+function fixture({ onChange, play = async () => {}, setSink = async function (id) { this.sinkId = id; } } = {}) {
   const nodes = [], tracks = [], elements = [], deviceListeners = new Map(), budget = createResourceBudget();
   const node = () => { const value = { connections: new Set(), connect(target) { this.connections.add(target); },
     disconnect(target) { if (target) this.connections.delete(target); else this.connections.clear(); } }; nodes.push(value); return value; };
@@ -17,7 +17,7 @@ function fixture({ play = async () => {}, setSink = async function (id) { this.s
     addEventListener(type, listener) { listeners.set(type, listener); }, removeEventListener(type) { listeners.delete(type); },
     emit(type) { listeners.get(type)?.(); }, removeAttribute() {} }; elements.push(element); return element; };
   const master = node(), resources = createAudioResourceLeases({ resourceBudget: budget });
-  return { route: createOwnedCueRouting({ context, masterInput: master, resources, mediaDevices, createElement }), context, nodes, elements, tracks, master, budget, deviceListeners };
+  return { route: createOwnedCueRouting({ context, masterInput: master, resources, mediaDevices, createElement, onChange }), context, nodes, elements, tracks, master, budget, deviceListeners };
 }
 
 describe('owned nondefault prelisten routing', () => {
@@ -44,6 +44,42 @@ describe('owned nondefault prelisten routing', () => {
     expect(f.tracks.every(track => track.stopped)).to.equal(true);
     expect(f.nodes.every(node => !node.connections.has(f.master))).to.equal(true);
     await f.route.dispose().completion; expect(f.budget.diagnostics().accountedBytes).to.equal(0);
+  });
+  it('registers selection before notifying a reentrant Stop and never opens a canceled picker', async () => {
+    let stop = true, selections = 0;
+    const f = fixture({ onChange(state) {
+      if (stop && state.state === 'preparing') { stop = false; f.route.stop(); }
+    } });
+    try {
+      const error = await f.route.prepare({ mode: 'separate-device', selectOutput() { selections++; } }).catch(e => e);
+      expect(error.message).to.include('superseded'); expect(selections).to.equal(0);
+      expect(f.route.state()).to.include({ muted: true, pendingNativeOperations: 0 });
+      expect((await f.route.prepare({ mode: 'rehearsal' })).state).to.equal('ready');
+    } finally { await f.route.dispose().completion; }
+  });
+  it('joins a native selection when disposal reenters through the picker', async () => {
+    const f = fixture(); let receipt, finish, settled = false;
+    const operation = f.route.prepare({ mode: 'separate-device', selectOutput() {
+      receipt = f.route.dispose(); receipt.completion.then(() => { settled = true; });
+      return new Promise(resolve => { finish = resolve; });
+    } }).catch(error => error);
+    await new Promise(resolve => setImmediate(resolve)); expect(settled).to.equal(false);
+    finish({ kind: 'audiooutput', deviceId: 'retired' });
+    expect((await operation).message).to.include('superseded');
+    await receipt.completion; expect(receipt.outcome).to.equal('complete');
+    expect(f.elements).to.have.length(0); expect(f.budget.diagnostics().accountedBytes).to.equal(0);
+  });
+  it('does not publish a prepared replacement when retiring its predecessor interrupts the route', async () => {
+    const f = fixture();
+    try {
+      await f.route.prepare({ mode: 'separate-device' });
+      f.elements[0].pause = () => f.route.stop();
+      const error = await f.route.prepare({ mode: 'rehearsal' }).catch(e => e);
+      expect(error.message).to.include('superseded');
+      expect(f.nodes.every(node => !node.connections.has(f.master))).to.equal(true);
+      expect(f.route.state()).to.include({ muted: true, pendingNativeOperations: 0 });
+    } finally { await f.route.dispose().completion; }
+    expect(f.budget.diagnostics().accountedBytes).to.equal(0);
   });
   it('rejects failed native playback without falling back to room output', async () => {
     const f = fixture({ play: async () => { throw new Error('permission denied for private-fixture-id'); } });
