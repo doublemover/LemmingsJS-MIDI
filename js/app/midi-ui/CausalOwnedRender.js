@@ -105,7 +105,7 @@ export async function planCausalSourceRender({ revoice, definition, descriptor, 
   if (parameters.sourceMode === 2 && parameters.circularControlMode === 2 && (!Number.isSafeInteger(revoice.sourceVersions?.physicalMusic) || revoice.sourceVersions.physicalMusic < 11)) throw failure('circular-route-capture-unavailable', 'This take predates canonical directed-route coordinate capture.');
   const performancePlan = owned.extended ? compileInstrumentPerformance(patch, owned.parameters) : null;
   const articulation = resolveOwnedArticulationPolicy({ ...patch, parameters });
-  const sourceControls = { mode: 'explicit-new-target-controls-and-identity-variation', targetControls: admittedTargetControls, seedContracts: [], seededOnsets: 0, observedPhysicalUpdates: 0, appliedPhysicalUpdates: 0, missingOnsetBindings: 0, minimumHoldSeconds: null, maximumHoldSeconds: null, observedKinds: new Set() };
+  const sourceControls = { mode: 'explicit-new-target-controls-and-identity-variation', targetControls: admittedTargetControls, seedContracts: [], seededOnsets: 0, observedPhysicalUpdates: 0, appliedPhysicalUpdates: 0, missingOnsetBindings: 0, otherSourceBindings: 0, appliedOnsetBindings: 0, minimumHoldSeconds: null, maximumHoldSeconds: null, observedKinds: new Set() };
   const sourceOriginMs = revoice.boundary.state.sourceTimeMs, sourceEndSeconds = (revoice.finalBoundaryState.sourceTimeMs - sourceOriginMs) / 1000;
   const timing = createCausalRenderTiming(revoice, sampleRate, { timeTransformMode });
   if (!Number.isFinite(requestedEndSeconds) || requestedEndSeconds < startSeconds || requestedEndSeconds > endSeconds || endSeconds > timing.coverage().maximumCoveredOutputSeconds + 0.5 / sampleRate) throw failure('uncovered-range', 'The requested render extends beyond the captured source-clock boundary.');
@@ -176,7 +176,16 @@ export async function planCausalSourceRender({ revoice, definition, descriptor, 
         stringT60Seconds: values.stringT60Seconds, bodyT60Seconds: values.bodyT60Seconds };
       sourceControls.minimumHoldSeconds = Math.min(sourceControls.minimumHoldSeconds ?? 4, voice.articulation.oneShotTailSeconds);
       sourceControls.maximumHoldSeconds = Math.max(sourceControls.maximumHoldSeconds ?? 0, voice.articulation.oneShotTailSeconds);
-      sourceControls.missingOnsetBindings += performance?.bindingOutcomes.filter(outcome => outcome.state === 'no-qualified-source').length || 0;
+      for (const outcome of performance?.bindingOutcomes || []) {
+        if (outcome.state === 'applied') sourceControls.appliedOnsetBindings++;
+        else if (outcome.state === 'no-qualified-source') {
+          const binding = sourcePatch.causalBindings?.find(value => value.id === outcome.id);
+          // A flight control has no obligation to fire on a footstep.
+          // A matching fact without the required measurement is a real gap.
+          if (binding && initialCause && binding.sourceKind !== initialCause.sourceKind) sourceControls.otherSourceBindings++;
+          else sourceControls.missingOnsetBindings++;
+        }
+      }
       voices.set(key, voice); capturedBegins++;
       voice.events.push({ kind: 'begin', frame, order, intentId: intent.intentId, values: { 6: frequency, 7: intent.velocity01 * values.gain01 * sourcePatch.mix.gain01,
         8: expression.pressure01 ?? 1, 9: Math.max(-1, Math.min(1, (expression.pan01 ?? values.pan01) + sourcePatch.mix.pan01)),

@@ -95,6 +95,14 @@ describe('owned-source causal revoice rendering', function() {
       const compiled = await compileSoundContent(source, { targets: descriptors.map(descriptor => ({ descriptor })) });
       const input = { definition: compiled.prepared.patches[0].archivedDefinition, descriptor: descriptors[0], revoice: revoice(), sampleRate: 48000, endSeconds: 1, stemLaneIds: ['0'] };
       const plan = await planCausalOwnedRender(input);
+      expect(plan.sourceControls.missingOnsetBindings).to.equal(0);
+      expect(plan.sourceControls.appliedOnsetBindings).to.equal(1);
+      expect(plan.sourceControls.otherSourceBindings).to.equal(engineId === 'worklet-spectrum' ? 0 : 1);
+      const incomplete = revoice();
+      incomplete.intents[0].performanceCause.values = {};
+      const missing = await planCausalOwnedRender({ ...input, revoice: incomplete });
+      expect(missing.sourceControls.missingOnsetBindings).to.equal(1);
+      expect(missing.sourceControls.appliedOnsetBindings).to.equal(0);
       expect(plan.owned.id).to.equal(engineId); expect(plan.sourceControls.observedPhysicalUpdates).to.equal(1);
       expect(plan.sourceControls.seededOnsets).to.equal(1); expect(plan.sourceControls.seedContracts).to.have.length(1);
       expect([...plan.voices.values()][0].seedContract).to.equal(plan.sourceControls.seedContracts[0]);

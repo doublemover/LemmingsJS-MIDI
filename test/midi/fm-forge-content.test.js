@@ -16,6 +16,10 @@ describe('original FM Forge source content', () => {
     expect(result.qualification).to.equal('compiled-data-not-render-qualified');
     expect(source.pack).to.include({ licenseId: 'NOASSERTION', redistributionPolicy: 'unknown' });
     const patches = new Map(result.prepared.patches.map(patch => [patch.definition.id, patch.definition]));
+    for (const id of ['forge.glass-rivet', 'forge.copper-tine']) {
+      expect(patches.get(id).voicePolicy).to.deep.equal({ maxVoices: 24, steal: 'reject' });
+      expect(patches.get(id).voicePolicy.maxVoices).to.be.at.most(targets[0].descriptor.maximumVoices);
+    }
     expect(patches.get('forge.glass-rivet').parameters).to.include({ modulatorRatio: 2.71, indexStart: 3.5, indexEnd: 0.15, indexSeconds: 0.8 });
     expect(patches.get('forge.copper-tine').parameters).to.include({ dualPair: 1, secondaryMix01: 0.7, secondaryIndexStart: 0, secondaryIndexEnd: 0 });
     expect(patches.get('forge.alarm-bloom').parameters).to.include({ modulatorRatio: 1.414, indexStart: 0.5, indexEnd: 4, feedbackIndex: 0.12 });

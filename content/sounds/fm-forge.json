@@ -2,7 +2,7 @@
   "schema": "lemmings-sound-recipes/v1",
   "pack": {
     "id": "lemmings.fm-forge",
-    "version": "0.6.0",
+    "version": "0.6.1",
     "name": "FM Forge",
     "author": "LemmingsJS-MIDI contributors",
     "sourceUrl": "https://github.com/doublemover/LemmingsJS-MIDI",
@@ -248,7 +248,7 @@
     },
     {
       "id": "forge.glass-rivet",
-      "revision": 6,
+      "revision": 7,
       "extends": "forge.base",
       "name": "Glass Rivet",
       "components": [
@@ -379,11 +379,15 @@
             }
           ]
         }
-      ]
+      ],
+      "voicePolicy": {
+        "maxVoices": 24,
+        "steal": "reject"
+      }
     },
     {
       "id": "forge.copper-tine",
-      "revision": 6,
+      "revision": 7,
       "extends": "forge.base",
       "name": "Copper Tine",
       "components": [
@@ -538,7 +542,11 @@
             }
           ]
         }
-      ]
+      ],
+      "voicePolicy": {
+        "maxVoices": 24,
+        "steal": "reject"
+      }
     },
     {
       "id": "forge.alarm-bloom",

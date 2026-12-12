@@ -99,6 +99,15 @@ describe('source-bound sound qualification tooling', () => {
     expect(saved).to.have.length(2); expect(report.results.every(value => value.state === 'degraded-backend' && value.case.fixtureHash)).to.equal(true);
     expect(report.coverage.complete).to.equal(false); expect(report.coverage.omittedCaseIds.length).to.equal(plan.cases.length - 2); expect(report.acceptance.accepted).to.equal(false);
   });
+  it('does not promote a diagnostic rerun to full coverage even when every selected case finishes', async () => {
+    const full = await fixture(), { planHash: parentPlanHash, ...data } = full;
+    const subset = { ...data, cases: data.cases.slice(0, 1), coverage: { ...data.coverage, selection: 'diagnostic-subset', parentPlanHash,
+      parentCaseCount: data.cases.length, missingPhysicalDensities: [], excludedCaseIds: data.cases.slice(1).map(row => row.id) } };
+    const report = await runSoundQualification({ ...subset, planHash: await hashData(subset) }, {
+      renderer: { render: async () => { throw new Error('OfflineAudioContext unavailable'); } }, writeCase: async () => {}, writeArtifact: async () => {} });
+    expect(report.coverage).to.include({ complete: false, completedCases: 1, parentPlanHash });
+    expect(report.coverage.omittedCaseIds).to.have.length(full.cases.length - 1);
+  });
   it('keeps skipped or incomplete hearing observations pending and binds reviewer history to exact package hashes', async () => {
     const value = { schema: 'lemmings-blind-sound-listening/v1', trials: [{ id: 'trial', conditions: ['headphones', 'small-speakers'], contexts: ['quiet', 'dense-ensemble'], verdicts: ['heard', 'not-heard', 'objection', 'skipped'] }] };
     const packageManifest = { ...value, packageHash: await hashData(value) }, input = { reviewer: 'reviewer-alias', timestamp: '2026-10-25T00:00:00Z', verdicts: [{ trialId: 'trial', condition: 'headphones', context: 'quiet', verdict: 'heard', notes: 'More attack detail.' }] };

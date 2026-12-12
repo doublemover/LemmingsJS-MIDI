@@ -114,7 +114,7 @@ export async function runSoundQualification(plan, { renderer, writeArtifact, wri
     }
     const result = { schema: 'lemmings-sound-qualification-report/v1', planHash, source: plan.source, definitionHash: plan.definitionHash, applicationBuildId: plan.applicationBuildId,
       state: results.length ? 'listening-pending' : 'unrendered', results, macroCoverage, dynamics, coverage: { ...plan.coverage, expectedCases: plan.cases.length, completedCases: results.length,
-        complete: results.length === plan.cases.length && !plan.coverage.missingPhysicalDensities.length, stopReason, omittedCaseIds: plan.cases.slice(results.length).map(value => value.id) },
+        complete: plan.coverage.selection !== 'diagnostic-subset' && results.length === plan.cases.length && !plan.coverage.missingPhysicalDensities.length, stopReason, omittedCaseIds: [...(plan.coverage.excludedCaseIds || []), ...plan.cases.slice(results.length).map(value => value.id)] },
       budget: { maximumCases, maximumRenderSeconds, maximumOutputBytes, renderedSeconds, outputBytes, reportBytes },
       acceptance: { accepted: false, technicalFailures: results.filter(row => ['failed', 'degraded-backend', 'technical-review-required', 'cancelled'].includes(row.state)).length,
         requiredSeparateReceipts: ['backend-panic-conformance', 'human-matched-level-listening', 'source-bound-instrument-journeys'], automaticAcousticAcceptance: false } };
