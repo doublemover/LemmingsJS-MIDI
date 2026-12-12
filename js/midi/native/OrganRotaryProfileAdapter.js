@@ -17,13 +17,15 @@ export function profileRegisteredWords(route, bank, index, value) {
 export function createOrganRotaryBinding(organ, rotary, policy, { group, channel, groupMask, protocol, optionalRotary = [] } = {}) {
   const requested = validateOrganRotaryPolicy(policy), valid = record => record && record.enabled && record.freshness === 'current' && record.channels === 1 && record.group === group && record.scope === channel;
   const needsOrgan = requested.profiles !== 'rotary', needsRotary = requested.profiles !== 'organ';
-  if (!(groupMask & 1 << group) || !['midi2', 'midi1-in-ump'].includes(protocol) || needsOrgan && (!valid(organ) || !DRAWBAR_PROFILE_IDS.includes(organ.id) || !organ.organFeatures) ||
+  if (!Number.isInteger(group) || group < 0 || group > 15 || !Number.isInteger(channel) || channel < 0 || channel > 15 ||
+      !(groupMask & 1 << group) || !['midi2', 'midi1-in-ump'].includes(protocol) || needsOrgan && (!valid(organ) || !DRAWBAR_PROFILE_IDS.includes(organ.id) || !organ.organFeatures) ||
       needsRotary && (!valid(rotary) || rotary.id !== '7e22000101')) throw new Error('Read and enable the required independent organ/rotary profiles on this exact channel');
   return Object.freeze({ schema: 'lemmings-native-organ-rotary/v1', policy: requested, policySignature: JSON.stringify(requested), organ: needsOrgan ? organ : null, rotary: needsRotary ? rotary : null,
     group, channel, protocol, optionalRotary: Object.freeze([...optionalRotary]), addresses: Object.freeze([Object.freeze({ group, channel })]), controlOnly: requested.routeMode === 'parallel-control',
     qualification: 'independent-receiver-reported-M2-121-v1.0.2-and-M2-122-v1.0.2' });
 }
 export function organRotaryValues(binding, controls, { density01 = null, circulationRadiansPerSecond = null } = {}) {
+  if (density01 != null && (!Number.isFinite(density01) || density01 < 0 || density01 > 1) || circulationRadiansPerSecond != null && !Number.isFinite(circulationRadiansPerSecond)) throw new Error('Invalid physical organ controls');
   const requested = validateOrganRotaryControls(controls), values = {};
   if (binding.organ) {
     let bars = requested.drawbars;
@@ -43,11 +45,18 @@ export function organRotaryValues(binding, controls, { density01 = null, circula
 }
 export function measureOrganFormation(contributors, tick) {
   const actors = new Map(); let represented = 0;
-  for (const row of contributors.values()) { if (row.actorId != null && !actors.has(row.actorId)) actors.set(row.actorId, row); represented = Math.max(represented, row.representedCount || 0); }
-  const density01 = Math.min(1, Math.log2(Math.max(actors.size, represented) + 1) / 8), positions = [...actors.values()].filter(row => row.position);
+  for (const row of contributors.values()) {
+    if (row.actorId != null) {
+      const prior = actors.get(row.actorId);
+      if (!prior || row.tick === tick && (prior.tick !== tick || !prior.position || !prior.velocity)) actors.set(row.actorId, row);
+    }
+    represented = Math.max(represented, row.representedCount || 0);
+  }
+  const density01 = Math.min(1, Math.log2(Math.max(actors.size, represented) + 1) / 8), positions = [...actors.values()].filter(row => row.tick === tick && row.position && row.velocity &&
+    [row.position.x, row.position.y, row.velocity.x, row.velocity.y].every(Number.isFinite));
   if (positions.length < 2 || positions.length !== actors.size) return Object.freeze({ density01, circulationRadiansPerSecond: null, positionEvidence: 'insufficient-current-actor-positions', actorCount: actors.size, representedCount: represented });
   let x = 0, y = 0; for (const row of positions) { x += row.position.x; y += row.position.y; } x /= positions.length; y /= positions.length;
   let cross = 0, radiusSquared = 0;
-  for (const row of positions) { const dx = row.position.x - x, dy = row.position.y - y, velocity = row.tick === tick ? row.velocity : null; radiusSquared += dx * dx + dy * dy; if (velocity) cross += dx * velocity.y - dy * velocity.x; }
+  for (const row of positions) { const dx = row.position.x - x, dy = row.position.y - y, velocity = row.velocity; radiusSquared += dx * dx + dy * dy; cross += dx * velocity.y - dy * velocity.x; }
   return Object.freeze({ density01, circulationRadiansPerSecond: radiusSquared > 1e-9 ? cross / radiusSquared : 0, positionEvidence: 'completed-position-and-displacement-facts', actorCount: actors.size, representedCount: represented });
 }
