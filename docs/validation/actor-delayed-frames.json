@@ -1,0 +1,648 @@
+{
+  "metadata": {
+    "name": "rook",
+    "date": "2026-12-12T12:12:14.637Z",
+    "node": "v20.20.2",
+    "platform": "win32",
+    "cpu": "AMD Ryzen 7 5800X3D 8-Core Processor           ",
+    "commit": "41d2fd2bbcd9adaf038fe1cc980a4cec4beedfe9",
+    "sourceHashes": {
+      "scripts/bench-procgen-actor-effects.mjs": "eedbb328a8b34438428d055828785d5ebf104eb3a180b2e95445f01ce42d91f1",
+      "js/app/procgen/ProcgenLaneRenderer.js": "34d9c60247a7bfb6d09daad062b71357d63aa5e0e47184f6542edb099ec23dc7",
+      "js/app/procgen/ProcgenProjectedRows.js": "762a4522fdf31694413508e8fb684793cb41e19937efb7ed3492c65a6b8e82c4",
+      "js/app/resources/InstrumentMotionPolicy.js": "6ee1afd624db36ce9b82d5eba8d0e852eafa2e97ca50988b2a5cf7ff90a21ff8",
+      "js/app/procgen/ProcgenActorEffectDisplay.js": "8b68710ed2132639756c0482c3cbaef7823861c8975cdaa7cf067b0b6e0f75d2",
+      "js/app/procgen/ActorEffectVisualProfile.js": "934c6a878ae5f458fcd39a7c7e66937296f502f08b39dfe5bf149d8645c07e1a",
+      "js/app/procgen/ProcgenActorEffectPass.js": "01127b0dcc982b815b7730e917f9869b85a86707284d16a454b8c7511ed1356d",
+      "js/lemmings/Lemming.js": "a01eff0b294296ff762749ebcf4796969af858b2a62070037927a3521895ab03"
+    },
+    "sourceArtSha256": "8eb0aec9f370031e347b0299fb75151f1005ddc9f458a11dab52fec424205489",
+    "scope": "Production renderer, real source Lemming art and analytic physical terrain, supplied synthetic effect samples, mocked canvas submissions. Not DSP, browser GPU, acoustics, heap-retention or a universal release gate.",
+    "viewport": {
+      "width": 1920,
+      "height": 1080
+    },
+    "fixture": "Eight visible rows, sixteen actors per visible row, stationary physical state; off versus supplied bounded X/Y/scale/inner/outer/trail evidence. Same visible density at 8, 64 and 1024 total lanes with ordinary cadence and repeated 144 ms presentation stalls.",
+    "isolation": "Development machine, process scheduling and CPU frequency uncontrolled."
+  },
+  "rows": [
+    {
+      "totalLanes": 8,
+      "visibleLanes": 8,
+      "visibleActors": 128,
+      "enabled": false,
+      "mode": "off",
+      "omittedFrames": 0,
+      "submittedFrames": 320,
+      "iterations": 320,
+      "startupCombinedMs": {
+        "p50": 0.00580000000002201,
+        "p95": 0.0986000000000331,
+        "p99": 0.1070999999999458
+      },
+      "startupFrames": 48,
+      "admissionBurstMs": null,
+      "frameMs": {
+        "p50": 0.0049999999999954525,
+        "p95": 0.010000000000104592,
+        "p99": 0.027799999999956526
+      },
+      "admissionMs": {
+        "p50": 0.00010000000008858478,
+        "p95": 0.00020000000006348273,
+        "p99": 0.0003000000000383807
+      },
+      "terrainRebuilds": 0,
+      "imageAllocations": 0,
+      "effectDrawPasses": 0,
+      "effects": {
+        "epoch": {
+          "worldId": "procgen:42",
+          "generation": 1,
+          "executionEpoch": "fixture",
+          "graphRevision": 1,
+          "routeRevision": 1,
+          "contextEpoch": null,
+          "owner": null
+        },
+        "visible": true,
+        "revision": 2,
+        "actors": 0,
+        "maxActors": 256,
+        "sources": 0,
+        "skipped": 0,
+        "rejected": 0,
+        "aggregateSamples": 0,
+        "estimatedHistoryBytes": 0,
+        "profileEstimatedBytes": 4096,
+        "acousticReceipt": false
+      },
+      "backing": {
+        "estimatedBytes": 16167552,
+        "cachedBitmapBytes": 640,
+        "peakEstimatedBytes": 16168192,
+        "budgetBytes": 67108864,
+        "cacheBudgetBytes": 16777216,
+        "backingStores": 8,
+        "allocations": 2,
+        "evictions": 0,
+        "failures": 0,
+        "retirementFailures": 0,
+        "unreleasedEstimatedBytes": 0
+      },
+      "physicalHash": "f872cecaf7c54cb891e9ef44e0af80d801860d7c77b9d2fc442cf7748d3a2855"
+    },
+    {
+      "totalLanes": 8,
+      "visibleLanes": 8,
+      "visibleActors": 128,
+      "enabled": true,
+      "mode": "normal",
+      "omittedFrames": 0,
+      "submittedFrames": 320,
+      "iterations": 320,
+      "startupCombinedMs": {
+        "p50": 2.7216000000000804,
+        "p95": 5.250400000000127,
+        "p99": 6.3665999999999485
+      },
+      "startupFrames": 48,
+      "admissionBurstMs": {
+        "p50": 0.5860000000000127,
+        "p95": 1.1292000000000826,
+        "p99": 1.3246999999998934
+      },
+      "frameMs": {
+        "p50": 0.39390000000003056,
+        "p95": 0.8041000000000622,
+        "p99": 0.9130000000000109
+      },
+      "admissionMs": {
+        "p50": 0.00029999999992469384,
+        "p95": 1.050799999999981,
+        "p99": 1.1608000000001084
+      },
+      "terrainRebuilds": 0,
+      "imageAllocations": 0,
+      "effectDrawPasses": 233728,
+      "effects": {
+        "epoch": {
+          "worldId": "procgen:42",
+          "generation": 1,
+          "executionEpoch": "fixture",
+          "graphRevision": 1,
+          "routeRevision": 1,
+          "contextEpoch": null,
+          "owner": null
+        },
+        "visible": true,
+        "revision": 95234,
+        "actors": 128,
+        "maxActors": 256,
+        "sources": 1024,
+        "skipped": 0,
+        "rejected": 0,
+        "aggregateSamples": 0,
+        "estimatedHistoryBytes": 8388608,
+        "profileEstimatedBytes": 4096,
+        "acousticReceipt": false
+      },
+      "backing": {
+        "estimatedBytes": 24557664,
+        "cachedBitmapBytes": 2144,
+        "peakEstimatedBytes": 24558304,
+        "budgetBytes": 67108864,
+        "cacheBudgetBytes": 16777216,
+        "backingStores": 138,
+        "allocations": 4,
+        "evictions": 0,
+        "failures": 0,
+        "retirementFailures": 0,
+        "unreleasedEstimatedBytes": 0
+      },
+      "physicalHash": "f872cecaf7c54cb891e9ef44e0af80d801860d7c77b9d2fc442cf7748d3a2855"
+    },
+    {
+      "totalLanes": 8,
+      "visibleLanes": 8,
+      "visibleActors": 128,
+      "enabled": true,
+      "mode": "delayed",
+      "omittedFrames": 160,
+      "submittedFrames": 160,
+      "iterations": 320,
+      "startupCombinedMs": {
+        "p50": 1.039600000000064,
+        "p95": 2.1187999999999647,
+        "p99": 3.0301999999999225
+      },
+      "startupFrames": 48,
+      "admissionBurstMs": {
+        "p50": 0.6048000000000684,
+        "p95": 1.0978999999999814,
+        "p99": 1.1505999999999403
+      },
+      "frameMs": {
+        "p50": 0.46869999999989886,
+        "p95": 0.8044999999999618,
+        "p99": 1.0523000000000593
+      },
+      "admissionMs": {
+        "p50": 0.00009999999997489795,
+        "p95": 1.0681999999999334,
+        "p99": 1.1373000000000957
+      },
+      "terrainRebuilds": 0,
+      "imageAllocations": 0,
+      "effectDrawPasses": 131328,
+      "effects": {
+        "epoch": {
+          "worldId": "procgen:42",
+          "generation": 1,
+          "executionEpoch": "fixture",
+          "graphRevision": 1,
+          "routeRevision": 1,
+          "contextEpoch": null,
+          "owner": null
+        },
+        "visible": true,
+        "revision": 95234,
+        "actors": 128,
+        "maxActors": 256,
+        "sources": 1024,
+        "skipped": 0,
+        "rejected": 0,
+        "aggregateSamples": 0,
+        "estimatedHistoryBytes": 8388608,
+        "profileEstimatedBytes": 4096,
+        "acousticReceipt": false
+      },
+      "backing": {
+        "estimatedBytes": 24557664,
+        "cachedBitmapBytes": 2144,
+        "peakEstimatedBytes": 24558304,
+        "budgetBytes": 67108864,
+        "cacheBudgetBytes": 16777216,
+        "backingStores": 138,
+        "allocations": 4,
+        "evictions": 0,
+        "failures": 0,
+        "retirementFailures": 0,
+        "unreleasedEstimatedBytes": 0
+      },
+      "physicalHash": "f872cecaf7c54cb891e9ef44e0af80d801860d7c77b9d2fc442cf7748d3a2855"
+    },
+    {
+      "totalLanes": 64,
+      "visibleLanes": 8,
+      "visibleActors": 128,
+      "enabled": false,
+      "mode": "off",
+      "omittedFrames": 0,
+      "submittedFrames": 320,
+      "iterations": 320,
+      "startupCombinedMs": {
+        "p50": 0.004100000000107684,
+        "p95": 0.006700000000137152,
+        "p99": 0.031800000000203
+      },
+      "startupFrames": 48,
+      "admissionBurstMs": null,
+      "frameMs": {
+        "p50": 0.0040999999998803105,
+        "p95": 0.0047000000001844455,
+        "p99": 0.008299999999962893
+      },
+      "admissionMs": {
+        "p50": 0,
+        "p95": 0.00009999999997489795,
+        "p99": 0.00010000000020227162
+      },
+      "terrainRebuilds": 0,
+      "imageAllocations": 0,
+      "effectDrawPasses": 0,
+      "effects": {
+        "epoch": {
+          "worldId": "procgen:42",
+          "generation": 1,
+          "executionEpoch": "fixture",
+          "graphRevision": 1,
+          "routeRevision": 1,
+          "contextEpoch": null,
+          "owner": null
+        },
+        "visible": true,
+        "revision": 2,
+        "actors": 0,
+        "maxActors": 256,
+        "sources": 0,
+        "skipped": 0,
+        "rejected": 0,
+        "aggregateSamples": 0,
+        "estimatedHistoryBytes": 0,
+        "profileEstimatedBytes": 4096,
+        "acousticReceipt": false
+      },
+      "backing": {
+        "estimatedBytes": 16167552,
+        "cachedBitmapBytes": 640,
+        "peakEstimatedBytes": 16168192,
+        "budgetBytes": 67108864,
+        "cacheBudgetBytes": 16777216,
+        "backingStores": 8,
+        "allocations": 2,
+        "evictions": 0,
+        "failures": 0,
+        "retirementFailures": 0,
+        "unreleasedEstimatedBytes": 0
+      },
+      "physicalHash": "6b2e2adc9b8ebb204dfd5ad4812a8e38f6981d415e4505b6814ed26de88188c9"
+    },
+    {
+      "totalLanes": 64,
+      "visibleLanes": 8,
+      "visibleActors": 128,
+      "enabled": true,
+      "mode": "normal",
+      "omittedFrames": 0,
+      "submittedFrames": 320,
+      "iterations": 320,
+      "startupCombinedMs": {
+        "p50": 0.4984999999999218,
+        "p95": 1.3839000000000397,
+        "p99": 1.9626000000000658
+      },
+      "startupFrames": 48,
+      "admissionBurstMs": {
+        "p50": 0.5772000000001754,
+        "p95": 1.1311000000000604,
+        "p99": 1.3479999999999563
+      },
+      "frameMs": {
+        "p50": 0.38599999999996726,
+        "p95": 0.7798999999999978,
+        "p99": 0.8277000000000498
+      },
+      "admissionMs": {
+        "p50": 0.00009999999997489795,
+        "p95": 1.0436999999999443,
+        "p99": 1.1370999999999185
+      },
+      "terrainRebuilds": 0,
+      "imageAllocations": 0,
+      "effectDrawPasses": 233728,
+      "effects": {
+        "epoch": {
+          "worldId": "procgen:42",
+          "generation": 1,
+          "executionEpoch": "fixture",
+          "graphRevision": 1,
+          "routeRevision": 1,
+          "contextEpoch": null,
+          "owner": null
+        },
+        "visible": true,
+        "revision": 95234,
+        "actors": 128,
+        "maxActors": 256,
+        "sources": 1024,
+        "skipped": 0,
+        "rejected": 0,
+        "aggregateSamples": 0,
+        "estimatedHistoryBytes": 8388608,
+        "profileEstimatedBytes": 4096,
+        "acousticReceipt": false
+      },
+      "backing": {
+        "estimatedBytes": 24557664,
+        "cachedBitmapBytes": 2144,
+        "peakEstimatedBytes": 24558304,
+        "budgetBytes": 67108864,
+        "cacheBudgetBytes": 16777216,
+        "backingStores": 138,
+        "allocations": 4,
+        "evictions": 0,
+        "failures": 0,
+        "retirementFailures": 0,
+        "unreleasedEstimatedBytes": 0
+      },
+      "physicalHash": "6b2e2adc9b8ebb204dfd5ad4812a8e38f6981d415e4505b6814ed26de88188c9"
+    },
+    {
+      "totalLanes": 64,
+      "visibleLanes": 8,
+      "visibleActors": 128,
+      "enabled": true,
+      "mode": "delayed",
+      "omittedFrames": 160,
+      "submittedFrames": 160,
+      "iterations": 320,
+      "startupCombinedMs": {
+        "p50": 0.39599999999995816,
+        "p95": 1.3028999999999087,
+        "p99": 1.6510999999998148
+      },
+      "startupFrames": 48,
+      "admissionBurstMs": {
+        "p50": 0.576799999999821,
+        "p95": 0.8658000000000357,
+        "p99": 1.031400000000076
+      },
+      "frameMs": {
+        "p50": 0.37999999999988177,
+        "p95": 0.6213999999999942,
+        "p99": 0.7577000000001135
+      },
+      "admissionMs": {
+        "p50": 0.00009999999997489795,
+        "p95": 0.6894000000002052,
+        "p99": 0.8768000000000029
+      },
+      "terrainRebuilds": 0,
+      "imageAllocations": 0,
+      "effectDrawPasses": 131328,
+      "effects": {
+        "epoch": {
+          "worldId": "procgen:42",
+          "generation": 1,
+          "executionEpoch": "fixture",
+          "graphRevision": 1,
+          "routeRevision": 1,
+          "contextEpoch": null,
+          "owner": null
+        },
+        "visible": true,
+        "revision": 95234,
+        "actors": 128,
+        "maxActors": 256,
+        "sources": 1024,
+        "skipped": 0,
+        "rejected": 0,
+        "aggregateSamples": 0,
+        "estimatedHistoryBytes": 8388608,
+        "profileEstimatedBytes": 4096,
+        "acousticReceipt": false
+      },
+      "backing": {
+        "estimatedBytes": 24557664,
+        "cachedBitmapBytes": 2144,
+        "peakEstimatedBytes": 24558304,
+        "budgetBytes": 67108864,
+        "cacheBudgetBytes": 16777216,
+        "backingStores": 138,
+        "allocations": 4,
+        "evictions": 0,
+        "failures": 0,
+        "retirementFailures": 0,
+        "unreleasedEstimatedBytes": 0
+      },
+      "physicalHash": "6b2e2adc9b8ebb204dfd5ad4812a8e38f6981d415e4505b6814ed26de88188c9"
+    },
+    {
+      "totalLanes": 1024,
+      "visibleLanes": 8,
+      "visibleActors": 128,
+      "enabled": false,
+      "mode": "off",
+      "omittedFrames": 0,
+      "submittedFrames": 320,
+      "iterations": 320,
+      "startupCombinedMs": {
+        "p50": 0.0016000000000531145,
+        "p95": 0.0024999999995998223,
+        "p99": 0.00959999999986394
+      },
+      "startupFrames": 48,
+      "admissionBurstMs": null,
+      "frameMs": {
+        "p50": 0.0016999999998006388,
+        "p95": 0.003400000000056025,
+        "p99": 0.0036000000000058208
+      },
+      "admissionMs": {
+        "p50": 0.00009999999974752427,
+        "p95": 0.00010000000020227162,
+        "p99": 0.00010000000020227162
+      },
+      "terrainRebuilds": 0,
+      "imageAllocations": 0,
+      "effectDrawPasses": 0,
+      "effects": {
+        "epoch": {
+          "worldId": "procgen:42",
+          "generation": 1,
+          "executionEpoch": "fixture",
+          "graphRevision": 1,
+          "routeRevision": 1,
+          "contextEpoch": null,
+          "owner": null
+        },
+        "visible": true,
+        "revision": 2,
+        "actors": 0,
+        "maxActors": 256,
+        "sources": 0,
+        "skipped": 0,
+        "rejected": 0,
+        "aggregateSamples": 0,
+        "estimatedHistoryBytes": 0,
+        "profileEstimatedBytes": 4096,
+        "acousticReceipt": false
+      },
+      "backing": {
+        "estimatedBytes": 16167552,
+        "cachedBitmapBytes": 640,
+        "peakEstimatedBytes": 16168192,
+        "budgetBytes": 67108864,
+        "cacheBudgetBytes": 16777216,
+        "backingStores": 8,
+        "allocations": 2,
+        "evictions": 0,
+        "failures": 0,
+        "retirementFailures": 0,
+        "unreleasedEstimatedBytes": 0
+      },
+      "physicalHash": "43135e409092d5d906da6af997a0e4df3b133445d9635a15447dc66a2f412cb3"
+    },
+    {
+      "totalLanes": 1024,
+      "visibleLanes": 8,
+      "visibleActors": 128,
+      "enabled": true,
+      "mode": "normal",
+      "omittedFrames": 0,
+      "submittedFrames": 320,
+      "iterations": 320,
+      "startupCombinedMs": {
+        "p50": 0.4760000000001128,
+        "p95": 1.5918000000001484,
+        "p99": 2.139900000000125
+      },
+      "startupFrames": 48,
+      "admissionBurstMs": {
+        "p50": 0.5842000000002372,
+        "p95": 0.9153999999998632,
+        "p99": 1.005500000000211
+      },
+      "frameMs": {
+        "p50": 0.3773999999998523,
+        "p95": 0.6700000000000728,
+        "p99": 0.7335999999995693
+      },
+      "admissionMs": {
+        "p50": 0.00010000000020227162,
+        "p95": 0.689900000000307,
+        "p99": 0.9555999999997766
+      },
+      "terrainRebuilds": 0,
+      "imageAllocations": 0,
+      "effectDrawPasses": 233728,
+      "effects": {
+        "epoch": {
+          "worldId": "procgen:42",
+          "generation": 1,
+          "executionEpoch": "fixture",
+          "graphRevision": 1,
+          "routeRevision": 1,
+          "contextEpoch": null,
+          "owner": null
+        },
+        "visible": true,
+        "revision": 95234,
+        "actors": 128,
+        "maxActors": 256,
+        "sources": 1024,
+        "skipped": 0,
+        "rejected": 0,
+        "aggregateSamples": 0,
+        "estimatedHistoryBytes": 8388608,
+        "profileEstimatedBytes": 4096,
+        "acousticReceipt": false
+      },
+      "backing": {
+        "estimatedBytes": 24557664,
+        "cachedBitmapBytes": 2144,
+        "peakEstimatedBytes": 24558304,
+        "budgetBytes": 67108864,
+        "cacheBudgetBytes": 16777216,
+        "backingStores": 138,
+        "allocations": 4,
+        "evictions": 0,
+        "failures": 0,
+        "retirementFailures": 0,
+        "unreleasedEstimatedBytes": 0
+      },
+      "physicalHash": "43135e409092d5d906da6af997a0e4df3b133445d9635a15447dc66a2f412cb3"
+    },
+    {
+      "totalLanes": 1024,
+      "visibleLanes": 8,
+      "visibleActors": 128,
+      "enabled": true,
+      "mode": "delayed",
+      "omittedFrames": 160,
+      "submittedFrames": 160,
+      "iterations": 320,
+      "startupCombinedMs": {
+        "p50": 0.3967999999999847,
+        "p95": 1.1491000000000895,
+        "p99": 2.1885000000002037
+      },
+      "startupFrames": 48,
+      "admissionBurstMs": {
+        "p50": 0.5810999999998785,
+        "p95": 0.997899999999845,
+        "p99": 1.0988999999999578
+      },
+      "frameMs": {
+        "p50": 0.3829000000000633,
+        "p95": 0.6462999999998829,
+        "p99": 0.7051000000001295
+      },
+      "admissionMs": {
+        "p50": 0.00010000000020227162,
+        "p95": 0.7153000000002976,
+        "p99": 1.0653999999999542
+      },
+      "terrainRebuilds": 0,
+      "imageAllocations": 0,
+      "effectDrawPasses": 131328,
+      "effects": {
+        "epoch": {
+          "worldId": "procgen:42",
+          "generation": 1,
+          "executionEpoch": "fixture",
+          "graphRevision": 1,
+          "routeRevision": 1,
+          "contextEpoch": null,
+          "owner": null
+        },
+        "visible": true,
+        "revision": 95234,
+        "actors": 128,
+        "maxActors": 256,
+        "sources": 1024,
+        "skipped": 0,
+        "rejected": 0,
+        "aggregateSamples": 0,
+        "estimatedHistoryBytes": 8388608,
+        "profileEstimatedBytes": 4096,
+        "acousticReceipt": false
+      },
+      "backing": {
+        "estimatedBytes": 24557664,
+        "cachedBitmapBytes": 2144,
+        "peakEstimatedBytes": 24558304,
+        "budgetBytes": 67108864,
+        "cacheBudgetBytes": 16777216,
+        "backingStores": 138,
+        "allocations": 4,
+        "evictions": 0,
+        "failures": 0,
+        "retirementFailures": 0,
+        "unreleasedEstimatedBytes": 0
+      },
+      "physicalHash": "43135e409092d5d906da6af997a0e4df3b133445d9635a15447dc66a2f412cb3"
+    }
+  ]
+}
