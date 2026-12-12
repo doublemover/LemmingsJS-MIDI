@@ -19,6 +19,26 @@ describe('bounded owned background snapshot pages', () => {
     expect(measured.canonicalMaxBytes).to.be.at.least(canonical.bytes.length); expect(measured.nodes).to.equal(canonical.nodes);
     expect(measured.retainedEstimateBytes).to.equal(receipt.retainedEstimateBytes); expect(yields).to.be.greaterThan(1); receiver.dispose();
   });
+  it('packs scalar fields within the same byte, depth, key and node limits', async () => {
+    const input = { index:0, signed:-0, value:1.25, enabled:false, nullable:null, absent:undefined, text:'short', units:['px',''] };
+    const result = await roundTrip(input,{now:()=>0});
+    expect(result.value).to.deep.equal(input);
+    expect(Object.hasOwn(result.value,'absent')).to.equal(true);
+    expect(Object.is(result.value.signed,-0)).to.equal(true);
+    expect(result.packets).to.have.length(1);
+    expect(result.packets[0].operations).to.equal(14);
+    const receive=(operations,maxNodes=1000)=>{
+      const receiver=createBackgroundSnapshotReceiver({...limits,maxNodes});
+      const bytes=operations.reduce((sum,op)=>sum+64+op.reduce((n,v)=>n+(typeof v==='string'?v.length*2:8),0),0);
+      return receiver.push({ schema:'owned-background-snapshot-pages/v1',sequence:1,operations,bytes });
+    };
+    for (const bad of [['field','a',Infinity],['field','a',{}],['field','prototype',1],['field','a','x'.repeat(4097)]])
+      expect(()=>receive([['object'],bad])).to.throw();
+    expect(()=>receive([['literal',null]])).to.throw();
+    expect(()=>receive([['object'],['field','a',1],['field','a',2]])).to.throw('repeated');
+    expect(()=>receive([['object'],['field','a',1]],1)).to.throw('node');
+    expect(()=>receive([...Array(48).fill(['array',1]),['object'],['field','a',1]])).to.throw('depth');
+  });
   it('stops projection inspection on cancellation and refuses non-JSON values without invoking getters', async () => {
     const controller = new AbortController(); let yields = 0, failure;
     try { await inspectBackgroundSnapshot(Array(20000).fill(1), { ...limits, signal: controller.signal, yieldTask: async () => { yields++; controller.abort(new Error('projection retired')); } }); } catch (error) { failure = error; }

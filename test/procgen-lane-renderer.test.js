@@ -24,9 +24,16 @@ describe('read-only runtime throughput observation', () => {
       requestAnimationFrame(callback) { callbacks.set(++serial, callback); return serial; }, cancelAnimationFrame(id) { callbacks.delete(id); } };
     const runtime = createProcgenLaneRuntime({ canvas: canvasFixture(), initialWorld: world, assets: { groundPieces: [] }, windowRef, onMetrics: value => metrics.push(value) });
     try {
+      const diagnostics = world.getDebugState.bind(world);
+      let debugReads = 0;
+      world.getDebugState = () => { debugReads++; return diagnostics(); };
       runtime.pause(); const before = await hashProcgenPhysicsCheckpoint(captureProcgenCheckpoint(world));
       for (const timestamp of [0, 1000, 2000]) { const callback = callbacks.values().next().value; callbacks.clear(); time = timestamp; callback(timestamp); }
       expect(world.tickIndex).to.equal(0); expect(Object.hasOwn(world.timer, 'achievedTicksPerSecond')).to.equal(false);
+      expect(debugReads).to.equal(0);
+      const expected = diagnostics();
+      expect(metrics[0]).to.include({ generation:expected.generation, alive:expected.alive, spawnedTotal:expected.spawnedTotal, admissionPaused:expected.admissionPaused });
+      expect(metrics[0].distance.max).to.equal(expected.distance.max);
       expect(metrics.at(-1).achievedTicksPerSecond).to.equal(0); expect(runtime.getDebugState().achievedTicksPerSecond).to.equal(0);
       expect(await hashProcgenPhysicsCheckpoint(captureProcgenCheckpoint(world))).to.equal(before);
       expect(metrics).to.have.length(1);
@@ -37,7 +44,7 @@ describe('read-only runtime throughput observation', () => {
       expect(metrics.map(row=>row.achievedTicksPerSecond)).to.deep.equal([0,null,0]);
       runtime.resume(); runtime.pause();
       callbacks.values().next().value(7000);
-      expect(metrics).to.have.length(4);
+      expect(metrics).to.have.length(4); expect(debugReads).to.equal(1);
     } finally { await runtime.stop().completion; }
   });
 });

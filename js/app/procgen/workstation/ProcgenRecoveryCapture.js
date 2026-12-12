@@ -18,7 +18,7 @@ export async function prepareProcgenRecoveryJournal(world, { resourceBudget, sig
   let published = null;
   const started = performance.now(), captureStats = { slices: 0, maximumSliceMs: 0, elapsedMs: 0 };
   try {
-    const checkpoint = await captureProcgenCheckpointCooperative(world, { signal, isCurrent, maxGraphBytes: bytes, admitGraph, onSlice: slice => { captureStats.slices++; captureStats.maximumSliceMs = Math.max(captureStats.maximumSliceMs, slice.durationMs); onSlice?.(slice); } });
+    const checkpoint = await captureProcgenCheckpointCooperative(world, { signal, isCurrent, sliceMs: 2, maxGraphBytes: bytes, admitGraph, onSlice: slice => { captureStats.slices++; captureStats.maximumSliceMs = Math.max(captureStats.maximumSliceMs, slice.durationMs); onSlice?.(slice); } });
     captureStats.elapsedMs = performance.now() - started; captureStats.reservedBytes = reservedBytes; captureStats.graphBytes = checkpoint.graph.estimatedBytes;
     signal?.throwIfAborted(); if (!isCurrent()) throw new Error('Recovery base source was replaced.');
     const previous = getProcgenRecoveryJournal(world);

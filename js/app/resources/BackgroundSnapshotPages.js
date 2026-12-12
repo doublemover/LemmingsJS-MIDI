@@ -13,6 +13,10 @@ const own = (value, key) => { const property = Object.getOwnPropertyDescriptor(v
 const validLimits = ({ maxBytes, maxNodes, estimatedPeakBytes }) => {
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > 256 * 1048576 || !Number.isSafeInteger(maxNodes) || maxNodes < 1 || maxNodes > 4000000 || !Number.isSafeInteger(estimatedPeakBytes) || estimatedPeakBytes < 4096 || estimatedPeakBytes > 512 * 1048576) throw fail('Invalid snapshot transport limits.');
 };
+const scalar = value => value === null || value === undefined || typeof value === 'boolean' || Number.isFinite(value);
+const inlineText = value => typeof value === 'string' && value.length <= TEXT_UNITS;
+const scalarBytes = value => typeof value === 'string' ? value.length * 2 : 8;
+const canonicalScalarBytes = value => typeof value === 'string' ? value.length * 6 + 2 : Object.is(value,-0) ? 2 : String(value).length;
 const operationBytes = operation => 64 + operation.reduce((sum, value) => sum + (typeof value === 'string' ? value.length * 2 : value instanceof ArrayBuffer ? operation[0] === 'owned-binary' ? 8 : value.byteLength : 8), 0);
 function* snapshotOperations(value, limits) {
   const active = new WeakSet(), transferred = new WeakSet(); let nodes = 0, dataBytes = 0, nativeModules = 0;
@@ -23,7 +27,9 @@ function* snapshotOperations(value, limits) {
       if (typeof input === 'number' && !Number.isFinite(input)) throw fail('Snapshot numbers must be finite.'); claim(8); yield ['value', input]; return;
     }
     if (typeof input === 'string') {
-      claim(input.length * 2); yield ['string', input.length];
+      claim(input.length * 2);
+      if (inlineText(input)) { yield ['literal',input]; return; }
+      yield ['string', input.length];
       for (let index = 0; index < input.length; index += TEXT_UNITS) yield ['text', input.slice(index, index + TEXT_UNITS)];
       yield ['string-end']; return;
     }
@@ -53,7 +59,15 @@ function* snapshotOperations(value, limits) {
         for (let index = 0; index < length; index++) { if (input.length !== length) throw fail('Owned snapshot array changed during transfer.'); yield* visit(own(input, index), depth + 1); }
       } else {
         yield ['object'];
-        for (const key in input) if (Object.hasOwn(input, key)) { if (unsafe(key) || key.length > TEXT_UNITS) throw fail('Unsafe or oversized snapshot property.'); claim(key.length * 2 + 16); yield ['key', key]; yield* visit(own(input, key), depth + 1); }
+        for (const key in input) if (Object.hasOwn(input, key)) {
+          if (unsafe(key) || key.length > TEXT_UNITS) throw fail('Unsafe or oversized snapshot property.');
+          claim(key.length * 2 + 16);
+          const child = own(input,key);
+          if (scalar(child) || inlineText(child)) {
+            if (++nodes > limits.maxNodes || depth >= 48) throw fail('Snapshot transport exceeds its structural bound.');
+            claim(scalarBytes(child)); yield ['field',key,child];
+          } else { yield ['key',key]; yield* visit(child,depth+1); }
+        }
       }
       yield ['end'];
     } finally { active.delete(input); }
@@ -71,9 +85,11 @@ export async function inspectBackgroundSnapshot(value, { maxBytes, maxNodes = 40
   try {
     for (let next = iterator.next();;) {
       if (next.done) { check(); return Object.freeze({ ...next.value, canonicalMaxBytes: Math.max(1, Math.min(maxBytes, canonicalBytes)) }); }
-      const [kind, data] = next.value;
-      if (kind === 'value') {
-        canonicalBytes += Object.is(data, -0) ? 2 : String(data).length;
+      const [kind, data, extra] = next.value;
+      if (kind === 'field') {
+        canonicalBytes += data.length * 6 + 4 + canonicalScalarBytes(extra);
+      } else if (kind === 'value' || kind === 'literal') {
+        canonicalBytes += canonicalScalarBytes(data);
       } else if (kind === 'string') canonicalBytes += data * 6 + 2;
       else if (kind === 'key') canonicalBytes += data.length * 6 + 4;
       else if (kind === 'array') canonicalBytes += Math.max(0, data - 1) + 2;
@@ -121,9 +137,16 @@ export function createBackgroundSnapshotReceiver({ maxBytes = 64 * 1048576, maxN
   };
   const consume = operation => {
     if (!Array.isArray(operation) || typeof operation[0] !== 'string') throw fail('Invalid snapshot operation.'); const [kind, value, extra] = operation, parent = stack.at(-1);
-    if (['value', 'object', 'array', 'string', 'binary', 'owned-binary', 'owned-wasm-module'].includes(kind) && (nodes >= maxNodes || stack.length > 48 || parent && !(parent.kind === 'object' && parent.key !== null || parent.kind === 'array' && parent.index < parent.length) || !parent && hasRoot)) throw fail('Snapshot has no bounded writable value slot.');
-    if (kind === 'key' && operation.length === 2) {
+    if (['literal', 'value', 'object', 'array', 'string', 'binary', 'owned-binary', 'owned-wasm-module'].includes(kind) && (nodes >= maxNodes || stack.length > 48 || parent && !(parent.kind === 'object' && parent.key !== null || parent.kind === 'array' && parent.index < parent.length) || !parent && hasRoot)) throw fail('Snapshot has no bounded writable value slot.');
+    if (kind === 'key' && operation.length === 2 || kind === 'field' && operation.length === 3) {
       if (parent?.kind !== 'object' || parent.key !== null || typeof value !== 'string' || value.length > TEXT_UNITS || unsafe(value) || Object.hasOwn(parent.value, value)) throw fail('Invalid or repeated snapshot property.'); claim(value.length * 2 + 16); parent.key = value;
+      if (kind === 'field') {
+        if (!scalar(extra) && !inlineText(extra)) throw fail('Invalid snapshot field.');
+        claim(scalarBytes(extra),true); attach(extra);
+      }
+    } else if (kind === 'literal' && operation.length === 2) {
+      if (!inlineText(value)) throw fail('Invalid snapshot literal.');
+      claim(scalarBytes(value),true); attach(value);
     } else if (kind === 'value' && operation.length === 2) {
       if (value !== null && !['boolean', 'undefined', 'number'].includes(typeof value) || typeof value === 'number' && !Number.isFinite(value)) throw fail('Invalid snapshot scalar.'); claim(8, true); attach(value);
     } else if (kind === 'object' && operation.length === 1) { const object = {}; attach(object); stack.push({ kind, value: object, key: null }); }

@@ -35,6 +35,16 @@ const createProcgenLaneRuntime = ({ canvas, resources, resourceLease = null, ren
       const count = world.activeCount ?? world.stall.lanes.reduce((sum, lane) => sum + lane.alive, 0);
       if (count !== displayedActiveCount) { displayedActiveCount = count; onActiveCount?.(count); }
     };
+    // Full diagnostics walk every retained terrain descriptor. The HUD only
+    // needs counters and the farthest actor, including terminal actors.
+    const publishMetrics = () => {
+      if (!onMetrics) return;
+      let max = 0;
+      for (const actor of world.actors) max = Math.max(max, actor.furthestX - 36);
+      onMetrics({ achievedTicksPerSecond, generation: world.generation, alive: world.activeCount,
+        spawnedTotal: world.spawnedTotal, admissionPaused: world.admissionPaused, distance: { max },
+        stall: world.cohorts ? { phase: world.stall.phase } : null });
+    };
     world.onRestart = () => previewRouter?.resetClock?.();
     world.onLaneTransfer = (id, from, to, count) => previewRouter?.transferActorLane?.(id, from, to, count);
     const view = {
@@ -70,7 +80,7 @@ const createProcgenLaneRuntime = ({ canvas, resources, resourceLease = null, ren
             idleMetrics.count !== displayedActiveCount || idleMetrics.revision !== world.terrainRevision || idleMetrics.admissionPaused !== world.admissionPaused) {
           idleMetrics = idle ? { tick: world.tickIndex, generation: world.generation, count: displayedActiveCount,
             revision: world.terrainRevision, admissionPaused: world.admissionPaused } : null;
-          onMetrics?.({ ...world.getDebugState(), achievedTicksPerSecond });
+          publishMetrics();
         }
       }
       frame = windowRef.requestAnimationFrame(update);
@@ -109,7 +119,7 @@ const createProcgenLaneRuntime = ({ canvas, resources, resourceLease = null, ren
         if (!activated || !running) throw new Error('A prepared world cannot step before publication.');
         const now = windowRef.performance?.now?.() ?? world.eventTimeMs;
         for (let i = 0; i < Math.max(1, Math.min(10000, Math.trunc(count))); i++) world.step(now);
-        achievedTicksPerSecond = null; idleMetrics = null; renderer.render(); reportActiveCount(); onMetrics?.({ ...world.getDebugState(), achievedTicksPerSecond });
+        achievedTicksPerSecond = null; idleMetrics = null; renderer.render(); reportActiveCount(); publishMetrics();
         lastMetrics = null;
       },
       stop() {
