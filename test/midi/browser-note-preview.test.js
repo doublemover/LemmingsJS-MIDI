@@ -1,3 +1,4 @@
+import { exercisePhysicalBackend } from '../helpers/physicalBackendConformance.js';
 import { createNativeOscillatorBackend } from '../../js/app/midi-ui/nativeOscillatorBackend.js';
 import { createProcgenRetirementScope } from '../../js/app/procgen/ProcgenRetirement.js';
 import { environment as performanceEnvironment, turn as performanceTurn } from '../helpers/performance-lease.js';
@@ -567,6 +568,15 @@ describe('BrowserNotePreview', function() {
     expect(voice.releaseAt).to.equal(0.2); expect(voice.end).to.be.closeTo(0.24, 1e-12); expect(voice.oscillator).to.equal(source);
     expect(backend.end('earlier', { seconds: 0.5 }, 14400).reason).to.equal('already-releasing');
     expect(voice.releaseAt).to.equal(0.2); expect(voice.release).to.equal(0.04); await preview.dispose();
+  });
+
+  it('dispatches installed same-pitch support and travel lifetimes without MIDI lowering', async () => {
+    const { preview, context } = setup({ maxVoices: 8 }), session = preview.createSession('contact'), backend = session.createInstrumentBackend({ gateMode: 'owned' });
+    try {
+      expect((await backend.prepare(nativePatch())).status).to.equal('ready'); await session.enable();
+      const source = await exercisePhysicalBackend(backend, 98000);
+      try { expect(context.oscillators).to.have.length(2); } finally { source.dispose(); }
+    } finally { await preview.dispose(); }
   });
 
   it('schedules actual travel-derived voices through the strict expression adapter', async () => {

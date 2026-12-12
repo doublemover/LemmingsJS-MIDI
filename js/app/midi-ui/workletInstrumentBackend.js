@@ -531,8 +531,10 @@ export function createWorkletInstrumentBackend(preview, owner = null, { leadSeco
     const removed = queue?.invalidate(item => item.slotToken === voice.slotToken && item.voiceId === voice.voiceId && item.epoch === voice.semanticEpoch) || 0; counters.producerCancelled += removed;
     if (!voice.kernelEnded && ready && !disposed && !fault && !ownerStopped && !sourceRestoreOwner.pending()) command(END, frameNow(), voice, { 13: Math.ceil(context.sampleRate * 0.005), ...(source.requiresPCMSet ? { 20: 1 } : {}) });
     if (voice.kernelEnded || removed && !voice.submitted) slots[voice.slot] = null;
-    record({ status: 'ended', stage: voice.producerCanceled ? 'producer-onset-canceled' : voice.pendingOnsetCanceled ? 'render-kernel-onset-canceled' : voice.kernelEnded ? 'render-kernel-ended' : 'stop-requested', voiceId: voice.voiceId, executionEpoch: voice.semanticEpoch,
-      generation: voice.semanticGeneration, reason, appliedFrame: voice.kernelEnded && !voice.producerCanceled && !voice.pendingOnsetCanceled ? voice.appliedFrame : null });
+    // The receipt consumer records the actual kernel result. Host cleanup
+    // must not count a second end, or turn a rejected onset into one.
+    record({ status: 'ended', stage: voice.producerCanceled ? 'producer-onset-canceled' : voice.pendingOnsetCanceled ? 'render-kernel-onset-canceled' : voice.kernelEnded ? 'host-voice-retired' : 'stop-requested', voiceId: voice.voiceId, executionEpoch: voice.semanticEpoch,
+      generation: voice.semanticGeneration, reason, appliedFrame: null });
   };
   const begin = (intent, targetFrame, executionEpoch = 'live') => {
     if (!validVoiceLaneMix(intent?.laneMix)) return reject('invalid-lane-mix', intent?.voiceId);

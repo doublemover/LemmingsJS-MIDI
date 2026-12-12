@@ -1,3 +1,4 @@
+import { exercisePhysicalBackend } from '../helpers/physicalBackendConformance.js';
 import { DECODER_VERSION } from '../../js/app/midi-ui/AudioAssetRef.js';
 import { WAVE_SOURCE_DECODER_VERSION } from '../../js/app/midi-ui/WaveSourceProfile.js';
 import { expect } from 'chai';
@@ -63,6 +64,11 @@ describe('Owned native sample regions', () => {
     expect(backend.renewExecutionLease(1, 'take', 480000).status).to.equal('accepted');
     return { preview, session, context, backend, asset, selections: () => selections };
   };
+  it('applies installed support and travel events through the sample dispatcher', async () => {
+    const { backend, context } = await setup();
+    const source = await exercisePhysicalBackend(backend, 128);
+    try { expect(context.sources).to.have.length(2); } finally { source.dispose(); }
+  });
   it('uses one sampled control clock for all expression lanes even while currentTime advances', async () => {
     const { backend, context } = await setup(); expect(backend.begin(intent(), 0, 'take').status).to.equal('accepted');
     let clock = 0.01; Object.defineProperty(context, 'currentTime', { configurable: true, get: () => { const value = clock; clock += 0.000001; return value; } });

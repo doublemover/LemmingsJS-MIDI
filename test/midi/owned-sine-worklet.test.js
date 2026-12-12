@@ -1,3 +1,4 @@
+import { exercisePhysicalBackend } from '../helpers/physicalBackendConformance.js';
 import { createCausalMusicEngine } from '../../js/app/procgen/workstation/CausalMusicEngine.js';
 import { sampleMotionBatch, sampleTravelGraph } from '../helpers/sampleTraversal.js';
 import { fixedSourceBank } from './fixed-source-bank-fixture.js';
@@ -209,6 +210,23 @@ const setupHost = (engineId = 'worklet-sine') => {
 };
 
 describe('Owned worklet host lifecycle', () => {
+  it('renders installed support and travel voices through the dispatcher and owned kernel', async () => {
+    const { backend, nodes, patch, context } = setupHost(); let source;
+    try {
+      await expectReady(backend.prepare(patch));
+      source = await exercisePhysicalBackend(backend, 128);
+      await Promise.resolve();
+      const wave = nodes[0].render(12000);
+      expect(wave.left.every(Number.isFinite)).to.equal(true);
+      expect(wave.left.some(sample => Math.abs(sample) > 1e-6)).to.equal(true);
+      const report = backend.renderDiagnostics({ includeTraces: true });
+      expect(report.counters.rejected).to.equal(0); expect(report.activeVoices).to.equal(0);
+      const ends = report.traces.filter(row => row.stage === 'render-kernel-ended');
+      expect(ends).to.have.length(2); expect(report.counters.ended).to.equal(2);
+      expect(ends.map(row => row.voiceId).sort()).to.deep.equal(source.intents.filter(row => row.kind === 'begin').map(row => row.voiceId).sort());
+      expect(ends.every(row => row.status === 'accepted' && Number.isSafeInteger(row.appliedFrame))).to.equal(true);
+    } finally { context.state = 'closed'; source?.dispose(); await backend.dispose().completion; }
+  });
   it('keeps completed release and panic reasons distinct from invalid-command refusals', async () => {
     for (const mode of ['release', 'panic', 'invalid']) {
       const { backend, nodes, patch, intent, preview, context } = setupHost();
@@ -227,9 +245,13 @@ describe('Owned worklet host lifecycle', () => {
         if (mode === 'invalid') {
           expect(diagnostics.traces.some(trace => trace.stage === 'render-kernel-outcome' && trace.status === 'rejected' && trace.reason === 'invalid-command')).to.equal(true);
           expect(diagnostics.counters.rejected).to.equal(1);
+          expect(diagnostics.traces.some(trace => trace.stage === 'render-kernel-ended')).to.equal(false);
         } else {
           const ended = diagnostics.traces.filter(trace => trace.stage === 'render-kernel-ended');
-          expect(ended).to.have.length(2); expect(ended.map(trace => trace.reason)).to.deep.equal(mode === 'release' ? ['release-complete', 'release-complete'] : ['panic', 'panic']);
+          expect(ended).to.have.length(1);
+          expect(ended[0]).to.include({ status: 'accepted', reason: mode === 'release' ? 'release-complete' : 'panic' });
+          const retired = diagnostics.traces.filter(trace => trace.stage === 'host-voice-retired');
+          expect(retired).to.have.length(1); expect(retired[0].appliedFrame).to.equal(null);
           expect(diagnostics.counters.rejected).to.equal(0);
         }
         expect(diagnostics.counters.faults).to.equal(0); expect(preview._voices.size).to.equal(0);
