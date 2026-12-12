@@ -46,12 +46,12 @@ export function createTimbreTuningBenchSession({ jobs, resourceBudget, getSource
       draft = next; draftRevision++; notify(); return draft;
     },
     invalidateAnalysis() { serial++; operation?.controller.abort(new Error('The requested analysis window/grid changed.')); clearPrepared(); analysisRevision = null; notify(); },
-    offerFit(fit, options = {}) { return run('offering-reviewed-fit', async token => {
+    offerFit(fit, { isCurrent = () => true, ...options } = {}) { return run('offering-reviewed-fit', async token => {
       const source = getSource(), workspace = createOwnedResourceReservation({ budget: resourceBudget, owner: 'paired-spectrum-fit-offer', kind: 'bounded-fit-selection-hash-and-conversion', category: 'candidate', bytes: 16 * 1048576 });
       try {
         const { createTimbreTuningFromModalFit } = await import('../../../midi/content/TimbreTuningModalFit.js'), candidate = await createTimbreTuningFromModalFit({ fit, ...options });
         token.controller.signal.throwIfAborted();
-        if (disposed || operation !== token || token.revision !== draftRevision || source.identity !== getSource().identity) throw new Error('The target voice changed before the reviewed fit could be offered.');
+        if (disposed || operation !== token || token.revision !== draftRevision || source.identity !== getSource().identity || !isCurrent()) throw new Error('The target voice or reviewed fit changed before the offer completed.');
         clearPrepared(); analysis?.release(); analysis = null; analysisRevision = null; baseline = source.lane.timbreTuningSet || null; sourceIdentity = source.identity; draft = candidate; draftRevision++; committed = false; error = null; notify(); return draft;
       } finally { workspace.release(); }
     }); },

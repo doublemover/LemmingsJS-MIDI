@@ -42,6 +42,19 @@ describe('inspectable stereo modal estimation (numerical and listening qualifica
       components: result.components.map(({ kind, assetHash }) => ({ kind, assetHash })) };
     const ids = fit.estimate.modes.slice(0,2).map(mode => mode.id);
     expect(ids).to.have.length(2);
+    const { createTimbreTuningBenchSession } = await import('../../js/app/procgen/workstation/TimbreTuningBenchSession.js');
+    const { createResourceBudget } = await import('../../js/app/resources/ResourceBudget.js');
+    const budget = createResourceBudget(), source = { identity: 'lane-1', lane: {} };
+    const bench = createTimbreTuningBenchSession({ jobs: { compute() {} }, getSource: () => source,
+      resourceBudget: budget, reviewExternal() {}, prepareRenderer() {}, publishPair() {} });
+    try {
+      const baseline = await bench.offerFit(fit, { modeIds: ids, referenceHz: 220, selectionRevision: 7 });
+      const pending = bench.offerFit(fit, { modeIds: ids.slice(0, 1), referenceHz: 220, selectionRevision: 8, isCurrent: () => false });
+      await rejected(pending, 'reviewed fit changed');
+      expect(bench.state().draft).to.equal(baseline);
+      expect(bench.state().busy).to.equal(false);
+    } finally { await bench.dispose().completion; }
+    expect(budget.diagnostics().accountedBytes).to.equal(0);
     const set = await createTimbreTuningFromModalFit({ fit, modeIds: ids, referenceHz: 220, selectionRevision: 7 });
     expect(await verifyTimbreTuningSet(structuredClone(set))).to.deep.equal(set);
     expect(set.fitSources[0].residualAssetHash).to.equal(fit.components[1].assetHash);

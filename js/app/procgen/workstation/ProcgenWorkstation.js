@@ -2696,13 +2696,23 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     offerTimbreTuningFit: async (fit, options) => {
       const owner = await getTimbreTuningBench(), source = timbreTuningSource();
       if (!source.lane || source.lane.mode === 'pattern') throw new Error('Select a physical voice before offering a fitted paired spectrum.');
-      const result = await owner.offerFit(fit, options); state.tab = 'Spectrum'; view?.openInspector(); return result;
+      if (stageSession?.active() || options?.isCurrent?.() === false) throw new Error('Return to the current Seed Lab fit before opening Spectrum.');
+      const result = await owner.offerFit(fit, options);
+      if (disposed || options?.isCurrent?.() === false) return null;
+      state.tab = 'Spectrum'; view?.openInspector(); view?.focusOfferedFit?.(); return result;
     },
     revealTimbreTuningFit: () => {
       const reference = timbreTuningBench?.state().draft?.fitSources?.[0]?.fitRef;
       if (!reference) throw new Error('The selected paired draft has no retained source-fit revision.');
       return toolGate.open('Sound seed lab', () => import('../../midi-ui/SoundSeedLabView.js'),
-        ({ createSoundSeedLabView }) => ensureSoundSeedLab(createSoundSeedLabView).revealReviewedFit(reference));
+        ({ createSoundSeedLabView }) => {
+          const bench = timbreTuningBench?.state();
+          if (bench?.busy || bench?.stale || bench?.draft?.fitSources?.[0]?.fitRef.hash !== reference.hash || stageSession?.active())
+            throw new Error('The reviewed source changed. Return to the current fitted spectrum.');
+          const shown = ensureSoundSeedLab(createSoundSeedLabView).revealReviewedFit(reference);
+          if (shown) view?.dock?.choose('perform', { focus: false });
+          return shown;
+        });
     },
     compareTimbreTuningTake: async () => {
       const bench = timbreTuningBench?.state();

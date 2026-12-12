@@ -23,6 +23,7 @@ export function createSoundSeedLabView({ document, window, audio, getPlayback = 
   let analysis, instrument, derived, warp, coreMaterial, warpDraft = -1, warpRevision = 0, preparedWarpRevision = -1, warpParentSelection = null, composition, compositionDraft = -1, compositionRevision = 0, preparedCompositionRevision = -1, modal, rebuild, surface, offeredSource = null, offeredSerial = 0, rebuildPlan = null, branchDrawn = null, modalSelection = null, modalRevision = 0, preparedModalRevision = -1, modalDraft = -1, modalDrawn = null, modalParentSelection = null, editableModes = [], selectedModes = new Set(), derivedSelection = null, derivedDraft = -1, derivedDrawn = null, disposed = false, active = null, draft = 0, candidateDraft = -1, recipeDraft = 0, compiledDraft = -1, drawn = null, sourceSelection = 0;
   const node = (tag, text) => { const element = document.createElement(tag); if (text != null) element.textContent = text; return element; };
   const listen = (element, event, handler) => { element.addEventListener(event, handler); listeners.push(() => element.removeEventListener(event, handler)); };
+  let fitReturn = null;
   const root = node('section'); root.className = 'studio-seed-lab'; root.hidden = true; root.setAttribute('aria-label', 'Sound seed laboratory');
   const title = node('h2', 'Sound seed'), sourceText = node('p'), scope = node('p', 'Local retained browser audio only. Separate-device cue is excluded from master capture; live-output rehearsal is included. This action uses no microphone, system capture or upload.');
   const ruler = node('output'), canvas = node('canvas'); canvas.width = 960; canvas.height = 160; canvas.setAttribute('role', 'img'); canvas.setAttribute('aria-label', 'Actual stereo min/max waveform; exact trim frames are in the controls below');
@@ -373,8 +374,20 @@ export function createSoundSeedLabView({ document, window, audio, getPlayback = 
       if (disposed || active) return; const fit = modal.state().analysis;
       if (!fit || modalDraft !== draft || preparedModalRevision !== modalRevision || pitch.value !== 'pitched' || !rootPitch.value.trim() || !Number.isFinite(Number(rootPitch.value))) { say('Refit the current mode selection and declare its independent root before offering a paired spectrum.'); return; }
       const revision = draft, fitRevision = modalRevision, ids = [...selectedModes], referenceHz = 440 * 2 ** ((Number(rootPitch.value) - 6900) / 1200);
-      active = Promise.resolve().then(() => { if (revision !== draft || fitRevision !== modalRevision) throw new Error('The reviewed fit changed before offer.'); return onOfferTimbreTuningFit(fit, { modeIds: ids, referenceHz, selectionRevision: fitRevision + 1 }); })
-        .then(() => say('Reviewed modes offered as an estimated spectrum draft. Exact original/reconstruction/residual and fit revision are retained. Tuning stays independently authored; prepare/commit remains explicit.'))
+      const selection = sourceSelection, target = JSON.stringify(getTargetIdentity()), rootValue = rootPitch.value;
+      const current = () => !disposed && !root.hidden && selection === sourceSelection && target === JSON.stringify(getTargetIdentity()) &&
+        revision === draft && fitRevision === modalRevision && pitch.value === 'pitched' && rootPitch.value === rootValue &&
+        ids.length === selectedModes.size && ids.every(id => selectedModes.has(id));
+      active = Promise.resolve().then(() => {
+        if (!current()) throw new Error('The reviewed fit changed before offer.');
+        return onOfferTimbreTuningFit(fit, { modeIds: ids, referenceHz, selectionRevision: fitRevision + 1, isCurrent: current });
+      }).then(result => {
+        const ref = result?.fitSources?.[0]?.fitRef;
+        if (!current() || !ref?.hash) return;
+        fitReturn = { ref, selection, target, offer };
+        streamingAudition.stop(); instrument.stop(); root.hidden = true;
+        say('Reviewed modes offered as an estimated spectrum draft. Return to Seed Lab to inspect the original fit.');
+      })
         .catch(error => say(error.message)).finally(() => { active = null; refresh(); }); refresh();
     }); bodyPage.append(offer);
   }
@@ -422,8 +435,10 @@ export function createSoundSeedLabView({ document, window, audio, getPlayback = 
   }
   return Object.freeze({ revealReviewedFit(reference) {
     const fit = modal?.state().analysis;
-    if (disposed || active || !fit || reference?.id !== 'seed-fit.' + fit.recipeHash.slice(0, 24) || reference.revision !== preparedModalRevision + 1 || modalDraft !== draft || preparedModalRevision !== modalRevision) throw new Error('This exact reviewed fit is not retained in Seed Lab. Reopen its original frozen source and fit receipt before editing estimates.');
-    root.hidden = false; bodyPage.open = true; bodyModes.querySelector('input[type="number"]')?.focus(); return true;
+    if (disposed || active || !fit || !fitReturn || fitReturn.selection !== sourceSelection || fitReturn.target !== JSON.stringify(getTargetIdentity()) ||
+        reference?.hash !== fitReturn.ref.hash || reference?.id !== 'seed-fit.' + fit.recipeHash.slice(0, 24) || reference.revision !== preparedModalRevision + 1 || modalDraft !== draft || preparedModalRevision !== modalRevision) throw new Error('This exact reviewed fit is not retained in Seed Lab. Reopen its original frozen source and fit receipt before editing estimates.');
+    root.hidden = false; bodyPage.open = true;
+    (bodyModes.querySelector('input[type="number"]') || fitReturn.offer).focus(); return true;
   }, async offerMorphSource(index, kind, sourceFile, options = {}) { if (disposed || active) throw new Error('Finish the current seed operation before offering a resonator source.'); root.hidden = false; await (typeof sourceFile?.text === 'function' ? morphPane.offerEndpointFile(index, kind, sourceFile, options) : morphPane.offerEndpointSource(index, kind, sourceFile, options)); refresh(); return morphPane.state(); }, async open(source) {
     if (disposed) return; refreshTravelChoices(); if (analysis.candidate()?.metadata().assetReady) { offeredSource = source; offeredSerial++; rebuild.stop(); rebuildPlan = null; root.hidden = false; rebuildPage.open = true; refresh(); say('New source offered. The current frozen material is unchanged.'); return; }
     await active?.catch(() => {}); await loadSource(source);

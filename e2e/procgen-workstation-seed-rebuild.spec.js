@@ -28,7 +28,11 @@ test('a captured phrase durably branches a fitted body, preserves a shared froze
   await page.goto('/dist/browser/procgen.html?e2e=1&workstation=1&seed=42&lanes=1');
   await page.waitForFunction(() => window.__PROCGEN_STUDIO__ && window.__PROCGEN_LANES__, null, { timeout: 90000 });
   await page.evaluate(() => { window.__PROCGEN_STUDIO__.transport.pause(); window.__PROCGEN_LANES__.pause(); window.__seedRebuildWorld = window.__PROCGEN_LANES__.world; });
+  // Exercise the sampler's declared rate domain even when the desktop
+  // default is 192 kHz. A rate rejection would never reach cost admission.
+  await page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.configureAudioRuntime({ preferredSampleRate: 48000 }));
   await page.locator('#procgenListen').click();
+  await expect.poll(() => page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.audioRuntimeState().observation.actualSampleRate)).toBe(48000);
   const dock = await inspectLane(page, 'Variations'); await dock.getByRole('button', { name: 'PRELISTEN route…', exact: true }).click();
   await page.getByRole('button', { name: 'Rehearsal on live output', exact: true }).click();
   await page.evaluate(() => { const studio = window.__PROCGEN_STUDIO__; studio.dispatch({ type: 'procgen/physicalGraph', graph: { version: 1,
@@ -85,6 +89,29 @@ test('a captured phrase durably branches a fitted body, preserves a shared froze
   const transform = lab.getByLabel('Seed recipe', { exact: true });
   await transform.selectOption('feedforward-graft');
   await lab.getByLabel('Pitch declaration', { exact: true }).selectOption('pitched');
+  const modes = lab.locator('.studio-seed-mode-list > div');
+  const offered = (await state(page)).modal.analysis.estimate.modes;
+  const index = offered.findIndex(mode => mode.frequencyHz >= 40 && mode.frequencyHz <= 6400 &&
+    mode.t60Seconds >= 0.04 && mode.t60Seconds <= 4 && mode.amplitude > 1e-10);
+  expect(index).toBeGreaterThanOrEqual(0);
+  const hz = Math.max(200, Math.min(1500, offered[index].frequencyHz));
+  const cents = lab.getByLabel('Declared root · MIDI cents', { exact: true });
+  await cents.fill(String(Math.round(6900 + 1200 * Math.log2(hz / 440)))); await cents.press('Tab');
+  await modes.nth(index).getByRole('checkbox').first().check();
+  const offerFit = lab.getByRole('button', { name: 'Offer reviewed modes to SPECTRUM / TUNING' });
+  await offerFit.press('Enter');
+  const returnToFit = page.getByRole('button', { name: 'Review estimated source modes in Seed Lab' });
+  await expect(returnToFit).toBeFocused({ timeout: 15000 });
+  await expect(lab).toBeHidden();
+  await returnToFit.press('Enter');
+  await expect(lab).toBeVisible();
+  await expect(page.locator('#procgenDeepDock')).toBeHidden();
+  await expect(modes.first().getByRole('spinbutton').first()).toBeFocused();
+  await expect(modes.nth(index).getByRole('checkbox').first()).toBeChecked();
+  await expect(transform).toHaveValue('feedforward-graft');
+  expect(await boundary(page)).toEqual(before);
+  await modes.nth(index).getByRole('checkbox').first().uncheck();
+  await cents.fill('6000'); await cents.press('Tab');
   await lab.getByLabel('Graft body component', { exact: true }).selectOption('tin');
   await lab.getByRole('button', { name: 'Compile seed instrument', exact: true }).click();
   const anatomy = lab.locator('.studio-graft-anatomy');

@@ -45,7 +45,8 @@ export function createTimbreTuningBenchView({ document, readSource, readState, o
   const analyzeButton = button('Analyze declared spectra · offline', () => analyze(analysisOptions(false))), bypass = button('Bypass model · record explicit bypass', () => analyze(analysisOptions(true))),
     stop = button('Cancel bench work · keep draft', cancel), prepareButton = button('Prepare both exact revisions · silent', () => { if (jsonDirty) throw new Error('Use or discard the pending JSON draft before Prepare.'); return prepare({ externalPolicy: output.value }); }),
     commitButton = button('Commit prepared spectrum + tuning · one Undo', () => { const result = commit(); dirty = jsonDirty = false; return result; });
-  actions.append(button('Review estimated source modes in Seed Lab', revealFit));
+  const returnToSeed = button('Review estimated source modes in Seed Lab', revealFit);
+  actions.append(returnToSeed);
   actions.append(button('Prepare Bent Ladder for review', prepareProofScene), button('Compare prepared pair on saved physical take', compareTake));
   actions.append(analyzeButton, bypass, stop, prepareButton, commitButton, button('Restore saved baseline as draft', () => { restore(); dirty = true; onDraftChange(); }));
   output.addEventListener('change', () => { cancel(); dirty = true; onDraftChange(); });
@@ -103,6 +104,7 @@ export function createTimbreTuningBenchView({ document, readSource, readState, o
   for (const input of [points, ...Object.values(windows).flatMap(range => Object.values(range))]) input.addEventListener('change', () => { invalidateAnalysis(); dirty = true; onDraftChange(); shownAnalysis = null; message.textContent = 'The requested source-second windows changed; Analyze explicitly to replace the retained curve.'; });
   function render() {
     if (disposed) return; const source = readSource(), state = readState(), draft = state?.draft;
+    returnToSeed.disabled = !draft?.fitSources?.[0]?.fitRef || state?.busy || state?.stale;
     voice.textContent = 'Selected voice: ' + (source?.lane?.name || 'unavailable') + ' · local output rate ' + (source?.sampleRate || 'not enabled') + 'Hz. External route approximation is reviewed separately.';
     small.disabled = options.disabled = !draft; analyzeButton.disabled = bypass.disabled = !draft || !!state?.busy || !!state?.stale; prepareButton.disabled = !draft || !!state?.busy || !!state?.stale || jsonDirty; commitButton.disabled = !state?.canCommit || jsonDirty; stop.disabled = !state?.busy && !state?.prepared;
     if (state?.error) message.textContent = state.error; else if (state?.stale) message.textContent = 'Selected source changed. Retained draft/evidence are stale; reopen the current voice before preparing.';
@@ -118,5 +120,5 @@ export function createTimbreTuningBenchView({ document, readSource, readState, o
     receipt.textContent = JSON.stringify({ draftReferenceState: state.prepared ? 'freshly-hashed-in-prepared-set' : 'local-draft;content-hashes-recomputed-by-offline-analysis-or-prepare', spectrumRef: draft.spectrumRef, tuningRef: draft.tuningRef, heldPolicy: draft.heldPolicy, prepared: state.prepared, analysisStale: state.analysisStale, analysisReceipt: state.analysis?.receipt || null, fittedSourceReferences: draft.fitSources || [] }, null, 2);
   }
   element.append(header, voice, actions, message, small, partials, tuning, details, curves, jsonDetails, receipt);
-  return Object.freeze({ element, render, hasDraft: () => dirty || jsonDirty, dispose() { disposed = true; rows = []; element.remove(); } });
+  return Object.freeze({ element, render, focusFit: () => returnToSeed.focus(), hasDraft: () => dirty || jsonDirty, dispose() { disposed = true; rows = []; element.remove(); } });
 }
