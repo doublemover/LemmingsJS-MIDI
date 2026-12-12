@@ -1,12 +1,13 @@
 import { expect, test } from '@playwright/test';
 
-const mountEditor = async page => {
+const mountEditor = async (page, adjacent = false) => {
   await page.route('**/__state-audit-acoustics__', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><html><head><link rel="stylesheet" href="/css/procgen-workstation.css"></head><body><button id="return-focus">Acoustic fields</button></body></html>' }));
   await page.goto('/__state-audit-acoustics__');
-  await page.evaluate(async () => {
+  await page.evaluate(async adjacent => {
     const [{ createAcousticFieldEditor }, { createOriginalAcousticMap, createOriginalAcousticZone }, { validateAcousticMap }] = await Promise.all([
       import('/js/app/procgen/workstation/AcousticFieldEditor.js'), import('/js/midi/content/OriginalAcousticMap.js'), import('/js/midi/content/AcousticMap.js')]);
-    const initial = createOriginalAcousticMap({ zones: [createOriginalAcousticZone({ zoneId: 'initial-field', materialResponseId: 'felt', worldRegion: { kind: 'rectangle', bounds: { x1: 40, y1: 40, x2: 160, y2: 160 } } })] });
+    const initial = createOriginalAcousticMap({ zones: [createOriginalAcousticZone({ zoneId: 'initial-field', materialResponseId: 'felt', worldRegion: { kind: 'rectangle', bounds: { x1: 40, y1: 40, x2: adjacent ? 128 : 160, y2: 160 } }, transitionDistancePixels: 16 }),
+      ...(adjacent ? [createOriginalAcousticZone({ zoneId: 'neighbor', materialResponseId: 'glass', worldRegion: { kind: 'rectangle', bounds: { x1: 128, y1: 40, x2: 300, y2: 160 } }, transitionDistancePixels: 16 })] : [])] });
     let revision = 1, graph = { version: 1, revision: 1, instruments: [], acousticMap: initial }; const commits = [];
     const world = { worldId: 'acoustic-state-audit', generation: 1, tickIndex: 0, terrainRevision: 0, actors: [], leftEdgeX: 0, width: 512, height: 288, laneCount: 3, laneHeight: 96,
       baseGroundAt: () => 0, editChunks: new Map(), terrainTileRevisions: new Map(), _editKey: () => 0 };
@@ -14,9 +15,39 @@ const mountEditor = async page => {
       commit: async edit => { graph = { ...graph, revision: ++revision, acousticMap: validateAcousticMap({ ...edit.map, revision }) }; commits.push(graph.acousticMap); } });
     window.__ACOUSTIC_STATE_AUDIT__ = { editor, initial, commits, graph: () => graph, supersede: () => { revision++; } };
     document.getElementById('return-focus').focus(); editor.open();
-  });
+  }, adjacent);
   return page.getByRole('dialog', { name: 'Acoustic fields and world listener', exact: true });
 };
+
+test('the slice follows world-space blending, explicit overlap priority and zoom without editing geometry @boundary', async ({ page }) => {
+  const dialog = await mountEditor(page, true), slice = dialog.locator('pre').filter({ hasText: 'calculated zone weights' });
+  const order = dialog.locator('ol li'), field = dialog.getByLabel('Field', { exact: true });
+  const runtime = () => page.evaluate(async () => {
+    const { compileAcousticMap } = await import('/js/midi/content/AcousticMap.js');
+    const state = window.__ACOUSTIC_STATE_AUDIT__;
+    const result = compileAcousticMap(state.graph().acousticMap).evaluate({ x: 128, y: 144 });
+    return result.memberships.map(m => m.zoneId + '=' + m.blend01.toFixed(2)).join(', ');
+  });
+  expect(await runtime()).toBe('initial-field=0.50, neighbor=0.50');
+  await expect(slice).toContainText('128.0px: ' + await runtime());
+  await expect(order.first()).toContainText('initial-field');
+  await field.selectOption('neighbor');
+  const left = dialog.getByLabel('Left world X'), save = dialog.getByRole('button', { name: 'Apply selected field', exact: true });
+  await left.fill('300'); await save.click();
+  expect(await page.evaluate(() => window.__ACOUSTIC_STATE_AUDIT__.commits.length)).toBe(0);
+  await left.fill('96'); await dialog.getByLabel('Priority', { exact: true }).fill('8');
+  await expect(order.first()).toContainText('initial-field');
+  await save.click(); await expect(order.first()).toContainText('neighbor · priority 8');
+  expect(await runtime()).toMatch(/^neighbor=1\.00/);
+  await expect(slice).toContainText('128.0px: ' + await runtime());
+  for (let n = 0; n < 6; n++) await dialog.getByRole('button', { name: 'Zoom preview in' }).click();
+  await expect(slice).toContainText('32.0px:');
+  await expect(slice).not.toContainText('neighbor=');
+  await dialog.getByRole('button', { name: 'Reset preview extent' }).click();
+  await expect(slice).toContainText('128.0px: ' + await runtime());
+  await expect(left).toHaveValue('96');
+  expect(await page.evaluate(() => window.__ACOUSTIC_STATE_AUDIT__.commits.length)).toBe(1);
+});
 
 test('high-contrast fields roll back a canceled rectangle and keyboard draft, then refuse a stale revision @boundary', async ({ page }) => {
   await page.emulateMedia({ forcedColors: 'active' });
