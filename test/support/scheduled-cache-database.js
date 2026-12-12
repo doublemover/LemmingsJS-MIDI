@@ -31,7 +31,7 @@ export function createScheduledCacheDatabase({ onCreate = () => {}, onActivate =
           const pending = { result: undefined, error: null, onsuccess: null, onerror: null };
           const advance = () => tx.requests.push({ pending, action() {
             const map = tx.local.get(name);
-            keys ||= [...map.keys()].sort((a, b) => sort ? (map.get(a).lastAccess || 0) - (map.get(b).lastAccess || 0) : String(a).localeCompare(String(b)));
+            keys ||= [...map.keys()].sort((a, b) => sort ? (map.get(a).lastAccess || 0) - (map.get(b).lastAccess || 0) || (a < b ? -1 : a > b ? 1 : 0) : String(a).localeCompare(String(b)));
             while (index < keys.length && !map.has(keys[index])) index++;
             if (index >= keys.length) return null;
             const key = keys[index]; return { key, primaryKey: key, ...(keysOnly ? {} : { value: clone(map.get(key)) }), continue() { index++; advance(); } };

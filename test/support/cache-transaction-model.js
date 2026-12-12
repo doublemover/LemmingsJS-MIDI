@@ -10,6 +10,9 @@ export async function replayCacheTrace(input, { checkBudget = () => {}, provider
   const scenario = !Array.isArray(input);
   if (scenario && (input?.schema !== 'cache-transaction-model-scenario/v1' || !Number.isSafeInteger(input.seed) || input.seed < 0 || input.seed > 0xffffffff || !Number.isSafeInteger(input.steps) || input.steps < 1 || input.steps > 128)) throw new TypeError('Invalid cache transaction scenario.');
   if (!scenario && (!input.length || input.length > 4096)) return { valid: false, step: 0 };
+  const limit = scenario ? input.seed % 3 === 0 ? 24 : 50*1048576 : input.find(row=>row?.budgetBytes!=null)?.budgetBytes ?? 50*1048576;
+  if (![24,50*1048576].includes(limit)) return {valid:false,step:0};
+  let evictions=0;
   const expected = new Map(), jobs = new Map(), states = [{ disposed: false, bytes: 0 }, { disposed: false, bytes: 0 }], trace = [], observations = [];
   let spawning = null, serial = 0, autoSerial = 0, index = 0, cursor = 0, word = scenario ? input.seed || 1 : 1;
   const draw = count => { word ^= word << 13; word ^= word >>> 17; word ^= word << 5; return (word >>> 0) % count; };
@@ -20,15 +23,26 @@ export async function replayCacheTrace(input, { checkBudget = () => {}, provider
       if (!job) { assert.deepEqual(tx.scopes, ['entries'], 'cache-model:unexpected-automatic-scope'); job = { id: 'touch-' + autoSerial++, owner: tx.owner, kind: 'touch', phase: 'pending', automatic: true }; jobs.set(job.id, job); }
       job.tx = tx; tx.job = job;
     },
-    onActivate(tx) { tx.job.expectedRead = structuredClone(expected.get(tx.job.url)); },
+    onActivate(tx) {
+      tx.job.expectedRead = structuredClone(expected.get(tx.job.url));
+      tx.job.evictionOrder = [...database.stores.get('entries').values()]
+        .sort((a,b)=>a.lastAccess-b.lastAccess || (a.url<b.url?-1:a.url>b.url?1:0)).map(e=>e.url);
+    },
     onCommit(tx) {
       const job = tx.job; job.phase = 'committed';
-      if (job.kind === 'write') expected.set(job.url, entryFor(job));
+      if (job.kind === 'write') {
+        expected.set(job.url, entryFor(job));
+        for (const url of job.evictionOrder) {
+          if (total()<=limit) break;
+          if (url!==job.url && expected.delete(url)) evictions++;
+        }
+        assert.ok(total()<=limit,'cache-model:eviction-capacity');
+      }
       if (job.kind === 'write' || job.kind === 'prune') states[job.owner].bytes = total();
     },
     onAbort(tx) { if (tx.job) tx.job.phase = 'aborted'; }
   });
-  const providers = states.map((_state, owner) => providerFactory({ indexedDB: database.indexedDB(owner), localStorage: null, cacheProbeMs: 10000 }));
+  const providers = states.map((_state, owner) => providerFactory({ indexedDbBudgetBytes:limit, indexedDB: database.indexedDB(owner), localStorage: null, cacheProbeMs: 10000 }));
   const inspect = () => {
     const entries = database.stores.get('entries'), payloads = database.stores.get('payloads'), meta = database.stores.get('meta');
     assert.equal(entries.size, expected.size, 'cache-model:committed-metadata-count'); assert.equal(payloads.size, expected.size, 'cache-model:committed-payload-count');
@@ -88,8 +102,20 @@ export async function replayCacheTrace(input, { checkBudget = () => {}, provider
     await flush(); spawning = null; return true;
   };
   try {
+    if (scenario && limit===24 && input.steps>=32) {
+      // Force a cross-owner eviction before exercising the next write in
+      // the cancellation, competing read and disposal schedule.
+      for (const owner of [0,1]) {
+        const command={kind:'write',budgetBytes:limit,owner,id:'warm-'+owner,url:'/cache-'+owner,value:'é'.repeat(7+draw(5))};
+        trace.push(command);await apply(command);inspect();index++;
+      }
+      while (database.pending().length) {
+        if (index>=2048) throw new Error('cache-model:bounded-warmup');
+        checkBudget();const native={kind:'native-step'};trace.push(native);await apply(native);inspect();index++;
+      }
+    }
     if (scenario && input.seed % 2) {
-      const bootstrap = { kind: 'write', id: 'bootstrap', owner: 0, url: '/cache-0', value: 'bootstrap-' + input.seed };
+      const bootstrap = { kind: 'write', id: 'bootstrap', owner: 0, url: '/cache-0', budgetBytes:limit,value: 'bootstrap-' + input.seed };
       trace.push(bootstrap); await apply(bootstrap); inspect(); index++;
       for (let guard = 0; database.pending().length; guard++) {
         if (guard >= 2048) throw new Error('cache-model:bounded-native-drain'); checkBudget(); const native = { kind: 'native-step' }; trace.push(native); await apply(native); inspect(); index++;
@@ -104,6 +130,7 @@ export async function replayCacheTrace(input, { checkBudget = () => {}, provider
         }
         continue;
       }
+      if (scenario && limit===24 && command.kind==='write') command.budgetBytes=limit;
       trace.push(command); if (!await apply(command)) return { valid: false, step: index }; inspect(); index++;
     }
     if (scenario) {
@@ -112,7 +139,7 @@ export async function replayCacheTrace(input, { checkBudget = () => {}, provider
       }
       for (let owner = 0; owner < providers.length; owner++) if (!states[owner].disposed) { const command = { kind: 'dispose', owner }; trace.push(command); await apply(command); inspect(); index++; }
     }
-    return { valid: true, trace, transitions: trace.length, observations, complete: states.every(s => s.disposed) && !database.pending().length, committedEntries: expected.size, committedBytes: total() };
+    return { valid: true, trace, transitions: trace.length, observations, evictions, complete: states.every(s => s.disposed) && !database.pending().length, committedEntries: expected.size, committedBytes: total() };
   } catch (error) { error.modelTrace = trace; error.modelStep = index; error.modelObservations = observations; throw error; }
   finally { for (const provider of providers) provider.dispose(); for (const tx of database.pending()) tx.abort(); await flush(); await Promise.all([...jobs.values()].map(job => job.promise)); await flush(); assert.equal(database.pending().length, 0, 'cache-model:final-native-transactions'); for (const provider of providers) assert.equal(provider._cacheTransactions.size, 0, 'cache-model:final-owner-transactions'); }
 }

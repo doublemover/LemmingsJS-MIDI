@@ -1,9 +1,17 @@
+import { generateSensingTrace, replaySensingTrace } from './support/midi-sensing-model.js';
 import { expect } from 'chai';
 import { readFile } from 'node:fs/promises';
 import { generateInputRecordingTrace, replayInputRecordingTrace } from './support/midi-input-recording-model.js';
 
 describe('generated input and recording callback ownership', function() {
   this.timeout(30000);
+  it('does not monitor an old Active Sensing byte after the state callback replaces its connection', async () => {
+    const r=await replaySensingTrace([{kind:'replace-on-state',ms:0}]);
+    expect(r).to.include({ valid:true,received:0,epoch:2,mode:'unobserved' });
+  });
+  it('distinguishes deadline expiry, stale delivery and unobservable host gaps across replacements',async () => {
+    for (const seed of [1,17,101,997]) expect((await replaySensingTrace(generateSensingTrace(seed))).valid).to.equal(true);
+  });
   for (const seed of [1, 2, 3, 17, 101, 997, 4201, 9991186, 0xc47a31, 0x7fffffff, 0x80000000, 0xffffffff])
     it('keeps recording prefixes, source epochs and callbacks aligned seed=' + seed, async () => {
       const trace = generateInputRecordingTrace(seed);

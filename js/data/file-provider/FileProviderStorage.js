@@ -156,7 +156,7 @@ const fileProviderStorageMethods = {
       if (type === 'binary') storageLease = this._reserveRawBytes(entry.size);
       const payload = await this._idbRequest(payloads.get(url));
       if (!await done || this._disposed || epoch !== this._cacheEpoch || !this._isCacheRecordValid(entry, payload, type)) return null;
-      this._touchIndexedDbEntry(url);
+      this._touchIndexedDbEntry(url, entry);
       const Reader = getDependency('BinaryReader', BinaryReader);
       const value = type === 'binary' ? new Reader(payload.data, 0, null, this._filenameFromUrl(url), path) : payload.data;
       if (storageLease) value._attachStorageLease(storageLease, 'pending');
@@ -165,10 +165,12 @@ const fileProviderStorageMethods = {
     finally { storageLease?.release(); }
   },
 
-  async _touchIndexedDbEntry(url) {
+  async _touchIndexedDbEntry(url, observed = null) {
     const now = Date.now();
-    if (now - (this._cacheTouchTimes.get(url) || 0) < 30000) return;
-    this._cacheTouchTimes.set(url, now);
+    const previous = this._cacheTouchTimes.get(url);
+    if (previous && previous.generation === observed?.generation && previous.hash === observed?.hash && now - previous.at < 30000) return;
+    if (!previous && this._cacheTouchTimes.size >= 10000) this._cacheTouchTimes.delete(this._cacheTouchTimes.keys().next().value);
+    this._cacheTouchTimes.set(url, { at: now, generation: observed?.generation, hash: observed?.hash });
     const epoch = this._cacheEpoch, db = await this._openIndexedDb();
     if (!db || this._disposed || epoch !== this._cacheEpoch) return;
     try {
@@ -176,7 +178,8 @@ const fileProviderStorageMethods = {
       const done = this._idbTransactionDone(tx).catch(() => false);
       const store = tx.objectStore(IDB_STORE_ENTRIES);
       const current = await this._idbRequest(store.get(url));
-      if (current) store.put({ ...current, lastAccess: now });
+      if (current && (observed?.generation == null || current.generation === observed.generation) &&
+          (observed?.hash == null || observed.hash === current.hash)) store.put({ ...current, lastAccess: Math.max(current.lastAccess || 0, now) });
       await done;
     } catch { /* Recency is optional. */ }
   },
@@ -226,9 +229,10 @@ const fileProviderStorageMethods = {
   },
 
   async _evictIndexedDbToBudget(entries, payloads, total, protectedUrl = null) {
-    if (total <= IDB_MAX_BYTES) return total;
+    const limit = this._indexedDbBudgetBytes ?? IDB_MAX_BYTES;
+    if (total <= limit) return total;
     await this._visitIndexedDbEntries(entries, entry => {
-      if (total <= IDB_MAX_BYTES || entry.url === protectedUrl) return;
+      if (total <= limit || entry.url === protectedUrl) return;
       entries.delete(entry.url); payloads.delete(entry.url);
       total = Math.max(0, total - (Number.isFinite(entry.size) ? entry.size : 0));
     });
@@ -237,7 +241,7 @@ const fileProviderStorageMethods = {
 
   async _storeInIndexedDb(url, entry, ownership = {}) {
     const size = this._estimateEntrySize(entry);
-    if (size > IDB_MAX_BYTES || this._disposed) return false;
+    if (size > (this._indexedDbBudgetBytes ?? IDB_MAX_BYTES) || this._disposed) return false;
     if (entry.type === 'binary' && !(entry.data instanceof ArrayBuffer || entry.data instanceof Uint8Array &&
         entry.data.byteOffset === 0 && entry.data.byteLength === entry.data.buffer.byteLength)) return false;
     const epoch = ownership.epoch ?? this._cacheEpoch;

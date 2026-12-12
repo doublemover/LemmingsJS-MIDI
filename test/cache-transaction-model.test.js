@@ -10,6 +10,16 @@ describe('generated persistent-cache serial publication schedules', function() {
     it('keeps paired generations and totals across two native owners seed=' + seed, async () => {
       const result = await replayCacheTrace(generateCacheScenario(seed, { steps: 64 })); expect(result).to.include({ valid: true, complete: true });
     });
+  it('evicts complete entry pairs and protects replacements even when two writes share an access time', async () => {
+    const write = (id,url,value,owner=0)=>({kind:'write',id,url,value,owner,budgetBytes:24});
+    const result = await replayCacheTrace([
+      write('a','/a','a'.repeat(10)),write('b','/b','b'.repeat(10),1),{kind:'drain'},
+      write('large','/c','é'.repeat(11)),{kind:'drain'},
+      write('replaced','/c','x',1),{kind:'drain'},
+      {kind:'dispose',owner:0},{kind:'dispose',owner:1}
+    ]);
+    expect(result).to.include({valid:true,complete:true,evictions:2,committedBytes:1,committedEntries:1});
+  });
   it('preserves coherent reads when a newer writer queues between metadata and payload responses', async () => {
     const trace = [
       { kind: 'write', id: 'original', owner: 0, url: '/asset', value: 'old bytes' }, { kind: 'drain' },

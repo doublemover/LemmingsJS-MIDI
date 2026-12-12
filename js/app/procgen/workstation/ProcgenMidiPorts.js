@@ -593,11 +593,14 @@ export function createProcgenMidiPorts({ transport, now = () => performance.now(
       const changed = inputLiveness.mode !== 'armed'; inputLiveness.mode = 'armed'; inputLiveness.evidence = 'observed-active-sensing'; inputLiveness.reason = null;
       activeSensingVisibility = 'observable';
       inputLiveness.lastTrafficTime = observedAt; inputLiveness.deadline = observedAt + ACTIVE_SENSING_TIMEOUT_MS;
-      if (changed) report();
+      if (changed) {
+        report();
+        if (!inputIsCurrent(connectionEpoch, sourceRoute)) return false;
+      }
     } else if (inputLiveness.mode === 'armed') { inputLiveness.lastTrafficTime = observedAt; inputLiveness.deadline = observedAt + ACTIVE_SENSING_TIMEOUT_MS; }
     else if (expiredAt != null) { inputLiveness.mode = 'unobserved'; inputLiveness.evidence = 'no-active-sensing-observed'; inputLiveness.reason = null; }
     if (inputLiveness.mode === 'armed') scheduleSensingWatchdog();
-    if (packet[0] < 0xf8 && !canActivateInput()) return false;
+    if (packet[0] < 0xf8 && (!canActivateInput() || !inputIsCurrent(connectionEpoch, sourceRoute))) return false;
     callConsumer('monitor', onMonitor, event);
     if (!inputIsCurrent(connectionEpoch, sourceRoute)) return false;
     transport?.receiveMidi?.(packet, timestamp);

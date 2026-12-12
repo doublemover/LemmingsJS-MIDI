@@ -456,6 +456,7 @@ describe('FileProvider request and byte ownership', () => {
     const { provider } = fixture({ indexedDB: { open() {} } }); provider._idb = db;
     await provider._touchIndexedDbEntry('asset', { hash: 'stale', size: 3 });
     assert.equal(records.get('asset').hash, 'new'); assert.equal(records.get('asset').size, 30_000_000);
+    assert.equal(records.get('asset').lastAccess, 1, 'a stale read cannot promote a replacement in the eviction order');
     await provider._pruneIndexedDb(30_000_000);
     assert.equal(metadata.get('totalBytes').value, 30_000_000);
     assert.equal(records.size, 1); assert.equal(payloads.size, 1);

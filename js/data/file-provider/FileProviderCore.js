@@ -64,6 +64,8 @@ class FileProvider extends BaseLogger {
     this._nextRequestId = 0;
     this._cacheTransactions = new Set();
     this._cacheTouchTimes = new Map();
+    this._indexedDbBudgetBytes = Number.isSafeInteger(options.indexedDbBudgetBytes)
+      ? Math.max(0, Math.min(IDB_MAX_BYTES, options.indexedDbBudgetBytes)) : IDB_MAX_BYTES;
     this._resourceLeases = new Set();
     this._disposeRequested = false;
     this._requestTimeoutMs = Number.isFinite(options.requestTimeoutMs) ? Math.max(1, options.requestTimeoutMs) : 15000;
