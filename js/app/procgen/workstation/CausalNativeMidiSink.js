@@ -7,7 +7,7 @@ import { resolvePercussionHit } from '../../../midi/native/DrumProfileAdapter.js
 import { sameDevicePatchIntent } from '../../../midi/native/DevicePatchIntent.js';
 import { createNativeMidiBatchQueue } from '../../../midi/native/NativeMidiBatchQueue.js';
 import { mpeAxisWords, mpeManagerGainWords, mpeManagerSetup, mpePitchWords } from '../../../midi/native/MpeProfileAdapter.js';
-import { encodeIntent } from '../../../midi/protocol/UmpPacketCodec.js';
+import { encodeIntent, normalizedUmpPitchBend } from '../../../midi/protocol/UmpPacketCodec.js';
 import { createProcgenRetirementScope } from '../ProcgenRetirement.js';
 
 const reject = reason => Object.freeze({ status: 'rejected', reason });
@@ -15,9 +15,11 @@ const unit = value => Number.isFinite(value) && value >= 0 && value <= 1;
 const causal = intent => Object.freeze({ worldId: intent.worldId, generation: intent.generation, batchId: intent.batchId, intentId: intent.intentId, voiceId: intent.voiceId,
   onsetId: intent.onsetId, ...(intent.timeTransformPolicy ? { timeTransformPolicy: intent.timeTransformPolicy } : {}), pitch: intent.pitch, ...(intent.percussionHit ? { percussionHit: intent.percussionHit } : {}), ...(intent.orchestralArticulation ? { orchestralArticulation: intent.orchestralArticulation } : {}), ...(intent.pianoPerformance ? { pianoPerformance: intent.pianoPerformance } : {}), expression: intent.expression, scoreTime: intent.scoreTime, eventId: intent.eventId ?? null, sourceEventIds: intent.sourceEventIds, sourceOrder: intent.sourceOrder, sourceBoundary: Object.freeze({ tick: intent.scoreTime.simTick, generation: intent.generation }) });
 const midi1 = (route, status, index, value = 0) => [(0x20000000 | route.group << 24 | status << 20 | route.channel << 16 | index << 8 | value) >>> 0];
+const bendWords = (route, note, normalized) => encodeIntent({ group: route.group, channel: route.channel,
+  status: 'perNotePitchBend', note, controllerValue: normalizedUmpPitchBend(normalized) });
 const noteWords = (route, status, note, velocity, pitch = note) => route.protocol === 'midi2' ?
   encodeIntent({ group: route.group, channel: route.channel, status, note, velocity: { value: Math.round(velocity * 65535), bits: 16 },
-    ...(status === 'noteOn' && pitch !== note ? { attributeType: 3, attributeData: Math.min(65535, Math.round(pitch * 512)) } : {}) }) :
+    ...(status === 'noteOn' && (pitch !== note || route.perNoteRange) ? { attributeType: 3, attributeData: Math.min(65535, Math.round(pitch * 512)) } : {}) }) :
   midi1(route, status === 'noteOn' ? 9 : 8, note, status === 'noteOn' ? Math.max(1, Math.round(velocity * 127)) : Math.round(velocity * 127));
 export function createCausalNativeMidiSink({ routes, getLanes, now, onReceipt = () => {}, maxVoices = 1024, delayMs = 24, mode = 'primary' } = {}) {
   if (!['primary', 'auxiliary'].includes(mode)) throw new Error('Invalid native sink role');
@@ -138,12 +140,14 @@ export function createCausalNativeMidiSink({ routes, getLanes, now, onReceipt = 
     const provenance = entry.controlProvenance || Object.freeze({ ...causal(intent), ...(entry.onsetTimeTransform ? { onsetTimeTransform: entry.onsetTimeTransform } : {}), ...(contextEvents?.length ? { scoreContextEvents: contextEvents } : {}), ...(pianoUpdate ? { pianoPartControls: pianoUpdate.values } : {}), ...(entry.parameterObservations?.length ? { deviceParameters: entry.parameterObservations } : {}), ...(entry.orchestralWire ? { orchestralWire: entry.orchestralWire } : {}) });
     const dependencies = [...(deviceUpdate?.dependencies || [])];
     if (terminal && entry.onsetCompletion) dependencies.push({ completion: entry.onsetCompletion, requireSubmitted: true });
+    if (terminal && entry.lastBendCompletion) dependencies.push({ completion: entry.lastBendCompletion, requireSubmitted: false });
     if (pianoUpdate && entry.pianoPart.lastControlCompletion) dependencies.push({ completion: entry.pianoPart.lastControlCompletion, requireSubmitted: false });
     const submission = batches.enqueue({ dependencies, leasePolicyIds: deviceUpdate?.leasePolicyIds || [], grant: entry.route.grant, execution: entry.wireExecution, targetTimeMs: targetMicroseconds / 1000, priority, words, provenance,
       onReceipt: receipt => { if (receipt.kind === 'queued') report(entry, intent, admission, receipt, words); } });
     if (submission.status !== 'accepted') { report(entry, intent, admission, { kind: 'rejected', reason: submission.reason, acceptedWords: 0, acceptedPackets: 0, failedPacketUnconfirmed: false }, words); if (terminal || pianoUpdate || deviceUpdate?.words.length) retireFailedRelease(entry, submission.reason); return reject(submission.reason); }
     deviceUpdate?.commit(submission.completion);
     if (onset) entry.onsetCompletion = submission.completion;
+    else if (!terminal && entry.route.perNoteRange) entry.lastBendCompletion = submission.completion;
     if (organUpdate) entry.organPart.owner.track(organUpdate, submission.completion);
     if (entry.pianoTuningRequested) entry.pianoPart.tuningQueued = true;
     if (pianoUpdate) { entry.pianoPart.lastControlCompletion = submission.completion; Object.assign(entry.pianoPart.queued, pianoUpdate.values); entry.pianoPart.pending++; }
@@ -265,11 +269,27 @@ export function createCausalNativeMidiSink({ routes, getLanes, now, onReceipt = 
         if (!available) return reject('ci-mpe-member-capacity');
         route = Object.freeze({ ...route, ...available });
       }
+      if (route.perNoteRange) {
+        if (route.protocol !== 'midi2' || route.sharing !== 'dedicated' || route.mpe || route.organ || route.orchestral || route.piano ||
+            route.percussion || lane.deviceParameters?.length || ![1, 2, 12, 24, 48, 96].includes(route.perNoteRange))
+          return reject('native-independent-pitch-scope-conflict');
+        if (pitch * 512 > 65535) return reject('native-pitch-attribute-out-of-range');
+        const preferred = note;
+        for (let offset = 0; offset < 128; offset++) {
+          note = (preferred + offset) & 127;
+          if (!wireVoices.has(keyFor(route, note))) break;
+        }
+      }
       const wireKey = keyFor(route, note);
       if (!route.organ?.controlOnly && wireVoices.has(wireKey)) return reject('native-same-pitch-voice-overlap');
       const ownerKey = route.grant + ':' + (route.mpe ? 'mpe:' + route.routeRevision : 'group:' + route.group);
       let wireOwner = state.grantExecutions.get(ownerKey); if (!wireOwner) { wireOwner = { grant: route.grant, execution: routes.allocateExecutionEpoch(), groupMask: route.mpe ? route.mpe.addresses.reduce((mask, row) => mask | 1 << row.group, 0) : 1 << route.group, mpeKeys: new Set(), contextGroups: new Map(), contextChannels: new Map(), deviceControllers: createDeviceControllerCohort() }; state.grantExecutions.set(ownerKey, wireOwner); }
       const entry = { state, route, wireOwner, onsetTimeTransform: admission?.timeTransform || null, wireExecution: wireOwner.execution, intent, voiceId: intent.voiceId, laneId: lane.id, note, pitch, baseOffset: intent.expression?.pitchOffsetCents ?? 0, losses: [], uncertain: false, ending: false, setupRequested: false, parameterState: new Map(), parameterObservations: [], percussion, choked: false, controlOnly: route.organ?.controlOnly === true, auxiliary: mode === 'auxiliary', lastTarget: targetMicroseconds };
+      if (route.perNoteRange) {
+        entry.wirePitch = Math.round(pitch * 512) / 512;
+        entry.losses.push(Object.freeze({ kind: 'receiver-per-note-pitch-declared', noteIndex: note, rangeSemitones: route.perNoteRange,
+          requested: pitch, represented: entry.wirePitch, quantizationCents: (entry.wirePitch - pitch) * 100, receiverPrecision: 'unverified' }));
+      }
       if (!route.mpe && route.protocol === 'midi1-in-ump' && pitch !== note) entry.losses.push(Object.freeze({ kind: 'midi1-pitch-quantization', requested: pitch, represented: note }));
       if (percussion) entry.losses.push(Object.freeze({ kind: 'percussion-map-qualification', ...percussion }));
       if (lane.devicePatch) entry.losses.push(Object.freeze({ kind: 'device-patch-reported-under-user-declared-address-mapping', requested: lane.devicePatch.title }));
@@ -320,7 +340,11 @@ export function createCausalNativeMidiSink({ routes, getLanes, now, onReceipt = 
       } else if (!entry.controlOnly && route.orchestral) {
         try { const onset = orchestralOnset(route.orchestral, intent, { ...route, note, pitch, velocity01: intent.velocity01 }); words.push(...onset.words); entry.orchestralWire = Object.freeze({ attributeType: onset.attributeType, attributeData: onset.attributeData, qualification: onset.qualification }); }
         catch (error) { return abandon(entry, error.message); }
-      } else if (!entry.controlOnly) words.push(...noteWords(route, 'noteOn', note, intent.velocity01, pitch));
+      } else if (!entry.controlOnly) {
+        // Reused note indexes must not inherit the previous voice's bend.
+        if (route.perNoteRange) words.push(...bendWords(route, note, 0));
+        words.push(...noteWords(route, 'noteOn', note, intent.velocity01, pitch));
+      }
       if (!route.mpe && !route.percussion && !route.piano && !route.organ && unit(intent.expression?.pressure01)) words.push(...(route.protocol === 'midi2' ? encodeIntent({ group: route.group, channel: route.channel, status: 'polyPressure', note, controllerValue: { value: Math.round(intent.expression.pressure01 * 0xffffffff), bits: 32 } }) : midi1(route, 10, note, Math.round(intent.expression.pressure01 * 127))));
       state.voices.set(intent.voiceId, entry); if (!entry.controlOnly) { wireVoices.set(wireKey, entry); channelVoices.set(address, (channelVoices.get(address) || 0) + 1); } state.grants.add(route.grant);
       if (entry.controlOnly && !words.length) return Object.freeze({ status: 'accepted', stage: 'semantic-observation', outputRequested: false });
@@ -354,6 +378,14 @@ export function createCausalNativeMidiSink({ routes, getLanes, now, onReceipt = 
         else if (name === 'pressure01' && !entry.route.percussion) {
           if (!unit(value)) return reject('invalid-native-pressure');
           words.push(...(entry.route.protocol === 'midi2' ? encodeIntent({ group: entry.route.group, channel: entry.route.channel, status: 'polyPressure', note: entry.note, controllerValue: { value: Math.round(value * 0xffffffff), bits: 32 } }) : midi1(entry.route, 10, entry.note, Math.round(value * 127))));
+        } else if (name === 'pitchOffsetCents' && entry.route.perNoteRange) {
+          if (!Number.isFinite(value)) return reject('invalid-native-pitch-offset');
+          const delta = (value - entry.baseOffset) / 100, range = entry.route.perNoteRange;
+          if (Math.abs(delta) > range || entry.wirePitch + delta < 0 || entry.wirePitch + delta >= 128) return reject('native-per-note-bend-out-of-range');
+          const bend = bendWords(entry.route, entry.note, delta / range);
+          words.push(...bend);
+          const represented = (bend[1] - 0x80000000) / (delta < 0 ? 0x80000000 : 0x7fffffff) * range;
+          if (represented !== delta) losses.push(Object.freeze({ kind: 'per-note-bend-quantization', requestedCents: delta * 100, representedCents: represented * 100 }));
         } else if (name === 'pitchOffsetCents' && value === entry.baseOffset) continue;
         else losses.push(Object.freeze({ kind: 'native-expression-unavailable', field: name, requested: value }));
       }
