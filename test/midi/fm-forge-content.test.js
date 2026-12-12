@@ -16,8 +16,8 @@ describe('original FM Forge source content', () => {
     expect(result.qualification).to.equal('compiled-data-not-render-qualified');
     expect(source.pack).to.include({ licenseId: 'NOASSERTION', redistributionPolicy: 'unknown' });
     const patches = new Map(result.prepared.patches.map(patch => [patch.definition.id, patch.definition]));
-    for (const id of ['forge.glass-rivet', 'forge.copper-tine']) {
-      expect(patches.get(id).voicePolicy).to.deep.equal({ maxVoices: 24, steal: 'reject' });
+    for (const [id, maxVoices] of [['forge.glass-rivet',24],['forge.copper-tine',28],['forge.alarm-bloom',20]]) {
+      expect(patches.get(id).voicePolicy).to.deep.equal({ maxVoices, steal: 'reject' });
       expect(patches.get(id).voicePolicy.maxVoices).to.be.at.most(targets[0].descriptor.maximumVoices);
     }
     expect(patches.get('forge.glass-rivet').parameters).to.include({ modulatorRatio: 2.71, indexStart: 3.5, indexEnd: 0.15, indexSeconds: 0.8 });

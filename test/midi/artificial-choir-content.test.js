@@ -8,7 +8,11 @@ describe('original Artificial Choir source recipes', () => {
   it('compiles four distinct artificial vowels with executable onset controls and explicit live capabilities', async () => {
     const source = JSON.parse(await readFile(new URL('../../content/sounds/artificial-choir.json', import.meta.url), 'utf8'));
     const targets = (await describeNativeInstrumentEngines([{ engineId: 'worklet-choir', engineVersion: 1, artifactHash: 'a'.repeat(64) }])).map(descriptor => ({ descriptor }));
-    const compiled = await compileSoundContent(source, { targets }); expect(compiled.prepared.patches).to.have.length(4);
+    const compiled = await compileSoundContent(source, { targets }); expect(compiled.prepared.patches).to.have.length(5);
+    const profiles = compiled.realizationGroups[0];
+    expect(profiles.selection.effectiveAdmittedProfileId).to.equal(null);
+    expect(profiles.profiles.map(profile => profile.id)).to.have.members(['authored','compact']);
+    expect(profiles.transitions.every(transition => transition.boundary === 'next-onset-only')).to.equal(true);
     expect(targets[0].descriptor.capabilities).to.include({ renderAcknowledgment: true, perVoiceTimbre: true, offlineRender: true });
     const definitions = compiled.prepared.patches.map(patch => patch.definition);
     expect(new Set(definitions.map(patch => patch.parameters.sizeRatio)).size).to.equal(4);

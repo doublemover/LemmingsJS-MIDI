@@ -2,7 +2,7 @@
   "schema": "lemmings-sound-recipes/v1",
   "pack": {
     "id": "lemmings.artificial-choir",
-    "version": "0.3.1",
+    "version": "0.4.0",
     "name": "Artificial choir",
     "author": "LemmingsJS-MIDI contributors",
     "sourceUrl": "https://github.com/doublemover/LemmingsJS-MIDI",
@@ -893,6 +893,79 @@
           ]
         }
       ]
+    },
+    {
+      "id": "choir.hollow-ooh-compact",
+      "revision": 1,
+      "extends": "choir.hollow-ooh",
+      "name": "Hollow Ooh · short release",
+      "components": [
+        {
+          "id": "envelope",
+          "role": "envelope",
+          "parameters": {
+            "releaseSeconds": {
+              "value": 0.18,
+              "unit": "s"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "realizationGroups": [
+    {
+      "schema": "lemmings-authored-sound-realizations/v1",
+      "id": "realization.choir.hollow-ooh",
+      "defaultProfileId": "authored",
+      "requiredInvariants": [
+        "semantic-onset-and-end",
+        "authored-pitch-interface",
+        "vowel-and-size-controls"
+      ],
+      "profiles": [
+        {
+          "id": "authored",
+          "recipeId": "choir.hollow-ooh",
+          "algorithmRevision": "owned-choir-v8-owned-consonant-formants",
+          "preservedInvariants": [
+            "semantic-onset-and-end",
+            "authored-pitch-interface",
+            "vowel-and-size-controls"
+          ],
+          "changedAudibleProperties": [],
+          "fallbackProfileId": "compact"
+        },
+        {
+          "id": "compact",
+          "recipeId": "choir.hollow-ooh-compact",
+          "algorithmRevision": "owned-choir-v8-owned-consonant-formants",
+          "preservedInvariants": [
+            "semantic-onset-and-end",
+            "authored-pitch-interface",
+            "vowel-and-size-controls"
+          ],
+          "changedAudibleProperties": [
+            "Release shortens from 300 ms to 180 ms. Fewer overlapping tails leave more room for dense arrivals."
+          ],
+          "fallbackProfileId": null
+        }
+      ],
+      "transitions": [
+        {
+          "from": "authored",
+          "to": "compact",
+          "boundary": "next-onset-only",
+          "overlapPolicy": "old-tail-plus-new-charged-separately"
+        },
+        {
+          "from": "compact",
+          "to": "authored",
+          "boundary": "next-onset-only",
+          "overlapPolicy": "old-tail-plus-new-charged-separately"
+        }
+      ],
+      "singleProfileLimit": null
     }
   ]
 }

@@ -28,7 +28,7 @@ test('liquid tables and drawbars use real worklet audition before installing the
   await expect(page.getByRole('group', { name: 'RING · next onset', exact: true })).toBeVisible();
 });
 
-test('Artificial Choir stages four recipes and only applies a real auditioned worklet revision', async ({ page }) => {
+test('Artificial Choir stages four voices and an explicit compact release and only applies a real auditioned worklet revision', async ({ page }) => {
   await page.goto('/dist/browser/procgen.html?e2e=1&workstation=1&seed=911&lanes=1');
   await page.waitForFunction(() => window.__PROCGEN_STUDIO__ && window.__PROCGEN_LANES__);
   const before = await page.evaluate(() => {
@@ -38,7 +38,9 @@ test('Artificial Choir stages four recipes and only applies a real auditioned wo
   await inspectLane(page, 'Lane'); await page.getByRole('button', { name: 'Sound library…', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Sound library', exact: true });
   await dialog.getByRole('button', { name: 'Prepare artificial choir', exact: true }).click();
-  const revisions = dialog.getByLabel('Saved instrument revision'); await expect(revisions.locator('option')).toHaveCount(4, { timeout: 30000 });
+  const revisions = dialog.getByLabel('Saved instrument revision'); await expect(revisions.locator('option')).toHaveCount(5, { timeout: 30000 });
+  await revisions.selectOption('choir.hollow-ooh-compact@1');
+  await expect(dialog.getByLabel('Instrument source model')).toContainText('Release shortens from 300 ms to 180 ms');
   await revisions.selectOption('choir.hollow-ooh@3'); await expect(dialog.getByLabel('Instrument source model')).toContainText('artificial three-band formants');
   await expect(dialog.getByRole('button', { name: 'Install auditioned pack', exact: true })).toBeDisabled();
   await dialog.getByRole('button', { name: 'Rehearsal on live output', exact: true }).click(); await expect(dialog.getByLabel('Prelisten route')).toContainText('ready');
@@ -127,7 +129,7 @@ test('FM Forge stages original source recipes and only applies the auditioned in
   const dialog = page.getByRole('dialog', { name: 'Sound library', exact: true });
   await dialog.getByRole('button', { name: 'Prepare FM Forge', exact: true }).click();
   const revisions = dialog.getByLabel('Saved instrument revision'); await expect(revisions.locator('option')).toHaveCount(4, { timeout: 30000 });
-  await revisions.selectOption('forge.glass-rivet@6'); await expect(dialog.getByLabel('Instrument source model')).toContainText('1:2.71');
+  await revisions.selectOption('forge.glass-rivet@7'); await expect(dialog.getByLabel('Instrument source model')).toContainText('1:2.71');
   await expect(dialog.getByRole('button', { name: 'Apply to selected lane', exact: true })).toBeDisabled();
   await dialog.getByRole('button', { name: 'Rehearsal on live output', exact: true }).click();
   await expect(dialog.getByLabel('Prelisten route')).toContainText('ready');

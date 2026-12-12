@@ -2,7 +2,7 @@
   "schema": "lemmings-sound-recipes/v1",
   "pack": {
     "id": "lemmings.fm-forge",
-    "version": "0.6.1",
+    "version": "0.6.2",
     "name": "FM Forge",
     "author": "LemmingsJS-MIDI contributors",
     "sourceUrl": "https://github.com/doublemover/LemmingsJS-MIDI",
@@ -387,7 +387,7 @@
     },
     {
       "id": "forge.copper-tine",
-      "revision": 7,
+      "revision": 8,
       "extends": "forge.base",
       "name": "Copper Tine",
       "components": [
@@ -544,13 +544,13 @@
         }
       ],
       "voicePolicy": {
-        "maxVoices": 24,
+        "maxVoices": 28,
         "steal": "reject"
       }
     },
     {
       "id": "forge.alarm-bloom",
-      "revision": 6,
+      "revision": 7,
       "extends": "forge.base",
       "name": "Alarm Bloom",
       "components": [
@@ -713,7 +713,11 @@
             }
           ]
         }
-      ]
+      ],
+      "voicePolicy": {
+        "maxVoices": 20,
+        "steal": "reject"
+      }
     },
     {
       "id": "forge.rubber-bolt",
