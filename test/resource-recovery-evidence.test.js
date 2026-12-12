@@ -8,6 +8,18 @@ const good = () => ({ applicationBuildId: buildId, cases: RESOURCE_RECOVERY_CASE
   candidate: { outcome: 'committed', overlapObserved: true }, budget: { limitBytes: 1000, peakAccountedBytes: 999, estimatedOverheadBytes: 100, categoryPeakCoverage: 'complete', categoryPeaks: { candidate: 500 } },
   cleanup: { outcome: 'complete' }, pausedRecovery: { accepted: true, playing: false }, browserErrors: [] })) });
 describe('combined recovery/resource evidence admission', () => {
+  it('keeps finite mixed profiles separate and requires every producer and cancellation',()=>{
+    const report=good(); report.workload='finite-mixed';
+    expect(evaluateResourceRecoveryEvidence(report).status).to.equal('not-qualified');
+    for (const row of report.cases) {
+      row.population={workload:'finite-mixed',initial:8,max:8,min:8,birthsAtStart:8,birthsAtEnd:8};
+      row.mixedJobs=Array.from({length:8},(_,revision)=>['parse-json','encode-midi-clip'].map(kind=>({revision,kind,elapsedMs:7,
+        ...(revision===3 && kind==='parse-json'?{canceled:true}:{completed:true,bytes:256,queueWaitMs:2})}))).flat();
+    }
+    expect(evaluateResourceRecoveryEvidence(report).status).to.equal('measured-profile-passed');
+    report.cases[0].mixedJobs[0].revision=2; report.cases[1].population.min=7;
+    expect(evaluateResourceRecoveryEvidence(report).failures.map(f=>f.reason)).to.eql(['mixed-worker-evidence-incomplete','population-changed']);
+  });
   for (const patch of [{ playingBefore: false }, { playingAfter: false }, { tickAfter: 0 }, { tickBefore: undefined }]) {
     it('rejects paused or unobserved recovery during playback ' + JSON.stringify(patch), () => {
       const report = good(); Object.assign(report.cases[0].writes[0], patch);

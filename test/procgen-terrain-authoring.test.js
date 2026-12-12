@@ -4,7 +4,7 @@ import { routeCircuitLayout } from './helpers/actualRouteCircuits.js';
 import { ProcgenLaneWorld } from '../js/app/procgen/ProcgenLaneWorld.js';
 import { loadProcgenMasks } from '../scripts/bench-procgen-lanes.js';
 import { planTerrainCommand, applyTerrainPlan, readTerrainCell } from '../js/app/procgen/TerrainAuthoringAdapter.js';
-import { terrainScoreAt, createTerrainScoreState, commitTerrainScore } from '../js/app/procgen/TerrainScoreLayer.js';
+import { terrainContactProvenance, terrainScoreAt, createTerrainScoreState, commitTerrainScore } from '../js/app/procgen/TerrainScoreLayer.js';
 import { captureProcgenCheckpoint, restoreProcgenCheckpoint } from '../js/app/procgen/workstation/ProcgenCheckpoint.js';
 
 const stroke = (world, overrides = {}) => ({ operation: 'addSolid', generation: world.generation, transactionId: 'brush:1',
@@ -90,6 +90,18 @@ describe('atomic terrain authoring and bounded physical provenance', () => {
     const original = world.editChunks.chunkLength; world.editChunks.chunkLength = -1; world._stepping = true; world.soundEvents._tick = {};
     expect(() => applyTerrainPlan(plan, world)).to.throw(); world._stepping = false; world.soundEvents._tick = null; world.editChunks.chunkLength = original;
     expect(captureProcgenCheckpoint(world)).to.deep.equal(before); world.dispose();
+  });
+  it('checks excavated neighbors across every chunk edge and preserves unknown retired evidence',()=>{
+    const world={ worldId:'neighbor',generation:1,tickIndex:7,terrainRevision:1,width:100,height:100,
+      terrainScoreState:createTerrainScoreState(),terrainScorePending:{cells:[],overflow:false,revisionBefore:0} };
+    expect(terrainContactProvenance(world,22,22)).to.include({status:'complete',tag:null});
+    commitTerrainScore(world,{operation:'dig',revisionBefore:0},[[15,22],[32,22],[22,15],[22,32]].map(([x,y])=>({x,y,before:1,after:0})));
+    for (const [x,y] of [[16,22],[31,22],[22,16],[22,31]]) {
+      expect(terrainContactProvenance(world,x,y)).to.include({status:'complete',tag:'excavated-surface',contactRole:'exposed-neighbor'});
+    }
+    expect(terrainContactProvenance(world,22,22).tag).to.equal(null);
+    world.terrainScoreState.retiredChunks++;
+    expect(terrainContactProvenance(world,22,22).status).to.equal('unknown');
   });
   it('does not reinterpret a historical contact using a later edit and declares evicted lineage unknown', () => {
     const world = { worldId: 'fixture', generation: 1, tickIndex: 1, terrainRevision: 1, width: 100000, height: 96,

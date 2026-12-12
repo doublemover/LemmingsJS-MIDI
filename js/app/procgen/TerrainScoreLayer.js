@@ -65,7 +65,7 @@ const commitTerrainScore = (world, metadata = {}, suppliedCells = null) => {
 };
 const terrainScoreAt = (world, x, y, revision = world.terrainRevision, tick = world.tickIndex) => {
   const state = world.terrainScoreState;
-  if (!state || ![x, y, revision, tick].every(Number.isSafeInteger) || x < 0 || y < 0 || x >= world.width || y >= world.height || revision > world.terrainRevision || revision < state.coverageRevision) return { status: 'unknown', reason: 'terrain-coverage' };
+  if (!state || !Number.isSafeInteger(x) || !Number.isSafeInteger(y) || !Number.isSafeInteger(revision) || !Number.isSafeInteger(tick) || x < 0 || y < 0 || x >= world.width || y >= world.height || revision > world.terrainRevision || revision < state.coverageRevision) return { status: 'unknown', reason: 'terrain-coverage' };
   const versions = state.chunks.get(keyFor(x, y))?.get(indexFor(x, y));
   if (!versions) return state.retiredChunks ? { status: 'unknown', reason: 'provenance-retired' } : { status: 'complete', tag: null, materialId: null, editId: null, revision };
   const record = versions.findLast(value => value.revision <= revision);
@@ -73,10 +73,16 @@ const terrainScoreAt = (world, x, y, revision = world.terrainRevision, tick = wo
   if (record.expiresAtTick != null && tick >= record.expiresAtTick) return { status: 'expired', editId: record.editId, revision };
   return { status: 'complete', ...record, sourceRevision: revision };
 };
+const adjacentOffsets = [[0,-1],[-1,0],[1,0],[0,1]];
 const terrainContactProvenance = (world, x, y, revision = world.terrainRevision) => {
   const direct = terrainScoreAt(world, x, y, revision);
   if (direct.status !== 'complete' || direct.tag) return direct;
-  for (const [dx, dy] of [[0, -1], [-1, 0], [1, 0], [0, 1]]) {
+  const state=world.terrainScoreState;
+  if (!state.chunks.size) return direct;
+  const chunk=state.chunks.get(keyFor(x,y));
+  const cx=x%CHUNK, cy=y%CHUNK;
+  if (!chunk && cx>0 && cy>0 && cx<CHUNK-1 && cy<CHUNK-1) return direct;
+  for (const [dx, dy] of adjacentOffsets) {
     const adjacent = terrainScoreAt(world, x + dx, y + dy, revision);
     if (adjacent.status === 'complete' && adjacent.solid === false && adjacent.tag === 'excavated-surface') return { ...adjacent, contactRole: 'exposed-neighbor', sourceCell: { x: x + dx, y: y + dy } };
   }

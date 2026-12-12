@@ -1,10 +1,11 @@
 // Serialized by Playwright into an isolated immutable-build browser context.
-export async function runResourceRecoveryBrowserScenario({ laneCount, dpr, buildId, fixtures, origin }) {
+export async function runResourceRecoveryBrowserScenario({ laneCount, dpr, buildId, fixtures, origin, workload='growing' }) {
   const studio = window.__PROCGEN_STUDIO__, initial = window.__PROCGEN_LANES__, budget = initial.renderer.resources.budgetAdapter;
   const { getActiveExecutionIdentity } = await import(new URL('./js/runtime/ActiveExecutionIdentity.js', window.location.href).href);
   const { createProcgenPattern } = await import(new URL('./js/app/procgen/workstation/ProcgenWorkstationProject.js', window.location.href).href);
   const { prepareProcgenRecoveryJournal } = await import(new URL('./js/app/procgen/workstation/ProcgenRecoveryCapture.js', window.location.href).href);
   const { createAudioAssetLoader } = await import(new URL('./js/app/midi-ui/AudioAssetLoader.js', window.location.href).href);
+  const {backgroundJobService}=await import(new URL('./js/app/resources/BackgroundJobService.js',window.location.href).href);
   const { backgroundWorkerAdmission } = await import(new URL('./js/app/resources/BackgroundWorkerAdmission.js', window.location.href).href);
   const delay = ms => new Promise(resolve => setTimeout(resolve, ms)), report = { laneCount, dpr, executionIdentity: getActiveExecutionIdentity(), observedLaneCount: initial.world.laneCount,
     observedDpr: window.devicePixelRatio, samples: { schedulingLatenessMs: [], clickPaintMs: [], frameGapMs: [] }, writes: [], pressure: null, candidate: null, sampleOverflow: false,
@@ -28,6 +29,12 @@ export async function runResourceRecoveryBrowserScenario({ laneCount, dpr, build
     report.patternLength = 64; report.patternLanes = studio.getProject().procgen.lanes.filter(lane => lane.patterns.length === 4 && lane.patterns.every(pattern => pattern.length === 64)).length;
     const { planTerrainCommand } = await import(new URL('./js/app/procgen/TerrainAuthoringAdapter.js', window.location.href).href);
     const commandId = 'qualification:large-terrain', world = initial.world;
+    const mixed=workload==='finite-mixed';
+    if (mixed) {
+      if (world.tickIndex || world.activeCount) throw new Error('Finite profile requires a clean initial world.');
+      world.population.initializeReleaseGesture({version:1,id:'profile-eight',revision:1,nominalGapTicks:54,spreadTicks:0,
+        lanePhase:[],grouping:'free',clockMode:'locked',finiteBurstCount:8,phaseStepTicks:0,liveChangeBoundary:'next-cohort',paused:false,seed:42});
+    }
     // Use only revealed, unoccupied horizontal bands. Keep the requested load
     // constant across viewport sizes without manufacturing collision masks.
     const spans = [];
@@ -69,10 +76,42 @@ export async function runResourceRecoveryBrowserScenario({ laneCount, dpr, build
     sampling = true; window.__RESOURCE_QUALIFICATION_ACTIVE__ = true;
     const observeFrame = at => { if (!sampling) return; if (frameAt != null) push('frameGapMs', Math.max(0, at - frameAt)); frameAt = at; frame = requestAnimationFrame(observeFrame); }; frame = requestAnimationFrame(observeFrame);
     sampleAt = performance.now(); interval = setInterval(() => { const at = performance.now(); push('schedulingLatenessMs', Math.max(0, at - sampleAt - 8)); sampleAt = at; inspect(); }, 8);
+    report.population={workload,initial:world.activeCount,birthsAtStart:world.spawnedTotal,min:world.activeCount,max:world.activeCount};
+    report.mixedJobs=[];
+    const runJob=async(kind,revision,cancel=false)=>{
+      const started=performance.now(), controller=new AbortController();
+      const sourceRevision='matrix-'+revision+'-'+kind;
+      const request=backgroundJobService.compute({kind,ownerId:'mixed-recovery',ownerEpoch:world.generation,sourceRevision,
+        estimatedPeakBytes:4*1048576,maxBytes:131072,priority:'interactive',budgetAdapter:budget,signal:controller.signal,
+        isCurrent:()=>window.__PROCGEN_LANES__.world===world,
+        prepareInput:()=>kind==='parse-json'?JSON.stringify({revision,settings:lanes.slice(0,8).map(lane=>({id:lane.id,gain:lane.gain}))}):
+          {ppq:960,configurationEndTick:0,endTick:1920,sequence:{ticks:new Float64Array([0,960]),offsets:new Uint32Array([0,2,4]),
+            words:new Uint32Array([0x40903c00,0x12340000,0x40803c00,0x45670000])}}});
+      if (cancel) controller.abort(new Error('matrix cancellation'));
+      let result;
+      try {
+        result=await request;
+        if (cancel || result.receipt.sourceRevision!==sourceRevision ||
+            (kind==='parse-json'?result.value.revision!==revision:!(result.value.bytes instanceof Uint8Array) || !result.value.bytes.length))
+          throw new Error('Mixed producer returned a stale or invalid result.');
+        report.mixedJobs.push({kind,revision,queueWaitMs:result.receipt.queueWaitMs,elapsedMs:performance.now()-started,
+          bytes:result.receipt.retainedBytes,completed:true});
+      } catch (error) {
+        await error.backgroundRetirementCompletion;
+        if (!cancel || error.message!=='matrix cancellation') throw error;
+        report.mixedJobs.push({kind,revision,canceled:true,elapsedMs:performance.now()-started});
+      } finally { result?.release(); }
+    };
     const startTick = initial.world.tickIndex; studio.play();
     for (let revision = 0; revision < 8; revision++) {
       await delay(250); const before = studio.getRecoveryState(); studio.dispatch({ type: 'procgen/lane', laneId: lanes[0].id, patch: { gain: .5 + revision / 16 } });
-      const started = performance.now(), playingBefore = studio.transport.getState().playing, tickBefore = initial.world.tickIndex, accepted = await studio.recover(), after = studio.getRecoveryState();
+      const started = performance.now(), playingBefore = studio.transport.getState().playing, tickBefore = initial.world.tickIndex;
+      const results=await Promise.allSettled([studio.recover(),...(mixed?[runJob('parse-json',revision,revision===3),runJob('encode-midi-clip',revision)]:[])]);
+      for (const result of results) if (result.status==='rejected') throw result.reason;
+      const accepted=results[0].value,after=studio.getRecoveryState();
+      report.population.min=Math.min(report.population.min,world.activeCount);
+      report.population.max=Math.max(report.population.max,world.activeCount);
+      report.population.birthsAtEnd=world.spawnedTotal;
       report.writes.push({ accepted, playingBefore, playingAfter: studio.transport.getState().playing, tickBefore, tickAfter: initial.world.tickIndex, elapsedMs: performance.now() - started, error: after.error?.message || after.snapshot.lastDeferredReason || null, failedPage: after.error?.recoveryPage || null, durable: accepted === true && after.lastCommit?.documentRevision === after.durableRevision &&
           after.durableRevision === after.pendingRevision && after.lastCommit?.generation === after.durableGeneration && after.durableGeneration !== before.durableGeneration,
       state: after.state, tick: after.durableTick, revision: after.durableRevision, snapshotMs: after.snapshot.lastMaximumSliceMs, retries: after.snapshot.retriedBoundaries - before.snapshot.retriedBoundaries, snapshotWallMs: after.snapshot.totalMs - before.snapshot.totalMs,

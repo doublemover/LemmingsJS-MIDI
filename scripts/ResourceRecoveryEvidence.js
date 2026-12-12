@@ -6,12 +6,24 @@ export function summarizeResourceSamples(samples) {
 }
 export function evaluateResourceRecoveryEvidence(report) {
   const failures = [], coverage = [], add = (id, reason) => failures.push({ case: id, reason });
+  if (report.workload!=null && !['growing','finite-mixed'].includes(report.workload)) add('report','unknown-workload');
   if (!Array.isArray(report.cases) || report.cases.length > 12) return { status: 'not-qualified', failures: [{ case: 'report', reason: 'invalid-case-inventory' }] };
   if (!/^[a-f0-9]{64}$/.test(report.applicationBuildId || '')) add('report', 'missing-source-binding');
   for (const required of RESOURCE_RECOVERY_CASES) {
     const id = `${required.laneCount}@${required.dpr}`, matches = report.cases.filter(item => item.laneCount === required.laneCount && item.dpr === required.dpr);
     if (matches.length !== 1) { add(id, 'missing-or-duplicate-required-case'); continue; }
     const row = matches[0]; coverage.push(id);
+    if (report.workload==='finite-mixed') {
+      const pop=row.population;
+      if (pop?.workload!=='finite-mixed' || pop.initial!==8 || pop.max!==8 || pop.min!==8 || pop.birthsAtStart!==8 || pop.birthsAtEnd!==8)
+        add(id,'population-changed');
+      const jobs=row.mixedJobs;
+      if (!Array.isArray(jobs) || jobs.length!==16 || !Array.from({length:8},(_,revision)=>revision).every(revision=>
+        ['parse-json','encode-midi-clip'].every(kind=>jobs.some(job=>job?.revision===revision && job.kind===kind &&
+          Number.isFinite(job.elapsedMs) && job.elapsedMs>=0 && (revision===3 && kind==='parse-json' ? job.canceled===true && !job.completed :
+          job.completed===true && !job.canceled && Number.isFinite(job.queueWaitMs) && job.queueWaitMs>=0 && job.bytes>0)))))
+        add(id,'mixed-worker-evidence-incomplete');
+    }
     if (row.error) { add(id, row.error); continue; }
     if (row.executionIdentity?.activeExecution !== 'bound' || row.executionIdentity.buildId !== report.applicationBuildId) add(id, 'executed-source-differs');
     if (row.observedLaneCount !== required.laneCount || row.observedDpr !== required.dpr || row.patternLength !== 64 || row.patternLanes !== required.laneCount || row.terrainEditCells < 4096) add(id, 'workload-not-realized');
@@ -28,5 +40,5 @@ export function evaluateResourceRecoveryEvidence(report) {
     if (row.cleanup?.outcome !== 'complete' || row.browserErrors?.length) add(id, 'cleanup-or-browser-failure');
   }
   return Object.freeze({ schema: 'resource-recovery-evaluation/v1', status: failures.length ? 'not-qualified' : 'measured-profile-passed', requiredCases: RESOURCE_RECOVERY_CASES.length,
-    observedCases: coverage.length, failures, qualificationScope: 'accounted-estimates-and-browser-lifecycle', nativeHeapQualification: 'not-established', acousticQualification: 'not-performed' });
+    observedCases: coverage.length, failures, workload:report.workload||'growing', qualificationScope: 'accounted-estimates-and-browser-lifecycle', nativeHeapQualification: 'not-established', acousticQualification: 'not-performed' });
 }

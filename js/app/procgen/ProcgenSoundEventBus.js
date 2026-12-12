@@ -103,8 +103,16 @@ class ProcgenSoundEventBus extends SoundEventBus {
   _stage(event, legacy) {
     if (this._tick) {
       const current = this._tick;
+      // Preserve terminal slots and the same dropped count without building
+      // a deep copy of nonterminal observations that cannot enter this tick.
       let copied;
-      try { copied = copyFact(event); } catch { current.dropped++; return null; }
+      try {
+        if ((current.facts.length>=this._maxFacts || current.factBytes+256>this._maxFactBytes) &&
+            !TERMINAL_TYPES.has(event?.kind) && !TERMINAL_TYPES.has(event?.type)) {
+          current.dropped++; return null;
+        }
+        copied=copyFact(event);
+      } catch { current.dropped++; return null; }
       const normal = current.facts.length < this._maxFacts && current.factBytes + copied.bytes <= this._maxFactBytes;
       const terminal = !normal && (TERMINAL_TYPES.has(copied.value?.kind) || TERMINAL_TYPES.has(copied.value?.type)) &&
         current.terminalFacts.length < this._maxTerminalFacts && current.terminalBytes + copied.bytes <= this._maxTerminalFactBytes;
@@ -134,8 +142,15 @@ class ProcgenSoundEventBus extends SoundEventBus {
     // A motion's earlier support query is only a candidate. Join it to the
     // completed terrain observation after every actor has had a chance to edit
     // support. This is discrete endpoint evidence, never swept contact.
-    const contacts = new Map();
-    for (const fact of identified) if (['ContactSpanBegan', 'ContactSpanUpdated'].includes(fact.kind)) contacts.set(fact.spanId, fact);
+    const contacts = new Map(), byCommand = new Map();
+    for (const fact of identified) {
+      if (fact.kind==='ContactSpanBegan' || fact.kind==='ContactSpanUpdated') contacts.set(fact.spanId,fact);
+      if (fact.commandId && !['CommandApplied','CommandRejected','CommandWaiting'].includes(fact.kind)) {
+        let ids=byCommand.get(fact.commandId);
+        if (!ids) { ids=[]; byCommand.set(fact.commandId,ids); }
+        ids.push(fact.eventId);
+      }
+    }
     for (let index=0;index<identified.length;index++) {
       const fact=identified[index];
       if (fact.kind!=='MotionCommitted' || !fact.contactSpanId) continue;
@@ -145,10 +160,6 @@ class ProcgenSoundEventBus extends SoundEventBus {
         contactEvidence: qualified ? 'consecutive-support-endpoints-and-completed-terrain' : 'unknown',
         contactSurfaceRevision: qualified ? contact.surfaceRevision : null, contactObservedTick: qualified ? contact.observedTick : null });
       identified[index]=Object.freeze({ ...fact, physicalPayload, contactSpanId:qualified?fact.contactSpanId:null });
-    }
-    const byCommand = new Map();
-    for (const fact of identified) if (fact.commandId && !['CommandApplied', 'CommandRejected', 'CommandWaiting'].includes(fact.kind)) {
-      if (!byCommand.has(fact.commandId)) byCommand.set(fact.commandId, []); byCommand.get(fact.commandId).push(fact.eventId);
     }
     const legacyFacts=[];
     for (let i=0;i<identified.length;i++) {

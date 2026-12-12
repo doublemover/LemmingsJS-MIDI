@@ -10,9 +10,10 @@ import { launchAudioEvidenceBrowser } from './audio-evidence-runtime.js';
 import { RESOURCE_RECOVERY_CASES, summarizeResourceSamples, evaluateResourceRecoveryEvidence } from './ResourceRecoveryEvidence.js';
 import { runResourceRecoveryBrowserScenario } from './ResourceRecoveryBrowserScenario.js';
 const root = fileURLToPath(new URL('../', import.meta.url)), options = {};
-for (const argument of process.argv.slice(2)) { const match = /^--(out-dir|browser|channel|executable|profile-case)=(.+)$/.exec(argument); if (!match || options[match[1]]) throw new Error('Unknown/repeated resource qualification option.'); options[match[1]] = match[2]; }
+for (const argument of process.argv.slice(2)) { const match = /^--(out-dir|browser|channel|executable|profile-case|workload)=(.+)$/.exec(argument); if (!match || options[match[1]]) throw new Error('Unknown/repeated resource qualification option.'); options[match[1]] = match[2]; }
 if (!options['out-dir']) throw new Error('Explicit new --out-dir=temp/... required. This command runs deferred browser/resource qualification.');
-const profileCase = options['profile-case'];
+const profileCase = options['profile-case'], workload=options.workload||'growing';
+if (!['growing','finite-mixed'].includes(workload)) throw new Error('Choose growing or finite-mixed workload.');
 const cases = RESOURCE_RECOVERY_CASES.filter(row => !profileCase || profileCase === row.laneCount + '@' + row.dpr);
 if (!cases.length) throw new Error('Choose an existing desktop lane/DPR pair for CPU profiling.');
 const inside = (parent, child) => { const relative = path.relative(parent, child); return relative && relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative); };
@@ -46,7 +47,7 @@ const server = http.createServer(async (request, response) => {
 });
 await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
 const origin = 'http://127.0.0.1:' + server.address().port;
-const report = { schema: 'resource-recovery-profile/v1', applicationBuildId: build.buildId, sourceRevision: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(), sourceSnapshotHash: sha256(JSON.stringify(sourceSnapshot)),
+const report = { schema: 'resource-recovery-profile/v1', workload, applicationBuildId: build.buildId, sourceRevision: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(), sourceSnapshotHash: sha256(JSON.stringify(sourceSnapshot)),
   scope: 'actual immutable application, native offline decode, real renderer/CCTV, real worker recovery and candidate replacement; no audio/hardware qualification', cases: [] };
 let browser;
 try {
@@ -71,7 +72,7 @@ try {
         // busy main thread long enough to trigger transport gap protection.
         await session.send('Profiler.start');
       }
-      let done = false; const work = page.evaluate(runResourceRecoveryBrowserScenario, { ...required, buildId: build.buildId, fixtures, origin }).finally(() => { done = true; });
+      let done = false; const work = page.evaluate(runResourceRecoveryBrowserScenario, { ...required, workload, buildId: build.buildId, fixtures, origin }).finally(() => { done = true; });
       work.catch(() => {}); const deadline = Date.now() + 600000;
       while (!done && Date.now() < deadline) {
         if (await page.evaluate(() => !!window.__RESOURCE_QUALIFICATION_ACTIVE__).catch(() => false)) {
