@@ -29,6 +29,7 @@ import { createRescueOrchestraScores } from './RescueOrchestraScore.js';
 import { createSwitchyardScores } from './SwitchyardScore.js';
 import { createDubQuarryScores } from './DubQuarryScore.js';
 import { createGlassOrbitScores } from './GlassOrbitScore.js';
+import { createTactileCircleScores } from './TactileCircleScore.js';
 import { createBuilderMinerScores } from './BuilderMinerScore.js';
 import { createMetamorphicBridgeScore } from './MetamorphicBridgeScore.js';
 import { createWindPerformanceScore } from './WindPerformanceScore.js';
@@ -199,6 +200,7 @@ export async function createInstalledPerformanceSceneCatalog({ getCatalog = getN
         finally { funding.release(); }
       }
     };
+    if (modal?.maximumVoices >= 4) await registerAuthoredScores(await createTactileCircleScores({ sourceHash, descriptor: modal, signal }));
     if (descriptor.maximumVoices >= 4) await registerAuthoredScores(await createCrowdKilnScores({ sourceHash, descriptor }));
     await registerAuthoredScores([await createPhysicalMusicStarter({ sourceHash, reference })]);
     if (modal?.capabilities.worldSpatialControl && modal.capabilities.sharedAcousticZoneSends && quarryScores.length) await registerAuthoredScores(await createQuarryWorldScores({ sourceHash, descriptor: modal, scores: quarryScores, signal }));
