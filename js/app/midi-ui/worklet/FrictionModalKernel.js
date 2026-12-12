@@ -65,7 +65,7 @@ export class FrictionModalKernel {
       const at = mode * L.modeWidth, midpointVelocity = m[at + 8] + m[at + 9] * force, q = m[at] + h * midpointVelocity, v = 2 * midpointVelocity - m[at + 1];
       m[at] = Math.abs(q) < 1e-24 ? 0 : q; m[at + 1] = Math.abs(v) < 1e-24 ? 0 : v;
       energy += 0.5 * (m[at + 1] ** 2 + m[at + 2] * m[at] ** 2); linearLoss += 2 * h * m[at + 3] * midpointVelocity * midpointVelocity;
-      left += m[at + 6] * m[at + 1] * 0.05; right += m[at + 7] * m[at + 1] * 0.05;
+      left += m[at + 6] * m[at + 1] * L.observationGain; right += m[at + 7] * m[at + 1] * L.observationGain;
     }
     const defect = energy - s[17] + linearLoss + frictionLoss - inputWork, tolerance = 128 * Number.EPSILON * (1 + energy + s[17] + Math.abs(inputWork));
     if (!Number.isFinite(energy) || !Number.isFinite(left) || !Number.isFinite(right) || !Number.isFinite(defect) || energy > L.maximumEnergy || defect > tolerance || frictionLoss < -tolerance) { this.quarantine(); return; }

@@ -28,7 +28,7 @@ export function validateOwnedFrictionState({ source, arrays, scalars, frame, act
       if (mode >= get(24)) { for (let field = 0; field < L.modeWidth; field++) if (read(field) !== 0) fail('Unused modal state is noncanonical.'); continue; }
       for (const field of [2, 3, 4, 5, 6, 7, 9]) if (!near(read(field), expected.modes[offset + field])) fail('Positive mode loss, force injection or signed observation differs from its source.');
       if (!finite(read(0), -4096, 4096) || !finite(read(1), -4096, 4096) || !finite(read(8), -4096, 4096)) fail('Modal displacement or velocity exceeds its admitted energy domain.');
-      energy += 0.5 * (read(1) ** 2 + read(2) * read(0) ** 2); contact += read(5) * (read(8) + read(9) * get(16)); left += read(6) * read(1) * 0.05; right += read(7) * read(1) * 0.05;
+      energy += 0.5 * (read(1) ** 2 + read(2) * read(0) ** 2); contact += read(5) * (read(8) + read(9) * get(16)); left += read(6) * read(1) * L.observationGain; right += read(7) * read(1) * L.observationGain;
     }
     if (!near(get(17), energy) || !near(get(42), contact) || !near(get(43), get(36) - contact) || get(16) * get(43) < -1e-10 || !near(get(23), Math.abs(get(16) - frictionForceCurve(get(43), cap))) || !near(get(26), left) || !near(get(28), right) || get(40) !== get(27) || get(41) !== get(29)) fail('Stored energy, force-port balance or body/DC observations disagree.');
     for (const field of [18, 19, 20]) if (!finite(get(field), 0, Number.MAX_SAFE_INTEGER)) fail('Accumulated work or dissipation is invalid.');

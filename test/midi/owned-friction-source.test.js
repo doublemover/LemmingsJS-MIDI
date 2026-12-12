@@ -1,3 +1,4 @@
+import { FrictionModalKernel } from '../../js/app/midi-ui/worklet/FrictionModalKernel.js';
 import { expect } from 'chai';
 import fs from 'node:fs/promises';
 import { OwnedFrictionKernel } from '../../js/app/midi-ui/worklet/OwnedFrictionProcessor.js';
@@ -32,6 +33,20 @@ const snapshot = kernel => { const bytes = new Uint8Array(kernel.stateByteLength
 const reseal = bytes => { let crc = 0xffffffff; for (let at = 0; at < bytes.length; at++) { crc ^= at >= 252 && at < 256 ? 0 : bytes[at]; for (let bit = 0; bit < 8; bit++) crc = crc >>> 1 ^ (crc & 1 ? 0xedb88320 : 0); } new DataView(bytes.buffer).setUint32(252, (crc ^ 0xffffffff) >>> 0, true); return bytes; };
 
 describe('owned bowed/friction source integration (runtime/browser/listening qualification deferred)', function() {
+  it('keeps a one-pixel walking bow above the digital silence floor without exciting a stopped body', () => {
+    for (const kind of [0, 1, 2]) for (const moving of [false,true]) {
+      const source = new FrictionModalKernel(48000);
+      expect(source.begin(kind, 261.625565, 1234, 0.5, [0.4,0.25,0.5][kind], 0.18, 0.12, 0, moving ? 1 : 0, 0, 2880)).to.equal(true);
+      let peak=0;
+      for (let frame=0;frame<2880;frame++) {
+        source.sample(frame);
+        peak=Math.max(peak,Math.abs(source.leftSample),Math.abs(source.rightSample));
+      }
+      if (moving) expect(peak).to.be.within(1e-5,0.5);
+      else expect(peak).to.equal(0);
+      expect(source.diagnostics().faults).to.equal(0);
+    }
+  });
   this.timeout(60000);
   for (const rate of [44100, 48000, 96000]) for (const kind of [0, 1, 2]) it('retains exact source/gate/queue state with independent arrays at ' + rate + '/' + kind, () => {
     const original = create(rate, kind).kernel; render(original, 255); const bytes = snapshot(original), restored = new OwnedFrictionKernel(rate, 2); restored.restoreFrom(bytes, identity);

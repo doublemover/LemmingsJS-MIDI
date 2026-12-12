@@ -1,8 +1,8 @@
 import { freezeData } from '../../core/CanonicalData.js';
 
-export const FRICTION_MODEL_REVISION = 'owned-implicit-modal-stribeck-friction-v1';
+export const FRICTION_MODEL_REVISION = 'owned-implicit-modal-stribeck-friction-v2';
 export const FRICTION_MODEL_KINDS = Object.freeze(['hairline', 'glass-drag', 'rosin-grain']);
-export const FRICTION_MODEL_LIMITS = Object.freeze({ voices: 2, state: 56, modes: 12, modeWidth: 10, iterations: 16, minimumHz: 110, maximumHz: 660, maximumPixelsPerSecond: 512, maximumCoordinatePixels: 8000000, maximumSpanSeconds: 2, maximumEnergy: 1048576, maximumVelocity: 0.45, forceScale: 1280, staticToDynamicRatio: 0.25, stribeckVelocity: 0.12, frictionSmoothingVelocity: 0.002 });
+export const FRICTION_MODEL_LIMITS = Object.freeze({ observationGain: 1, voices: 2, state: 56, modes: 12, modeWidth: 10, iterations: 16, minimumHz: 110, maximumHz: 660, maximumPixelsPerSecond: 512, maximumCoordinatePixels: 8000000, maximumSpanSeconds: 2, maximumEnergy: 1048576, maximumVelocity: 0.45, forceScale: 1280, staticToDynamicRatio: 0.25, stribeckVelocity: 0.12, frictionSmoothingVelocity: 0.002 });
 export const FRICTION_PRESSURE_DOMAINS = Object.freeze([Object.freeze([0.25, 0.55]), Object.freeze([0.1, 0.4]), Object.freeze([0.35, 0.65])]);
 export const FRICTION_GLASS_RATIOS = Object.freeze([1, 2.32, 4.25, 6.63, 9.38, 12.22]);
 export const FRICTION_GLASS_T60 = Object.freeze([2.8, 2, 1.4, 0.9, 0.6, 0.4]);
@@ -16,6 +16,7 @@ export function prepareFrictionModel(raw = {}, sampleRate = 48000) {
     nonlinearPort: 'implicit-relative-velocity-Stribeck-Coulomb;positive-friction-dissipation;unique-bounded-root', solver: 'fixed-sixteen-bisections;sign-passivity-projection;no-variable-iteration-loop',
     integration: 'positive-damped-modal-implicit-midpoint;digital-pole-prewarped-frequency-and-amplitude-T60', maximumForceSlopeProduct: 1 / (2 * 44100) * FRICTION_MODEL_LIMITS.forceScale * 0.65 * 1.2 * (1 - FRICTION_MODEL_LIMITS.staticToDynamicRatio) / FRICTION_MODEL_LIMITS.stribeckVelocity,
     motion: 'signed-completed-axis-pixels;maximum-512-pixels-per-second;no-extrapolation', pressure: 'normalized-model-control;no-measured-force-unit',
+    observationGain: FRICTION_MODEL_LIMITS.observationGain,
     acousticLength: 'onset-pitch-selects-virtual-modal-frequencies;route-pixels-do-not-set-acoustic-length', pressureAttackSeconds: 0.035,
     roughness: kindIndex === 2 ? 'four-pixel-positive-spatial-correlation;20-to-80-ms-only-at-50-to-200-pixels-per-second' : 'none',
     body: kindIndex === 1 ? 'six-authored-glass-modes;body-control-selects-signed-observation' : 'eight-string-modes-plus-four-authored-positive-body-modes;shared-force-port',
