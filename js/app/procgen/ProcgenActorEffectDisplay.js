@@ -9,6 +9,9 @@ const epochId = value => natural(value) || string(value);
 const keyFor = sample => JSON.stringify([sample.effectId, sample.quantity, sample.voiceId, sample.onsetId, sample.tapId ?? null]);
 const shape = (value, curve) => Math.sign(value) * (curve === 'square' ? value * value : curve === 'sqrt' ? Math.sqrt(Math.abs(value)) : Math.abs(value));
 
+const qualifies = (binding, source) => binding.channel === 'scale' ? ['measured', 'admitted-onset'].includes(source.evidenceClass) && (['amplitude-envelope', 'onset-envelope'].includes(source.quantity) && source.units === 'normalized' && source.value >= 0 && source.value <= 1 || ['rms', 'peak'].includes(source.quantity) && source.units === 'linear-amplitude' && source.value >= 0) :
+  ['x', 'y'].includes(binding.channel) ? ['measured', 'kernel-state'].includes(source.evidenceClass) && source.units === 'normalized-signed' : binding.channel === 'trail' ? source.evidenceClass === 'measured' && source.units === 'normalized' && source.tapId && source.sourcePosition : source.quantity === 'wet-tail-envelope' ? source.evidenceClass === 'measured' && source.units === 'normalized' : true;
+
 // A renderer-side admission boundary for a future AudioDisplaySample adapter.
 // It does not derive actor measurements from a shared mix or create a clock.
 class ProcgenActorEffectDisplay {
@@ -113,14 +116,25 @@ class ProcgenActorEffectDisplay {
     }
     const key = keyFor(sample), previous = box.sources.get(key);
     if (previous && (receipt.presentationMs < previous.presentationMs || receipt.effectRevision < previous.effectRevision || receipt.sequence != null && previous.sequence != null && receipt.sequence <= previous.sequence)) { this.skipped++; return false; }
-    if (!previous && box.sources.size >= MAX_SOURCES) { this.skipped++; return false; }
+    if (!previous && box.sources.size >= MAX_SOURCES) {
+      const profile = this.getProfile(sample.actorId);
+      for (const [id, prior] of box.sources) {
+        if (correlation?.presentationMs > Math.min(prior.validUntilMs, prior.presentationMs + profile.holdMs + profile.decayMs)) {
+          box.sources.delete(id); break;
+        }
+      }
+      if (box.sources.size >= MAX_SOURCES) { this.skipped++; return false; }
+    }
     box.patchId = receipt.patchId; box.sources.set(key, receipt); box.resultMs = null;
     if (sample.quantity === 'delay-tap-envelope' && receipt.tapId && receipt.sourcePosition) {
-      const existing = box.trails.findIndex(tap => tap.tapId === receipt.tapId);
+      const existing = box.trails.findIndex(tap => tap.tapId === receipt.tapId && tap.effectId === receipt.effectId && tap.voiceId === receipt.voiceId && tap.onsetId === receipt.onsetId);
       if (existing >= 0) box.trails[existing] = receipt; else box.trails.push(receipt); if (box.trails.length > MAX_TRAILS) box.trails.shift();
     }
     this._changed(); return true;
   }
+  // Inspect only a frame already evaluated by presentation. Re-evaluating
+  // with reduced motion here would reset smoothing on the next live frame.
+  presented(actorId) { return this.mailboxes.get(actorId)?.result || EMPTY; }
   evaluate(actorId, now, { reducedMotion = false, dense = false, patchId = null } = {}) {
     const box = this.mailboxes.get(actorId), profile = this.getProfile(actorId, patchId);
     if (!box || !Number.isFinite(now)) return EMPTY;
@@ -141,17 +155,26 @@ class ProcgenActorEffectDisplay {
     box.policyStatic = reducedMotion;
     const target = { x: 0, y: 0, scale: 1, inner: 0, outer: 0 }, sources = [], trails = []; let state = 'unknown';
     for (const binding of profile.bindings) {
-      const matches = [...box.sources.values()].filter(source => source.effectId === binding.effectId && source.quantity === binding.quantity);
-      const source = matches.sort((a, b) => Number(b.muted === false && !b.rejected && now <= b.validUntilMs) - Number(a.muted === false && !a.rejected && now <= a.validUntilMs) ||
-        Math.abs(b.value) - Math.abs(a.value) || b.presentationMs - a.presentationMs || a.voiceId.localeCompare(b.voiceId))[0]; if (!source) continue;
-      const age = now - source.presentationMs, strength = age < -50 || now > source.validUntilMs ? 0 : Math.max(0, Math.min(1, 1 - Math.max(0, age - profile.holdMs) / profile.decayMs));
-      const blocked = source.pending || source.rejected || source.muted || source.bypassed && !source.tail || source.coverage !== 'complete';
+      let source = null, contributors = 0, rank = -1, strength = 0, blocked = false, qualified = false;
+      for (const candidate of box.sources.values()) {
+        if (candidate.effectId !== binding.effectId || candidate.quantity !== binding.quantity) continue;
+        contributors++;
+        const age = now - candidate.presentationMs;
+        const fade = age < -50 || now > candidate.validUntilMs ? 0 : Math.max(0, Math.min(1, 1 - Math.max(0, age - profile.holdMs) / profile.decayMs));
+        const unavailable = candidate.pending || candidate.rejected || candidate.muted || candidate.bypassed && !candidate.tail || candidate.coverage !== 'complete';
+        const supported = !!qualifies(binding, candidate);
+        const priority = !unavailable && supported && fade > 0 ? candidate.muted === false && candidate.evidenceClass !== 'configured-parameter' ? 2 : 1 : 0;
+        if (source && (priority < rank || priority === rank && (Math.abs(candidate.value) < Math.abs(source.value) ||
+            Math.abs(candidate.value) === Math.abs(source.value) && (candidate.presentationMs < source.presentationMs ||
+            candidate.presentationMs === source.presentationMs && (candidate.voiceId > source.voiceId ||
+            candidate.voiceId === source.voiceId && candidate.onsetId >= source.onsetId))))) continue;
+        source = candidate; rank = priority; strength = fade; blocked = unavailable; qualified = supported;
+      }
+      if (!source) continue;
       const configured = source.evidenceClass === 'configured-parameter';
       const moving = ['x', 'y', 'scale', 'trail'].includes(binding.channel), routeUnknown = source.muted == null;
-      const qualified = binding.channel === 'scale' ? ['measured', 'admitted-onset'].includes(source.evidenceClass) && (['amplitude-envelope', 'onset-envelope'].includes(source.quantity) && source.units === 'normalized' && source.value >= 0 && source.value <= 1 || ['rms', 'peak'].includes(source.quantity) && source.units === 'linear-amplitude' && source.value >= 0) :
-        ['x', 'y'].includes(binding.channel) ? ['measured', 'kernel-state'].includes(source.evidenceClass) && source.units === 'normalized-signed' : binding.channel === 'trail' ? source.evidenceClass === 'measured' && source.units === 'normalized' && source.tapId && source.sourcePosition : source.quantity === 'wet-tail-envelope' ? source.evidenceClass === 'measured' && source.units === 'normalized' : true;
       const status = blocked ? source.rejected ? 'rejected' : source.pending ? 'pending' : source.muted ? 'muted' : source.bypassed ? 'bypassed' : 'unknown' : strength <= 0 ? 'stale' : routeUnknown ? 'route-unknown' : configured ? 'configured' : !qualified ? 'unqualified' : source.tail ? 'tail' : 'applied';
-      sources.push(Object.freeze({ voiceId: source.voiceId, onsetId: source.onsetId, reduction: 'maximum-magnitude-qualified-voice', contributors: matches.length, effectId: source.effectId, quantity: source.quantity, channel: binding.channel, value: source.value, units: source.units, evidenceClass: source.evidenceClass, routeMuted: source.muted, tap: source.tap, windowFirstFrame: source.windowFirstFrame, windowLastFrame: source.windowLastFrame, detectorDelayFrames: source.detectorDelayFrames, state: status }));
+      sources.push(Object.freeze({ voiceId: source.voiceId, onsetId: source.onsetId, reduction: 'maximum-magnitude-qualified-voice', contributors, effectId: source.effectId, quantity: source.quantity, channel: binding.channel, value: source.value, units: source.units, evidenceClass: source.evidenceClass, routeMuted: source.muted, sequence: source.sequence, tapId: source.tapId, effectRevision: source.effectRevision, tap: source.tap, windowFirstFrame: source.windowFirstFrame, windowLastFrame: source.windowLastFrame, detectorDelayFrames: source.detectorDelayFrames, state: status }));
       if (blocked || !qualified || strength <= 0 || (configured || routeUnknown) && moving) { if (state === 'unknown') state = status; continue; }
       state = routeUnknown ? 'route-unknown' : configured ? 'configured' : source.tail ? 'tail' : 'applied';
       const min = binding.inputMin, max = binding.inputMax > min ? binding.inputMax : min + 1;

@@ -18,7 +18,7 @@ const sourceFiles = ['scripts/bench-procgen-actor-effects.mjs', 'js/app/procgen/
 const receipt = { metadata: { name: args.name || 'unnamed', date: new Date().toISOString(), node: process.version, platform: process.platform, cpu: os.cpus()[0]?.model, commit: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
   sourceHashes: Object.fromEntries(await Promise.all(sourceFiles.map(async file => [file, createHash('sha256').update(await fs.readFile(file)).digest('hex')]))), sourceArtSha256: createHash('sha256').update(main).digest('hex'),
   scope: 'Production renderer, real source Lemming art and analytic physical terrain, supplied synthetic effect samples, mocked canvas submissions. Not DSP, browser GPU, acoustics, heap-retention or a universal release gate.',
-  fixture: 'Eight visible rows, sixteen actors per visible row, stationary physical state; off versus supplied bounded X/scale/inner/outer/trail evidence. Same visible density at 8 and 1024 total lanes.', isolation: 'Shared Windows development host with concurrent agent work.' }, rows: [] };
+  viewport: { width: 1920, height: 1080 }, fixture: 'Eight visible rows, sixteen actors per visible row, stationary physical state; off versus supplied bounded X/scale/inner/outer/trail evidence. Same visible density at 8 and 1024 total lanes.', isolation: 'Shared Windows development host with concurrent agent work.' }, rows: [] };
 for (const laneCount of [8, 1024]) for (const enabled of [false, true]) {
   const world = new ProcgenLaneWorld({ laneCount, masks, sprites, seed: 42 });
   for (let lane = 0; lane < 8; lane++) for (let crowd = 1; crowd < 16; crowd++) world._spawn(lane, false);
@@ -28,9 +28,9 @@ for (const laneCount of [8, 1024]) for (const enabled of [false, true]) {
   const before = physicalHash(); let now = 0;
   const context = { globalAlpha: 1, createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), putImageData() {}, drawImage() {}, fillRect() {}, fillText() {}, clearRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {} };
   const document = { createElement: () => ({ width: 0, height: 0, getContext: () => context, addEventListener() {}, removeEventListener() {} }) };
-  const canvas = { width: 960, height: 608, clientWidth: 960, clientHeight: 608, ownerDocument: document, getBoundingClientRect: () => ({ left: 0, top: 0, width: 960, height: 608 }), getContext: () => context, addEventListener() {}, removeEventListener() {} };
+  const canvas = { width: 1920, height: 1080, clientWidth: 1920, clientHeight: 1080, ownerDocument: document, getBoundingClientRect: () => ({ left: 0, top: 0, width: 1920, height: 1080 }), getContext: () => context, addEventListener() {}, removeEventListener() {} };
   const renderer = new ProcgenLaneRenderer({ canvas, world, assets: { groundPieces: [] }, windowRef: { devicePixelRatio: 1, performance: { now: () => now } } });
-  renderer.follow = false; renderer.workstationLayout = { mode: 'strip', firstLane: 0, count: 8, rowHeight: 76, stripHeight: 18 };
+  renderer.follow = false; renderer.workstationLayout = { mode: 'strip', firstLane: 0, count: 8, rowHeight: 135, stripHeight: 18 };
   renderer.actorEffects.setEpoch({ worldId: world.worldId, generation: world.generation, executionEpoch: 'fixture', graphRevision: 1, routeRevision: 1 });
   renderer.actorEffects.setProfile({ version: 1, enabled, intensity: .75, smoothingMs: 0, bindings: [
     ['x', 'pitch-modulation'], ['scale', 'amplitude-envelope'], ['inner', 'drive-amount'], ['outer', 'filter-amount'], ['trail', 'delay-tap-envelope']

@@ -1,3 +1,4 @@
+import { inspectLane } from './helpers/workstationDock.js';
 import { expect, test } from '@playwright/test';
 
 for (const deviceScaleFactor of [1, 2]) test.describe(`actor effect presentation at DPR ${deviceScaleFactor}`, () => {
@@ -39,6 +40,18 @@ for (const deviceScaleFactor of [1, 2]) test.describe(`actor effect presentation
     await page.emulateMedia({ reducedMotion: 'reduce' });
     const reduced = await page.evaluate(() => { const renderer = window.__PROCGEN_LANES__.renderer; renderer.render(); return renderer.actorEffects.evaluate(window.__effectTarget.actorId, performance.now(), { reducedMotion: true }); });
     expect(reduced.x).toBe(0); expect(reduced.y).toBe(0); expect(reduced.scale).toBe(1); expect(reduced.trails).toEqual([]);
+    expect(await page.evaluate(() => window.__effectState())).toEqual(before);
+    await page.evaluate(() => window.__PROCGEN_STUDIO__.getWorldInspector().select(window.__effectTarget.id));
+    await inspectLane(page, 'Selection');
+    const editor = page.locator('.studio-effect-look');
+    await editor.locator('summary').click();
+    await expect(editor.locator('.studio-effect-effective')).toContainText('Displayed');
+    const curve = editor.getByLabel('Visual binding curve');
+    await curve.selectOption('square'); await expect(curve).toHaveValue('square');
+    const min = editor.getByLabel('Visual source minimum');
+    await min.fill('2'); await min.blur();
+    await expect(min).toHaveAttribute('aria-invalid', 'true');
+    await min.fill('-1'); await min.blur(); await expect(min).not.toHaveAttribute('aria-invalid', 'true');
     expect(await page.evaluate(() => window.__effectState())).toEqual(before);
     await testInfo.attach('actor-effects.png', { body: await page.locator('#gameCanvas').screenshot(), contentType: 'image/png' });
     await testInfo.attach('actor-effects-receipt.json', { body: JSON.stringify({ browser: browser.version(), deviceScaleFactor, before, receipt, reduced }, null, 2), contentType: 'application/json' });

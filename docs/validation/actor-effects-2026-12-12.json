@@ -1,0 +1,251 @@
+{
+  "metadata": {
+    "name": "rook",
+    "date": "2026-12-12T06:40:38.683Z",
+    "node": "v20.20.2",
+    "platform": "win32",
+    "cpu": "AMD Ryzen 7 5800X3D 8-Core Processor           ",
+    "sourceHashes": {
+      "scripts/bench-procgen-actor-effects.mjs": "aacb8a19e42f185919e790d3656f5db0577b2292a303a2850854381a4897b9b4",
+      "js/app/procgen/ProcgenLaneRenderer.js": "50cd019e2d1e2d019db36c359daddd09b0aebf2c7d7940289cccbefb19abf941",
+      "js/app/procgen/ProcgenActorEffectDisplay.js": "3806ae0eb4f3e8e458e7694e7a63ac63a9698ea631127cac74eeb948ad9f5985",
+      "js/app/procgen/ProcgenActorEffectPass.js": "16441a79bd4480932b27ceef9c3d4679276a03126c0e6a1542474ca41df3827e",
+      "js/lemmings/Lemming.js": "a01eff0b294296ff762749ebcf4796969af858b2a62070037927a3521895ab03"
+    },
+    "sourceArtSha256": "8eb0aec9f370031e347b0299fb75151f1005ddc9f458a11dab52fec424205489",
+    "scope": "Production renderer, real source Lemming art and analytic physical terrain, supplied synthetic effect samples, mocked canvas submissions. Not DSP, browser GPU, acoustics, heap-retention or a universal release gate.",
+    "viewport": {
+      "width": 1920,
+      "height": 1080
+    },
+    "fixture": "Eight visible rows, sixteen actors per visible row, stationary physical state; off versus supplied bounded X/scale/inner/outer/trail evidence. Same visible density at 8 and 1024 total lanes.",
+    "isolation": "Shared Windows development host with concurrent agent work.",
+    "baseRevision": "f2958be4f8e0f1449a346a1ad5a10bba1dccdb7e"
+  },
+  "rows": [
+    {
+      "totalLanes": 8,
+      "visibleLanes": 8,
+      "visibleActors": 128,
+      "enabled": false,
+      "iterations": 160,
+      "frameMs": {
+        "p50": 0.00659999999993488,
+        "p95": 0.031199999999898864,
+        "p99": 0.14859999999998763
+      },
+      "admissionMs": {
+        "p50": 0.00010000000020227162,
+        "p95": 0.0003999999998995918,
+        "p99": 0.001199999999926149
+      },
+      "terrainRebuilds": 0,
+      "imageAllocations": 0,
+      "effectDrawPasses": 0,
+      "effects": {
+        "epoch": {
+          "worldId": "procgen:42",
+          "generation": 1,
+          "executionEpoch": "fixture",
+          "graphRevision": 1,
+          "routeRevision": 1,
+          "contextEpoch": null,
+          "owner": null
+        },
+        "visible": true,
+        "revision": 2,
+        "actors": 0,
+        "maxActors": 256,
+        "sources": 0,
+        "skipped": 0,
+        "rejected": 0,
+        "aggregateSamples": 0,
+        "estimatedHistoryBytes": 0,
+        "profileEstimatedBytes": 4096,
+        "acousticReceipt": false
+      },
+      "backing": {
+        "estimatedBytes": 16167552,
+        "cachedBitmapBytes": 640,
+        "peakEstimatedBytes": 16168192,
+        "budgetBytes": 67108864,
+        "cacheBudgetBytes": 16777216,
+        "backingStores": 8,
+        "allocations": 2,
+        "evictions": 0,
+        "failures": 0,
+        "retirementFailures": 0,
+        "unreleasedEstimatedBytes": 0
+      },
+      "physicalHash": "f872cecaf7c54cb891e9ef44e0af80d801860d7c77b9d2fc442cf7748d3a2855"
+    },
+    {
+      "totalLanes": 8,
+      "visibleLanes": 8,
+      "visibleActors": 128,
+      "enabled": true,
+      "iterations": 160,
+      "frameMs": {
+        "p50": 0.9524999999998727,
+        "p95": 3.7098000000000866,
+        "p99": 4.421299999999974
+      },
+      "admissionMs": {
+        "p50": 0.0004999999998744897,
+        "p95": 3.1983999999999924,
+        "p99": 4.433499999999867
+      },
+      "terrainRebuilds": 0,
+      "imageAllocations": 0,
+      "effectDrawPasses": 100992,
+      "effects": {
+        "epoch": {
+          "worldId": "procgen:42",
+          "generation": 1,
+          "executionEpoch": "fixture",
+          "graphRevision": 1,
+          "routeRevision": 1,
+          "contextEpoch": null,
+          "owner": null
+        },
+        "visible": true,
+        "revision": 35202,
+        "actors": 128,
+        "maxActors": 256,
+        "sources": 1536,
+        "skipped": 0,
+        "rejected": 0,
+        "aggregateSamples": 0,
+        "estimatedHistoryBytes": 8388608,
+        "profileEstimatedBytes": 4096,
+        "acousticReceipt": false
+      },
+      "backing": {
+        "estimatedBytes": 24557664,
+        "cachedBitmapBytes": 2144,
+        "peakEstimatedBytes": 24558304,
+        "budgetBytes": 67108864,
+        "cacheBudgetBytes": 16777216,
+        "backingStores": 138,
+        "allocations": 4,
+        "evictions": 0,
+        "failures": 0,
+        "retirementFailures": 0,
+        "unreleasedEstimatedBytes": 0
+      },
+      "physicalHash": "f872cecaf7c54cb891e9ef44e0af80d801860d7c77b9d2fc442cf7748d3a2855"
+    },
+    {
+      "totalLanes": 1024,
+      "visibleLanes": 8,
+      "visibleActors": 128,
+      "enabled": false,
+      "iterations": 160,
+      "frameMs": {
+        "p50": 0.008299999999962893,
+        "p95": 0.012600000000020373,
+        "p99": 0.02560000000016771
+      },
+      "admissionMs": {
+        "p50": 0.0001999999999497959,
+        "p95": 0.0003000000001520675,
+        "p99": 0.0003000000001520675
+      },
+      "terrainRebuilds": 0,
+      "imageAllocations": 0,
+      "effectDrawPasses": 0,
+      "effects": {
+        "epoch": {
+          "worldId": "procgen:42",
+          "generation": 1,
+          "executionEpoch": "fixture",
+          "graphRevision": 1,
+          "routeRevision": 1,
+          "contextEpoch": null,
+          "owner": null
+        },
+        "visible": true,
+        "revision": 2,
+        "actors": 0,
+        "maxActors": 256,
+        "sources": 0,
+        "skipped": 0,
+        "rejected": 0,
+        "aggregateSamples": 0,
+        "estimatedHistoryBytes": 0,
+        "profileEstimatedBytes": 4096,
+        "acousticReceipt": false
+      },
+      "backing": {
+        "estimatedBytes": 16167552,
+        "cachedBitmapBytes": 640,
+        "peakEstimatedBytes": 16168192,
+        "budgetBytes": 67108864,
+        "cacheBudgetBytes": 16777216,
+        "backingStores": 8,
+        "allocations": 2,
+        "evictions": 0,
+        "failures": 0,
+        "retirementFailures": 0,
+        "unreleasedEstimatedBytes": 0
+      },
+      "physicalHash": "43135e409092d5d906da6af997a0e4df3b133445d9635a15447dc66a2f412cb3"
+    },
+    {
+      "totalLanes": 1024,
+      "visibleLanes": 8,
+      "visibleActors": 128,
+      "enabled": true,
+      "iterations": 160,
+      "frameMs": {
+        "p50": 0.9345000000000709,
+        "p95": 2.8659000000000106,
+        "p99": 3.5832000000000335
+      },
+      "admissionMs": {
+        "p50": 0.0003999999998995918,
+        "p95": 1.4109000000000833,
+        "p99": 1.9539999999999509
+      },
+      "terrainRebuilds": 0,
+      "imageAllocations": 0,
+      "effectDrawPasses": 100992,
+      "effects": {
+        "epoch": {
+          "worldId": "procgen:42",
+          "generation": 1,
+          "executionEpoch": "fixture",
+          "graphRevision": 1,
+          "routeRevision": 1,
+          "contextEpoch": null,
+          "owner": null
+        },
+        "visible": true,
+        "revision": 35202,
+        "actors": 128,
+        "maxActors": 256,
+        "sources": 1536,
+        "skipped": 0,
+        "rejected": 0,
+        "aggregateSamples": 0,
+        "estimatedHistoryBytes": 8388608,
+        "profileEstimatedBytes": 4096,
+        "acousticReceipt": false
+      },
+      "backing": {
+        "estimatedBytes": 24557664,
+        "cachedBitmapBytes": 2144,
+        "peakEstimatedBytes": 24558304,
+        "budgetBytes": 67108864,
+        "cacheBudgetBytes": 16777216,
+        "backingStores": 138,
+        "allocations": 4,
+        "evictions": 0,
+        "failures": 0,
+        "retirementFailures": 0,
+        "unreleasedEstimatedBytes": 0
+      },
+      "physicalHash": "43135e409092d5d906da6af997a0e4df3b133445d9635a15447dc66a2f412cb3"
+    }
+  ]
+}

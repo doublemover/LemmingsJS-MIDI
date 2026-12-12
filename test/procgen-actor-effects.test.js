@@ -32,6 +32,31 @@ const drawFixture = () => {
 };
 
 describe('actor effect evidence and profiles', () => {
+  it('preferentially displays qualified current motion over stronger blocked voices in either order', () => {
+    for (const unavailable of [{ pending: true }, { muted: true }, { rejected: true }, { coverage: 'partial' },
+      { bypassed: true }, { units: 'wrong' }, { evidenceClass: 'configured-parameter', presentationMs: 100 }]) {
+      for (const reverse of [false, true]) {
+        const display = managerFixture(), valid = sample({ value: 0.25, voiceId: 'eligible', onsetId: 'new' });
+        const blocked = sample({ value: 1, voiceId: 'blocked', ...unavailable });
+        for (const item of reverse ? [blocked, valid] : [valid, blocked]) expect(display.ingest(item, correlation)).to.equal(true);
+        const frame = display.evaluate(2, 100);
+        expect(frame.x).to.equal(0.75); expect(frame.sources[0]).to.include({ voiceId: 'eligible', contributors: 2 });
+        expect(display.presented(2)).to.equal(frame); expect(display.mailboxes.get(2).policyStatic).to.equal(false);
+        display.dispose();
+      }
+    }
+  });
+  it('keeps equal tap IDs separate across voices and admits fresh samples when a full mailbox has expired', () => {
+    const display = managerFixture(); display.setProfile({ ...createActorEffectVisualPreset('dub-wake', 'fx1'), intensity: 1 });
+    for (let i = 0; i < 12; i++) {
+      expect(display.ingest(sample({ quantity: 'delay-tap-envelope', units: 'normalized', tapId: 'first', voiceId: 'voice' + i,
+        sourcePosition: { x: i, y: 4 }, validUntilMs: 250 }), correlation)).to.equal(true);
+    }
+    expect(display.evaluate(2, 100).trails.map(tap => tap.x)).to.eql([9, 10, 11]);
+    expect(display.ingest(sample({ voiceId: 'fresh' }), correlation)).to.equal(false);
+    expect(display.ingest(sample({ voiceId: 'fresh' }), { ...correlation, presentationMs: 400 })).to.equal(true);
+    expect(display.mailboxes.get(2).sources.size).to.equal(12); display.dispose();
+  });
   it('keeps equal sequence values from independent voices and names the bounded reduction', () => {
     const display = managerFixture();
     expect(display.ingest(sample({ voiceId: 'a', onsetId: 'a', sequence: 1, value: 0.25 }), correlation)).to.equal(true);
