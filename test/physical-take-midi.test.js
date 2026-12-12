@@ -41,6 +41,43 @@ const multiEpoch = () => {
 };
 
 describe('captured physical take MIDI1 projection', () => {
+  it('exports one exact unison phrase under independent, legacy and agreed profile allocation with distinct setup', async () => {
+    const { revoice } = fixture(), original = JSON.stringify(revoice);
+    const profile = { group: 4, manager: 6, members: 2, allocationRevision: 233 };
+    let starts;
+    for (const mode of ['independent', 'legacy-mpe', 'ci-mpe']) {
+      const options = { mode, ...(mode === 'ci-mpe' ? { profile } : {}) };
+      const { manifest, bytes } = await encodePhysicalTakeMidi({ revoice, options }, controls);
+      const smf = new JZZ.MIDI.SMF(bytes), messages = Array.from(smf[0]).filter(message => message[0] < 240);
+      const notes = messages.filter(message => message[0] >> 4 === 9);
+      const first = mode === 'ci-mpe' ? 6 : mode === 'legacy-mpe' ? 1 : 0;
+      expect(notes.map(message => message[0] & 15)).to.deep.equal([first, first + 1, first]);
+      expect(notes.map(message => message[1])).to.deep.equal([69, 69, 60]);
+      const ticks = notes.map(message => message.tt);
+      if (!starts) starts = ticks; else expect(ticks).to.deep.equal(starts);
+      const selects = messages.filter(message => message[0] >> 4 === 11 && message[1] === 100 && message[2] !== 127)
+        .map(message => [message[0] & 15, message[2]]);
+      if (mode === 'ci-mpe') {
+        expect(selects).to.deep.equal([[5, 0]]);
+        expect(manifest.lowering).to.include({ manager: 6, sourceGroup: 4, allocationRevision: 233, capacity: 2 });
+      } else if (mode === 'legacy-mpe') expect(selects).to.deep.equal([[0, 6], [0, 0], [1, 0], [2, 0]]);
+      else expect(selects).to.deep.equal([[0, 0], [1, 0]]);
+      const programs = messages.filter(message => message[0] >> 4 === 12).map(message => message[0] & 15);
+      expect(programs).to.deep.equal(mode === 'independent' ? [0, 1] : [first - 1]);
+      expect(manifest.lowering.losses.omittedMemberPan).to.equal(mode === 'independent' ? 0 : 1);
+      const active = new Set();
+      for (const message of messages) {
+        const address = [message[0] & 15, message[1]].join('/');
+        if (message[0] >> 4 === 9) { expect(active.has(address)).to.equal(false); active.add(address); }
+        if (message[0] >> 4 === 8) expect(active.delete(address)).to.equal(true);
+      }
+      expect(active.size).to.equal(0);
+    }
+    expect(JSON.stringify(revoice)).to.equal(original);
+    await reject(encodePhysicalTakeMidi({ revoice, options: { mode: 'ci-mpe', profile: { ...profile, members: 1 } } }, controls), 'capacity exhausted');
+    await reject(encodePhysicalTakeMidi({ revoice, options: { mode: 'ci-mpe', profile: { ...profile, manager: 15 } } }, controls), 'single-group');
+    await reject(encodePhysicalTakeMidi({ revoice, options: { mode: 'legacy-mpe', channels: [1] } }, controls), 'explicit');
+  });
   it('requires explicit epoch selection and preserves each independent origin without merging note/channel history', async () => {
     const f = multiEpoch(), choices = physicalMidiEpochChoices(f.revoice);
     const error = await reject(encodePhysicalTakeMidi({ revoice: f.revoice }, controls), 'Choose one captured clock epoch'); expect(error.code).to.equal('physical-midi-epoch-choice-required');

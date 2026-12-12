@@ -68,6 +68,7 @@ export function createDeferredNativeMidi(options) {
   };
   return Object.freeze({ output, activate,
     state: () => current?.state() ?? disconnected,
+    resolve: (outputId, laneId) => current?.resolve(outputId, laneId) ?? null,
     allowsOrdinaryInput: () => !disposed && (!current || current.allowsOrdinaryInput()),
     dispose() {
       if (retirement.getReceipt()) return retirement.getReceipt();

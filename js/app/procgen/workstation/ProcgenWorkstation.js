@@ -2168,8 +2168,18 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     } catch (error) { if (!isCurrent()) return null; throw error; }
     finally { computed?.release(); if (midiExportPreparation === pending) { midiExportPreparation = null; publishExportState(); } }
   };
-  const preparePhysicalTakeMidi = async ({ expected = null, deriveBoundary = false, program = 0, bendRangeSemitones = 2, epoch = null, originTick = null, endTick = null } = {}) => {
+  const preparePhysicalTakeMidi = async ({ expected = null, deriveBoundary = false, program = 0, mode = 'independent', bendRangeSemitones = mode === 'independent' ? 2 : 48, epoch = null, originTick = null, endTick = null } = {}) => {
     if (!Number.isInteger(program) || program < 0 || program > 127 || ![2, 12, 24, 48, 96].includes(bendRangeSemitones)) throw new RangeError('Choose a valid MIDI target program and pitch-bend range.');
+    if (!['independent', 'legacy-mpe', 'ci-mpe'].includes(mode)) throw new Error('Choose a supported MIDI file target.');
+    const route = () => nativeMidiRoutes.resolve(selected()?.outputId, selected()?.id);
+    const selectedRoute = mode === 'ci-mpe' ? route() : null;
+    const mpe = selectedRoute?.mpe;
+    if (mode === 'ci-mpe' && (!mpe || mpe.protocol !== 'midi1-in-ump' || mpe.pressureForm !== 'classic' ||
+        mpe.thirdAxisForm !== 'classic' || !mpe.features.pitchBend || !mpe.features.pressure || !mpe.features.thirdAxis ||
+        mpe.members.some(address => address.group !== mpe.manager.group)))
+      throw new Error('Bind a current single-group MIDI1 MPE Profile with classic pressure, bend and third axis on the selected lane.');
+    const profile = mpe ? { group: mpe.manager.group, manager: mpe.manager.channel + 1,
+      members: mpe.members.length, allocationRevision: mpe.allocationRevision } : null;
     const cropped = originTick != null || endTick != null;
     if (typeof deriveBoundary !== 'boolean' || deriveBoundary && !cropped) throw new Error('Choose explicit crop boundaries before deriving MIDI pickups.');
     if (cropped && (!Number.isSafeInteger(originTick) || originTick < 0 || !Number.isSafeInteger(endTick) || endTick < originTick)) throw new RangeError('Choose both captured crop ticks, with the end at or after the start.');
@@ -2185,7 +2195,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     try {
       const journal = causalJournal ||= createProcgenCausalJournal({ storage, resourceBudget, jobs: backgroundJobs });
       source = await querySoundOnlyRevoiceOwned({ journal, resourceBudget, jobs: backgroundJobs, takeId, executionEpoch: 'physical-midi-' + request,
-        soundPatch: { id: 'midi1-independent-melodic-channels', revision: 1 }, limit: 8192, maxIntents: 8192, maxBytes: 4 * 1048576, signal: controller.signal });
+        soundPatch: { id: mode === 'independent' ? 'midi1-independent-melodic-channels' : mode, revision: 1 }, limit: 8192, maxIntents: 8192, maxBytes: 4 * 1048576, signal: controller.signal });
       if (!isCurrent()) return null;
       if (expected && (expected.takeId !== takeId || expected.revision !== source.value.takeRevision || expected.hash !== source.value.sourceCanonicalHash))
         throw new Error('The MIDI source changed. Inspect the current take again.');
@@ -2203,15 +2213,16 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
       const intentCount = source.value.intents.length;
       computed = await backgroundJobs.compute({ kind: 'encode-physical-take-midi', ownerId: 'procgen-midi-export', ownerEpoch: generation, sourceRevision: source.value.sourceCanonicalHash,
         inputBytes: 4 * 1048576 + 65536, estimatedPeakBytes: 32 * 1048576 + intentCount * 8192, signal: controller.signal, budgetAdapter: resourceBudget, isCurrent,
-        prepareInput: () => ({ revoice: source.value, options: { program, bendRangeSemitones, ...(deriveBoundary ? { deriveBoundary } : {}), ...(epoch == null ? {} : { epoch }),
+        prepareInput: () => ({ revoice: source.value, options: { program, bendRangeSemitones, ...(mode === 'independent' ? {} : { mode }), ...(profile ? { profile } : {}), ...(deriveBoundary ? { deriveBoundary } : {}), ...(epoch == null ? {} : { epoch }),
           ...(cropped ? { origin: { epoch: selectedEpoch, simTick: originTick }, end: { epoch: selectedEpoch, simTick: endTick } } : {}) } }),
         onProgress: progress => { if (isCurrent()) { Object.assign(pending, progress); publishExportState(); } } });
       if (!isCurrent()) return null;
       const { bytes, manifest } = computed.value;
-      const artifact = prepareDownload({ bytes, filename: 'physical-take-revoice' + (deriveBoundary ? '-derived' : '') + (manifest.epochSelection.available > 1 ? '-epoch-' + manifest.epochSelection.ordinal : '') + (cropped ? '-ticks-' + originTick + '-' + endTick : '') + (manifest.sourceComplete ? '' : '-partial') + '.mid', type: 'audio/midi',
+      if (selectedRoute && route() !== selectedRoute) throw new Error('MPE allocation changed before export. Review the current destination.');
+      const artifact = prepareDownload({ bytes, filename: 'physical-take-revoice' + (mode === 'independent' ? '' : '-' + mode) + (deriveBoundary ? '-derived' : '') + (manifest.epochSelection.available > 1 ? '-epoch-' + manifest.epochSelection.ordinal : '') + (cropped ? '-ticks-' + originTick + '-' + endTick : '') + (manifest.sourceComplete ? '' : '-partial') + '.mid', type: 'audio/midi',
         sourceRef: `causal-take:${takeId}:${manifest.takeRevision}:${manifest.sourceCanonicalHash}`, formatVersion: 'physical-take-midi1/v1', lossRef: 'embedded-physical-midi-lowering-manifest' });
       lastMidiExportReceipt = Object.freeze({ artifactId: artifact.artifactId, receipt: computed.receipt });
-      if (deliverPrepared()?.state === 'delivery-requested') status((deriveBoundary ? 'Derived crop with ' + manifest.derivedBoundary.pickups + ' pickups and ' + manifest.derivedBoundary.releases + ' releases. ' : '') + 'Physical take MIDI1 revoice download requested. Captured timing is preserved; timbre is replaced by program' + (program + 1) + ', with fifteen independent melodic channels. Receiver setup and playback remain unverified.');
+      if (deliverPrepared()?.state === 'delivery-requested') status((deriveBoundary ? 'Derived crop with ' + manifest.derivedBoundary.pickups + ' pickups and ' + manifest.derivedBoundary.releases + ' releases. ' : '') + 'Physical take MIDI1 revoice download requested. Captured timing is preserved; timbre is replaced by program' + (program + 1) + '. ' + manifest.lowering.protocol + ' · ' + manifest.lowering.capacity + ' voices. Receiver setup and playback remain unverified.');
       return artifact.metadata();
     } catch (error) { if (!isCurrent()) return null; throw error; }
     finally { try { computed?.release(); } finally { try { retireCausalRead(source); } finally { if (midiExportPreparation === pending) { midiExportPreparation = null; publishExportState(); } } } }

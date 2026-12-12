@@ -490,6 +490,19 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
   clipExportChoices.append(inspectClipInput);
   const physicalMidiChoices = node('fieldset'), physicalMidiProgram = node('input'); physicalMidiChoices.append(node('legend', 'Physical take MIDI1 revoice'));
   physicalMidiProgram.type = 'number'; physicalMidiProgram.min = '1'; physicalMidiProgram.max = '128'; physicalMidiProgram.step = '1'; physicalMidiProgram.value = '1'; physicalMidiProgram.setAttribute('aria-label', 'Physical take MIDI program');
+  const midiMode = node('select'); midiMode.setAttribute('aria-label', 'Physical take MIDI allocation');
+  for (const [id, label] of [['independent', 'Independent channels · 15 voices'],
+    ['legacy-mpe', 'Legacy MPE · lower zone, 15 members'], ['ci-mpe', 'Selected lane · negotiated MIDI1 MPE Profile']]) {
+    const option = node('option', label); option.value = id; midiMode.append(option);
+  }
+  const midiModeInfo = node('p'); midiModeInfo.setAttribute('role', 'status');
+  const explainMidiMode = () => {
+    midiModeInfo.textContent = midiMode.value === 'independent' ? 'Per-channel bend, pressure and pan. Melodic channels skip channel 10.' :
+      (midiMode.value === 'legacy-mpe' ? 'Writes a lower zone using RPN 6. Channel 1 manages channels 2–16.' :
+        'Uses the selected lane’s current single-group allocation for the whole take. The destination must already have the matching profile enabled. No negotiation is stored in the file.') +
+      ' Member channels use ±48 semitones, classic pressure and CC74. Member pan is omitted and counted.';
+  };
+  on(midiMode, 'change', explainMidiMode); explainMidiMode();
   const physicalMidiLabel = node('label', 'New target program (1–128) '); physicalMidiLabel.append(physicalMidiProgram);
   const physicalMidiCrop = node('input'), physicalMidiOrigin = node('input'), physicalMidiEnd = node('input');
   physicalMidiCrop.type = 'checkbox'; physicalMidiCrop.setAttribute('aria-label', 'Crop physical take MIDI');
@@ -507,7 +520,7 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
   };
   on(physicalMidiCrop, 'change', () => { deriveMidiCrop.checked = false; syncMidiCrop(false); });
   for (const field of [physicalMidiOrigin, physicalMidiEnd]) on(field, 'input', () => { deriveMidiCrop.checked = false; });
-  physicalMidiChoices.append(physicalMidiLabel, physicalMidiCropFields, node('p', 'Revoice the selected finished take using captured physical timing and one melodic program. Uses up to fifteen independent channels; timbre and expression resolution change. Select one captured clock epoch with covered, closed note boundaries. Optional start/end ticks include both boundaries and retain selected silence. By default, a held note crossing either cut blocks export. Choose derived pickups and releases to restart those notes with captured pitch and expression. Their original envelopes cannot be restored. The file lists the added attacks and releases.'));
+  physicalMidiChoices.append(midiMode, midiModeInfo, physicalMidiLabel, physicalMidiCropFields, node('p', 'Revoice the selected finished take using captured physical timing and one melodic program. Timbre and expression resolution change. Select one captured clock epoch with covered, closed note boundaries. Optional start/end ticks include both boundaries and retain selected silence. By default, a held note crossing either cut blocks export. Choose derived pickups and releases to restart those notes with captured pitch and expression. Their original envelopes cannot be restored. The file lists the added attacks and releases.'));
   const exportDesk = node('details', null, 'studio-export-desk'); exportDesk.setAttribute('aria-label', 'Prepared export'); exportDesk.hidden = true;
   const exportSummary = node('summary', 'No prepared file');
   const exportDetails = node('output', 'Choose Export or MIDI to prepare a file.', 'studio-export-details');
@@ -559,7 +572,7 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
     inMenu('Project', commandButton('Export', 'export')), inMenu('Project', midiExportChoices), inMenu('Project', button('MIDI', () => handlers.exportMidi?.({ sourceLayer: midiExportSource.value, placement: midiExportPlacement.value }), 'Prepare a compatible MIDI1 file from the selected source and timing')),
     inMenu('Project', clipExportChoices), inMenu('Project', button('MIDI2 Clip', () => handlers.exportMidi?.({ format: 'ump', sourceLayer: 'authored-intent', placement: midiExportPlacement.value, tempoSource: clipExportTempo.value }), 'Export original authored UMP intent for one recorded output connection')),
     inMenu('Project', button('Inspect Clip', () => inspectClipInput.click(), 'Validate an imported Clip as data; setup and notes are never sent')),
-    inMenu('Project', physicalMidiChoices), inMenu('Project', button('Physical take MIDI1', () => handlers.exportPhysicalTakeMidi?.({ program: Number(physicalMidiProgram.value) - 1,
+    inMenu('Project', physicalMidiChoices), inMenu('Project', button('Physical take MIDI1', () => handlers.exportPhysicalTakeMidi?.({ program: Number(physicalMidiProgram.value) - 1, mode: midiMode.value,
       ...(physicalMidiCrop.checked ? { ...(deriveMidiCrop.checked ? { deriveBoundary: true } : {}), originTick: physicalMidiOrigin.value === '' ? NaN : Number(physicalMidiOrigin.value), endTick: physicalMidiEnd.value === '' ? NaN : Number(physicalMidiEnd.value) } : {}) }), 'Prepare a new MIDI1 revoice from the selected finished physical take; preserve captured source timing')),
     inMenu('World tools', button('Physical authoring…', () => handlers.openPhysicalAuthoring?.(), 'Preview and safely apply terrain or pinned fragments with whole-world Undo')),
     inMenu('World tools', button('Release…', () => handlers.openReleaseGestures?.(), 'Perform finite, phased or physically clock-locked cohort releases')),
@@ -1996,7 +2009,7 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
     exportState(artifact, delivery, preparation = null, manifest = null) {
       const ready = !!artifact?.retained && Date.now() < artifact.expiresAt;
       const writing = ['writing', 'selecting'].includes(delivery?.state);
-      midiExportSource.disabled = midiExportPlacement.disabled = clipExportTempo.disabled = physicalMidiProgram.disabled = !!preparation;
+      midiExportSource.disabled = midiExportPlacement.disabled = clipExportTempo.disabled = midiMode.disabled = physicalMidiProgram.disabled = !!preparation;
       syncMidiCrop(!!preparation);
       if (preparation) deriveMidiCrop.checked = false;
       saveClipManifest.disabled = !manifest?.retained || Date.now() >= manifest.expiresAt || !!preparation;

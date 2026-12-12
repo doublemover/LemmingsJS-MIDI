@@ -233,8 +233,26 @@ test('native physical take MIDI revoice uses recorded clocks and independent mel
   });
   expect(after.tick).toBe(before.tick); expect(after.project).toBe(before.project); expect(after.requests).toBe(0); expect(after.previousRetained).toBe(true);
   expect(after.preparationReceipt.method).toBe('dedicated-worker'); expect(after.preparationReceipt.outputTransport.ownedTransferredBytes).toBe(bytes.length);
-  await testInfo.attach('actual-physical-take-midi-revoice', { body: JSON.stringify({ before, after, manifest, independentReader: 'jzz-midi-smf@1.9.9/jzz@1.9.6',
-    scope: 'Actual captured desktop physical phrase projected from verified semantic journal, captured clock, owned worker and MIDI1 revoice. No historical submitted trace, MPE/CI Profile, physical receiver or hardware setup/playback qualification.' }), contentType: 'application/json' });
+  const originalFile = await page.evaluate(() => window.__PROCGEN_STUDIO__.getExportState().artifact.artifactId);
+  const allocation = page.getByRole('combobox', { name: 'Physical take MIDI allocation', includeHidden: true });
+  await revealWorkstationControl(page, allocation); await allocation.selectOption('ci-mpe');
+  await revealWorkstationControl(page, exportButton); await exportButton.click();
+  await expect(page.locator('.studio-status')).toContainText('Bind a current single-group MIDI1 MPE Profile');
+  expect(await page.evaluate(() => window.__PROCGEN_STUDIO__.getExportState().artifact.artifactId)).toBe(originalFile);
+  await revealWorkstationControl(page, allocation); await allocation.selectOption('legacy-mpe');
+  await revealWorkstationControl(page, exportButton);
+  const legacyDownload = page.waitForEvent('download'); await exportButton.click();
+  const legacyBytes = await readFile(await (await legacyDownload).path()), legacy = parseSmf(legacyBytes);
+  const legacyManifest = JSON.parse(new TextDecoder().decode(new Uint8Array(legacy.find(row => row.type === 1).data)));
+  expect(legacyManifest.takeId).toBe(manifest.takeId);
+  expect(legacyManifest.sourceCanonicalHash).toBe(manifest.sourceCanonicalHash);
+  expect(legacyManifest.lowering).toMatchObject({ manager: 1, capacity: 15, setup: 'lower-zone-rpn6' });
+  const legacyNotes = Array.from(new JZZ.MIDI.SMF(legacyBytes)[0]).filter(row => row[0] >> 4 === 9);
+  expect(legacyNotes.map(row => row.tt)).toEqual(notes.map(row => row.tick));
+  expect(legacyNotes.every(row => (row[0] & 15) > 0)).toBe(true);
+  expect(await page.evaluate(() => window.physicalMidiRequests)).toBe(0);
+  await testInfo.attach('actual-physical-take-midi-revoice', { body: JSON.stringify({ before, after, manifest, legacyManifest, independentReader: 'jzz-midi-smf@1.9.9/jzz@1.9.6',
+    scope: 'Actual captured desktop physical phrase projected from verified semantic journal, captured clock, owned worker and MIDI1 revoice. Independent-channel and legacy MPE files only. No historical submitted trace, CI Profile receiver or physical playback qualification.' }), contentType: 'application/json' });
 });
 test('native captured epoch chooser exports one closed score origin and cancels without replacing its prior file @boundary', async ({ page }, testInfo) => {
   test.setTimeout(120000);
