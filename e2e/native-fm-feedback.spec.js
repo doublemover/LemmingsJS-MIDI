@@ -36,3 +36,79 @@ test('native delayed self-FM changes actual PCM and retires with its parent sour
     expect(result.tail).toBe(0); expect(result.retired).toBe('complete'); expect(result.feedback.delayFrames).toBe(128);
   }
 });
+
+test('FM Forge preserves timed release and velocity across the authored pitch grid @boundary', async ({ page }, testInfo) => {
+  test.setTimeout(150000);
+  await page.goto('/README.md');
+  const report = await page.evaluate(async () => {
+    const { renderNativeOfflineGraph } = await import('/js/app/midi-ui/NativeOfflineDriver.js');
+    const { createAudioResourceLeases } = await import('/js/app/midi-ui/AudioResourceLeases.js');
+    const { createResourceBudget } = await import('/js/app/resources/ResourceBudget.js');
+    const { createBackgroundWorkerAdmission } = await import('/js/app/resources/BackgroundWorkerAdmission.js');
+    const { compileSoundContent } = await import('/js/midi/content/SoundContentCompiler.js');
+    const { compileInstrumentPerformance } = await import('/js/midi/content/InstrumentPerformance.js');
+    const { planNativeFmSource } = await import('/js/app/midi-ui/NativeFmSource.js');
+    const { describeNativeInstrumentEngines } = await import('/js/app/midi-ui/NativeInstrumentSchema.js');
+    const { createSoundSpectrumPlan } = await import('/js/midi/qualification/SoundSpectralTransform.js');
+    const [descriptor] = await describeNativeInstrumentEngines([{ engineId: 'native-fm', engineVersion: 1, artifactHash: 'a'.repeat(64) }]);
+    const source = await (await fetch('/content/sounds/fm-forge.json')).json();
+    const { prepared, sourceHash } = await compileSoundContent(source, { targets: [{ descriptor }] });
+    const fft = createSoundSpectrumPlan(16384), power = new Float64Array(fft.bins), rows = [];
+    for (const { definition: patch } of prepared.patches) {
+      const performance = compileInstrumentPerformance(patch, descriptor.parameters);
+      for (const sampleRate of [44100, 48000, 96000]) for (const note of [36, 60, 84]) {
+        const releaseFrame = Math.round(sampleRate * 0.5), releaseSeconds = patch.parameters.releaseSeconds;
+        const tail = releaseFrame + Math.ceil(sampleRate * releaseSeconds) + 256;
+        const series = [];
+        for (const velocity01 of [0.2, 0.6, 1]) {
+          const budget = createResourceBudget(), resources = createAudioResourceLeases({ resourceBudget: budget }), admission = createBackgroundWorkerAdmission();
+          const voiceId = 'strike', intent = { version: 1, kind: 'begin', generation: 1, voiceId, onsetId: 'strike-1', intentId: 'strike-start',
+            sourceEventIds: [], actorId: null, pitch: { cents: note * 100, referenceHz: 440 }, velocity01, expression: {} };
+          const parameters = performance.resolve(undefined, 0, intent).values;
+          const plan = planNativeFmSource({ fundamentalHz: 440 * 2 ** ((note - 69) / 12), sampleRate, parameters });
+          const events = [{ kind: 'begin', frame: 0, voiceId, intent, releaseFrame, releaseSeconds }];
+          let rendered;
+          try {
+            rendered = await renderNativeOfflineGraph({ patch, events, sampleRate, frames: tail + 1024 }, { resources, resourceBudget: budget, admission });
+            const data = rendered.buffer.getChannelData(0);
+            let peak = 0, energy = 0, after = 0, total = 0, upper = 0, weighted = 0;
+            for (let frame = 0; frame < data.length; frame++) {
+              const value = data[frame];
+              if (!Number.isFinite(value)) throw new Error('Nonfinite Forge output ' + patch.id);
+              peak = Math.max(peak, Math.abs(value)); energy += value * value;
+              if (frame >= tail) after = Math.max(after, Math.abs(value));
+            }
+            fft.writePower(data, 0, power);
+            for (let i = 1; i < power.length; i++) {
+              const hz = sampleRate * i / fft.size;
+              total += power[i]; weighted += power[i] * hz;
+              if (hz >= sampleRate * 0.4) upper += power[i];
+            }
+            series.push({ velocity01, peak, rms: Math.sqrt(energy / data.length), after, submitted: rendered.receipt.submitted,
+              sourceCost: plan.sourceCost, indexLimited: plan.indexLimited, centroidHz: weighted / total, upperFraction: upper / total });
+          } finally {
+            rendered?.release(); await resources.dispose().completion; admission.dispose();
+            if (budget.diagnostics().accountedBytes !== 0) throw new Error('Forge render retained its audio owner.');
+          }
+        }
+        rows.push({ patch: patch.id, sampleRate, note, releaseFrame, releaseSeconds, series });
+      }
+    }
+    return { sourceHash, rows, scope: 'Native offline control strikes. Energy above 0.4 times sample rate includes authored partials. This measurement does not isolate aliasing.' };
+  });
+  await testInfo.attach('forge-pitch-velocity', { contentType: 'application/json', body: JSON.stringify(report) });
+  expect(report.rows).toHaveLength(36);
+  for (const row of report.rows) {
+    for (const sample of row.series) {
+      expect(sample.submitted).toBe(2);
+      expect(sample.peak).toBeGreaterThan(0);
+      expect(sample.peak).toBeLessThan(1);
+      expect(sample.after).toBe(0);
+      expect(sample.centroidHz).toBeGreaterThan(0);
+      // Regression ceiling for the measured top fifth of the spectrum.
+      expect(sample.upperFraction).toBeLessThan(0.001);
+    }
+    expect(row.series[1].rms).toBeGreaterThan(row.series[0].rms);
+    expect(row.series[2].rms).toBeGreaterThan(row.series[1].rms);
+  }
+});
