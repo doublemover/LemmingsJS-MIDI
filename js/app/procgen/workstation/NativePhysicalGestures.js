@@ -76,7 +76,11 @@ export function createNativePhysicalGestures({input,getWorld,canMap,submit,onCha
   };
   const receive=event=>{
     if (!owner || event.grant!==owner.grant || event.session!==owner.session) return;
-    if (event.event==='ingress-loss' || event.event==='ingress-groups-retired' || !current()) { disarm('Input or world changed. Learn again.'); return; }
+    if (event.event==='ingress-loss' || event.event==='ingress-groups-retired' || !current()) {
+      disarm(event.reason==='native-host-observation-gap' ? 'Host observation gap. Learn again.' :
+        event.reason==='native-active-sensing-expired' ? 'Active Sensing expired. Learn again.' : 'Input or world changed. Learn again.');
+      return;
+    }
     if (event.ingressEpoch!==owner.ingressEpoch || !integer(event.sequence,Number.MAX_SAFE_INTEGER) || event.sequence<=lastSequence) return;
     lastSequence=event.sequence;
     const source=physicalGestureInput(event);

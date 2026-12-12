@@ -1,3 +1,4 @@
+import { readTerrainCell } from '../js/app/procgen/TerrainAuthoringAdapter.js';
 import { expect } from 'chai';
 import { createNativeMidiIngress } from '../js/midi/native/NativeMidiIngress.js';
 import { createNativePhysicalGestures } from '../js/app/procgen/workstation/NativePhysicalGestures.js';
@@ -6,7 +7,7 @@ import { LemmingStateType as State } from '../js/lemmings/LemmingStateType.js';
 import { loadProcgenMasks } from '../scripts/bench-procgen-lanes.js';
 
 describe('native physical gesture admission',()=>{
-  let masks,world,input,owner,sequence,thru,commands;
+  let masks,world,input,owner,sequence,thru,commands,time;
   const make=()=>{
     const source=new ProcgenLaneWorld({masks,assists:false,laneCount:2,seed:17,worldId:'gestures'});
     for (const actor of source.actors) {
@@ -21,8 +22,8 @@ describe('native physical gesture admission',()=>{
   };
   before(async()=>{ masks=await loadProcgenMasks(); });
   beforeEach(()=>{
-    sequence=1; thru=false; commands=[]; world=make();
-    input=createNativeMidiIngress({now:()=>1000});
+    time=1000;sequence=1; thru=false; commands=[]; world=make();
+    input=createNativeMidiIngress({now:()=>time});
     input.register({session:5,grant:3,direction:'input',groupMask:3,permissions:15});
     owner=createNativePhysicalGestures({input,getWorld:()=>world,canMap:()=>!thru,submit(source,command){
       const outcome=source.prepareIntervention(command).commit(); commands.push(command); return outcome;
@@ -84,6 +85,39 @@ describe('native physical gesture admission',()=>{
     send([0x40b04a00,0],sequence-1); expect(commands).to.have.length(1);
     thru=true; send([0x40b04a00,0]); expect(owner.state().active).to.equal(0);
     expect(()=>owner.learn(3)).to.throw('Thru'); expect(commands).to.have.length(1);
+  });
+  for (const gap of [301,601]) it('expires a held per-note binding once after '+gap+' ms and requires a new learn',()=>{
+    const loss=[];input.subscribe(e=>{if(e.event==='ingress-loss')loss.push(e);});
+    bind([0x40903c00,0x80000000],'spawnBeatTicks');
+    send([0x10fe0000]);time+=300;input.poll();
+    expect(owner.state().active).to.equal(1);
+    send([0x40903c00,0x80000000]);world.step();const n=commands.length;
+    time+=gap;input.poll();input.poll();
+    expect(loss).to.have.length(1);
+    expect(loss[0].reason).to.equal(gap===301?'native-active-sensing-expired':'native-host-observation-gap');
+    expect(owner.state()).to.include({active:0,held:0});
+    send([0x40903c00,0x90000000]);expect(commands).to.have.length(n);
+    bind([0x40b04a00,10],'spawnSpreadTicks');send([0x40b04a00,0x80000000]);
+    expect(commands).to.have.length(n+1);
+  });
+  it('replays actual cell edits from ordered note edges after a frame gap without a duplicate strike',()=>{
+    const replay=make(),note=[0x40903c00,0x80000000],off=[0x40803c00,0],x=62,y=10;
+    try {
+      expect(readTerrainCell(world,x,y).color).to.equal(0);
+      bind(note,'addSolid',{x,y});send(off);time+=800;send(note);
+      expect(commands).to.have.length(1);
+      expect(readTerrainCell(world,x,y).color).to.equal(0);
+      expect(owner.state().last.source.words).to.deep.equal(note);
+      expect(owner.state().last.source.sourceTimestampNs).to.equal('-9223372036854775807');
+      for(const command of commands)replay.prepareIntervention(command).commit();
+      world.step();replay.step();
+      expect(world.interventionState.receipts.at(-1)).to.include({status:'accepted',appliedTick:1});
+      expect(readTerrainCell(world,x,y).color).to.be.greaterThan(0);
+      expect(readTerrainCell(replay,x,y)).to.deep.equal(readTerrainCell(world,x,y));
+      expect(replay.interventionState.receipts).to.deep.equal(world.interventionState.receipts);
+      expect(send(note,sequence-1)).to.equal(false);
+      expect(commands).to.have.length(1);
+    } finally {replay.dispose();}
   });
   it('does not assign the learned skill until a real note edge and its next tick',()=>{
     const actor=world.actors[0],note=[0x40903c00,0x40000000];

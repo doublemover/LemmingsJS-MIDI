@@ -23,7 +23,7 @@ const permitted = (packet, owner) => {
   if (packet.kind === 'system') { if (packet.status === 'activeSense') return !!(owner.permissions & 4); if (['clock', 'start', 'continue', 'stop'].includes(packet.status)) return !!(owner.permissions & 2); }
   return true;
 };
-export function createNativeMidiIngress({ now = () => performance.now(), maximumGrants = 64, maximumTraceWords = 8192 } = {}) {
+export function createNativeMidiIngress({ now = () => performance.now(), maximumGrants = 64, maximumTraceWords = 8192, setTimer = setTimeout, clearTimer = clearTimeout } = {}) {
   const grants = new Map(), listeners = new Set(), history = [];
   let subscribers = [];
   let nextTransfer = 0, traceWords = 0, received = 0, losses = 0, omitted = 0, retired = false, lastObservation = null, lastTransfer = null;
@@ -46,6 +46,8 @@ export function createNativeMidiIngress({ now = () => performance.now(), maximum
     emit({ event: 'native-transfer', grant: owner.grant, session: owner.session, transfer: lastTransfer });
   };
   const loss = (owner, reason) => {
+    if (owner.sensingTimer != null) clearTimer(owner.sensingTimer);
+    owner.sensingTimer = null; owner.sensingDeadline = null;
     // After a broken bracket, delayed state packets cannot be distinguished from live input.
     owner.isolatedLossMask |= owner.claim?.groupMask ?? 0;
     const abandoned = [...owner.transfers.values()];
@@ -53,6 +55,27 @@ export function createNativeMidiIngress({ now = () => performance.now(), maximum
     owner.collector.reset(); owner.jr.reset(reason); owner.epoch++; owner.claim = null; losses++;
     for (const message of abandoned) transfer(owner, message, 'failed', reason);
     emit({ event: 'ingress-loss', session: owner.session, grant: owner.grant, ingressEpoch: owner.epoch, reason });
+  };
+  // Observe host time independently of opaque driver timestamps. Only an
+  // actually delivered Active Sensing byte arms this grant's watchdog.
+  const observeSensing = (owner, time) => {
+    if (owner.sensingDeadline != null && time > owner.sensingDeadline) {
+      const gap = time - owner.lastObservedMs > 600;
+      owner.sensingReason = gap ? 'native-host-observation-gap' : 'native-active-sensing-expired';
+      loss(owner, owner.sensingReason);
+    }
+    owner.lastObservedMs = time;
+  };
+  const scheduleSensing = owner => {
+    if (owner.sensingTimer != null || owner.sensingDeadline == null || retired || grants.get(owner.grant) !== owner) return;
+    const epoch = owner.epoch;
+    owner.sensingTimer = setTimer(() => {
+      if (retired || owner.epoch !== epoch || grants.get(owner.grant) !== owner) return;
+      owner.sensingTimer = null;
+      observeSensing(owner,now());
+      scheduleSensing(owner);
+    },Math.max(1,Math.ceil(owner.sensingDeadline-now()+1)));
+    owner.sensingTimer?.unref?.();
   };
   const flushExpired = owner => {
     if (!owner.expired.length) return;
@@ -69,10 +92,10 @@ export function createNativeMidiIngress({ now = () => performance.now(), maximum
     while (history.length > 1024 || traceWords > maximumTraceWords) { const old = history.shift(); traceWords -= old.packet.wordCount; omitted++; }
   };
   return Object.freeze({
-    scope(grant) { const owner = grants.get(grant); return owner ? Object.freeze({ session: owner.session, grant: owner.grant, ingressEpoch: owner.epoch, groupMask: owner.groupMask, permissions: owner.permissions, jr: owner.jr.state() }) : null; },
+    scope(grant) { const owner = grants.get(grant); return owner ? Object.freeze({ session: owner.session, grant: owner.grant, ingressEpoch: owner.epoch, groupMask: owner.groupMask, permissions: owner.permissions, jr: owner.jr.state(), sensingDeadline: owner.sensingDeadline, sensingReason: owner.sensingReason }) : null; },
     register(receipt) {
       if (retired || receipt.direction !== 'input' || !safe(receipt.grant) || !receipt.grant || !safe(receipt.session) || !receipt.session || !Number.isInteger(receipt.groupMask) || receipt.groupMask < 0 || receipt.groupMask > 65535 || !Number.isInteger(receipt.permissions) || receipt.permissions < 0 || receipt.permissions > 15 || grants.size >= maximumGrants || grants.has(receipt.grant)) throw new Error('Invalid native ingress grant');
-      const owner = { blocks: receipt.endpointMetadata?.functionBlocks || [], transfers: new Map(), expired: [], session: receipt.session, grant: receipt.grant, groupMask: receipt.groupMask, permissions: receipt.permissions, timestampMode: receipt.timestampMode, originalGroupMask: receipt.originalGroupMask ?? receipt.groupMask,
+      const owner = { sensingTimer: null, sensingDeadline: null, sensingReason: null, lastObservedMs: now(), blocks: receipt.endpointMetadata?.functionBlocks || [], transfers: new Map(), expired: [], session: receipt.session, grant: receipt.grant, groupMask: receipt.groupMask, permissions: receipt.permissions, timestampMode: receipt.timestampMode, originalGroupMask: receipt.originalGroupMask ?? receipt.groupMask,
         epoch: 1, nextSequence: null, claim: null, isolatedLossMask: 0, jr: createIncomingJrContext({ configured: receipt.endpointMetadata?.activeExtensions == null ? null : !!(receipt.endpointMetadata.activeExtensions & 1), evidence: receipt.endpointMetadata?.source || 'unknown' }), collector: createUmpPayloadCollector({ maximumStreams: 32, maximumMessageBytes: 65536, maximumTotalBytes: 131072, maximumPackets: 8192, timeoutMs: 5000, now, onExpire: message => owner.expired.push(message),
           sysex8Capacity(group) {
             const matches = owner.blocks.filter(block => block.active && block.direction & 2 && group >= block.firstGroup && group < block.firstGroup + block.groupCount);
@@ -128,6 +151,8 @@ export function createNativeMidiIngress({ now = () => performance.now(), maximum
       try {
         if (owner.nextSequence != null && row.firstSequence !== owner.nextSequence) loss(owner, 'native-packet-sequence-gap');
         owner.nextSequence = row.firstSequence + prepared.length;
+        observeSensing(owner, now());
+        if (grants.get(row.grant) !== owner || owner.interrupted || retired) return false;
         const epoch = owner.epoch, current = () => !retired && !owner.interrupted && grants.get(row.grant) === owner && owner.epoch === epoch;
         for (let index = 0; index < prepared.length; index++) {
           if (!current()) return false;
@@ -139,6 +164,10 @@ export function createNativeMidiIngress({ now = () => performance.now(), maximum
             category, dispatchable: entry.dispatchable, playable: false, sourcePrecision: 'unknown', backendConversion: 'not-proven-unmodified',
             sourceTimestampNs: entry.sourceTimestampNs, sourceClockDomain: owner.timestampMode || 'backend-unqualified', arrivalMonoUs: entry.arrivalMonoUs,
             arrivalClockDomain: 'companion-steady-microseconds', jrTiming, observedHostMs: now() });
+          if (entry.dispatchable && (category === 'sensing' || owner.sensingDeadline !== null)) {
+            owner.sensingDeadline = event.observedHostMs + 300;
+            owner.sensingReason = null; scheduleSensing(owner);
+          }
           received++; lastObservation = Object.freeze({ grant: owner.grant, sequence: event.sequence, category, sourceTimestampNs: event.sourceTimestampNs, sourceClockDomain: event.sourceClockDomain, jrTiming: jrTiming ? Object.freeze({ status: jrTiming.status, reason: jrTiming.reason, epoch: jrTiming.epoch }) : null }); retain(event);
           if (entry.dispatchable && (category === 'control-plane' || entry.packet.kind === 'flex-data' && [1, 2].includes(entry.packet.bank) || entry.packet.kind === 'stream' && [3, 4, 18].includes(entry.packet.status))) {
             try {
@@ -185,7 +214,10 @@ export function createNativeMidiIngress({ now = () => performance.now(), maximum
     },
     releaseObservations(scope) { const owner = grants.get(scope?.grant); if (!owner || owner.session !== scope.session || owner.epoch !== scope.ingressEpoch || owner.claim?.token !== scope.token) return false; owner.claim = null; return true; },
     poll() {
-      for (const owner of grants.values()) {
+      for (const owner of [...grants.values()]) {
+        if (grants.get(owner.grant) !== owner) continue;
+        observeSensing(owner,now());
+        if (grants.get(owner.grant) !== owner) continue;
         if (owner.claim && now() > owner.claim.deadline) loss(owner, 'isolated-observation-timeout');
         owner.collector.sweep(); flushExpired(owner);
       }
