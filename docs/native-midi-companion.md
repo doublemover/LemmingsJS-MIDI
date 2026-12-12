@@ -406,3 +406,16 @@ Paired clients can retry without restoring old grants. A new pairing sees the
 latest backend state. An inventory read stops on a changed backend, generation,
 session, duplicated token or invalid continuation. Refresh after a change, then
 review and open the required endpoints again.
+
+### Restart and grant reuse
+
+A companion process can restart its numeric session counter. The client keeps
+the original wire value on outgoing commands and records it as wireSession
+on incoming receipts. All application session comparisons use a monotonically
+increasing connection epoch within that client. Close, hotplug and disconnect
+remove the old destination's routes, observation holds and device claims.
+An absent native cleanup receipt leaves device state unconfirmed even after
+the host retires its local voices. Stale acknowledgements cannot release a
+new destination's locks. The deterministic schedule campaign in
+[the model receipt](validation/native-route-model.json) exercises these
+ownership transitions with controlled asynchronous completions.

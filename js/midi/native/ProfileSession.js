@@ -37,7 +37,7 @@ export function createProfileSession({ routes, ci, peerMuid, now = () => perform
         try { const receipt = await routes.client.cancelExecution(identity.outputGrant, request.wireExecution); if (receipt.kind !== 'cancelled-execution' || (receipt.cleanupUnconfirmedNotes || receipt.cleanupUnconfirmedControls)) throw new Error('Profile transaction cancellation remains unconfirmed'); }
         catch (error) {
           settled = Object.freeze({ status: 'incomplete', reason: error.message, receiverState: 'unknown' });
-          stale = true; routes.quarantineDeviceState(identity.outputGrant, error.message);
+          stale = true; routes.quarantineDeviceState(identity.outputGrant, error.message, identity.connectionEpoch);
         }
       }
     }).catch(error => {

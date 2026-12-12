@@ -77,7 +77,7 @@ export function createNativeDataTransfer({ routes, yieldControl = () => new Prom
         const receipt = await routes.client.cancelExecution(job.grant, job.execution);
         if (receipt.kind !== 'cancelled-execution' || receipt.cleanupUnconfirmedNotes || receipt.cleanupUnconfirmedControls)
           throw new Error('Transfer retirement is unconfirmed.');
-      } catch (error) { status = 'failed'; reason = error.message; routes.quarantineDeviceState?.(job.grant, reason); }
+      } catch (error) { status = 'failed'; reason = error.message; routes.quarantineDeviceState?.(job.grant, reason, job.session); }
     }
     if (status === 'submitted' && !current()) { status = 'cancelled'; reason = 'Transfer retired before completion.'; }
     pending = null; return publish(job, status, reason);

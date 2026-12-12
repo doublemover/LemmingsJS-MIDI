@@ -248,7 +248,7 @@ export function createDeviceParameterCatalog({ routes, ci, properties, peerMuid 
       }
       finally {
         try { if (sent && routes.client.session === scope.connectionEpoch && routes.isGrantActive(scope.outputGrant) && wireExecution != null) { const receipt = await routes.client.cancelExecution(scope.outputGrant, wireExecution); if (receipt.kind !== 'cancelled-execution' || (receipt.cleanupUnconfirmedNotes || receipt.cleanupUnconfirmedControls)) throw new Error('Device-control retirement remains unconfirmed'); } }
-        catch (error) { routes.quarantineDeviceState(scope.outputGrant, error.message); latest = result('incomplete', error.message); }
+        catch (error) { routes.quarantineDeviceState(scope.outputGrant, error.message, scope.connectionEpoch); latest = result('incomplete', error.message); }
         try { if (hold && routes.releaseObservation(hold) === false) throw new Error('Controller observation ownership changed'); }
         catch (error) { latest = result('incomplete', error.message, { receiverState: 'unknown' }); }
         finally { writing = false; finishWrite?.(); finishWrite = null; emit(); }

@@ -31,6 +31,21 @@ describe('native connection and queued-work epochs (#1273)', () => {
       endpointToken, direction: 'input', transport: { source: 'libremidi-ump', api }
     }))
   });
+  it('distinguishes repeated session numbers after a process restart on JSON and binary sends', async () => {
+    await paired();
+    client.disconnect();
+    const ready = client.connect({ pairingCode: 'new' }), socket = Socket.all[1];
+    socket.authorize(1); await turn(); socket.clock(1); await ready;
+    expect(client.session).to.equal(2);
+    const opening = client.publish({ groupMask: 1 });
+    expect(socket.sent.at(-1).session).to.equal(1);
+    socket.reply({ event: 'receipt', requestId: socket.sent.at(-1).requestId, session: 1, kind: 'opened', direction: 'output', grant: 1 });
+    expect(await opening).to.include({ session: 2, wireSession: 1 });
+    const send = client.sendBatch({ grant: 1, execution: 1, targetTimeMs: 1010, words: [0x20903c7f] });
+    expect(socket.sent.at(-1).session).to.equal(1);
+    socket.reply({ event: 'receipt', requestId: socket.sent.at(-1).requestId, session: 1, kind: 'driver-submitted', acceptedWords: 1 });
+    expect(await send).to.include({ session: 2, wireSession: 1 });
+  });
   it('keeps the paired session available to retry a failed backend selected by another client', async () => {
     const socket = await paired();
     socket.reply({ event: 'backend-state', api: 4103, ready: false, inventoryEpoch: 1 });

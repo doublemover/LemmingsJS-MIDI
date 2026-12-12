@@ -12,6 +12,10 @@ const beforeSubmission = reason => Object.assign(new Error(reason), { notSubmitt
 export class NativeMidiBridgeClient {
   #traffic = new Map();
   #inventoryRevision = 0;
+  // A restarted companion can assign session 1 again. Keep wire IDs on
+  // the socket and allocate strictly increasing epochs for application owners.
+  #wireSession = 0;
+  #lastEpoch = 0;
   #socket = null; #requests = new Map(); #listeners = new Set(); #sequence = 0; #session = 0; #timer = null;
   #clock; #grants = new Map(); #state = 'disconnected'; #capabilities = null; #connect = null; #lastClock = 0; #clockRequest = 0; #clockPending = 0;
   constructor({ url = (globalThis.location?.protocol === 'https:' ? 'wss:' : 'ws:') + '//127.0.0.1:8765/midi', WebSocketImpl = globalThis.WebSocket, now = () => performance.now() } = {}) {
@@ -22,6 +26,7 @@ export class NativeMidiBridgeClient {
   get state() { return this.#state; }
   get session() { return this.#session; }
   get capabilities() { return this.#capabilities; }
+  hasGrant(grant) { return this.#grants.has(grant); }
   transportPressure(grant) {
     if (!this.#grants.has(grant) || this.#grants.get(grant).direction !== 'output') return null;
     const totals = this.#traffic.get(grant);
@@ -58,8 +63,11 @@ export class NativeMidiBridgeClient {
           this.#request('authorize', { pairingCode }, { pairing: true }).catch(error => this.#retire(error.message, socket)); pairingCode = null; return;
         }
         if (row.event === 'authorized') {
-          if (this.#state !== 'pairing' || this.#requests.get(row.requestId)?.action !== 'authorize' || this.#session || !Number.isInteger(row.session) || row.session <= 0 || row.capabilities?.protocol !== NATIVE_MIDI_BRIDGE_PROTOCOL) throw new Error('Invalid native session');
-          this.#session = row.session; this.#capabilities = Object.freeze(row.capabilities); this.#setState(row.capabilities.backendReady ? 'connected' : 'native-backend-unavailable');
+          if (this.#state !== 'pairing' || this.#requests.get(row.requestId)?.action !== 'authorize' || this.#session || !Number.isInteger(row.session) || row.session <= 0 || row.session > 0xffffffff || this.#lastEpoch >= Number.MAX_SAFE_INTEGER || row.capabilities?.protocol !== NATIVE_MIDI_BRIDGE_PROTOCOL) throw new Error('Invalid native session');
+          this.#wireSession = row.session;
+          this.#session = this.#lastEpoch = Math.max(this.#lastEpoch + 1, row.session);
+          row.wireSession = row.session; row.session = this.#session;
+          this.#capabilities = Object.freeze(row.capabilities); this.#setState(row.capabilities.backendReady ? 'connected' : 'native-backend-unavailable');
           if (this.#socket !== socket) return;
           const pending = this.#requests.get(row.requestId); if (pending) { clearTimeout(pending.timeout); this.#requests.delete(row.requestId); pending.resolve(row); }
           this.#timer = setInterval(() => {
@@ -69,7 +77,10 @@ export class NativeMidiBridgeClient {
           }, 1000);
           this.#connect?.resolve(row); this.#connect = null; return;
         }
-        if (row.session != null && row.session !== this.#session) throw new Error('Stale native MIDI session');
+        if (row.session != null) {
+          if (row.session !== this.#wireSession) throw new Error('Stale native MIDI session');
+          row.wireSession = row.session; row.session = this.#session;
+        }
         if (row.event === 'ports-changed' || row.event === 'backend-state' || row.event === 'receipt' && row.kind === 'backend') this.#inventoryRevision++;
         if (row.event === 'receipt') {
           const pending = this.#requests.get(row.requestId); if (!pending) return;
@@ -101,7 +112,7 @@ export class NativeMidiBridgeClient {
     const socket = this.#socket, requestId = ++this.#sequence;
     const session=this.#session, owner=binary && this.#grants.get(binary.grant);
     let payload;
-    try { payload = binary ? encodeNativeMidiBatch({ ...binary, session: this.#session, requestId }) : JSON.stringify({ protocol: NATIVE_MIDI_BRIDGE_PROTOCOL, session: this.#session, requestId, action, ...fields }); }
+    try { payload = binary ? encodeNativeMidiBatch({ ...binary, session: this.#wireSession, requestId }) : JSON.stringify({ protocol: NATIVE_MIDI_BRIDGE_PROTOCOL, session: this.#wireSession, requestId, action, ...fields }); }
     catch (error) { error.notSubmitted = true; return Promise.reject(error); }
     let batch;
     if (binary) {
@@ -206,7 +217,7 @@ export class NativeMidiBridgeClient {
   #retire(reason, socket = this.#socket) {
     if (socket !== this.#socket) return; if (!socket && !this.#connect) return; this.#socket = null; clearInterval(this.#timer); this.#timer = null;
     for (const request of this.#requests.values()) { clearTimeout(request.timeout); request.reject(new Error(reason)); } this.#requests.clear();
-    this.#connect?.reject(new Error(reason)); this.#connect = null; this.#session = 0; this.#clockPending = 0; this.#lastClock = 0; this.#clock.clear(); this.#grants.clear(); this.#traffic.clear(); this.#capabilities = null;
+    this.#connect?.reject(new Error(reason)); this.#connect = null; this.#session = 0; this.#wireSession = 0; this.#clockPending = 0; this.#lastClock = 0; this.#clock.clear(); this.#grants.clear(); this.#traffic.clear(); this.#capabilities = null;
     if (socket && socket.readyState < 2) socket.close(1000, 'Application session retired'); this.#setState('disconnected', reason);
   }
   disconnect() { if (this.#session) this.#request('disconnect', {}, { priority: true }).catch(() => {}); this.#retire('explicit-disconnect'); }

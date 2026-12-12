@@ -840,6 +840,11 @@ class Companion {
     reply(request, session, "queued",
           "\"grant\":" + std::to_string(id) +
               ",\"execution\":" + std::to_string(execution) +
+#ifdef LEMMINGS_BRIDGE_PROBE
+              ",\"pendingWords\":" + std::to_string(batches_.pending_words()) +
+              ",\"pendingBatches\":" + std::to_string(batches_.pending_batches()) +
+              ",\"ownedKeys\":" + std::to_string(owner.notes.size()) +
+#endif
               ",\"nativeMonoUs\":" + std::to_string(now));
   }
   void account_packet(Grant &owner, std::span<const std::uint32_t> words,
@@ -861,6 +866,8 @@ class Companion {
     } else if (!uncertain && at->second.active) {
       --at->second.active;
       --active_notes_;
+      if (!at->second.active && !at->second.pending)
+        owner.notes.erase(at);
     }
   }
   void submit(PendingBatch batch) {

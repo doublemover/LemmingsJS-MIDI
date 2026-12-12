@@ -30,7 +30,7 @@ export function createNativeControllerPolicies({ client, isGrantActive, onFailur
           record.retirement = client.retireControllerPolicy(grant, record.id).then(receipt => {
             if (receipt.kind !== 'retired-controller-policy' || receipt.cleanupUnconfirmedControls) throw new Error('Native controller policy cleanup remains unconfirmed');
             if (records.get(key) === record) records.delete(key);
-          }).catch(error => { onFailure(grant, error.message); throw error; });
+          }).catch(error => { if (!record.forgotten && session === client.session) onFailure(grant, error.message); throw error; });
           return record.retirement;
         }
       });

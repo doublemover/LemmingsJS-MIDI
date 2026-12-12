@@ -58,7 +58,7 @@ export function createPropertyClient({ routes, ci, peerMuid, now = () => perform
     const fence = Promise.resolve().then(async () => {
       if (routes.client.session === identity.connectionEpoch && routes.isGrantActive(identity.outputGrant)) {
         try { const receipt = await routes.client.cancelExecution(identity.outputGrant, entry.wireExecution); if (receipt.kind !== 'cancelled-execution' || (receipt.cleanupUnconfirmedNotes || receipt.cleanupUnconfirmedControls)) throw new Error('Property control cancellation remains unconfirmed'); }
-        catch (error) { retiredIds.add(entry.requestId); routes.quarantineDeviceState(identity.outputGrant, error.message); settled = result('incomplete', error.message, { ...outcomeRecord, status: 'incomplete', reason: error.message, receiverState: 'unknown' }); return; }
+        catch (error) { retiredIds.add(entry.requestId); routes.quarantineDeviceState(identity.outputGrant, error.message, identity.connectionEpoch); settled = result('incomplete', error.message, { ...outcomeRecord, status: 'incomplete', reason: error.message, receiverState: 'unknown' }); return; }
       }
     }).catch(error => {
       retiredIds.add(entry.requestId);

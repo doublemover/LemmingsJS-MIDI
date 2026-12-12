@@ -171,7 +171,7 @@ export function createDevicePatchCatalog({ routes, ci, properties, peerMuid, now
           } finally {
             try { const receipt = await routes.client.cancelExecution(identity.outputGrant, wireExecution); if (receipt.kind !== 'cancelled-execution' || (receipt.cleanupUnconfirmedNotes || receipt.cleanupUnconfirmedControls)) throw new Error('Patch control cancellation remains unconfirmed'); }
             catch (error) {
-              routes.quarantineDeviceState(identity.outputGrant, error.message);
+              routes.quarantineDeviceState(identity.outputGrant, error.message, identity.connectionEpoch);
               throw Object.assign(new Error(error.message, { cause: error }), { submission });
             }
           }
