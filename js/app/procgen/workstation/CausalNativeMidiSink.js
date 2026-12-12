@@ -269,6 +269,7 @@ export function createCausalNativeMidiSink({ routes, getLanes, now, onReceipt = 
         if (!available) return reject('ci-mpe-member-capacity');
         route = Object.freeze({ ...route, ...available });
       }
+      if (route.orchestral?.persistentPitch && lane.deviceParameters?.length) return reject('native-independent-pitch-scope-conflict');
       if (route.perNoteRange) {
         if (route.protocol !== 'midi2' || route.sharing !== 'dedicated' || route.mpe || route.organ || route.orchestral || route.piano ||
             route.percussion || lane.deviceParameters?.length || ![1, 2, 12, 24, 48, 96].includes(route.perNoteRange))
@@ -338,7 +339,7 @@ export function createCausalNativeMidiSink({ routes, getLanes, now, onReceipt = 
       } else if (!entry.controlOnly && route.piano) {
         try { words.push(...pianoNoteWords(route, route.piano, intent, note, pitch)); } catch (error) { entry.pianoPart?.contributors.delete(intent.voiceId); return abandon(entry, error.message); }
       } else if (!entry.controlOnly && route.orchestral) {
-        try { const onset = orchestralOnset(route.orchestral, intent, { ...route, note, pitch, velocity01: intent.velocity01 }); words.push(...onset.words); entry.orchestralWire = Object.freeze({ attributeType: onset.attributeType, attributeData: onset.attributeData, qualification: onset.qualification }); }
+        try { const onset = orchestralOnset(route.orchestral, intent, { ...route, note, pitch, velocity01: intent.velocity01 }); words.push(...onset.words); if (onset.pitchEvidence) entry.losses.push(Object.freeze({ kind: 'persistent-receiver-pitch-override', ...onset.pitchEvidence })); entry.orchestralWire = Object.freeze({ attributeType: onset.attributeType, attributeData: onset.attributeData, qualification: onset.qualification }); }
         catch (error) { return abandon(entry, error.message); }
       } else if (!entry.controlOnly) {
         // Reused note indexes must not inherit the previous voice's bend.

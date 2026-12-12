@@ -20,8 +20,11 @@ export function createNativeMidiArticulationView({ document, container, routes, 
   const muteAmount = numeric('Optional mute amount (0–1; empty leaves unchanged)', 0, 1, ''), position = numeric('Optional playing position (0–1; empty leaves unchanged)', 0, 1, '');
   const release = select('Note ending', [['', 'Receiver chooses'], [0, 'No ending sample'], [1, 'Soft ending'], [2, 'Hard ending'], [3, 'Pitch rise'], [4, 'Pitch fall']]);
   const releaseVelocity = numeric('Optional release time control (0 longest, 1 shortest; empty uses receiver default)', 0, 1, '');
+  const persistentPitch = field('Receiver supports persistent per-note pitch (PNCC 3)', element('input'));
+  persistentPitch.type = 'checkbox';
+  let pitchScope = null;
   const status = element('output'); status.className = 'midi-status'; status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
-  const rules = element('p'); root.append(status, rules, element('p', 'Instrument category is authored context; the profile reports available articulation variations. A microtonal onset requiring the same attribute slot is refused on this route. No keyswitch notes are generated.')); container.append(root);
+  const rules = element('p'); root.append(status, rules, element('p', 'The profile reports articulation variations. Microtonal notes require separate confirmation of PNCC 3 support. Each onset then writes a persistent per-note pitch that overrides receiver tuning for its index, including after release. Restore device tuning before changing to another use.')); container.append(root);
   let disposed = false, busy = false, serial = 0, laneId = null, actions = [], message = '';
   const optional = node => node.value === '' ? null : Number(node.value);
   const policy = () => validateOrchestralArticulationPolicy({ schema: 'lemmings-orchestral-articulation-policy/v1', category: category.value, semanticId: articulation.value, variation: Number(variation.value) - 1,
@@ -29,6 +32,9 @@ export function createNativeMidiArticulationView({ document, container, routes, 
     muteType: optional(muteType), muteAmount01: optional(muteAmount), playingPosition01: optional(position), release: { subclass: optional(release), variation: 0, velocity01: optional(releaseVelocity) } });
   const render = () => {
     if (disposed) return; const lane = getLane(), record = getProfileRecord(), features = record?.id === '7e21010101' ? record.orchestralFeatures : null;
+    const scope = JSON.stringify([routes.client?.session, lane?.id, getWireTarget(), record?.id, record?.freshness, record?.enabled]);
+    if (pitchScope !== scope) { persistentPitch.checked = false; pitchScope = scope; }
+    persistentPitch.disabled = busy || !features || !record?.enabled;
     if (laneId !== lane?.id) {
       laneId = lane?.id ?? null; const saved = lane?.orchestral; actions = [...(saved?.actions || [])]; category.value = saved?.category || 'strings'; articulation.value = saved?.semanticId || 'sustain'; variation.value = String((saved?.variation ?? 0) + 1);
       direction.value = String(saved?.direction ?? 0); string.value = String(saved?.stringAssignment ?? 0); reset.checked = saved?.resetRoundRobin || false;
@@ -56,9 +62,14 @@ export function createNativeMidiArticulationView({ document, container, routes, 
   button('Draft builder / climber / impact articulations', () => { actions = [{ action: 'building', semanticId: 'staccato', variation: 0 }, { action: 'climbing', semanticId: 'legato', variation: 0 }, { action: 'falling', semanticId: 'marcato', variation: 0 }]; message = 'Suggested action choices drafted. Receiver availability is checked before activation.'; });
   button('Save lane articulation intent', () => { onSave(getLane().id, policy()); message = 'Semantic articulation intent saved. Review the current instrument profile and activate this route.'; });
   const activate = button('Activate accepted orchestral profile for this lane', async () => {
-    const lane = getLane(), session = await getProfileSession(), record = getProfileRecord(), target = getWireTarget();
+    const lane = getLane(), target = getWireTarget(), selectedScope = pitchScope, confirmedPitch = persistentPitch.checked;
+    persistentPitch.checked = false;
+    const session = await getProfileSession(), record = getProfileRecord();
     if (!lane?.orchestral || record?.id !== '7e21010101') throw new Error('Save an articulation policy and select its accepted profile');
-    await routes.prepareOutput(target.grant); const route = routes.bindOrchestral({ laneId: lane.id, policy: lane.orchestral, ...target, session, profile: record.profile }); onAssign(lane.id, route); message = 'Onsets now carry their chosen standardized articulation. Receiver sound and audible equivalence remain separate.';
+    await routes.prepareOutput(target.grant);
+    if (disposed || selectedScope !== pitchScope || !record.enabled || record.freshness !== 'current' || getProfileRecord()?.id !== record.id || getProfileRecord()?.scope !== record.scope || getLane()?.id !== lane.id || getLane()?.orchestral !== lane.orchestral ||
+        JSON.stringify(getWireTarget()) !== JSON.stringify(target)) throw new Error('The orchestral destination changed. Review this lane again.');
+    const route = routes.bindOrchestral({ laneId: lane.id, policy: lane.orchestral, ...target, session, profile: record.profile, persistentPitch: confirmedPitch }); onAssign(lane.id, route); message = 'Onsets now carry their chosen standardized articulation. Receiver sound and audible equivalence remain separate.';
   });
   bind(root, 'toggle', () => { if (root.open) render(); }); render();
   return Object.freeze({ render, dispose() { if (disposed) return; disposed = true; serial++; for (const remove of removers) remove(); root.remove(); } });

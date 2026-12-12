@@ -387,14 +387,14 @@ export function createNativeMidiRoutes({ client = new NativeMidiBridgeClient(), 
       return Object.freeze(values);
     },
     pianoPerformanceState(laneId) { return Object.freeze([...performanceOwners].flatMap(owner => owner.pianoPerformanceState?.(laneId) || [])); },
-    bindOrchestral({ laneId, policy, grant, group, channel, protocol = 'midi2', session, profile }) {
+    bindOrchestral({ laneId, policy, grant, group, channel, protocol = 'midi2', session, profile, persistentPitch = false }) {
       if (![...profileSessions.values()].some(peers => [...peers.values()].includes(session))) throw new Error('Choose an owned orchestral profile session');
       const owner = grants.get(grant), record = session.binding(profile, channel);
       if (!owner || owner.direction !== 'output') throw new Error('Choose an owned native output');
       const activeProtocol = [...endpointRegistries.values()].find(registry => registry.state().outputGrant === grant && !registry.state().stale)?.state().configuration?.protocol ?? owner.endpointMetadata?.activeProtocol;
       if (activeProtocol !== 2) throw new Error('Read or configure a current MIDI2 endpoint Stream configuration before binding orchestral attributes');
       const hold = api.holdForObservation(grant); api.releaseObservation(hold);
-      const binding = createOrchestralBinding(record, policy, { groupMask: owner.groupMask, group, channel, protocol });
+      const binding = createOrchestralBinding(record, policy, { groupMask: owner.groupMask, group, channel, protocol, persistentPitch });
       const base = bind({ laneId, grant, group, channel, protocol }), route = Object.freeze({ ...base, orchestral: binding });
       profileClaims.set(route.outputId, { grant, binding, current: () => session.isProfileBindingCurrent(record) }); routes.set(route.outputId, route); notify(); return route;
     },
