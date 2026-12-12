@@ -493,6 +493,39 @@ describe('Owned worklet host lifecycle', () => {
     backend.onOwnerStop(); const stopped = sent.length; backend.onOwnerStop(); expect(sent).to.have.length(stopped); backend.dispose();
   });
 
+  it('reconciles withheld admission and applied receipts after repeated cancellation without borrowing a second credit',async()=>{
+    const {backend,nodes,patch,intent,preview,context}=setupHost();
+    await backend.prepare(patch);
+    const node=nodes[0], packets=[], deliver=node.port.onmessage;
+    node.port.onmessage=event=>packets.push(event);
+    const handle=backend.registerExecution({generation:1,executionEpoch:'deferred'}).execution;
+    expect(backend.begin(intent('deferred'),100,handle).status).to.equal('accepted');
+    await Promise.resolve();
+    const scheduled=backend.renderDiagnostics();
+    expect(scheduled.awaitingKernelAdmission).to.equal(1);
+    node.render(128); context.currentTime=128/48000;
+    expect(backend.renderDiagnostics().outstandingCommands).to.equal(1);
+    const first=backend.cancelGenerationWithReceipt(1,handle);
+    expect(first.stage).to.equal('scheduled-cancellation-requested');
+    for (let i=0;i<10000;i++) {
+      const result=backend.cancelGenerationWithReceipt(1,handle);
+      if (result.count!==0) throw new Error('A repeated cancellation queued additional work.');
+    }
+    await Promise.resolve();
+    const held=backend.renderDiagnostics();
+    expect(held.outstandingCommands).to.be.at.most(held.outstandingCapacity);
+    expect(held.executions.retiring).to.equal(1);
+    node.render(8192,128);
+    expect(packets.length).to.be.greaterThan(2);
+    node.port.onmessage=deliver;
+    for (const event of packets) deliver.call(node.port,event);
+    await Promise.resolve();
+    expect(backend.renderDiagnostics()).to.include({outstandingCommands:0,inFlight:0,awaitingKernelAdmission:0});
+    expect(backend.inspectExecution(handle,'deferred')).to.include({state:'retired',voiceSettled:true});
+    expect(preview._voices.size).to.equal(0);
+    await backend.dispose().completion;
+  });
+
   it('releases repeated Stop reservations, including admitted onsets still in host and kernel queues', async () => {
     const { backend, nodes, patch, intent, preview, context } = setupHost(); await backend.prepare(patch);
     for (let pass = 0; pass < 5; pass++) {

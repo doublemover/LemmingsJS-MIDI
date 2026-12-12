@@ -26,7 +26,7 @@ try {
       const adapter = { state: 'running', get currentTime() { return raw.currentTime; }, sampleRate: raw.sampleRate, destination: raw.destination,
         audioWorklet: raw.audioWorklet, createGain: () => raw.createGain(), createStereoPanner: () => raw.createStereoPanner(),
         createDynamicsCompressor: () => raw.createDynamicsCompressor(), createWaveShaper: () => raw.createWaveShaper(), close: () => Promise.resolve() };
-      const preview = new BrowserNotePreview({ createAudioContext: () => adapter, nowMs: () => raw.currentTime * 1000, maxVoices: 64 });
+      const preview = new BrowserNotePreview({ performanceCoordinator:null, createAudioContext: () => adapter, nowMs: () => raw.currentTime * 1000, maxVoices: 64 });
       const live = preview.createSession('live'), cue = preview.createSession('cue'); await live.enable(); await cue.enable();
       const options = { createWorkletNode: (_context, name, settings) => new globalThis.AudioWorkletNode(raw, name, settings), traceLimit: 1024 };
       const A = await live.createWorkletInstrumentBackend(options), B = await cue.createWorkletInstrumentBackend(options);
@@ -36,26 +36,28 @@ try {
       const prepared = await Promise.all([A.prepare(patch), B.prepare(patch)]);
       if (prepared.some(receipt => receipt.status !== 'ready')) throw new Error('Worklet prepare failed: ' + JSON.stringify(prepared));
       const displaySamples = [], displayErrors = [];
+      const executions = {live:A.registerExecution({generation:1,executionEpoch:'live'}).execution,
+        cue:B.registerExecution({generation:1,executionEpoch:'cue'}).execution};
       if (telemetry) for (const [backend, session, executionEpoch] of [[A, live, 'live'], [B, cue, 'cue']]) {
         backend.setDisplayContext({ worldId: 'fixture', graphRevision: 1, routeRevision: 1 });
         backend.observeDisplaySamples(sample => {
           if (displaySamples.length < 256) displaySamples.push(sample);
           if (sample.owner !== session.getState().ownerId || sample.contextEpoch !== preview.getState().contextEpoch ||
               sample.appliedFrame >= sample.windowEndFrame || sample.windowStartFrame < Math.round(0.02 * sampleRate) ||
-              sample.quantities.some(quantity => !Number.isFinite(quantity.value)) || sample.routeState.muted !== null) displayErrors.push('invalid-display-evidence');
-        }, { identity: { worldId: 'fixture', generation: 1, executionEpoch, contextEpoch: preview.getState().contextEpoch, graphRevision: 1, routeRevision: 1 }, maxVoices: 32 });
+              sample.quantities.some(quantity => !Number.isFinite(quantity.value)) || sample.executionEpoch !== executionEpoch || typeof sample.routeState.muted!=='boolean' || sample.routeState.evidenceClass!=='owner-routing-state') displayErrors.push('invalid-display-evidence');
+        }, { execution: executions[executionEpoch], identity: { worldId: 'fixture', generation: 1, executionEpoch, contextEpoch: preview.getState().contextEpoch, graphRevision: 1, routeRevision: 1 }, maxVoices: 32 });
       }
       const frame = time => Math.round(time * sampleRate), intent = id => ({ version: 1, kind: 'begin', voiceId: id,
         generation: 1, actorId: id === 'same' ? 1 : 2, onsetId: 'onset:' + id,
         velocity01: 0.7501, pitch: { cents: 6000.125, referenceHz: 440 }, expression: {}, sourceEventIds: ['physical:' + id] });
-      const receipts = [];
-      for (let index = 0; index < crowd; index++) receipts.push((index % 2 ? B : A).begin(intent(index < 2 ? 'same' : 'crowd:' + index), frame(0.02), index % 2 ? 'cue' : 'live'));
+      const receipts = [B.renewExecutionLease(1,executions.cue,frame(.8))];
+      for (let index = 0; index < crowd; index++) receipts.push((index % 2 ? B : A).begin(intent(index < 2 ? 'same' : 'crowd:' + index), frame(0.02), index % 2 ? executions.cue : executions.live));
       const controls = [[A, { pitchOffsetCents: 200.001, pressure01: 0.5001, pan01: -0.8 }, 0.1, 'live'],
         [A, { pressure01: 0.9001 }, 0.102, 'live'], [B, { pitchOffsetCents: -200.001, pressure01: 0.2501, pan01: 0.8 }, 0.12, 'cue']];
-      for (const [backend, expression, time, epoch] of reverse ? controls.reverse() : controls) receipts.push(backend.update('same', expression, frame(time), epoch));
-      receipts.push(B.end('same', { seconds: 0.04 }, frame(0.2), 'cue'));
+      for (const [backend, expression, time, epoch] of reverse ? controls.reverse() : controls) receipts.push(backend.update('same', expression, frame(time), executions[epoch]));
+      receipts.push(B.end('same', { seconds: 0.04 }, frame(0.2), executions.cue));
       // This start is beyond the host lead window and tests the single queue pump.
-      receipts.push(B.begin(intent('cue-second'), frame(0.28), 'cue'));
+      receipts.push(B.begin(intent('cue-second'), frame(0.28), executions.cue));
       const merger = raw.createChannelMerger(6); merger.channelInterpretation = 'discrete'; merger.connect(raw.destination); preview._limiter.disconnect();
       const tap = (node, first) => { const split = raw.createChannelSplitter(2); node.connect(split); split.connect(merger, 0, first); split.connect(merger, 1, first + 1); };
       tap(preview._limiter, 0); tap(preview._channels.get(live.getState().ownerId + ':0').gain, 2); tap(preview._channels.get(cue.getState().ownerId + ':0').gain, 4);
@@ -79,7 +81,7 @@ try {
       const pumpBoundary = raw.suspend(0.04), cueStop = raw.suspend(0.3), panic = raw.suspend(0.5), rendering = raw.startRendering();
       await pumpBoundary;
       // Renewing causes the one bounded pump to submit the now-known queued start.
-      B.renewExecutionLease(1, 'cue', frame(1)); await waitForAdmission(); await raw.resume();
+      B.renewExecutionLease(1, executions.cue, frame(1)); await waitForAdmission(); await raw.resume();
       await cueStop; cue.stop(); await waitForStopQueued([B]); await raw.resume();
       await panic; preview.panic(); await waitForStopQueued([A, B]); await raw.resume();
       const buffer = await rendering;
@@ -96,7 +98,7 @@ try {
         kernelFaults: diagnostics.reduce((sum, item) => sum + item.counters.faults, 0), activeAfterPanic: preview.getState().activeVoices,
         rejections: diagnostics.flatMap(item => item.traces).filter(trace => trace.status === 'rejected'),
         diagnostics: diagnostics.map(item => ({ counters: item.counters, inFlight: item.inFlight, traceCount: item.traceCount, truncated: item.truncatedTraces, display: item.display })) };
-      A.dispose(); B.dispose(); await preview.dispose(); return { report, samples };
+      await Promise.all([A.dispose().completion,B.dispose().completion]); await preview.dispose(); return { report, samples };
     };
     for (const rate of rates) {
       const chronological = await run(rate), shuffled = await run(rate, true);
@@ -104,8 +106,10 @@ try {
       reports.push({ ...chronological.report, comparisonStatus: { permutation: 'measured', telemetry: 'not-applicable' }, permutationError });
       const observed = await run(rate, false, 2, true), telemetryPcmError = comparePcmChannels(chronological.samples, observed.samples);
       reports.push({ ...observed.report, comparisonStatus: { permutation: 'not-applicable', telemetry: 'measured' }, telemetryPcmError });
-      for (const crowd of [16, 32, 64]) reports.push((await run(rate, false, crowd)).report);
-      reports.push((await run(rate, false, 64, true)).report);
+      for (const crowd of [16, 32]) reports.push((await run(rate, false, crowd)).report);
+      const full = await run(rate,false,64), watched = await run(rate,false,64,true);
+      reports.push(full.report,{...watched.report,comparisonStatus:{permutation:'not-applicable',telemetry:'measured'},
+        telemetryPcmError:comparePcmChannels(full.samples,watched.samples)});
     }
     return { engine: 'worklet-sine@1', scope: 'digital-offline', reports,
       evidence: { renderKernelReceipts: true, realtimeDeadline: 'not-run', listened: 'not-run', physicalLoopback: 'not-run' } };
