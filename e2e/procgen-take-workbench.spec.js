@@ -17,7 +17,10 @@ test('stored-take comparison and explicit branch stepping use real detached worl
   await expect.poll(() => page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.causalTakeState().recording)).toBe(true);
   await page.evaluate(async () => {
     const studio = window.__PROCGEN_STUDIO__, runtime = window.__PROCGEN_LANES__;
+    const laneId = studio.getProject().procgen.lanes[0].id;
+    studio.dispatch({ type: 'procgen/lane', laneId, patch: { gain: 0.75 } });
     runtime.step(8); await studio.handlers.markCausalTake('First cut');
+    studio.dispatch({ type: 'procgen/lane', laneId, patch: { gain: 0.25 } });
     runtime.step(8); await studio.handlers.markCausalTake('Second cut'); runtime.step(8);
   });
   await page.getByRole('button', { name: 'Stop causal take', exact: true }).click();
@@ -26,6 +29,10 @@ test('stored-take comparison and explicit branch stepping use real detached worl
     takeId: window.__PROCGEN_STUDIO__.handlers.causalTakeState().last.takeId }));
   await page.getByRole('button', { name: 'Browse recorded changes', exact: true }).click();
   const choices = page.getByLabel('Recorded command or marker', { exact: true });
+  const change = choices.locator('option').filter({ hasText: 'gain 0.25' });
+  await expect(change).toHaveCount(1);
+  await choices.selectOption(await change.getAttribute('value'));
+  await expect(page.locator('.studio-command-diff')).toContainText(/gain 0\.75.*→.*gain 0\.25/);
   await choices.focus(); await choices.press('End');
   await expect(page.locator('.studio-command-detail')).toContainText('Second cut');
   await page.getByRole('button', { name: 'Inspect selected change', exact: true }).click();

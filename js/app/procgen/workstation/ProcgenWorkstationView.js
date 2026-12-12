@@ -983,7 +983,9 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
                 choice.size = Math.min(6, Math.max(2, page.rows.length));
                 const inspect = button('Inspect selected change', () => handlers.seekCausalHistory?.({ historyRow: { takeId: page.takeId, revision: page.revision, id: selected.id }, throughSequence: selected.throughSequence }));
                 inspect.disabled = !!branch?.busy || selected.throughSequence == null;
-                drawer.append(choice, node('p', 'Generation ' + selected.generation + ' · tick ' + selected.tick + ' · ' + selected.scope + ' · ' + selected.detail, 'studio-command-detail'), inspect);
+                drawer.append(choice, node('p', 'Generation ' + selected.generation + ' · tick ' + selected.tick + ' · ' + selected.scope + ' · ' + selected.detail, 'studio-command-detail'));
+                if (selected.difference) drawer.append(node('p', selected.difference, 'studio-command-diff'));
+                drawer.append(inspect);
               } else drawer.append(node('p', 'No commands or markers in this window.', 'studio-hint'));
               if (page.next) drawer.append(button('More recorded changes', () => handlers.browseCommands?.('next')));
               drawer.append(node('p', branch?.inspection ? 'HISTORY · ' + branch.inspection.takeId + ' · through record ' + branch.inspection.throughSequence +
@@ -991,7 +993,7 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
                 'LIVE · Inspection pauses playback and reconstructs a separate world. Queued requests may later fail. Only a published branch replaces physical state. Current mix and hardware routes remain separate.', 'studio-hint'));
               if (branch?.inspection && branch.inspection.takeId === page.takeId) {
                 const fork = button('Branch from inspected boundary', () => handlers.prepareCausalBranch?.({ throughSequence: branch.inspection.throughSequence, takeName: page.takeName.slice(0, 110) + ' branch' }));
-                fork.disabled = !!branch.busy; drawer.append(fork);
+                fork.disabled = !!branch.busy; drawer.append(fork, node('p', 'Inspection is read-only. Create a branch to audition it or restore its terrain, actors, mapping and clock. The current mix and hardware routing stay separate.', 'studio-hint'));
               }
             }
             branchControls.append(drawer);

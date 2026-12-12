@@ -30,6 +30,29 @@ describe('Recorded command history', () => {
     expect(page.rows.every(r => !r.payload && Object.isFrozen(r))).to.equal(true);
     expect(releases).to.eql(['page', 'source']);
   });
+  it('carries bounded prior values across pages and does not advance a shared cursor twice', async () => {
+    const mix = gain => ({ kind: 'instrument-performance', change: { upserts: [{ id: 'drums', mix: { gain } }] } });
+    const rows = Array.from({ length: 47 }, (_, index) => ({ sequence: index + 1, kind: 'marker', payload: { label: 'Cut' } }));
+    const { manifest, read } = fixture([...rows,
+      { sequence: 48, kind: 'input-observation', payload: mix(.75) },
+      { sequence: 49, kind: 'input-observation', payload: mix(.25) },
+      { sequence: 50, kind: 'mapping', payload: { revision: 4, instruments: [{}] } },
+      { sequence: 51, kind: 'input-observation', payload: { kind: 'intervention-cancel', commandId: 'cancel-me' } },
+      { sequence: 52, kind: 'physical-batch', payload: { facts: [{ kind: 'CommandApplied', commandId: 'draw', terrain: { edit: { revisionBefore: 8, revisionAfter: 12 } } }] } }
+    ]);
+    Object.assign(manifest, { durableSequence: 53, prefix: null, mapping: { revision: 3, instruments: [] },
+      boundaryState: { 'instrument-performance': { lanes: [{ id: 'drums', mix: { gain: 1 } }] } } });
+    const first = await read(), second = await read(first.next);
+    expect(first.rows.at(-1).difference).to.include('gain 1 → gain 0.75');
+    expect(second.rows[0].difference).to.include('gain 0.75 → gain 0.25');
+    expect(second.rows[1].difference).to.include('revision 3 · 0 instruments → revision 4 · 1 instruments');
+    expect(second.rows[2]).to.include({ scope: 'Canceled', detail: 'cancel-me' });
+    expect(second.rows[3].difference).to.equal('Terrain revision 8 → 12');
+    expect(await read(first.next)).to.deep.equal(second);
+    expect((await read({ ...first.next })).rows[0].difference).to.include('previous value unavailable');
+    expect(Object.keys(first.next)).to.deep.equal(['takeId','revision','sequence','offset']);
+  });
+
   it('continues inside a dense batch once per command, refuses stale revisions and releases both borrows on abort', async () => {
     const facts = Array.from({ length: 101 }, (_, n) => ({ kind: 'CommandApplied', commandId: 'command-' + n }));
     const { read, releases, manifest } = fixture([{ sequence: 2, kind: 'physical-batch', payload: { facts } }]);
