@@ -2,7 +2,7 @@
   "schema": "lemmings-sound-recipes/v1",
   "pack": {
     "id": "lemmings.liquid-drawbars",
-    "version": "0.5.0",
+    "version": "0.6.0",
     "name": "Liquid tables and additive drawbars",
     "author": "LemmingsJS-MIDI contributors",
     "sourceUrl": "https://github.com/doublemover/LemmingsJS-MIDI",
@@ -2306,6 +2306,342 @@
         "resonant-lowpass",
         "bandwidth-reserved-cubic"
       ]
+    },
+    {
+      "id": "spectrum.prism-pad-compact",
+      "revision": 1,
+      "extends": "spectrum.prism-pad",
+      "name": "Prism Pad · compact",
+      "components": [
+        {
+          "id": "envelope",
+          "role": "envelope",
+          "parameters": {
+            "attackSeconds": {
+              "value": 0.075,
+              "unit": "s"
+            },
+            "decaySeconds": {
+              "value": 0.08,
+              "unit": "s"
+            },
+            "releaseSeconds": {
+              "value": 0.16,
+              "unit": "s"
+            }
+          }
+        }
+      ],
+      "macroDefaults": {
+        "ring": 0.4515449934959717
+      }
+    },
+    {
+      "id": "spectrum.pipe-crew-compact",
+      "revision": 1,
+      "extends": "spectrum.pipe-crew",
+      "name": "Pipe Crew · compact",
+      "components": [
+        {
+          "id": "exciter",
+          "role": "exciter",
+          "parameters": {
+            "percussionT60Seconds": {
+              "value": 0.11,
+              "unit": "s"
+            }
+          }
+        },
+        {
+          "id": "envelope",
+          "role": "envelope",
+          "parameters": {
+            "releaseSeconds": {
+              "value": 0.125,
+              "unit": "s"
+            }
+          }
+        }
+      ],
+      "macroDefaults": {
+        "ring": 0.3979400086720376
+      }
+    },
+    {
+      "id": "spectrum.glass-drawbars-compact",
+      "revision": 1,
+      "extends": "spectrum.glass-drawbars",
+      "name": "Glass Drawbars · compact",
+      "components": [
+        {
+          "id": "exciter",
+          "role": "exciter",
+          "parameters": {
+            "percussionT60Seconds": {
+              "value": 0.12,
+              "unit": "s"
+            }
+          }
+        },
+        {
+          "id": "envelope",
+          "role": "envelope",
+          "parameters": {
+            "releaseSeconds": {
+              "value": 0.115,
+              "unit": "s"
+            }
+          }
+        }
+      ],
+      "macroDefaults": {
+        "ring": 0.3798339223448152
+      }
+    },
+    {
+      "id": "spectrum.falling-stars-compact",
+      "revision": 1,
+      "extends": "spectrum.falling-stars",
+      "name": "Falling Stars · compact",
+      "components": [
+        {
+          "id": "exciter",
+          "role": "exciter",
+          "parameters": {
+            "partialDecaySeconds": {
+              "value": 0.16,
+              "unit": "s"
+            }
+          }
+        },
+        {
+          "id": "envelope",
+          "role": "envelope",
+          "parameters": {
+            "releaseSeconds": {
+              "value": 0.09,
+              "unit": "s"
+            }
+          }
+        }
+      ],
+      "macroDefaults": {
+        "ring": 0.3266062568876718
+      }
+    }
+  ],
+  "realizationGroups": [
+    {
+      "schema": "lemmings-authored-sound-realizations/v1",
+      "id": "realization.spectrum.prism-pad",
+      "defaultProfileId": "authored",
+      "requiredInvariants": [
+        "semantic-onset-and-end",
+        "authored-pitch-interface",
+        "retained-control-inputs"
+      ],
+      "profiles": [
+        {
+          "id": "authored",
+          "recipeId": "spectrum.prism-pad",
+          "algorithmRevision": "owned-spectrum-v13-owned-organ-onset",
+          "preservedInvariants": [
+            "semantic-onset-and-end",
+            "authored-pitch-interface",
+            "retained-control-inputs"
+          ],
+          "changedAudibleProperties": [],
+          "fallbackProfileId": "compact"
+        },
+        {
+          "id": "compact",
+          "recipeId": "spectrum.prism-pad-compact",
+          "algorithmRevision": "owned-spectrum-v13-owned-organ-onset",
+          "preservedInvariants": [
+            "semantic-onset-and-end",
+            "authored-pitch-interface",
+            "retained-control-inputs"
+          ],
+          "changedAudibleProperties": [
+            "Faster 75 ms attack, 80 ms decay and 160 ms release replace the long pad swell."
+          ],
+          "fallbackProfileId": null
+        }
+      ],
+      "transitions": [
+        {
+          "from": "authored",
+          "to": "compact",
+          "boundary": "next-onset-only",
+          "overlapPolicy": "old-tail-plus-new-charged-separately"
+        },
+        {
+          "from": "compact",
+          "to": "authored",
+          "boundary": "next-onset-only",
+          "overlapPolicy": "old-tail-plus-new-charged-separately"
+        }
+      ],
+      "singleProfileLimit": null
+    },
+    {
+      "schema": "lemmings-authored-sound-realizations/v1",
+      "id": "realization.spectrum.pipe-crew",
+      "defaultProfileId": "authored",
+      "requiredInvariants": [
+        "semantic-onset-and-end",
+        "authored-pitch-interface",
+        "retained-control-inputs"
+      ],
+      "profiles": [
+        {
+          "id": "authored",
+          "recipeId": "spectrum.pipe-crew",
+          "algorithmRevision": "owned-spectrum-v13-owned-organ-onset",
+          "preservedInvariants": [
+            "semantic-onset-and-end",
+            "authored-pitch-interface",
+            "retained-control-inputs"
+          ],
+          "changedAudibleProperties": [],
+          "fallbackProfileId": "compact"
+        },
+        {
+          "id": "compact",
+          "recipeId": "spectrum.pipe-crew-compact",
+          "algorithmRevision": "owned-spectrum-v13-owned-organ-onset",
+          "preservedInvariants": [
+            "semantic-onset-and-end",
+            "authored-pitch-interface",
+            "retained-control-inputs"
+          ],
+          "changedAudibleProperties": [
+            "Shorter percussion onset and a 125 ms release."
+          ],
+          "fallbackProfileId": null
+        }
+      ],
+      "transitions": [
+        {
+          "from": "authored",
+          "to": "compact",
+          "boundary": "next-onset-only",
+          "overlapPolicy": "old-tail-plus-new-charged-separately"
+        },
+        {
+          "from": "compact",
+          "to": "authored",
+          "boundary": "next-onset-only",
+          "overlapPolicy": "old-tail-plus-new-charged-separately"
+        }
+      ],
+      "singleProfileLimit": null
+    },
+    {
+      "schema": "lemmings-authored-sound-realizations/v1",
+      "id": "realization.spectrum.glass-drawbars",
+      "defaultProfileId": "authored",
+      "requiredInvariants": [
+        "semantic-onset-and-end",
+        "authored-pitch-interface",
+        "retained-control-inputs"
+      ],
+      "profiles": [
+        {
+          "id": "authored",
+          "recipeId": "spectrum.glass-drawbars",
+          "algorithmRevision": "owned-spectrum-v13-owned-organ-onset",
+          "preservedInvariants": [
+            "semantic-onset-and-end",
+            "authored-pitch-interface",
+            "retained-control-inputs"
+          ],
+          "changedAudibleProperties": [],
+          "fallbackProfileId": "compact"
+        },
+        {
+          "id": "compact",
+          "recipeId": "spectrum.glass-drawbars-compact",
+          "algorithmRevision": "owned-spectrum-v13-owned-organ-onset",
+          "preservedInvariants": [
+            "semantic-onset-and-end",
+            "authored-pitch-interface",
+            "retained-control-inputs"
+          ],
+          "changedAudibleProperties": [
+            "Shorter percussion onset and a 115 ms release."
+          ],
+          "fallbackProfileId": null
+        }
+      ],
+      "transitions": [
+        {
+          "from": "authored",
+          "to": "compact",
+          "boundary": "next-onset-only",
+          "overlapPolicy": "old-tail-plus-new-charged-separately"
+        },
+        {
+          "from": "compact",
+          "to": "authored",
+          "boundary": "next-onset-only",
+          "overlapPolicy": "old-tail-plus-new-charged-separately"
+        }
+      ],
+      "singleProfileLimit": null
+    },
+    {
+      "schema": "lemmings-authored-sound-realizations/v1",
+      "id": "realization.spectrum.falling-stars",
+      "defaultProfileId": "authored",
+      "requiredInvariants": [
+        "semantic-onset-and-end",
+        "authored-pitch-interface",
+        "retained-control-inputs"
+      ],
+      "profiles": [
+        {
+          "id": "authored",
+          "recipeId": "spectrum.falling-stars",
+          "algorithmRevision": "owned-spectrum-v13-owned-organ-onset",
+          "preservedInvariants": [
+            "semantic-onset-and-end",
+            "authored-pitch-interface",
+            "retained-control-inputs"
+          ],
+          "changedAudibleProperties": [],
+          "fallbackProfileId": "compact"
+        },
+        {
+          "id": "compact",
+          "recipeId": "spectrum.falling-stars-compact",
+          "algorithmRevision": "owned-spectrum-v13-owned-organ-onset",
+          "preservedInvariants": [
+            "semantic-onset-and-end",
+            "authored-pitch-interface",
+            "retained-control-inputs"
+          ],
+          "changedAudibleProperties": [
+            "Partials retain their relative decay ordering with a shorter 160 ms reference and 90 ms release."
+          ],
+          "fallbackProfileId": null
+        }
+      ],
+      "transitions": [
+        {
+          "from": "authored",
+          "to": "compact",
+          "boundary": "next-onset-only",
+          "overlapPolicy": "old-tail-plus-new-charged-separately"
+        },
+        {
+          "from": "compact",
+          "to": "authored",
+          "boundary": "next-onset-only",
+          "overlapPolicy": "old-tail-plus-new-charged-separately"
+        }
+      ],
+      "singleProfileLimit": null
     }
   ]
 }

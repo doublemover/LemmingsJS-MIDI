@@ -8,7 +8,7 @@ test.setTimeout(120000);
 test.beforeAll(async () => { await buildBrowserRuntime({ rootDir: fileURLToPath(new URL('../', import.meta.url)) }); });
 
 for (const family of [
-  { name: 'Liquid', prepare: 'Prepare liquid tables / drawbars', count: 7, revision: 'spectrum.acid-current@1', body: 'quarry-hollow-spring' },
+  { name: 'Liquid', prepare: 'Prepare liquid tables / drawbars', count: 11, revision: 'spectrum.acid-current@1', body: 'quarry-hollow-spring' },
   { name: 'Forge', prepare: 'Prepare FM Forge', count: 4, revision: 'forge.glass-rivet@7', body: 'quarry-crossed-gallery' }
 ]) test(family.name + ' browsing hands off to a saved real shared SPACE without changing physical causes', async ({ page }) => {
   await page.goto('/dist/browser/procgen.html?e2e=1&workstation=1&seed=911&lanes=1');

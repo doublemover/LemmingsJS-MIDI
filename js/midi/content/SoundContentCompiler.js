@@ -112,6 +112,15 @@ export async function compileSoundContent(raw, { targets = [], signal } = {}) {
     }
     const recipe = { ...parent?.recipe, ...input, abstract: input.abstract === true,
       components: [...components.values()].sort((left, right) => before(left.id, right.id)) };
+    if (input.macroDefaults != null) {
+      const defaults = input.macroDefaults;
+      requireValue(parent && input.macros == null && Array.isArray(recipe.macros) && object(defaults) &&
+        Object.keys(defaults).length <= 16 && Object.entries(defaults).every(([key, value]) =>
+        recipe.macros.some(macro => macro.id === key) && Number.isFinite(value) && value >= 0 && value <= 1),
+      'recipes.' + recipeId + '.macroDefaults', 'override only inherited macros with a normalized default');
+      recipe.macros = recipe.macros.map(macro => Object.hasOwn(defaults, macro.id) ? { ...macro, default01: defaults[macro.id] } : macro);
+      delete recipe.macroDefaults;
+    }
     const value = { recipe, inheritance: [...(parent?.inheritance || []), recipeId], overrides };
     visiting.delete(recipeId); resolved.set(recipeId, value); return value;
   };

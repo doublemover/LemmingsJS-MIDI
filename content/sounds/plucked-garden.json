@@ -2,7 +2,7 @@
   "schema": "lemmings-sound-recipes/v1",
   "pack": {
     "id": "lemmings.plucked-garden",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "name": "Plucked garden",
     "author": "LemmingsJS-MIDI contributors",
     "sourceUrl": "https://github.com/doublemover/LemmingsJS-MIDI",
@@ -764,6 +764,234 @@
           ]
         }
       ]
+    },
+    {
+      "id": "pluck.wire-ladder-compact",
+      "revision": 1,
+      "extends": "pluck.wire-ladder",
+      "name": "Wire Ladder · compact",
+      "components": [
+        {
+          "id": "resonator",
+          "role": "resonator",
+          "parameters": {
+            "stringT60Seconds": {
+              "value": 0.62,
+              "unit": "s"
+            }
+          }
+        }
+      ],
+      "macroDefaults": {
+        "damp": 0.567802283111427
+      }
+    },
+    {
+      "id": "pluck.moss-nylon-compact",
+      "revision": 1,
+      "extends": "pluck.moss-nylon",
+      "name": "Moss Nylon · compact",
+      "components": [
+        {
+          "id": "resonator",
+          "role": "resonator",
+          "parameters": {
+            "stringT60Seconds": {
+              "value": 0.5,
+              "unit": "s"
+            }
+          }
+        }
+      ],
+      "macroDefaults": {
+        "damp": 0.633316822840056
+      }
+    },
+    {
+      "id": "pluck.suspended-zither-compact",
+      "revision": 1,
+      "extends": "pluck.suspended-zither",
+      "name": "Suspended Zither · compact",
+      "components": [
+        {
+          "id": "resonator",
+          "role": "resonator",
+          "parameters": {
+            "stringT60Seconds": {
+              "value": 0.66,
+              "unit": "s"
+            },
+            "bodyT60Seconds": {
+              "value": 0.48,
+              "unit": "s"
+            }
+          }
+        }
+      ],
+      "macroDefaults": {
+        "damp": 0.548761019843089
+      }
+    }
+  ],
+  "realizationGroups": [
+    {
+      "schema": "lemmings-authored-sound-realizations/v1",
+      "id": "realization.pluck.wire-ladder",
+      "defaultProfileId": "authored",
+      "requiredInvariants": [
+        "semantic-onset-and-end",
+        "authored-pitch-interface",
+        "retained-control-inputs"
+      ],
+      "profiles": [
+        {
+          "id": "authored",
+          "recipeId": "pluck.wire-ladder",
+          "algorithmRevision": "owned-pluck-v8-effective-source-readout",
+          "preservedInvariants": [
+            "semantic-onset-and-end",
+            "authored-pitch-interface",
+            "retained-control-inputs"
+          ],
+          "changedAudibleProperties": [],
+          "fallbackProfileId": "compact"
+        },
+        {
+          "id": "compact",
+          "recipeId": "pluck.wire-ladder-compact",
+          "algorithmRevision": "owned-pluck-v8-effective-source-readout",
+          "preservedInvariants": [
+            "semantic-onset-and-end",
+            "authored-pitch-interface",
+            "retained-control-inputs"
+          ],
+          "changedAudibleProperties": [
+            "Default string decay changes to 0.62 s. Longer DAMP settings can still exceed polyphony."
+          ],
+          "fallbackProfileId": null
+        }
+      ],
+      "transitions": [
+        {
+          "from": "authored",
+          "to": "compact",
+          "boundary": "next-onset-only",
+          "overlapPolicy": "old-tail-plus-new-charged-separately"
+        },
+        {
+          "from": "compact",
+          "to": "authored",
+          "boundary": "next-onset-only",
+          "overlapPolicy": "old-tail-plus-new-charged-separately"
+        }
+      ],
+      "singleProfileLimit": null
+    },
+    {
+      "schema": "lemmings-authored-sound-realizations/v1",
+      "id": "realization.pluck.moss-nylon",
+      "defaultProfileId": "authored",
+      "requiredInvariants": [
+        "semantic-onset-and-end",
+        "authored-pitch-interface",
+        "retained-control-inputs"
+      ],
+      "profiles": [
+        {
+          "id": "authored",
+          "recipeId": "pluck.moss-nylon",
+          "algorithmRevision": "owned-pluck-v8-effective-source-readout",
+          "preservedInvariants": [
+            "semantic-onset-and-end",
+            "authored-pitch-interface",
+            "retained-control-inputs"
+          ],
+          "changedAudibleProperties": [],
+          "fallbackProfileId": "compact"
+        },
+        {
+          "id": "compact",
+          "recipeId": "pluck.moss-nylon-compact",
+          "algorithmRevision": "owned-pluck-v8-effective-source-readout",
+          "preservedInvariants": [
+            "semantic-onset-and-end",
+            "authored-pitch-interface",
+            "retained-control-inputs"
+          ],
+          "changedAudibleProperties": [
+            "Default string decay changes to 0.5 s. Longer DAMP settings can still exceed polyphony."
+          ],
+          "fallbackProfileId": null
+        }
+      ],
+      "transitions": [
+        {
+          "from": "authored",
+          "to": "compact",
+          "boundary": "next-onset-only",
+          "overlapPolicy": "old-tail-plus-new-charged-separately"
+        },
+        {
+          "from": "compact",
+          "to": "authored",
+          "boundary": "next-onset-only",
+          "overlapPolicy": "old-tail-plus-new-charged-separately"
+        }
+      ],
+      "singleProfileLimit": null
+    },
+    {
+      "schema": "lemmings-authored-sound-realizations/v1",
+      "id": "realization.pluck.suspended-zither",
+      "defaultProfileId": "authored",
+      "requiredInvariants": [
+        "semantic-onset-and-end",
+        "authored-pitch-interface",
+        "retained-control-inputs"
+      ],
+      "profiles": [
+        {
+          "id": "authored",
+          "recipeId": "pluck.suspended-zither",
+          "algorithmRevision": "owned-pluck-v8-effective-source-readout",
+          "preservedInvariants": [
+            "semantic-onset-and-end",
+            "authored-pitch-interface",
+            "retained-control-inputs"
+          ],
+          "changedAudibleProperties": [],
+          "fallbackProfileId": "compact"
+        },
+        {
+          "id": "compact",
+          "recipeId": "pluck.suspended-zither-compact",
+          "algorithmRevision": "owned-pluck-v8-effective-source-readout",
+          "preservedInvariants": [
+            "semantic-onset-and-end",
+            "authored-pitch-interface",
+            "retained-control-inputs"
+          ],
+          "changedAudibleProperties": [
+            "Default string decay changes to 0.66 s. The body decay changes to 0.48 s. Longer DAMP settings can still exceed polyphony."
+          ],
+          "fallbackProfileId": null
+        }
+      ],
+      "transitions": [
+        {
+          "from": "authored",
+          "to": "compact",
+          "boundary": "next-onset-only",
+          "overlapPolicy": "old-tail-plus-new-charged-separately"
+        },
+        {
+          "from": "compact",
+          "to": "authored",
+          "boundary": "next-onset-only",
+          "overlapPolicy": "old-tail-plus-new-charged-separately"
+        }
+      ],
+      "singleProfileLimit": null
     }
   ]
 }

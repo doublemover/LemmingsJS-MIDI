@@ -19,7 +19,7 @@ test('liquid tables and drawbars use real worklet audition before installing the
   await page.evaluate(() => { window.__PROCGEN_STUDIO__.transport.pause(); window.__PROCGEN_LANES__.pause(); });
   await inspectLane(page, 'Lane'); await page.getByRole('button', { name: 'Sound library…', exact: true }).click(); const dialog = page.getByRole('dialog', { name: 'Sound library', exact: true });
   await dialog.getByRole('button', { name: 'Prepare liquid tables / drawbars', exact: true }).click();
-  const revisions = dialog.getByLabel('Saved instrument revision'); await expect(revisions.locator('option')).toHaveCount(7, { timeout: 30000 });
+  const revisions = dialog.getByLabel('Saved instrument revision'); await expect(revisions.locator('option')).toHaveCount(11, { timeout: 30000 });
   await revisions.selectOption('spectrum.pipe-crew@4'); await expect(dialog.getByLabel('Instrument source model')).toContainText('8 authored additive partials');
   await expect(dialog.getByRole('button', { name: 'Install auditioned pack', exact: true })).toBeDisabled();
   await dialog.getByRole('button', { name: 'Rehearsal on live output', exact: true }).click(); await expect(dialog.getByLabel('Prelisten route')).toContainText('ready');
@@ -58,7 +58,7 @@ test('Artificial Choir stages four voices and an explicit compact release and on
 });
 
 for (const fixture of [
-  { title: 'Plucked Garden requires real worklet application before Install and Apply', prepare: 'Prepare plucked garden', revision: 'pluck.wire-ladder@1', count: 4 },
+  { title: 'Plucked Garden requires real worklet application before Install and Apply', prepare: 'Prepare plucked garden', revision: 'pluck.wire-ladder@1', count: 7 },
   { title: 'Ensemble identities prepare a separate real source and preserve the physical world through Apply and Undo', prepare: 'Prepare ensemble identities', revision: 'ensemble.timber-pickers@1', count: 1, tags: ['@boundary', '@workstation-typed-controls'] }
 ]) test(fixture.title, { tag: fixture.tags || [] }, async ({ page }, testInfo) => {
   await page.goto('/dist/browser/procgen.html?e2e=1&workstation=1&seed=911&lanes=1');
