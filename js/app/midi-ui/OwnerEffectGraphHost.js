@@ -81,8 +81,11 @@ export function createOwnerEffectGraphHost({ context, input, dry, destination, r
     const abort = () => { if (!operation.published) { controller.abort(signal.reason); void operation.staged?.cancel().catch(() => {}); } }; signal?.addEventListener('abort', abort, { once: true }); if (signal?.aborted) abort();
     let graph = null, ownedGraph = null, arm = null, lease = null, published = false;
     const check = () => { guard(); controller.signal.throwIfAborted(); if (request !== serial || !requestCurrent()) throw failure('stale-effect-graph', 'A later effect request superseded this preparation.'); };
-    operation.promise = (async () => {
+    // Install the operation before calling an adapter. A synchronous throw
+    // must not leave a settled promise permanently occupying the only slot.
+    operation.promise = Promise.resolve().then(async () => {
       try {
+        check();
         graph = await prepareGraph(definition, { resolveSidechainSource: request => {
           if (resolveSidechainSource) return resolveSidechainSource(request);
           if (request.sourceBusId !== 'owner' || request.tap !== 'post-fader' || request.inputLayout !== 'audioStereo') return null;
@@ -156,7 +159,7 @@ export function createOwnerEffectGraphHost({ context, input, dry, destination, r
         if (caught.retirement?.outcome !== 'complete' && caught.retirement) unknown.add({ receipt: caught.retirement });
         error = caught.message; report(); throw caught;
       } finally { if (!operation.staged) signal?.removeEventListener('abort', abort); pending.delete(operation); report(); }
-    })();
+    });
     pending.add(operation); report(); return operation.promise;
   };
   const bypass = (selected, expected = null) => {

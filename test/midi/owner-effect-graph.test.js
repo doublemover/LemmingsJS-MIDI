@@ -6,6 +6,23 @@ import { createProcgenRetirementScope } from '../../js/app/procgen/ProcgenRetire
 const node = () => ({ gain: { setValueAtTime() {}, linearRampToValueAtTime() {}, cancelScheduledValues() {} }, connect() {}, disconnect() {} });
 const turn = () => new Promise(resolve => setTimeout(resolve, 0));
 describe('owner effect transitions and producer lifetime (API doubles)', () => {
+  it('releases the admission slot after synchronous preparation failure and fences a reentrant disposal', async () => {
+    for (const reentrant of [false,true]) {
+      const resources = createAudioResourceLeases(), context = { sampleRate: 48000, currentTime: 0, state: 'running', createGain: node };
+      let attempts = 0, retirement, host;
+      host = createOwnerEffectGraphHost({ context, input: node(), dry: node(), destination: node(), resources, owner: 'retry',
+        prepareGraph() { attempts++; if (reentrant) retirement = host.dispose(); throw new Error('immediate adapter refusal'); }
+      });
+      for (let i = 0; i < (reentrant ? 1 : 2); i++) {
+        const rejected = await host.prepare({ id: 'candidate' }).catch(error => error);
+        expect(rejected.message).to.equal('immediate adapter refusal');
+        expect(host.state().preparing).to.equal(0);
+      }
+      expect(attempts).to.equal(reentrant ? 1 : 2);
+      retirement ??= host.dispose(); await retirement.completion; expect(retirement.outcome).to.equal('complete');
+      expect(resources.diagnostics().reservations).to.equal(0); await resources.dispose().completion;
+    }
+  });
   it('reads the declared parallel-path maximum without processor inspection or unpublished candidate evidence', async () => {
     const resources = createAudioResourceLeases(), context = { sampleRate: 48000, currentTime: 0, state: 'running', createGain: node };
     let release, inspections = 0; const staged = new Promise(resolve => { release = resolve; });

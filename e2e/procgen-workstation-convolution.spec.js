@@ -1,0 +1,96 @@
+import { expect, test } from '@playwright/test';
+import { fileURLToPath } from 'node:url';
+import { buildBrowserRuntime } from '../scripts/BrowserRuntimeBuild.js';
+
+test('native room replacement under sustained input preserves the old body on refusal and clears both tails on Panic @boundary', async ({ page }, info) => {
+  test.setTimeout(120000);
+  const build = await buildBrowserRuntime({ rootDir: fileURLToPath(new URL('../', import.meta.url)) });
+  await page.goto('/dist/browser/' + build.buildId + '/procgen.html?e2e=1&recipe=1&seed=42&lanes=1');
+  await page.waitForFunction(() => window.__PROCGEN_STUDIO__ && window.__PROCGEN_LANES__?.world);
+  await page.evaluate(() => {
+    window.__PROCGEN_STUDIO__.transport.pause(); window.__PROCGEN_LANES__.pause();
+    const button = document.createElement('button'); button.textContent = 'Start private room fixture';
+    button.style.cssText = 'position:fixed;top:10px;left:10px;z-index:2147483647';
+    button.onclick = () => {
+      window.roomContext = new window.AudioContext({ sampleRate: 48000, sinkId: { type: 'none' } });
+      window.roomActive = window.roomContext.resume(); button.remove();
+    };
+    document.body.append(button);
+  });
+  await page.getByRole('button', { name: 'Start private room fixture' }).click();
+  const result = await page.evaluate(async () => {
+    await window.roomActive;
+    const context = window.roomContext, root = new URL('./js/', location.href);
+    const [{ createOwnerEffectGraphHost }, { createAudioResourceLeases }, { createOriginalImpulseDescriptor },
+      { generateProceduralImpulseSource }, { createProcgenRetirementScope }] = await Promise.all([
+      'app/midi-ui/OwnerEffectGraphHost','app/midi-ui/AudioResourceLeases','midi/content/ProceduralImpulseMaterial',
+      'midi/content/ProceduralImpulseSources','app/procgen/ProcgenRetirement'].map(name => import(new URL(name + '.js',root))));
+    const resources = createAudioResourceLeases(), dry = context.createGain(), input = context.createGain(), wave = context.createOscillator();
+    const meter = context.createAnalyser(), silence = context.createGain(); meter.fftSize = 2048;
+    silence.gain.value = 0; input.gain.value = .1; wave.frequency.value = 440;
+    wave.connect(input); meter.connect(silence); silence.connect(context.destination);
+    const original = createOriginalImpulseDescriptor('quarry-hollow-spring'), replacement = createOriginalImpulseDescriptor('quarry-crossed-gallery');
+    const graph = (impulse, revision) => ({ schema: 'lemmings-effect-graph/v1', id: 'native.room', revision,
+      latencyPolicy: 'uncompensated-native', maximumLatencyFrames: null, maximumTailSeconds: 3,
+      nodes: [{ id: 'source', kind: 'bus-in', parameters: {} }, { id: 'body', kind: 'convolution-native', parameters: {}, impulse }, { id: 'output', kind: 'bus-out', parameters: {} }],
+      edges: [{ from: { nodeId: 'source', port: 'audio' }, to: { nodeId: 'body', port: 'audio' }, gain01: 1 }, { from: { nodeId: 'body', port: 'audio' }, to: { nodeId: 'output', port: 'audio' }, gain01: 1 }] });
+    let pins = 0, policy = 'normal', entered, proceed;
+    const provider = { async acquireImpulse(ref) {
+      if (policy === 'hold') { entered(); await new Promise(resolve => { proceed = resolve; }); }
+      if (policy === 'quota') throw new window.DOMException('Impulse storage is full', 'QuotaExceededError');
+      if (policy === 'decode') throw new Error('fixture-decode-refusal');
+      const id = ref.contentHash === original.asset.contentHash ? 'quarry-hollow-spring' : 'quarry-crossed-gallery';
+      const bytes = generateProceduralImpulseSource(id);
+      const buffer = await context.decodeAudioData(bytes.buffer);
+      const retain = () => {
+        pins++; let active = true;
+        return { buffer, ref, variant: { decoderVersion: ref.decodeVersion, targetSampleRate: context.sampleRate },
+          isActive: () => active, retain, release() { if (active) { active = false; pins--; } } };
+      };
+      const base = retain(), scope = createProcgenRetirementScope();
+      return { assets: [base], release: () => scope.retire([{ name: 'base', run: () => base.release() }]) };
+    } };
+    const host = createOwnerEffectGraphHost({ input, dry, context, destination: meter, resources, owner: 'private-room', getMaterialProvider: () => provider });
+    const observe = async seconds => {
+      const at = context.currentTime, deadline = performance.now() + 5000;
+      while (context.currentTime - at < seconds) {
+        if (performance.now() > deadline) throw new Error('Private audio clock did not advance');
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      const samples = new Float32Array(meter.fftSize); meter.getFloatTimeDomainData(samples);
+      return samples.reduce((peak, value) => Math.max(peak, Math.abs(value)),0);
+    };
+    let observation;
+    try {
+      const opening = await host.prepare(graph(original, 1)); wave.start();
+      const initialPeak = await observe(.25);
+      const failed = [];
+      for (policy of ['decode','hold','quota']) {
+        const controller = new AbortController(), waiting = new Promise(resolve => { entered = resolve; });
+        const pending = host.prepare(graph(replacement, 2), { signal: controller.signal }).then(() => 'unexpected', error => error.name + ' ' + error.message);
+        if (policy === 'hold') { await waiting; controller.abort(); proceed(); }
+        const reason = await pending, state = host.state();
+        failed.push({ policy, reason, same: state.activeGraph?.hash === opening.activeGraph.hash, pins, preparing: state.preparing, peak: await observe(.08) });
+      }
+      policy = 'normal';
+      const next = await host.prepare(graph(replacement, 2));
+      const overlap = { previous: next.retiringGraphs, changed: next.activeGraph.hash !== opening.activeGraph.hash, pins, peak: await observe(.18) };
+      const blocked = await host.prepare(graph(original,3)).then(() => null,error => error.code);
+      host.panic(); const afterPanic = await observe(.2);
+      observation = { initialPeak, failed, overlap, blocked, afterPanic, mode: host.state().mode, sampleRate: context.sampleRate, sink: context.sinkId?.type };
+    } finally {
+      wave.stop(); const retirement = host.dispose(); await retirement.completion;
+      observation = { ...observation, retired: retirement.outcome, pins, reservations: resources.diagnostics().reservations };
+      await resources.dispose().completion; await context.close();
+    }
+    return observation;
+  });
+  await info.attach('live-convolution.json', { body: JSON.stringify({ build: build.buildId, result, scope: 'Synthetic sustained exciter, native zero-output monitoring, no acoustic receipt' }), contentType: 'application/json' });
+  expect(result).toMatchObject({ mode: 'panic', pins: 0, reservations: 0, retired: 'complete', sink: 'none', sampleRate: 48000,
+    overlap: { changed: true, previous: 1, pins: 4 }, blocked: 'effect-transition-capacity' });
+  expect(result.initialPeak).toBeGreaterThan(1e-7); expect(result.overlap.peak).toBeGreaterThan(1e-7);
+  expect(result.failed[0].reason).toContain('fixture-decode-refusal'); expect(result.failed[1].reason).toContain('AbortError');
+  expect(result.failed[2].reason).toContain('QuotaExceededError');
+  for (const row of result.failed) { expect(row).toMatchObject({ same: true, pins: 2, preparing: 0 }); expect(row.peak).toBeGreaterThan(1e-7); }
+  expect(result.afterPanic).toBe(0);
+});
