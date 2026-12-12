@@ -115,6 +115,8 @@ class ProcgenSoundEventBus extends SoundEventBus {
       fact.causalSequence = causalSequence;
       fact.eventId = this.pendingBatchIdentity() + ':' + causalSequence;
       if (this._interventionCommandId && !fact.commandId) fact.commandId = this._interventionCommandId;
+      fact.worldId=current.worldId; fact.generation=current.generation; fact.batchId=this.pendingBatchIdentity();
+      fact.simTick=current.tick; fact.subTick=0; fact.precision=fact.precision||'tick';
       const entry = { fact, legacy };
       if (normal) { current.facts.push(entry); current.factBytes += copied.bytes; }
       else { current.terminalFacts.push(entry); current.terminalBytes += copied.bytes; }
@@ -128,29 +130,34 @@ class ProcgenSoundEventBus extends SoundEventBus {
     if (!this.onBatch.handlers.size && !current.facts.length && !current.terminalFacts.length) return null;
     const facts = current.terminalFacts.length ? [...current.facts, ...current.terminalFacts].sort((a, b) => a.fact.causalSequence - b.fact.causalSequence) : current.facts;
     const batchId = this.pendingBatchIdentity();
-    const identified = facts.map(({ fact }) => ({ ...fact, worldId: current.worldId,
-      generation: current.generation, batchId,
-      simTick: current.tick, subTick: 0, precision: fact.precision || 'tick' }));
+    const identified = facts.map(entry => entry.fact);
     // A motion's earlier support query is only a candidate. Join it to the
     // completed terrain observation after every actor has had a chance to edit
     // support. This is discrete endpoint evidence, never swept contact.
     const contacts = new Map();
     for (const fact of identified) if (['ContactSpanBegan', 'ContactSpanUpdated'].includes(fact.kind)) contacts.set(fact.spanId, fact);
-    for (const fact of identified) if (fact.kind === 'MotionCommitted' && fact.contactSpanId) {
+    for (let index=0;index<identified.length;index++) {
+      const fact=identified[index];
+      if (fact.kind!=='MotionCommitted' || !fact.contactSpanId) continue;
       const contact = contacts.get(fact.contactSpanId);
       const qualified = contact && contact.actorId === fact.actorId && contact.actionInstanceId === fact.actionInstanceId && contact.observedTick === current.tick;
-      fact.physicalPayload = Object.freeze({ ...fact.physicalPayload, contactObserved: !!qualified,
+      const physicalPayload = Object.freeze({ ...fact.physicalPayload, contactObserved: !!qualified,
         contactEvidence: qualified ? 'consecutive-support-endpoints-and-completed-terrain' : 'unknown',
         contactSurfaceRevision: qualified ? contact.surfaceRevision : null, contactObservedTick: qualified ? contact.observedTick : null });
-      if (!qualified) fact.contactSpanId = null;
+      identified[index]=Object.freeze({ ...fact, physicalPayload, contactSpanId:qualified?fact.contactSpanId:null });
     }
     const byCommand = new Map();
     for (const fact of identified) if (fact.commandId && !['CommandApplied', 'CommandRejected', 'CommandWaiting'].includes(fact.kind)) {
       if (!byCommand.has(fact.commandId)) byCommand.set(fact.commandId, []); byCommand.get(fact.commandId).push(fact.eventId);
     }
-    const sealedFacts = Object.freeze(identified.map(fact => Object.freeze(fact.kind === 'CommandApplied' || fact.kind === 'CommandRejected'
-      ? { ...fact, physicalEventIds: Object.freeze(byCommand.get(fact.commandId) || []) }
-      : fact)));
+    const legacyFacts=[];
+    for (let i=0;i<identified.length;i++) {
+      const fact=identified[i];
+      if (fact.kind==='CommandApplied' || fact.kind==='CommandRejected')
+        identified[i]=Object.freeze({ ...fact, physicalEventIds:Object.freeze(byCommand.get(fact.commandId)||[]) });
+      if (facts[i].legacy) legacyFacts.push(identified[i]);
+    }
+    const sealedFacts=Object.freeze(identified);
     const batch = Object.freeze({ version: 1, worldId: current.worldId, generation: current.generation,
       tick: current.tick, batchId, physicsOrderVersion: 1,
       sourceTimeMs: current.sourceTimeMs, tickDurationMs: current.tickDurationMs,
@@ -159,7 +166,7 @@ class ProcgenSoundEventBus extends SoundEventBus {
       facts: sealedFacts, snapshot, terminalGenerationTransition: transitionTo == null ? null : Object.freeze({ from: current.generation, to: transitionTo }),
       completeness: current.dropped ? Object.freeze({ status: 'incomplete', dropped: current.dropped }) : Object.freeze({ status: 'complete', dropped: 0 }) });
     this._lastFactBudget = Object.freeze({ factBytes: current.factBytes, terminalBytes: current.terminalBytes, maximumFactBytes: this._maxFactBytes, maximumTerminalBytes: this._maxTerminalFactBytes, dropped: current.dropped, accounting: 'bounded-copy-estimate' });
-    this._sealed.push({ batch, legacyFacts: sealedFacts.filter((_, index) => facts[index].legacy) });
+    this._sealed.push({ batch, legacyFacts });
     return batch;
   }
   sealGeneration(snapshot, terrainRevisionAfter, nextGeneration) {

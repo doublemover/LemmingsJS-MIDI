@@ -1,3 +1,4 @@
+import { stepInventory, packRecoverySteps, unpackRecoverySteps } from './RecoveryStepBlock.js';
 import { yieldBackgroundTask } from './BackgroundTaskYield.js';
 export const BACKGROUND_SNAPSHOT_SCHEMA = 'owned-background-snapshot-pages/v1';
 export const BACKGROUND_SNAPSHOT_PACKET_BYTES = 65536;
@@ -52,6 +53,15 @@ function* snapshotOperations(value, limits) {
     const array = Array.isArray(input), prototype = Object.getPrototypeOf(input);
     if (array ? prototype !== Array.prototype : ![Object.prototype, null].includes(prototype)) throw fail('Unsupported snapshot object prototype.');
     if (Object.hasOwn(input, 'toJSON')) throw fail('Snapshot serialization hooks are not supported.');
+    if (array && limits.recoverySteps && depth<=44) {
+      const block=packRecoverySteps(input);
+      if (block) {
+        const inventory=stepInventory(input);
+        nodes+=inventory.nodes-1;
+        if (nodes>limits.maxNodes) throw fail('Snapshot step block exceeds the node bound.');
+        claim(inventory.bytes); yield ['recovery-steps',block]; return;
+      }
+    }
     active.add(input);
     try {
       if (array) {
@@ -78,15 +88,19 @@ function* snapshotOperations(value, limits) {
 // Inspect the transport's own traversal without retaining packets or cloning the
 // source. One operation and the depth-limited iterator stack are live at a time.
 export async function inspectBackgroundSnapshot(value, { maxBytes, maxNodes = 4000000, estimatedPeakBytes = 512 * 1048576,
-  signal, isCurrent = () => true, yieldTask = yieldBackgroundTask, now = () => performance.now() } = {}) {
-  const limits = { maxBytes, maxNodes, estimatedPeakBytes }; validLimits(limits);
+  signal, recoverySteps = false, isCurrent = () => true, yieldTask = yieldBackgroundTask, now = () => performance.now() } = {}) {
+  const limits = { maxBytes, maxNodes, estimatedPeakBytes, recoverySteps }; validLimits(limits);
   const check = () => { signal?.throwIfAborted(); if (!isCurrent()) throw fail('Snapshot source ownership changed.'); };
   const iterator = snapshotOperations(value, limits); let canonicalBytes = 0, units = 0, started = now(); check();
   try {
     for (let next = iterator.next();;) {
       if (next.done) { check(); return Object.freeze({ ...next.value, canonicalMaxBytes: Math.max(1, Math.min(maxBytes, canonicalBytes)) }); }
       const [kind, data, extra] = next.value;
-      if (kind === 'field') {
+      if (kind === 'recovery-steps') {
+        // The largest supported step has eight degrees and no text other
+        // than the probability selector. Include delimiters and float text.
+        canonicalBytes += 64 * 768 + 2;
+      } else if (kind === 'field') {
         canonicalBytes += data.length * 6 + 4 + canonicalScalarBytes(extra);
       } else if (kind === 'value' || kind === 'literal') {
         canonicalBytes += canonicalScalarBytes(data);
@@ -101,8 +115,8 @@ export async function inspectBackgroundSnapshot(value, { maxBytes, maxNodes = 40
   } finally { iterator.return(); }
 }
 export async function* encodeBackgroundSnapshotPages(value, { maxBytes = 64 * 1048576, maxNodes = 4000000, estimatedPeakBytes,
-  signal, ownedTransferBuffers = null, allowOwnedWasmModule = false, isCurrent = () => true, yieldTask = yieldBackgroundTask, now = () => performance.now(), sliceMs = 3, onSlice = () => {} } = {}) {
-  const limits = { maxBytes, maxNodes, estimatedPeakBytes, ownedTransferBuffers, allowOwnedWasmModule }; validLimits(limits);
+  signal, recoverySteps = false, ownedTransferBuffers = null, allowOwnedWasmModule = false, isCurrent = () => true, yieldTask = yieldBackgroundTask, now = () => performance.now(), sliceMs = 3, onSlice = () => {} } = {}) {
+  const limits = { maxBytes, maxNodes, estimatedPeakBytes, recoverySteps, ownedTransferBuffers, allowOwnedWasmModule }; validLimits(limits);
   if (typeof allowOwnedWasmModule !== 'boolean') throw fail('Native module transport requires an explicit boolean capability.');
   if (ownedTransferBuffers != null && (!(ownedTransferBuffers instanceof Set) || ownedTransferBuffers.size > 32)) throw fail('Invalid explicitly owned result transfer set.');
   if (!Number.isFinite(sliceMs) || sliceMs <= 0 || sliceMs > 4) throw fail('Invalid snapshot slice target.');
@@ -122,7 +136,7 @@ export async function* encodeBackgroundSnapshotPages(value, { maxBytes = 64 * 10
     check();
   } finally { iterator.return(); }
 }
-export function createBackgroundSnapshotReceiver({ maxBytes = 64 * 1048576, maxNodes = 4000000, estimatedPeakBytes, allowOwnedBinary = false, allowOwnedWasmModule = false } = {}) {
+export function createBackgroundSnapshotReceiver({ maxBytes = 64 * 1048576, maxNodes = 4000000, estimatedPeakBytes, recoverySteps = false, allowOwnedBinary = false, allowOwnedWasmModule = false } = {}) {
   const limits = { maxBytes, maxNodes, estimatedPeakBytes }; validLimits(limits);
   if (typeof allowOwnedWasmModule !== 'boolean') throw fail('Native module transport requires an explicit boolean capability.');
   const stack = []; let root, hasRoot = false, nodes = 0, dataBytes = 0, sequence = 0, finished = false, reading = false, nativeModules = 0;
@@ -138,7 +152,11 @@ export function createBackgroundSnapshotReceiver({ maxBytes = 64 * 1048576, maxN
   const consume = operation => {
     if (!Array.isArray(operation) || typeof operation[0] !== 'string') throw fail('Invalid snapshot operation.'); const [kind, value, extra] = operation, parent = stack.at(-1);
     if (['literal', 'value', 'object', 'array', 'string', 'binary', 'owned-binary', 'owned-wasm-module'].includes(kind) && (nodes >= maxNodes || stack.length > 48 || parent && !(parent.kind === 'object' && parent.key !== null || parent.kind === 'array' && parent.index < parent.length) || !parent && hasRoot)) throw fail('Snapshot has no bounded writable value slot.');
-    if (kind === 'key' && operation.length === 2 || kind === 'field' && operation.length === 3) {
+    if (kind==='recovery-steps' && operation.length===2 && recoverySteps) {
+      if (stack.length>44) throw fail('Recovery step block exceeds the depth bound.');
+      const steps=unpackRecoverySteps(value), inventory=stepInventory(steps);
+      nodes+=inventory.nodes-1; claim(inventory.bytes,true); attach(steps);
+    } else if (kind === 'key' && operation.length === 2 || kind === 'field' && operation.length === 3) {
       if (parent?.kind !== 'object' || parent.key !== null || typeof value !== 'string' || value.length > TEXT_UNITS || unsafe(value) || Object.hasOwn(parent.value, value)) throw fail('Invalid or repeated snapshot property.'); claim(value.length * 2 + 16); parent.key = value;
       if (kind === 'field') {
         if (!scalar(extra) && !inlineText(extra)) throw fail('Invalid snapshot field.');

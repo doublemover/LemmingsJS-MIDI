@@ -481,6 +481,7 @@
         "js/app/resources/OwnedSourceBankData.js",
         "js/app/resources/OwnedSourceCutPreparation.js",
         "js/app/resources/OwnedStretchCore.js",
+        "js/app/resources/RecoveryStepBlock.js",
         "js/app/resources/ResonatorMorphReference.js",
         "js/app/resources/ResourceBudget.js",
         "js/app/resources/ResourceRetirement.js",
@@ -763,8 +764,8 @@
         "js/util/Range.js",
         "js/util/performanceInstrumentation.js"
       ],
-      "fileCount": 609,
-      "sha256": "8ae274b0698f330bfe8e4b5d2efd7d6001d664d7c06f2b646a67d7b8d4bd876a",
+      "fileCount": 610,
+      "sha256": "a956a144dc85efbf493327a6682391bbbfb30cd4e861f56e3d82233f777b2581",
       "inventoryScope": "first-party-artifact"
     },
     {
@@ -1240,6 +1241,7 @@
         "js/app/resources/OwnedSourceBankComputation.js",
         "js/app/resources/OwnedSourceCutPreparation.js",
         "js/app/resources/OwnedStretchCore.js",
+        "js/app/resources/RecoveryStepBlock.js",
         "js/app/resources/ResonatorMorphReference.js",
         "js/app/resources/ResourceBudget.js",
         "js/app/resources/ResourceRetirement.js",
@@ -1514,6 +1516,7 @@
         "js/midi/native/PropertyChunkTransfer.js",
         "js/midi/native/PropertyClient.js",
         "js/midi/native/PropertyDataCodec.js",
+        "js/midi/project/MidiProjectSnapshot.js",
         "js/midi/protocol/MidiClipFile.js",
         "js/midi/protocol/MidiControllerMutations.js",
         "js/midi/protocol/MidiProtocolLowering.js",
@@ -1556,8 +1559,8 @@
         "js/util/Range.js",
         "js/util/performanceInstrumentation.js"
       ],
-      "fileCount": 643,
-      "sha256": "408fbf2f4baced10c8e36442fde300461f0478ca90b63ee137cf59811c08d9e9",
+      "fileCount": 645,
+      "sha256": "7eec41e961306b2b587bd75c2a280b1ff52158e3d29fa1d7a2cab6542d2e3195",
       "inventoryScope": "first-party-artifact"
     },
     {
@@ -1914,6 +1917,7 @@
         "js/app/resources/OwnedSourceBankComputation.js",
         "js/app/resources/OwnedSourceCutPreparation.js",
         "js/app/resources/OwnedStretchCore.js",
+        "js/app/resources/RecoveryStepBlock.js",
         "js/app/resources/ResonatorMorphReference.js",
         "js/app/resources/ResourceBudget.js",
         "js/app/resources/ResourceRetirement.js",
@@ -2153,6 +2157,7 @@
         "js/midi/content/VocoderBankProfile.js",
         "js/midi/content/WindModel.js",
         "js/midi/content/WorldRegion.js",
+        "js/midi/project/MidiProjectSnapshot.js",
         "js/midi/protocol/MidiClipFile.js",
         "js/midi/protocol/MidiProtocolLowering.js",
         "js/midi/protocol/UmpFlexData.js",
@@ -2194,8 +2199,8 @@
         "js/util/Range.js",
         "js/util/performanceInstrumentation.js"
       ],
-      "fileCount": 621,
-      "sha256": "c01c155c376d7a3c95305f78c54b1ad93576a19b5affafea14729b46b92f6e78",
+      "fileCount": 623,
+      "sha256": "1ffbec6bbbc46f05c09e6c73ed39430ceef63a717012f73548ed379c576dc742",
       "inventoryScope": "first-party-artifact"
     },
     {
@@ -2702,6 +2707,7 @@
         "js/app/resources/OwnedSourceBankComputation.js",
         "js/app/resources/OwnedSourceCutPreparation.js",
         "js/app/resources/OwnedStretchCore.js",
+        "js/app/resources/RecoveryStepBlock.js",
         "js/app/resources/ResonatorMorphReference.js",
         "js/app/resources/ResourceBudget.js",
         "js/app/resources/ResourceRetirement.js",
@@ -2952,6 +2958,7 @@
         "js/midi/native/OrganRotaryPart.js",
         "js/midi/native/OrganRotaryProfileAdapter.js",
         "js/midi/native/PianoProfileAdapter.js",
+        "js/midi/project/MidiProjectSnapshot.js",
         "js/midi/protocol/MidiClipFile.js",
         "js/midi/protocol/MidiProtocolLowering.js",
         "js/midi/protocol/UmpFlexData.js",
@@ -2993,8 +3000,8 @@
         "js/util/Range.js",
         "js/util/performanceInstrumentation.js"
       ],
-      "fileCount": 695,
-      "sha256": "21cb43cd9ef130357cdb03bf4a7e68cb0737202a32c9a234376f1410a7922f7d",
+      "fileCount": 697,
+      "sha256": "27b21d33e35e9e1255acd83418a7cad957035cb9432cc8fcf25ea54e5e9a266b",
       "inventoryScope": "first-party-artifact"
     }
   ]

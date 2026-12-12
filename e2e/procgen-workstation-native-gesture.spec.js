@@ -5,7 +5,7 @@ test('native gesture learning queues one exact physical command and drawer closu
   test.setTimeout(90000);
   await page.addInitScript(()=>{
     const protocol='lemmings-native-midi/v1';
-    window.WebSocket=class extends EventTarget {
+    window.WebSocket=class extends window.EventTarget {
       constructor(){
         super(); this.readyState=1; this.bufferedAmount=0;
         queueMicrotask(()=>this.reply({event:'hello',version:1}));
@@ -13,7 +13,7 @@ test('native gesture learning queues one exact physical command and drawer closu
         window.sendPhysicalCc=value=>this.reply({session:2,event:'ingress',grant:5,firstSequence:++serial,
           offsets:[0,2],words:[0x40b04a00,value],dispatchable:[1],arrivalMonoUs:[12345],sourceTimestampNs:['978654321012345678']});
       }
-      reply(row){ this.dispatchEvent(new MessageEvent('message',{data:JSON.stringify({protocol,...row})})); }
+      reply(row){ this.dispatchEvent(new window.MessageEvent('message',{data:JSON.stringify({protocol,...row})})); }
       send(raw){
         const {action,requestId}=JSON.parse(raw);
         const receipt={event:'receipt',requestId,session:2};

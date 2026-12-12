@@ -26,7 +26,7 @@ export function createBackgroundJobWorkerEndpoint({ postMessage, close, kernel =
         if (request.type !== 'input-start' || !BACKGROUND_JOB_KINDS.includes(request.kind) || request.sequence !== 0 || Object.hasOwn(request, 'input')) throw new Error('Background worker requires a bounded snapshot stream.');
         if (request.requiredIdentity?.activeExecution === 'bound' && !compareIdentity(request.requiredIdentity)) throw new Error('Background worker executes a different immutable build.');
         if (request.limits?.maxBytes > 64 * 1048576) throw new Error('Worker input exceeds the protocol byte ceiling.');
-        receiver = createBackgroundSnapshotReceiver({ ...request.limits, allowOwnedWasmModule: false }); phase = 'receiving'; respond({ type: 'input-ack', sequence: 0 }); return;
+        receiver = createBackgroundSnapshotReceiver({ ...request.limits, recoverySteps:request.kind==='encode-recovery-page', allowOwnedWasmModule: false }); phase = 'receiving'; respond({ type: 'input-ack', sequence: 0 }); return;
       }
       if (phase === 'sending' && request.type === 'output-ack') {
         if (!outputAcknowledgment || request.sequence !== outputAcknowledgment.sequence) throw new Error('Stale background result acknowledgment.');

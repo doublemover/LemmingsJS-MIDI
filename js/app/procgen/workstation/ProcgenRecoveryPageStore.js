@@ -39,7 +39,7 @@ export function createProcgenRecoveryPageStore({ open, jobs, resourceBudget, isC
         // Size large continuation and manifest jobs by this boundary's data.
         // The wire and worker retain their independent hard admission checks.
         if (peak >= 64 * 1048576 && kind !== 'checkpoint') {
-          const inventory = await inspectBackgroundSnapshot(value, { maxBytes, signal, isCurrent: () => !retired && isCurrent(),
+          const inventory = await inspectBackgroundSnapshot(value, { maxBytes, signal, recoverySteps:kind==='project-lanes', isCurrent: () => !retired && isCurrent(),
             yieldTask: async () => {
               check(signal);
               await yieldRecoveryTask({ signal });

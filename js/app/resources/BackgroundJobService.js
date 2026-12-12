@@ -159,7 +159,7 @@ export function createBackgroundJobService({ admission = backgroundWorkerAdmissi
             // Every packet is still individually acknowledged in order. Stop
             // producing after one bounded turn or one full transfer window.
             let pending = [], turnStart = now();
-            for await (const packet of encodeBackgroundSnapshotPages(input, { ...limits, signal: controller.signal, isCurrent, yieldTask: afterWorkerAcknowledgment, now, sliceMs: windowSize > 1 ? 1 : 3,
+            for await (const packet of encodeBackgroundSnapshotPages(input, { ...limits, recoverySteps:kind==='encode-recovery-page', signal: controller.signal, isCurrent, yieldTask: afterWorkerAcknowledgment, now, sliceMs: windowSize > 1 ? 1 : 3,
               onSlice: slice => { packetSliceMs = slice.durationMs; } })) {
               check(); const sequence = packet.sequence; inputTransport.packets++; inputTransport.operations += packet.operations.length; inputTransport.bytes += packet.bytes;
               const ack = send({ type: 'input-page', sequence, packet }, backgroundSnapshotTransfers(packet));

@@ -140,7 +140,7 @@ const createCausalMusicEngine = ({ getGraph, deliver = () => {}, scoreTimeline =
   let cargo = createPhraseCargoObserver(), activity = createActivityWindowObserver(), motifs = createPhysicalMotifObserver(), encounters = createEncounterObserver(), latestPhysicalAnalysis = null;
   let physical = createPhysicalMusicDomain(), rhythmic = createRhythmicResponses(), actionAdmission = createActionVoiceAdmission({ maxPending: Math.max(maxVoices, 4096) });
   const instrumentEpochs = new Map(); let intentPlans = null, preparedRevision = null;
-  const active = new Map(), suppressed = new Map(), byActor = new Map(), seen = new Set(), seenOrder = [], trace = [];
+  const active = new Map(), suppressed = new Map(), byActor = new Map(), actorVoices = new Map(), seen = new Set(), seenOrder = [], trace = [];
   const validControlKinds = kinds => Array.isArray(kinds) && kinds.length <= INSTRUMENT_PHYSICAL_SOURCE_KINDS.length && new Set(kinds).size === kinds.length && kinds.every(kind => INSTRUMENT_PHYSICAL_SOURCE_KINDS.includes(kind));
   const addVoice = (voiceId, record, restoring = false) => {
     if (!Object.hasOwn(record, 'definitionRevision')) record.definitionRevision = instrumentEpochs.get(record.instrument.id) ?? null;
@@ -154,6 +154,9 @@ const createCausalMusicEngine = ({ getGraph, deliver = () => {}, scoreTimeline =
       if (onset.tonalState) { record.basePitchCents = onset.baseCents; record.onsetPitch = onset.pitch; record.tonalState = onset.tonalState; record.rootedSourceEventIds = record.rootedSourceEventIds || onset.sourceEventIds; record.tonalOffset = 0; }
     }
     record.physicalSourceKinds = Object.freeze([...kinds].sort()); active.set(voiceId, record);
+    let voices = actorVoices.get(record.actorId);
+    if (!voices) { voices = new Set(); actorVoices.set(record.actorId,voices); }
+    voices.add(record);
     if (!kinds.length && !record.instrument.actionVoicePolicy?.expressionMappings.length && !record.instrument.contactTravel) return;
     let records = byActor.get(record.actorId);
     if (!records) { records = new Set(); byActor.set(record.actorId, records); } records.add(record);
@@ -240,6 +243,9 @@ const createCausalMusicEngine = ({ getGraph, deliver = () => {}, scoreTimeline =
   };
   const endVoice = (batch, record, fact, reason, output) => {
     active.delete(record.voiceId);
+    const voices = actorVoices.get(record.actorId);
+    voices?.delete(record);
+    if (!voices?.size) actorVoices.delete(record.actorId);
     const records = byActor.get(record.actorId); records?.delete(record); if (!records?.size) byActor.delete(record.actorId);
     const terminal = fact || { actorId: record.actorId, laneId: record.laneId };
     output.push(intentFor(batch, record.plannedRole ? { ...terminal, plannedRole: record.plannedRole, plannedPitch: record.plannedPitch } : terminal, record.instrument, 'end', record.voiceId, reason, record.generation, {}, null, record.definitionRevision));
@@ -383,7 +389,7 @@ const createCausalMusicEngine = ({ getGraph, deliver = () => {}, scoreTimeline =
       travel.observeLifecycle(batch, fact);
       if (fact.kind === 'ActionExited') {
         const entries = actionEntries.get(fact.actorId) || [];
-        for (const record of [...active.values()]) {
+        for (const record of actorVoices.get(fact.actorId) || []) {
           if (record.actorId !== fact.actorId || record.actionInstanceId !== fact.actionInstanceId || record.lifetimeScope && record.lifetimeScope !== 'actionInstance') continue;
           const policy = record.instrument.actionVoicePolicy, nextAction = entries.find(entry => entry.causalSequence > fact.causalSequence && (policy?.beginCondition === 'enter' || entry.policyAdmission && entry.targetMappingId === record.instrument.id)), compatible = policy && nextAction && policy.matchActions.includes(actionVoiceName(nextAction.action)) &&
             (actionVoiceName(nextAction.action) !== actionVoiceName(fact.action) || policy.sameActionReentry === 'legato');
@@ -396,7 +402,7 @@ const createCausalMusicEngine = ({ getGraph, deliver = () => {}, scoreTimeline =
         }
         for (const record of suppressed.values()) if (record.actorId === fact.actorId && record.actionInstanceId === fact.actionInstanceId && (!record.lifetimeScope || record.lifetimeScope === 'actionInstance')) suppressed.delete(record.voiceId);
       }
-      if (fact.kind === 'ActorLaneTransferred') for (const record of [...active.values()]) {
+      if (fact.kind === 'ActorLaneTransferred') for (const record of [...(actorVoices.get(fact.actorId) || [])]) {
         if (record.actorId !== fact.actorId || record.laneId === fact.laneId) continue;
         if (!sourceLaneIncluded(record.instrument, fact.laneId)) { endVoice(batch, record, fact, 'transfer-left-instrument-source-lanes', output); continue; }
         const policy = record.instrument.voiceTransfer || validateVoiceTransferPolicy(), previousLaneId = record.laneId;
@@ -417,13 +423,13 @@ const createCausalMusicEngine = ({ getGraph, deliver = () => {}, scoreTimeline =
       }
       if (fact.kind === 'ActorTerminated') endMatching(batch, record => record.actorId === fact.actorId, fact, fact.terminationReason || 'actor-terminated', output);
       if (fact.kind === 'ContactSpanEnded') endMatching(batch, record => record.lifetimeScope === 'contactSpan' && record.scopeInstanceId === fact.spanId, fact, fact.reason || 'contact-ended', output);
-      if (fact.kind === 'ContactSpanUpdated') for (const record of active.values()) {
+      if (fact.kind === 'ContactSpanUpdated') for (const record of actorVoices.get(fact.actorId) || []) {
         if (record.lifetimeScope === 'contactSpan' && record.scopeInstanceId === fact.spanId && record.actorId === fact.actorId) {
           output.push(intentFor(batch, fact, record.instrument, 'update', record.voiceId, null, batch.generation, {},
             { contactAnchor: Object.freeze({ ...fact.anchor }), surfaceRevision: fact.surfaceRevision, observedTick: fact.observedTick }));
         }
       }
-      if (fact.kind === 'MotionCommitted') for (const record of [...(byActor.get(fact.actorId) || [])]) {
+      if (fact.kind === 'MotionCommitted' && byActor.has(fact.actorId)) for (const record of byActor.get(fact.actorId)) {
         if (record.instrument.contactTravel) {
           if (physicalUpdates >= maxPhysicalUpdatesPerBatch || fact.contactSpanId !== record.scopeInstanceId || motionCounts.get(fact.actorId) > 128) { suppressed.set(record.voiceId, record); endVoice(batch, record, fact, 'contact-travel-budget-or-scope', output); continue; }
           let observed;
@@ -715,7 +721,7 @@ const createCausalMusicEngine = ({ getGraph, deliver = () => {}, scoreTimeline =
         instrumentEpochs: nextEpochs, travel: nextTravel, actionAdmission: nextAdmission, rhythmic: nextRhythmic, physical: nextPhysical, cursor: nextCursor, active: next, suppressed: nextSuppressed });
       const restoredCache = { value: restoredSnapshot, performanceKey: JSON.stringify(nextPerformance) };
       intentPlans = nextPlans; snapshotCache = restoredCache; bodyPreparations = nextBodyPreparations; latestBodyPreparations = null; swarm = nextSwarm; cargo = nextCargo; activity = nextActivity; motifs = nextMotifs; encounters = nextEncounters; latestPhysicalAnalysis = null; tones = nextTones; actionAdmission = nextAdmission; rhythmic = nextRhythmic; physical = nextPhysical; travel = nextTravel;
-      active.clear(); byActor.clear(); suppressed.clear(); for (const [id, record] of next) addVoice(id, record, true);
+      active.clear(); actorVoices.clear(); byActor.clear(); suppressed.clear(); for (const [id, record] of next) addVoice(id, record, true);
       for (const [id, record] of nextSuppressed) suppressed.set(id, record);
       if (value.instrumentEpochs) { instrumentEpochs.clear(); for (const [id, epoch] of Object.entries(value.instrumentEpochs)) instrumentEpochs.set(id, epoch); }
       recoveryRequired = value.recoveryRequired === true;

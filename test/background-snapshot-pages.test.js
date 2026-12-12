@@ -1,3 +1,5 @@
+import { sealMidiProjectSnapshot } from '../js/midi/project/MidiProjectSnapshot.js';
+import { sanitizeProcgenStep } from '../js/app/procgen/workstation/ProcgenWorkstationProject.js';
 import { expect } from 'chai';
 import { encodeBackgroundSnapshotPages, inspectBackgroundSnapshot, createBackgroundSnapshotReceiver, backgroundSnapshotTransfers, BACKGROUND_SNAPSHOT_PACKET_BYTES, BACKGROUND_SNAPSHOT_PACKET_OPERATIONS } from '../js/app/resources/BackgroundSnapshotPages.js';
 import { canonicalDataText } from '../js/core/CanonicalData.js';
@@ -18,6 +20,29 @@ describe('bounded owned background snapshot pages', () => {
     for await (const packet of encodeBackgroundSnapshotPages(input, { ...limits, yieldTask: async () => {} })) receipt = receiver.push(packet);
     expect(measured.canonicalMaxBytes).to.be.at.least(canonical.bytes.length); expect(measured.nodes).to.equal(canonical.nodes);
     expect(measured.retainedEstimateBytes).to.equal(receipt.retainedEstimateBytes); expect(yields).to.be.greaterThan(1); receiver.dispose();
+  });
+  it('charges expanded step blocks and reconstructs independent values without changing the persisted format',async()=>{
+    const input=sealMidiProjectSnapshot(Array.from({length:64},(_,i)=>sanitizeProcgenStep({
+      degree:i%3,chord:i%2?null:{degrees:[0,2,4]},probability:.45
+    })));
+    const standard=await inspectBackgroundSnapshot(input,limits), compact=await inspectBackgroundSnapshot(input,{...limits,recoverySteps:true});
+    expect(compact.retainedEstimateBytes).to.equal(standard.retainedEstimateBytes);
+    expect(compact.nodes).to.equal(standard.nodes);
+    expect(compact.canonicalMaxBytes).to.be.at.least(JSON.stringify(input).length);
+    const packets=[];
+    for await (const packet of encodeBackgroundSnapshotPages(input,{...limits,recoverySteps:true})) packets.push(packet);
+    expect(packets).to.have.length(1); expect(packets[0].operations[0][0]).to.equal('recovery-steps');
+    expect(()=>createBackgroundSnapshotReceiver(limits).push(packets[0])).to.throw();
+    expect(()=>createBackgroundSnapshotReceiver({...limits,recoverySteps:true,maxNodes:compact.nodes-1}).push(packets[0])).to.throw();
+    const receiver=createBackgroundSnapshotReceiver({...limits,recoverySteps:true});
+    expect(receiver.push(packets[0]).retainedEstimateBytes).to.equal(standard.retainedEstimateBytes);
+    const output=receiver.finish(1);
+    expect(output).to.deep.equal(input); output[0].chord.degrees[0]=9;
+    expect(output[6].chord.degrees[0]).to.equal(0);
+    const custom=structuredClone(input); custom[3].condition={kind:'bar',value:'special'};
+    sealMidiProjectSnapshot(custom);
+    const fallback=await roundTrip(custom,{recoverySteps:true});
+    expect(fallback.value).to.deep.equal(custom);
   });
   it('packs scalar fields within the same byte, depth, key and node limits', async () => {
     const input = { index:0, signed:-0, value:1.25, enabled:false, nullable:null, absent:undefined, text:'short', units:['px',''] };
