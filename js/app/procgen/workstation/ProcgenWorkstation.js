@@ -881,7 +881,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
   };
   const ensureMasterCapture = () => {
     if (disposed || !resourceBudget || !legacy.local.audio) throw new Error('Browser master capture is unavailable.');
-    return masterCapture ||= createMasterCaptureView({ document, window, preview: legacy.local.audio, resourceBudget, onHarvest: source => handlers.harvestSoundSeed(source), onStatus: status });
+    return masterCapture ||= createMasterCaptureView({ document, window, preview: legacy.local.audio, resourceBudget, onCaptureState: refreshSceneCue, onHarvest: source => handlers.harvestSoundSeed(source), onStatus: status });
   };
   const takeAudio = takeId => {
     if (!takeId || !masterCapture) return null;
@@ -2276,6 +2276,10 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     return result || Object.freeze({ status: 'canceled' });
   };
   function refreshSceneCue() { if (disposed) return; try { sceneBrowser?.refresh(); view?.sceneCue?.(sceneLoader?.state(), project.procgen.sceneOrigin?.manifest || null, stageSession?.active()); } catch { /* Cue display cannot own a performance mutation. */ } }
+  const stopScenePreview = () => {
+    if (!sceneLoader) return;
+    void sceneLoader.stopPreview().catch(error => status('Rehearsal release failed. ' + error.message));
+  };
   const sceneBaseIdentity = () => {
     if (disposed || !runtime()?.world || worldBusy || pendingHistory || physicalAuthoringAbort || causalTake || causalTakeStart || causalTakeStop || state.recording || masterCapture?.state?.().capture?.unresolvedOwnership || ['preparing', 'recording', 'stopping'].includes(masterCapture?.state?.().capture?.state)) throw new Error('Finish active world, history and recording operations before preparing a scene.');
     const audio = legacy.local.getState(), world = runtime().world, clock = transport.getState();
@@ -3286,7 +3290,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     historyState: () => Object.freeze({ undo: undo.length, redo: redo.length,
       retainedBytes: retainedHistoryBytes(), physical: physicalHistory.diagnostics(), byteLimit: historyBytesLimit, dropped: historyDropped }),
     stopOutput({ preservePosition = false } = {}) {
-      nativeGestures?.disarm('Output stopped.');
+      nativeGestures?.disarm('Output stopped.'); stopScenePreview();
       soundSeedLab?.suspend(); shapeFoundry?.suspend(); physicalFeedback?.disarm();
       if (preservePosition) transport.pause(); else transport.stop();
       pendingResume = false;
@@ -3301,7 +3305,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     }),
     stageExit: safe(async () => { const result = await stageSession?.exit(); legacy.refreshShortcutHints?.(); return result; }), stageGo: safe(() => stageSession?.go()),
     stagePlay: () => play(), stagePause() { transport.pause(); },
-    panicOutput() { nativeGestures?.disarm('Panic'); stopPhysicalAudition(); if (simulationWorkbench?.state().output !== undefined && simulationWorkbench.state().output !== 'off') void simulationWorkbench.close({ urgent: true }).then(() => status('Independent worker execution and output closure confirmed.'), error => status('Independent worker Panic: ' + error.message)); else if (nativeSimulationWorkbench) { const receipt = nativeSimulationWorkbench.dispose(); receipt.completion.then(() => { if (receipt.outcome !== 'complete') status('Native worker device cleanup remains unconfirmed.'); }); } midiConnectSerial++; soundSeedLab?.suspend(); shapeFoundry?.suspend(); physicalFeedback?.disarm(); ports.panic(); physicalPlayback?.stop(); physicalPlayback?.setEffectBypass?.('panic'); status('Owned output Panic requested; native device closure is reported separately.'); },
+    panicOutput() { nativeGestures?.disarm('Panic'); stopPhysicalAudition(); stopScenePreview(); if (simulationWorkbench?.state().output !== undefined && simulationWorkbench.state().output !== 'off') void simulationWorkbench.close({ urgent: true }).then(() => status('Independent worker execution and output closure confirmed.'), error => status('Independent worker Panic: ' + error.message)); else if (nativeSimulationWorkbench) { const receipt = nativeSimulationWorkbench.dispose(); receipt.completion.then(() => { if (receipt.outcome !== 'complete') status('Native worker device cleanup remains unconfirmed.'); }); } midiConnectSerial++; soundSeedLab?.suspend(); shapeFoundry?.suspend(); physicalFeedback?.disarm(); ports.panic(); physicalPlayback?.stop(); physicalPlayback?.setEffectBypass?.('panic'); status('Owned output Panic requested; native device closure is reported separately.'); },
     lessonFromHelp: safe(async id => {
       const generation = documentGeneration;
       await openPerformanceScenes({ showBrowser: false });
@@ -3716,7 +3720,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
   const unsubscribeOutputState = legacy.local.subscribe?.(state => {
     if (disposed) return; const current = state || legacy.local.getState(), next = outputRouteKey(current), midiActivation = current.selectedBackend === 'midi' && current.enabled === true, rearmDefault = midiActivation && !observedMidiActivation;
     observedMidiActivation = midiActivation;
-    if (next !== observedOutputRoute) { observedOutputRoute = next; syncPorts({ rearmDefault }); }
+    if (next !== observedOutputRoute) { observedOutputRoute = next; syncPorts({ rearmDefault }); refreshSceneCue(); }
     view?.refreshOperational?.();
     const expressionOutput = expressionOutputKey(current);
     if (expressionOutput !== observedExpressionOutput) { observedExpressionOutput = expressionOutput; view?.renderInspector?.(); }
@@ -3726,7 +3730,9 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     const suspended = ['page-suspended', 'page-frozen', 'bfcache-revalidation'].includes(reason);
     handlers.stopOutput({ preservePosition: suspended }); state.recording = false; state.thru = false; ports.configure({ recording: false, thru: false });
     view?.recording?.(false, recordingViewState(ports.getState()));
-    await stopCausalTake({ reason: reason === 'audio-runtime-change' ? 'audio-runtime-change' : 'cross-tab-performance-stop' });
+    // Returning to the same output after takeover must not revive a prior GO.
+    await Promise.all([sceneLoader?.cancel(),
+      stopCausalTake({ reason: reason === 'audio-runtime-change' ? 'audio-runtime-change' : 'cross-tab-performance-stop' })]);
     if (ports.getState().lastCleanup?.uncertain) throw new Error('Owned MIDI release is unconfirmed; performance takeover remains blocked.');
   });
   if (typeof unregisterPerformanceStop === 'function') listeners.push(unregisterPerformanceStop);
@@ -3756,7 +3762,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     if (exportPicker) cancelExportPicker();
     physicalAuthoringAbort?.abort(); physicalAuthoringView?.suspend(); acousticFieldEditor?.suspend(); physicalMappingsView?.suspend(); quarryEchoView?.suspend(); crossExcitationView?.suspend(); travelColorationView?.suspend(); spectralFreezeView?.suspend(); sympatheticMapView?.suspend(); rectangularMembraneView?.suspend(); physicalJunctionView?.suspend();
     soundSeedLab?.suspend(); shapeFoundry?.suspend();
-    stopPhysicalAudition();
+    stopPhysicalAudition(); stopScenePreview();
     void masterCapture?.suspend();
     causalAudioRender?.suspend();
     invalidateInspection(); causalWorkbenchSourceSerial++;

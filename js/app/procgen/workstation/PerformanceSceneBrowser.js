@@ -96,7 +96,15 @@ export function createPerformanceSceneBrowser({ document, window, registry, load
   const rehearse = button(actions, 'Rehearse locally', run(() => loader.rehearse())); rehearse.disabled = true; rehearse.title = 'Enable browser audio and select a Prelisten route first. This creates a new private physical phrase, not a recording of CURRENT.';
   const stationRehearsal = button(actions, 'Rehearse with private work stations', run(() => loader.rehearse({ authoredStations: true }))); stationRehearsal.hidden = true; stationRehearsal.title = 'Explicitly arms one-shot skill stations only in the private rehearsal copy. CURRENT and NEXT feedback state is unchanged.';
   const learn = typeof onLesson === 'function' ? button(actions, 'Learn this physical cause', run(async () => { const scene = selectedManifest; if (!scene || !canTeachScene(scene)) return; await loader.cancel(); if (selectedManifest !== scene) return; if (dialog.open) dialog.close(); await onLesson(scene); })) : null;
-  const stopRehearsal = button(actions, 'Stop rehearsal', () => { void loader.stopPreview().catch(error => say(error.message)); });
+  const stopRehearsal = button(actions, 'Stop rehearsal', async () => {
+    const revision = selectionRevision, owner = dialogOwner;
+    try {
+      await loader.stopPreview();
+      if (disposed || owner !== dialogOwner || revision !== selectionRevision || !dialog.open) return;
+      const selected = rows.querySelector('[aria-selected="true"]');
+      selected?.focus({ preventScroll: true });
+    } catch (error) { if (owner === dialogOwner && revision === selectionRevision) say(error.message); }
+  });
   button(actions, 'Cancel preparation', () => { selectionRevision++; status.textContent = ''; assemblyController?.abort(new Error('Scene assembly canceled.')); void loader.cancel().catch(error => say(error.message)); });
   button(actions, 'Open saved takes', run(async () => { await loader.cancel(); if (dialog.open) dialog.close(); await onSavedTakes(); }));
   const close = async () => { const target = opener; selectionRevision++; assemblyController?.abort(new Error('The scene browser closed.')); dialogOwner = null; if (dialog.open) dialog.close(); if (keepPreparedOnClose() && loader.state().canApply) await loader.stopPreview(); else await loader.cancel(); if (!dialogOwner && !disposed) target?.focus?.(); };
@@ -116,8 +124,11 @@ export function createPerformanceSceneBrowser({ document, window, registry, load
     rehearse.disabled = busy || !selectedManifest || !state.previewAvailable || !state.canApply || !!state.preview; stationRehearsal.hidden = !inspectSceneStationRehearsal(selectedManifest).available; stationRehearsal.disabled = rehearse.disabled || stationRehearsal.hidden; stopRehearsal.disabled = !state.preview;
     if (!selectedManifest) return;
     if (state.error) status.textContent = state.error.message;
+    else if (state.stoppingPreview) status.textContent = 'Stopping private rehearsal. Waiting for audio release.';
     else if (state.pending || ['world-source', 'world-assets', 'world-geometry', 'sound-assets', 'sound-compile', 'resource-admission'].includes(state.phase)) status.textContent = 'Preparing: ' + state.phase + '. Live world retained.';
     else if (state.preview) status.textContent = state.preview.state === 'preparing' ? 'Rehearsal: capturing a bounded checkpoint, simulating a private world and rendering its observed intents. CURRENT and NEXT stay unchanged.' : (state.preview.playing ? 'Playing private rehearsal' : 'Rehearsal ended') + ' · ' + state.preview.ticks + ' observed ticks · ' + (state.preview.cueIncludedInMasterCapture ? 'live output; included in master capture.' : 'separate-device cue; excluded from master capture.') + ' Stop rehearsal releases its prepared preview.';
+    else if (state.phase === 'retiring') status.textContent = 'Releasing the prepared score.';
+    else if (state.phase === 'idle' && status.textContent === 'Releasing the prepared score.') status.textContent = 'Preparation cleared. Prepare fresh to try again.';
     else if (state.prepared && !state.canApply) status.textContent = state.phase === 'committing' ? 'Loading the reviewed score.' : 'The source or output changed. Prepare this score again.';
     else if (state.prepared) status.textContent = 'Ready: replaces world, sound and physical mappings; transport will be paused. Local audio and recording are not enabled by the scene.';
     if (state.preview?.renderRate && state.preview.renderRate !== state.preview.outputRate)

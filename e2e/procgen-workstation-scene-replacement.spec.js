@@ -56,7 +56,10 @@ test('native private Prelisten retains its owner during replacement review until
   expect(rates.outputRate).toBeGreaterThan(0);
   expect(rates.renderRate).toBe([44100, 48000, 96000].includes(rates.outputRate) ? rates.outputRate : 48000);
   await dialog.getByRole('button', { name: 'Load fresh · stopped replacement', exact: true }).click(); await expect(review(page)).toContainText('Stop preview'); await expect(review(page).getByRole('button', { name: /^(?:Discard changes and replace|Replace project)$/ })).toBeDisabled(); await expect(review(page).getByRole('button', { name: 'Save project, then replace', exact: true })).toBeHidden(); await review(page).getByRole('button', { name: 'Cancel replacement', exact: true }).click(); const retained = await unchanged(page); expect(retained.world && retained.project).toBe(true);
-  await dialog.getByRole('button', { name: 'Stop rehearsal', exact: true }).click(); await expect.poll(() => page.evaluate(() => window.__PROCGEN_STUDIO__.getScenePreparationState()?.preview)).toBeNull(); await dialog.getByRole('button', { name: 'Load fresh · stopped replacement', exact: true }).click(); await discard(page); await expect.poll(() => page.evaluate(() => window.__PROCGEN_STUDIO__.getProject().procgen.sceneOrigin?.manifest.title)).toBe('One Foot, One Sound'); await info.attach('native-scene-prelisten-review', { body: JSON.stringify(retained), contentType: 'application/json' });
+  await dialog.getByRole('button', { name: 'Stop rehearsal', exact: true }).click();
+  await expect(dialog.getByRole('listbox', { name: 'Scene versions' }).getByRole('option', { selected: true })).toBeFocused();
+  await expect(dialog.getByRole('searchbox')).toHaveValue('One Foot, One Sound');
+  await expect.poll(() => page.evaluate(() => window.__PROCGEN_STUDIO__.getScenePreparationState()?.preview)).toBeNull(); await dialog.getByRole('button', { name: 'Load fresh · stopped replacement', exact: true }).click(); await discard(page); await expect.poll(() => page.evaluate(() => window.__PROCGEN_STUDIO__.getProject().procgen.sceneOrigin?.manifest.title)).toBe('One Foot, One Sound'); await info.attach('native-scene-prelisten-review', { body: JSON.stringify(retained), contentType: 'application/json' });
 });
 
 
@@ -265,5 +268,69 @@ test('physical help resolves every example to an installed lesson without starti
   const retained = await unchanged(page);
   expect(retained.world && retained.project).toBe(true);
   expect(retained.document).toEqual(retained.original);
+  expect(await page.evaluate(() => window.__PROCGEN_STUDIO__.getPlaybackState().enabled)).toBe(false);
+});
+
+test('Stage withdraws GO during master capture and retires private rehearsal before desktop takeover @boundary', async ({ page, context }) => {
+  test.setTimeout(210000);
+  await ready(page);
+  const second = await context.newPage();
+  await ready(second);
+  await page.bringToFront();
+  await page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.openPrelistenMonitor());
+  const monitor = page.getByRole('region', { name: 'PRELISTEN monitor', exact: true });
+  await monitor.getByRole('button', { name: 'Enable prelisten audio', exact: true }).click();
+  await monitor.getByRole('button', { name: 'Rehearsal on live output', exact: true }).click();
+  await expect(monitor.getByLabel('Prelisten route')).toContainText('ready');
+  await source(page);
+  await page.getByRole('button', { name: 'Stage mode', exact: true }).press('Enter');
+  const strip = page.locator('.studio-scene-cue'), go = strip.getByRole('button', { name: 'GO · stop and load' });
+  const dialog = page.getByRole('dialog', { name: 'Playable physical scores' });
+  const select = async () => {
+    await strip.getByRole('button', { name: 'Choose NEXT' }).press('Enter');
+    await dialog.getByRole('searchbox').fill('One Foot, One Sound');
+    await dialog.getByRole('option', { name: /One Foot, One Sound/ }).first().press('Enter');
+    await dialog.getByRole('button', { name: 'Prepare fresh', exact: true }).press('Enter');
+    await expect(dialog.getByRole('button', { name: 'Rehearse locally', exact: true })).toBeEnabled({ timeout: 60000 });
+  };
+  await select(); await page.keyboard.press('Escape'); await expect(go).toBeEnabled();
+  await page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.openMasterCapture());
+  const capture = page.getByRole('dialog', { name: 'Record browser master', exact: true });
+  await capture.getByLabel('Maximum audio capture duration').selectOption('30');
+  await capture.getByRole('button', { name: 'Start master capture', exact: true }).click();
+  await expect(capture.getByRole('status')).toContainText('recording');
+  await expect(go).toBeDisabled();
+  expect(await page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.stageGo())).toBe(false);
+  await capture.getByRole('button', { name: 'Stop capture', exact: true }).click();
+  await expect(capture.getByRole('status')).toHaveText(/^(ready|partial) ·/);
+  await capture.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(go).toBeEnabled();
+  await select();
+  const scene = () => page.evaluate(() => window.__PROCGEN_STUDIO__.getScenePreparationState());
+  const play = async () => {
+    await dialog.getByRole('button', { name: 'Rehearse locally', exact: true }).press('Enter');
+    await expect.poll(async () => {
+      const snapshot = await scene();
+      if (snapshot.error) throw new Error(snapshot.error.message);
+      return snapshot.preview?.state;
+    }, { timeout: 60000 }).toBe('isolated-local');
+  };
+  await play();
+  await dialog.getByRole('group', { name: 'Output safety' }).getByRole('button', { name: 'Panic' }).press('Enter');
+  await expect.poll(scene).toMatchObject({ preview: null, stoppingPreview: false });
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  const stageMonitor = strip.locator('.studio-stage-monitor');
+  if (!await stageMonitor.evaluate(node => node.open)) await stageMonitor.locator('summary').press('Enter');
+  await expect(monitor.getByLabel('Prelisten route')).toContainText('requires-revalidation');
+  await monitor.getByRole('button', { name: 'Rehearsal on live output', exact: true }).press('Enter');
+  await expect(monitor.getByLabel('Prelisten route')).toContainText('ready');
+  await select(); await play();
+  const take = second.locator('#procgenListen');
+  await expect(take).toHaveText('Take over browser output'); await take.click();
+  await expect.poll(() => second.evaluate(() => window.__PROCGEN_STUDIO__.getPlaybackState().enabled)).toBe(true);
+  expect(await scene()).toMatchObject({ preview: null, prepared: null, selection: null, canApply: false });
+  await expect(go).toBeDisabled();
+  expect(await unchanged(page)).toMatchObject({ world: true, project: true });
   expect(await page.evaluate(() => window.__PROCGEN_STUDIO__.getPlaybackState().enabled)).toBe(false);
 });

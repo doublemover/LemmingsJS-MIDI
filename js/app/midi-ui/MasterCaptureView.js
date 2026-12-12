@@ -2,7 +2,7 @@ import { createOwnedMasterCapture } from './OwnedMasterCapture.js';
 import { requestExportFileHandle, deliverArtifactToFileHandle } from '../export/ExportArtifact.js';
 import { createProcgenRetirementScope } from '../procgen/ProcgenRetirement.js';
 
-export function createMasterCaptureView({ document, window, preview, resourceBudget, onHarvest = null, onStatus = () => {} } = {}) {
+export function createMasterCaptureView({ document, window, preview, resourceBudget, onHarvest = null, onCaptureState = () => {}, onStatus = () => {} } = {}) {
   const listeners = [], retirement = createProcgenRetirementScope();
   let disposed = false, delivery = null, picker = false, deliveryReceipt = null, owner;
   const node = (tag, text) => { const element = document.createElement(tag); if (text != null) element.textContent = text; return element; };
@@ -63,7 +63,14 @@ export function createMasterCaptureView({ document, window, preview, resourceBud
       snapshot.state === 'preparing' ? 'Preparing bounded storage and the local capture processor…' : 'Start does not enable audio or open any MIDI device.');
     if (artifact?.retained && typeof window.showSaveFilePicker !== 'function') deliveryStatus.textContent = 'This browser does not provide streaming file saves. Keep this page open; exporting a full recording requires that capability.';
   };
-  owner = createOwnedMasterCapture({ preview, resourceBudget, AudioWorkletNodeType: window.AudioWorkletNode, onChange: render });
+  let lastCaptureState;
+  owner = createOwnedMasterCapture({ preview, resourceBudget, AudioWorkletNodeType: window.AudioWorkletNode,
+    onChange(snapshot) {
+      render();
+      if (disposed || lastCaptureState === snapshot.state) return;
+      lastCaptureState = snapshot.state;
+      onCaptureState(snapshot.state);
+    } });
   const unhook = preview.subscribe?.(render);
   listen(dialog, 'cancel', event => { event.preventDefault(); closeDialog(); });
   dialog.append(title, description, memory, duration, status, details, deliveryStatus, actions); document.body.append(dialog);
