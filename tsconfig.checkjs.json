@@ -81,6 +81,10 @@
     "js/app/resources/ResourceRetirement.js",
     "js/app/resources/OwnedResourceReservation.js",
     "js/app/resources/OwnedResourceReservationContracts.d.ts",
+    "js/app/procgen/workstation/SinkAdmissionContracts.d.ts",
+    "js/app/procgen/workstation/SinkAdmissionRegistry.js",
+    "js/app/procgen/workstation/CausalSinkAdmissions.js",
+    "js/app/procgen/workstation/DeferredNativeMidi.js",
     "js/app/procgen/workstation/SceneCatalogStorage.js"
   ]
 }

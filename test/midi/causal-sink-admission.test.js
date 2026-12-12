@@ -40,6 +40,27 @@ describe('canonical physical sink admission ownership', () => {
     expect(f.receipts.map(row => [row.receiptVersion, row.ackState])).to.deep.equal([[1, 'scheduled'], [2, 'driver-submitted']]);
     expect(f.receipts[1]).not.to.have.property('appliedFrame'); f.dispatcher.dispose();
   });
+  for (const status of ['accepted', 'rejected']) it('removes a settled ' + status + ' request before its observer reenters', async () => {
+    const j = job(); let f, cancellations = 0, pending;
+    f = fixture({ begin: () => ({ status: 'deferred', completion: j.completion, cancel() { cancellations++; return true; } }),
+      onReceipt(receipt) {
+        if (receipt.receiptVersion !== 2) return;
+        pending = f.dispatcher.diagnostics().admissions.pending.length;
+        f.dispatcher.dispose();
+      } });
+    f.dispatch(); j.resolve({ status }); await turn();
+    expect(pending).to.equal(0);
+    expect(cancellations).to.equal(0);
+    expect(f.receipts.map(row => row.status)).to.deep.equal(['deferred', status]);
+  });
+  it('holds capacity when the cancellation command was accepted but retirement was unconfirmed', async () => {
+    const j = job(), f = fixture({ maxPendingAdmissions: 1, begin: () => ({ status: 'deferred', completion: j.completion,
+      cancel: () => ({ status: 'accepted', completion: Promise.resolve({ outcome: 'unknown' }) }) }) });
+    f.dispatch(); f.retire('route'); await turn();
+    expect(f.dispatcher.diagnostics().admissions.pending[0]).to.include({ cancelled: true, cancellationUnconfirmed: true });
+    j.resolve({ status: 'accepted' }); await turn();
+    expect(f.receipts.at(-1).status).to.equal('rejected'); f.dispatcher.dispose();
+  });
   it('keeps deferred work outside accepted state and publishes only matching completion', async () => {
     const j = job(), f = fixture({ begin: () => ({ status: 'deferred', completion: j.completion, cancel: () => true }) });
     const [initial] = f.dispatch(); expect(initial.status).to.equal('deferred'); expect(f.dispatcher.diagnostics().admissions.pending).to.have.length(1);

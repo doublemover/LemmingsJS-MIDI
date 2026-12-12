@@ -18,20 +18,28 @@ export function createCausalSinkAdmissions({ maxPending = 128, capacity = 4096, 
   const advance = (entry, update, changes) => {
     const previousAdmissionStatus = entry.admission.status;
     const admission = registry.advance(entry.admission, update);
-    return admission ? seal(entry, admission, { ...changes, previousAdmissionStatus }) : null;
+    if (!admission) return null;
+    // A receipt observer may synchronously dispose or re-enter the dispatcher.
+    // Retire a settled request before notifying it. Canceled requests instead
+    // keep their slot until their native cancellation is confirmed.
+    if (previousAdmissionStatus === 'deferred' && !entry.cancelled) pending.delete(admission.receiptId);
+    return seal(entry, admission, { ...changes, previousAdmissionStatus });
   };
   const cancel = (entry, reason) => {
     if (entry.cancelled) return; entry.cancelled = true; entry.acknowledgements.length = 0;
-    let finishCancellation; entry.cancellation = new Promise(resolve => { finishCancellation = resolve; });
+    /** @type {() => void} */
+    let finishCancellation;
+    entry.cancellation = new Promise(resolve => { finishCancellation = () => resolve(undefined); });
     advance(entry, { expectedVersion: entry.admission.receiptVersion, status: 'rejected', reason }, { status: 'rejected', stage: 'none', reason });
     try {
       const result = entry.cancel(reason);
       Promise.resolve(result?.completion ?? result).then(value => {
-        if (confirmed(result) || confirmed(value)) pending.delete(entry.admission.receiptId);
+        if (result?.completion ? confirmed(value) : confirmed(result) || confirmed(value)) pending.delete(entry.admission.receiptId);
         else entry.cancellationUnconfirmed = true;
       }, () => { entry.cancellationUnconfirmed = true; }).catch(() => { entry.cancellationUnconfirmed = true; }).then(finishCancellation, finishCancellation);
     } catch { entry.cancellationUnconfirmed = true; finishCancellation(); }
   };
+  /** @param {string | null} reason @param {(template: Readonly<Record<string, unknown>>) => boolean} predicate */
   const sweep = (reason = null, predicate = () => true) => {
     for (const entry of pending.values()) if (predicate(entry.template) && (reason || !current(entry))) cancel(entry, reason || 'admission-context-retired');
   };
@@ -63,7 +71,6 @@ export function createCausalSinkAdmissions({ maxPending = 128, capacity = 4096, 
           ...(next.acknowledgedTime == null ? {} : { acknowledgedTime: next.acknowledgedTime, acknowledgementTimeDomain: next.acknowledgementTimeDomain }) },
         { status: next.status, stage: status === 'accepted' ? next.stage || 'scheduled' : 'none', reason: next.reason || null });
         if (!changed) { cancel(entry, 'invalid-deferred-admission'); return; }
-        pending.delete(admission.receiptId);
         for (const acknowledgement of entry.acknowledgements.splice(0)) acknowledgeCurrent(entry.receipt, acknowledgement);
       }, () => { if (!entry.cancelled) cancel(entry, 'deferred-sink-exception'); }).catch(() => { if (!entry.cancelled) cancel(entry, 'deferred-sink-exception'); });
     }

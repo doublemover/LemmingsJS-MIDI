@@ -33,6 +33,16 @@ describe('immutable sink admission transitions', () => {
     expect(registry.advance(applied, { expectedVersion: 3, acknowledgedTime: 123 })).to.equal(null);
     expect(registry.snapshot().history.map(row => row.sequence)).to.deep.equal([1, 2, 3]);
   });
+  it('rejects coerced acknowledgement states, unattached units and rewritten applied frames', () => {
+    const registry = createSinkAdmissionRegistry();
+    expect(registry.open(identity, { status: 'accepted', ackState: ['applied'] }).status).to.equal('rejected');
+    const a = registry.open(identity, { status: 'accepted' });
+    expect(registry.advance(a, { expectedVersion: 1, ackState: ['applied'] })).to.equal(null);
+    expect(registry.advance(a, { expectedVersion: 1, acknowledgementTimeDomain: 'ms' })).to.equal(null);
+    const b = registry.advance(a, { expectedVersion: 1, ackState: 'applied', appliedFrame: 123 });
+    expect(registry.advance(b, { expectedVersion: 2, ackState: 'receiver-observed', appliedFrame: 122 })).to.equal(null);
+    expect(registry.advance(b, { expectedVersion: 2, ackState: 'receiver-observed' }).appliedFrame).to.equal(123);
+  });
   it('bounds retained history without evicting unresolved admissions', () => {
     const registry = createSinkAdmissionRegistry({ capacity: 2, historyLimit: 2 });
     const a = registry.open(identity, { status: 'deferred' }), b = registry.open({ ...identity, sinkId: 'midi' }, { status: 'deferred' });
