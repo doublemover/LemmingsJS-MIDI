@@ -4,6 +4,7 @@
   // Browser-side imports in Playwright evaluations resolve from the web root.
   "paths": {
     "/js/*": ["./js/*"],
+    "/scripts/*": ["./scripts/*"],
     "/test/*": ["./test/*"],
     "/e2e/*": ["./e2e/*"]
   },
