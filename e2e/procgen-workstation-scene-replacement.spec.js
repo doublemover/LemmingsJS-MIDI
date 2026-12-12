@@ -350,3 +350,61 @@ test('Stage withdraws GO during master capture and retires private rehearsal bef
   expect(await unchanged(page)).toMatchObject({ world: true, project: true });
   expect(await page.evaluate(() => window.__PROCGEN_STUDIO__.getPlaybackState().enabled)).toBe(false);
 });
+
+test('both physical lanes reach the wind, bow and brush processors at desktop rate @boundary', async ({ page }, info) => {
+  test.setTimeout(210000);
+  await ready(page);
+  await page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.configureAudioRuntime({ preferredSampleRate: 48000 }));
+  await page.locator('#procgenListen').click();
+  await expect.poll(() => page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.audioRuntimeState().observation.actualSampleRate)).toBe(48000);
+  const evidence = [];
+  for (const [title, engineId] of [['Breathing Stairwell', 'worklet-wind'], ['Bow Orchard', 'worklet-friction'], ['Held brush', 'worklet-friction']]) {
+    await command(page, 'Scenes');
+    const dialog = page.getByRole('dialog', { name: 'Playable physical scores' });
+    await dialog.getByRole('searchbox').fill(title);
+    await dialog.getByRole('option', { name: new RegExp(title) }).first().press('Enter');
+    await dialog.getByRole('button', { name: 'Prepare fresh', exact: true }).press('Enter');
+    await expect.poll(() => page.evaluate(() => {
+      const state = window.__PROCGEN_STUDIO__.getScenePreparationState();
+      if (state.error) throw new Error(state.error.message);
+      return state.canApply;
+    }), { timeout: 60000 }).toBe(true);
+    await dialog.getByRole('button', { name: 'Load fresh · stopped replacement' }).press('Enter');
+    await discard(page);
+    await expect.poll(() => page.evaluate(() => window.__PROCGEN_STUDIO__.getProject().procgen.sceneOrigin?.manifest.title)).toContain(title);
+    if (await dialog.isVisible()) await dialog.getByRole('button', { name: 'Close', exact: true }).press('Enter');
+    await page.evaluate(() => {
+      const studio = window.__PROCGEN_STUDIO__;
+      if (studio.handlers.audioRuntimeState().workloadProfile !== 'duet') {
+        const receipt = studio.handlers.configureAudioWorkload('duet');
+        if (receipt.status !== 'applied') throw new Error(JSON.stringify(receipt));
+      }
+      // The first falling tick starts the audio timeline. Do not pause
+      // just the simulation while the sound clock continues to advance.
+      studio.play();
+    });
+    const read = () => page.evaluate(engine => {
+      const status = window.__PROCGEN_STUDIO__.getPhysicalOutputDiagnostics({ requestSourceDiagnostics: true, includeSourceTraces: true });
+      if (status.instruments.failures.length) throw new Error(JSON.stringify(status.instruments.failures));
+      return status.sourceRender.renderers.filter(row => row.assignedLanes && row.diagnostics.engineId === engine)
+        .map(({ diagnostics }) => ({ ready: diagnostics.readiness, applied: diagnostics.counters.applied, faults: diagnostics.counters.faults,
+          voices: [...new Set(diagnostics.traces.filter(row => row.stage === 'render-kernel-applied' && row.voiceId).map(row => row.voiceId))] }));
+    }, engineId);
+    await expect.poll(async () => (await read()).map(row => row.ready)).toEqual(['ready', 'ready']);
+    try { await expect.poll(async () => (await read()).map(row => row.applied > 1 && row.voices.length > 0), { timeout: 12000 }).toEqual([true, true]); }
+    catch (error) {
+      const detail = await page.evaluate(() => {
+        const studio = window.__PROCGEN_STUDIO__, status = studio.getPhysicalOutputDiagnostics({ requestSourceDiagnostics: true, includeSourceTraces: true });
+        return { budget: studio.handlers.audioRuntimeState().workloadProfile, reasons: status.dispatch.receipts.filter(r => r.status === 'rejected').slice(0, 5).map(r => [r.intentId,r.reason]), clock: status.clock, tick: window.__PROCGEN_LANES__.world.tickIndex,
+          children: status.sourceRender.renderers.filter(row => row.assignedLanes).map(({ diagnostics }) => [diagnostics.engineId, diagnostics.counters, diagnostics.traces.slice(0, 2)]) };
+      });
+      throw new Error(title + JSON.stringify(detail) + error.message);
+    }
+    const lanes = await read();
+    expect(lanes.map(row => row.faults)).toEqual([0, 0]);
+    expect(lanes[0].voices[0]).not.toEqual(lanes[1].voices[0]);
+    evidence.push({ title, engineId, lanes });
+    await page.evaluate(() => { window.__PROCGEN_STUDIO__.transport.pause(); window.__PROCGEN_LANES__.pause(); });
+  }
+  await info.attach('owned-gesture-receipts', { body: JSON.stringify(evidence), contentType: 'application/json' });
+});
