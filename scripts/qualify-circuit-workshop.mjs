@@ -4,6 +4,10 @@ import { ProcgenLaneWorld } from '../js/app/procgen/ProcgenLaneWorld.js';
 import { LemmingStateType } from '../js/lemmings/LemmingStateType.js';
 import { createCausalMusicEngine } from '../js/app/procgen/workstation/CausalMusicEngine.js';
 import assert from 'node:assert/strict';
+import { computeOwnedSourceBank } from '../js/app/resources/OwnedSourceBankComputation.js';
+import { OwnedSampleKernel } from '../js/app/midi-ui/worklet/OwnedSampleProcessor.js';
+import { BEGIN, CANCEL, CANCELLED, REJECTED, APPLIED, RECEIPT_WIDTH } from '../js/app/midi-ui/worklet/OwnedSineProcessor.js';
+import { SAMPLE_LAYOUT } from '../js/app/midi-ui/OwnedSourceLayout.js';
 import { writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
@@ -24,7 +28,7 @@ import { measureSoundRender } from '../js/midi/qualification/SoundRenderAnalysis
 
 const options = {};
 for (const arg of process.argv.slice(2)) {
-  const found = /^--(name|out)=(.+)$/.exec(arg);
+  const found = /^--(name|out|scope)=(.+)$/.exec(arg);
   if (!found || options[found[1]]) throw new Error('Use --name and --out.');
   options[found[1]] = found[2];
 }
@@ -77,7 +81,53 @@ async function workContacts() {
     return { intents, digest: await hashData(intents), starts: starts.length };
   } finally { world.dispose(); engine.dispose(); }
 }
-const contacts = await workContacts();
+if (options.scope && options.scope !== 'ownership') throw new Error('The only reduced scope is ownership.');
+const contacts = options.scope ? null : await workContacts();
+const bank = await computeOwnedSourceBank('sample-read-v1', { yieldControl });
+function checkOwnership(plan, pcm) {
+  const kernel = new OwnedSampleKernel(sampleRate, pcm, plan.patch, plan.renderVoices, bank);
+  const events = plan.events.filter(event => event.kind === 'begin');
+  assert.equal(events.length, 4);
+  const commands = events.map(({ voice, values }, i) => {
+    const packet = new Float64Array(SAMPLE_LAYOUT.width);
+    Object.assign(packet, values);
+    packet[0] = i === 3 ? 2 : 1;
+    packet[1] = i === 3 ? 512 : 0;
+    packet[2] = i + 1; packet[3] = BEGIN; packet[4] = voice.slot; packet[5] = voice.token;
+    packet[16] = 96000; packet[17] = 1;
+    assert.ok(kernel.setLaneIdentity(voice.slot, voice.token, plan.sourceLaneTokens.get(voice.laneId)));
+    return packet;
+  });
+  const cancel = new Float64Array(SAMPLE_LAYOUT.width);
+  cancel.set([2, 256, 5, CANCEL, -1]); cancel[17] = 1;
+  for (const packet of [...commands, cancel]) kernel.accept(packet, 1);
+  const render = frames => {
+    const left = new Float32Array(frames), right = new Float32Array(frames);
+    kernel.render(left, right, kernel.lastFrame);
+    assert.ok(left.every(Number.isFinite) && right.every(Number.isFinite));
+    return left;
+  };
+  const samples = render(1024), playing = kernel.source.inspect().voices;
+  assert.equal(playing.length, 3);
+  const receipts = Array.from({ length: kernel.receiptCount }, (_, index) => kernel.receipts.slice(index * RECEIPT_WIDTH, (index + 1) * RECEIPT_WIDTH));
+  assert.equal(receipts.filter(row => row[0] === REJECTED).length, 0);
+  assert.ok(receipts.some(row => row[0] === CANCELLED && row[1] === 4));
+  assert.ok(!receipts.some(row => row[0] === APPLIED && row[1] === 4));
+  assert.ok(samples.some(sample => sample !== 0));
+  const parents = playing.map(row => {
+    const event = events.find(event => event.voice.slot === row.slot);
+    assert.equal(row.componentCount, event.voice.samplePlan.articulation.componentCount);
+    assert.equal(row.token, event.voice.token);
+    assert.equal(row.epoch, 1);
+    return { onset: event.voice.begin.onsetId, gesture: event.voice.begin.sampleGesture,
+      components: row.componentCount, token: row.token, slot: row.slot, hash: row.assetHash };
+  });
+  kernel.panicPending = true; render(512);
+  assert.equal(kernel.source.inspect().voices.length, 0);
+  assert.equal(kernel.queueLength, 0);
+  assert.ok(render(512).every(sample => sample === 0));
+  return { parents, canceled: events[3].voice.begin.sampleGesture, canceledBeforeOnset: true, postPanicSilentFrames: 512 };
+}
 for (const variant of Object.keys(CIRCUIT_WORKSHOP_VARIANTS)) {
   const built=await buildCircuitWorkshop({variant},{descriptors,applicationBuildId,yieldControl,estimatedPeakBytes:128*1048576});
   const kit=validateDrumKitDefinition(built.kit),prepared=await prepareSoundContentPack(built.pack,{engineDescriptors:descriptors});
@@ -103,6 +153,13 @@ for (const variant of Object.keys(CIRCUIT_WORKSHOP_VARIANTS)) {
     return {velocity,peak,rms,spectralCentroidHz,decay60Seconds,pcmHash:digest(new Uint8Array(planes[0].buffer))};
   };
   try {
+    const ownership = checkOwnership(await run([36,38,46,39],127,false,0,true), copy.payload);
+    const coincidence = await run([36,38,46],127);
+    const overlappingToms = await run([41,43,45,47,48,50],110,false,8);
+    if (options.scope) {
+      kits.push({ variant, kitHash: built.kitHash, contentHash: built.contentHash, ownership, coincidence, overlappingToms });
+      continue;
+    }
     const voices=[];
     for (const voice of kit.voices) {
       const levels=[];
@@ -149,7 +206,7 @@ for (const variant of Object.keys(CIRCUIT_WORKSHOP_VARIANTS)) {
     let denied=null;
     try { await run(Array(32).fill(36),64,true,0,true); } catch(error) { if (error.code !== 'intent-voice-capacity') throw error; denied=error.message; }
     if (!denied) throw new Error('Missing 32-actor refusal '+denied);
-    kits.push({variant,kitHash:built.kitHash,contentHash:built.contentHash,exact:dispositions.filter(d=>d==='authored-prepared-source').length,
+    kits.push({variant,ownership,coincidence,overlappingToms,kitHash:built.kitHash,contentHash:built.contentHash,exact:dispositions.filter(d=>d==='authored-prepared-source').length,
       approximations:dispositions.filter(d=>d==='named-approximation').length,voices,chokes,legacy,work,overload32:denied});
   } finally {
     await copy.release().completion;await set.discard().completion;for (const pin of pins) pin.release();
@@ -158,6 +215,6 @@ for (const variant of Object.keys(CIRCUIT_WORKSHOP_VARIANTS)) {
   }
 }
 await writeFile(options.out,JSON.stringify({schema:'circuit-workshop-qualification/v1',agent:options.name,
-  scope:'Prepared kit through owned causal renderer at 48 kHz. Single hits and 32 physical builders revoiced by actor. Instrument artifact inventory hash only. No live or listening qualification.',
+  scope:options.scope ? 'Prepared 48 kHz Circuit kits. Maximum coincidence, overlapping toms, pre-onset cancellation in the sample kernel and Panic. No hardware or listening measurement.' : 'Prepared kit through owned causal renderer at 48 kHz. Single hits and 32 physical builders revoiced by actor. Instrument artifact inventory hash only. No live or listening qualification.',
   applicationBuildId,engineHash:descriptor.artifactHash,kits},null,2)+'\n',{flag:'wx'});
-console.log({kits:kits.length,renders:kits.reduce((sum,k)=>sum+k.voices.length*3+k.chokes.length+1,0)});
+console.log({kits:kits.length,renders:kits.reduce((sum,k)=>sum+2+(k.voices ? k.voices.length*3+k.chokes.length+1 : 0),0)});

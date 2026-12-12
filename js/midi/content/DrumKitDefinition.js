@@ -38,7 +38,7 @@ export function validateDrumKitDefinition(raw) {
 export function resolveDrumKitStrike(raw, { gmNote, intensity01 = 1, tuningCents = 0, instanceId } = {}) {
   const plan = admitted.get(raw); if (!plan) fail('Admit the immutable kit before resolving strikes.'); const kit = raw;
   if (!integer(gmNote, 0, 127) || !Number.isFinite(intensity01) || intensity01 < 0 || intensity01 > 1 || !id(instanceId) || instanceId.length > 48 || tuningCents !== 0) fail('Choose one explicit kit instance and intensity. This prepared tier does not retune a source by changing its GM articulation key.');
-  const exact = plan.byNote.get(gmNote), voice = exact || plan.fallback, sampleKitId = kit.id + ':' + instanceId;
+  const exact = plan.byNote.get(gmNote), voice = exact || plan.fallback, sampleKitId = 'k' + kit.id.length + ':' + kit.id + ':' + kit.revision + ':' + instanceId;
   if (sampleKitId.length > 128) fail('The complete kit instance identity exceeds the canonical source limit.');
   return freezeData({ voiceId: voice.id, articulationId: voice.articulationId, sampleGesture: voice.articulationId, sampleKitId, gmFallbackNote: gmNote, velocity01: intensity01,
     pitchCents: voice.gmNote * 100, pitchMeaning: 'local-sampler-selection-coordinate;hardware-GM-fallback-is-separate', localDisposition: exact ? 'authored-prepared-source' : 'named-approximation',

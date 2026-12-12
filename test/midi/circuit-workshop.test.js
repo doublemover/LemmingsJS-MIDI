@@ -78,6 +78,12 @@ describe('original Circuit Workshop prepared-source edition (deferred qualificat
     expect(energy('snare', 'body')).to.be.greaterThan(0); expect(energy('snare', 'noise')).to.be.greaterThan(0); expect(energy('snare', 'metal')).to.equal(0); expect(energy('open-hat', 'metal')).to.be.greaterThan(0); expect(energy('open-hat', 'body')).to.equal(0);
     for (const voice of built.kit.voices) { const zone = definition.sampleMap.zones.find(zone => zone.articulationId === voice.articulationId); expect([zone, ...zone.layers].map(region => [region.gainControl, region.onsetFrame, region.endFrame])).to.deep.equal(voice.components.map(part => [part.gainControl, part.onsetFrame, part.endFrame])); }
   });
+  it('prevents delimiter aliases and reopened kit revisions from sharing live choke ownership', () => {
+    const instance = (id, revision, instanceId) => resolveDrumKitStrike(validateDrumKitDefinition({ ...built.kit, id, revision }), { gmNote: 46, instanceId }).sampleKitId;
+    expect(instance('pack:kit', 1, 'live')).not.to.equal(instance('pack', 1, 'kit:live'));
+    expect(instance('pack:kit', 1, 'live')).not.to.equal(instance('pack:kit', 2, 'live'));
+    expect(instance('pack:kit', 1, 'live')).to.equal(instance('pack:kit', 1, 'live'));
+  });
   it('separates local articulation selection from hardware fallback and forbids unsupported source retuning', () => {
     const kit = validateDrumKitDefinition(built.kit), first = resolveDrumKitStrike(kit, { gmNote: 36, intensity01: 0.7, instanceId: 'lane-1' }), second = resolveDrumKitStrike(kit, { gmNote: 35, instanceId: 'lane-2' });
     expect(first.voiceId).to.not.equal(second.voiceId); expect(first.sampleKitId).to.not.equal(second.sampleKitId); expect(first.velocity01).to.equal(0.7);

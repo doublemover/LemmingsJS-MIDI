@@ -1,0 +1,217 @@
+{
+  "schema": "circuit-workshop-qualification/v1",
+  "agent": "rook",
+  "scope": "Prepared 48 kHz Circuit kits. Maximum coincidence, overlapping toms, pre-onset cancellation in the sample kernel and Panic. No hardware or listening measurement.",
+  "applicationBuildId": "d457204700585ad4ef5fb1ebb2f97e44ff9c70a36b7cb3aaf6ed21696edb066d",
+  "engineHash": "b09f9dc74d337b4be9757dbb3ad1d82e7607ffd0d811ab5d3ce78f4c1b2bf2b2",
+  "kits": [
+    {
+      "variant": "clean",
+      "kitHash": "8e3826d6e375060fb7165ebdd03c8293d29f22704bb63139494717c472548be4",
+      "contentHash": "dcaf93760d6b72b1fe74a92bd5a6c637c2ac90e60996d9df9274d338d7dea875",
+      "ownership": {
+        "parents": [
+          {
+            "onset": "onset:0",
+            "gesture": "deep-kick",
+            "components": 3,
+            "token": 1,
+            "slot": 0,
+            "hash": "0b550bb83556d2167b38f9d1740f0e2115597ad6114a28378d1c04d1a2d45167"
+          },
+          {
+            "onset": "onset:1",
+            "gesture": "snare",
+            "components": 3,
+            "token": 1,
+            "slot": 1,
+            "hash": "aa6f052dd11ec6ed6745747e73992ff922be1ccf2b70367f2217887b44d8c84c"
+          },
+          {
+            "onset": "onset:2",
+            "gesture": "open-hat",
+            "components": 3,
+            "token": 1,
+            "slot": 2,
+            "hash": "c49484423ee000a015719f75f9e6c67849fc88359af904595198799422c0095d"
+          }
+        ],
+        "canceled": "clap",
+        "canceledBeforeOnset": true,
+        "postPanicSilentFrames": 512
+      },
+      "coincidence": {
+        "velocity": 127,
+        "peak": 0.011409124359488487,
+        "rms": 0.0008176220433167595,
+        "spectralCentroidHz": 136.5371443526045,
+        "decay60Seconds": 0.44,
+        "pcmHash": "d8e43cd8efd7d980c01d7ddc3dc9f5fa46c012578a320ab68a47803e9308b05a"
+      },
+      "overlappingToms": {
+        "velocity": 110,
+        "peak": 0.013002583757042885,
+        "rms": 0.0013159351989532526,
+        "spectralCentroidHz": 145.6938492444428,
+        "decay60Seconds": 0.51,
+        "pcmHash": "621232f3ab43837ba86a9ec3b6c185de00e44ddd670027af268b7186181d835c"
+      }
+    },
+    {
+      "variant": "dusty",
+      "kitHash": "8b9316bae0144858895b26906cddc8973761d1783a3dcda613615a7cf517919f",
+      "contentHash": "5701eb28a0a8eccae607b48987cf055a7a33ade4104844e89f18a3ce6cb62a87",
+      "ownership": {
+        "parents": [
+          {
+            "onset": "onset:0",
+            "gesture": "deep-kick",
+            "components": 3,
+            "token": 1,
+            "slot": 0,
+            "hash": "8191e0375351b5407c2918b80652eb52c7b9ff5ee88acbba206f397504d58707"
+          },
+          {
+            "onset": "onset:1",
+            "gesture": "snare",
+            "components": 3,
+            "token": 1,
+            "slot": 1,
+            "hash": "3b453c8f1c595d5df79a228e728431453ef6e8ac6c82070544d07f6b29704aa1"
+          },
+          {
+            "onset": "onset:2",
+            "gesture": "open-hat",
+            "components": 3,
+            "token": 1,
+            "slot": 2,
+            "hash": "88cdc8da926c0d01340aced7aa7d66e23fc5fd1560c1598c86ec17ba9951b154"
+          }
+        ],
+        "canceled": "clap",
+        "canceledBeforeOnset": true,
+        "postPanicSilentFrames": 512
+      },
+      "coincidence": {
+        "velocity": 127,
+        "peak": 0.010617740452289581,
+        "rms": 0.0007295002376578087,
+        "spectralCentroidHz": 112.84779852395253,
+        "decay60Seconds": 0.36,
+        "pcmHash": "9d61db1e23a67f809767830c0ad252ff6a544ab34db6267c880b7549c2b95b27"
+      },
+      "overlappingToms": {
+        "velocity": 110,
+        "peak": 0.010939129628241062,
+        "rms": 0.001141055663037014,
+        "spectralCentroidHz": 146.41593149140724,
+        "decay60Seconds": 0.41,
+        "pcmHash": "13c76fc345f0844fd6987b341e403c0fc1c47ddaacee233921336bc13b9041fd"
+      }
+    },
+    {
+      "variant": "small-room-print",
+      "kitHash": "bd557073c696f183c67e71e2e886ad8b693183b83cac3c8db46425b6c3c531c0",
+      "contentHash": "498476b75dd14b8c445278daf38d9337dbb9b40453c1282881b94cf5bc14aa1d",
+      "ownership": {
+        "parents": [
+          {
+            "onset": "onset:0",
+            "gesture": "deep-kick",
+            "components": 3,
+            "token": 1,
+            "slot": 0,
+            "hash": "bbef7eadbfa912d1a8278b91cc2b9e411a503272f5225fc1b27ef3b27f4a46aa"
+          },
+          {
+            "onset": "onset:1",
+            "gesture": "snare",
+            "components": 3,
+            "token": 1,
+            "slot": 1,
+            "hash": "243f27a7c772ac68b0acf8c839b54efddc3021afa9e78a0c97cf6cfa948ff322"
+          },
+          {
+            "onset": "onset:2",
+            "gesture": "open-hat",
+            "components": 3,
+            "token": 1,
+            "slot": 2,
+            "hash": "e7abd9fcb9f9bb81197c0d5857cb6c3eb7f68b3b609e3dcf2244ae9250297d53"
+          }
+        ],
+        "canceled": "clap",
+        "canceledBeforeOnset": true,
+        "postPanicSilentFrames": 512
+      },
+      "coincidence": {
+        "velocity": 127,
+        "peak": 0.011376944370567799,
+        "rms": 0.0008156670669836146,
+        "spectralCentroidHz": 134.36982999824812,
+        "decay60Seconds": 0.47,
+        "pcmHash": "f6d8162e97647f8b0773b8ea5e572ee7db5e65a3a98fed3965eaeb70f5370fc9"
+      },
+      "overlappingToms": {
+        "velocity": 110,
+        "peak": 0.013609066605567932,
+        "rms": 0.0013292240346549436,
+        "spectralCentroidHz": 145.80427461257958,
+        "decay60Seconds": 0.54,
+        "pcmHash": "26b49144787a006096ba2934f8750428c58a331d5be8fcc4cdfcb7256266435e"
+      }
+    },
+    {
+      "variant": "industrial",
+      "kitHash": "059991d3f5e511c571f5408900bb5737e4072a05a82f28042f30defe728d357d",
+      "contentHash": "29d706451db430bc4169f859ac45ae023d4d0eaaac1204171c7a61f1d7bf5fb7",
+      "ownership": {
+        "parents": [
+          {
+            "onset": "onset:0",
+            "gesture": "deep-kick",
+            "components": 3,
+            "token": 1,
+            "slot": 0,
+            "hash": "38eaa0190709d7322d6f65d1bff71cbdb7906bc596d4767531fbee1872f876f1"
+          },
+          {
+            "onset": "onset:1",
+            "gesture": "snare",
+            "components": 3,
+            "token": 1,
+            "slot": 1,
+            "hash": "0099e2b3dcae34bffb34b13e4b7f54aaf8887d18e6c01769c9a8f8d1516523d9"
+          },
+          {
+            "onset": "onset:2",
+            "gesture": "open-hat",
+            "components": 3,
+            "token": 1,
+            "slot": 2,
+            "hash": "8cc6b731bca72c92e88a4c44881365f18595c8740217a99b225ca9d0d9a2eb96"
+          }
+        ],
+        "canceled": "clap",
+        "canceledBeforeOnset": true,
+        "postPanicSilentFrames": 512
+      },
+      "coincidence": {
+        "velocity": 127,
+        "peak": 0.012146438471972942,
+        "rms": 0.0008889439063190936,
+        "spectralCentroidHz": 145.76143210412835,
+        "decay60Seconds": 0.49,
+        "pcmHash": "0aee96d58478757e884fdb686eec797f61d88a7fda8356a29f9f93755b5d026c"
+      },
+      "overlappingToms": {
+        "velocity": 110,
+        "peak": 0.014793682843446732,
+        "rms": 0.0014481749962149248,
+        "spectralCentroidHz": 137.87218018719648,
+        "decay60Seconds": 0.56,
+        "pcmHash": "b4dc4349afc90141c423b1a079907481ca7fe30f86a33ba49f81fb7d716a7497"
+      }
+    }
+  ]
+}

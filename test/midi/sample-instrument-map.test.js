@@ -59,6 +59,11 @@ describe('authored immutable sample instrument maps', () => {
     expect(a.chokeScope).to.equal(select(onset({ mappingId: 'other-contact' })).chokeScope);
     expect(a.chokeScope).not.to.equal(select(onset({ sampleKitId: 'another-kit' })).chokeScope);
     expect(a.chokeScope).not.to.equal(select(onset({ worldId: 'another-world' })).chokeScope);
+    expect(a.chokeScope).to.equal(select(onset({ actorId: 37 })).chokeScope);
+    for (const [patchId, patchRevision] of [['fixture', 2], ['fork', 1]]) {
+      const other = createSampleMapResolver(singleSampleMap(hash), refs, { patchId, patchRevision });
+      expect(a.chokeScope).not.to.equal(other(onset()).chokeScope);
+    }
     expect(() => select({ ...onset(), kind: 'end' })).to.throw('semantic onset');
   });
   it('chooses the nearest authored root with a stable lower tie and respects the pitch reference frequency', () => {

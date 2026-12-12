@@ -187,7 +187,7 @@ export function createSampleMapResolver(input, sampleRefs, { patchId, patchRevis
     const zone = selected.alternates[seed % selected.alternates.length];
     const toRegion = entry => ({ domain: 'source-frames', assetHash: entry.assetHash, onsetFrame: entry.onsetFrame, endFrame: entry.endFrame, rootCents: entry.rootCents,
       ...(entry.pitchTracking ? { pitchTracking: entry.pitchTracking } : {}), ...(entry.gainControl == null ? {} : { gainControl: entry.gainControl }), gain01: entry.gain01, tuningCents: entry.tuningCents, pitchRange: { minCents: entry.pitchRange.minCents, maxCents: entry.pitchRange.maxCents }, playbackMode: entry.playbackMode ?? 'forward' });
-    const scope = JSON.stringify([intent.worldId ?? null, intent.generation, intent.laneId ?? null, intent.sampleKitId ?? intent.mappingId ?? 'control', map.mapId, map.revision]);
+    const scope = JSON.stringify([intent.worldId ?? null, intent.generation, intent.laneId ?? null, intent.sampleKitId ?? intent.mappingId ?? 'control', map.mapId, map.revision, patchId, patchRevision]);
     if (scope.length > 1024) fail('sample kit scope exceeds its bounded identity');
     return freezeData({ ...toRegion(zone), ...(advancedMap(map) ? { positionPolicy: zone.positionPolicy, ...(zone.gainControl == null ? {} : { gainControl: zone.gainControl }), ...(zone.layers ? { layers: zone.layers.map(toRegion) } : {}) } : {}), loop: zone.loop, releaseRegion: zone.releaseRegion ? toRegion(zone.releaseRegion) : null,
       chokeGroup: zone.chokeGroup, chokeScope: scope, selectionSeed: seed,
