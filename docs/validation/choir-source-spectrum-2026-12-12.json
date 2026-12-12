@@ -1,0 +1,813 @@
+{
+  "schema": "choir-source-spectrum/v1",
+  "sources": [
+    {
+      "path": "scripts/qualify-choir-source.mjs",
+      "sha256": "19e423e3982ba8311229ce51961dd72c69da6e5d4321959a83f3d273248cbc64"
+    },
+    {
+      "path": "js/app/midi-ui/worklet/OwnedChoirProcessor.js",
+      "sha256": "626fc91df9e722ac9f163c4c19e0f0c844e17e8437e2cd271d25cfd36eae2a90"
+    },
+    {
+      "path": "js/app/midi-ui/worklet/OwnedSineProcessor.js",
+      "sha256": "f9ded1aa9c2f8ad6260ba9f15ce6b80fb8fe5d6fdf3be1d84edf31797b11be47"
+    },
+    {
+      "path": "js/midi/qualification/SoundSpectralTransform.js",
+      "sha256": "589b66067691e3b2cea086268f13b50cc72c446914e4488ad00fb9cf413b324e"
+    }
+  ],
+  "bankHash": "0726a5a90224b4de43b5242c43bfff4cbd13cf71a0ba8f56008932525c30170f",
+  "agent": "rook",
+  "runtime": "v20.20.2",
+  "scope": "Owned kernel, fixed artificial landmarks, chorus and vibrato off. Digital observations only.",
+  "measurement": {
+    "window": "Hann",
+    "frames": 16384,
+    "voicedPeakToleranceBins": 0.06,
+    "noisePeakToleranceHz": [
+      80,
+      120,
+      180
+    ],
+    "silenceAfterPanic": true
+  },
+  "cases": [
+    {
+      "rate": 44100,
+      "vowel": 0,
+      "frequency": 220,
+      "breath": 1,
+      "frames": 540672,
+      "windows": 32,
+      "peak": 0.03075779415667057,
+      "silent": true,
+      "expected": [
+        350,
+        900,
+        2200
+      ],
+      "measured": [
+        349.91455078125,
+        909.77783203125,
+        2212.53662109375
+      ],
+      "errorsHz": [
+        0.08544921875,
+        9.77783203125,
+        12.53662109375
+      ],
+      "passed": true
+    },
+    {
+      "rate": 44100,
+      "vowel": 0,
+      "frequency": 110,
+      "breath": 0,
+      "frames": 2654208,
+      "windows": 161,
+      "peak": 0.06266819685697556,
+      "silent": true,
+      "expected": [
+        110
+      ],
+      "measured": [
+        109.97266192498086
+      ],
+      "errorsHz": [
+        0.02733807501914498
+      ],
+      "passed": true
+    },
+    {
+      "rate": 44100,
+      "vowel": 0,
+      "frequency": 220,
+      "breath": 0,
+      "frames": 2654208,
+      "windows": 161,
+      "peak": 0.05294721573591232,
+      "silent": true,
+      "expected": [
+        220
+      ],
+      "measured": [
+        219.95741511884142
+      ],
+      "errorsHz": [
+        0.04258488115857517
+      ],
+      "passed": true
+    },
+    {
+      "rate": 44100,
+      "vowel": 0,
+      "frequency": 440,
+      "breath": 0,
+      "frames": 2654208,
+      "windows": 161,
+      "peak": 0.06627898663282394,
+      "silent": true,
+      "expected": [
+        440
+      ],
+      "measured": [
+        440.01312548813627
+      ],
+      "errorsHz": [
+        0.013125488136267904
+      ],
+      "passed": true
+    },
+    {
+      "rate": 44100,
+      "vowel": 1,
+      "frequency": 220,
+      "breath": 1,
+      "frames": 540672,
+      "windows": 32,
+      "peak": 0.031874705106019974,
+      "silent": true,
+      "expected": [
+        700,
+        1200,
+        2600
+      ],
+      "measured": [
+        702.520751953125,
+        1203.167724609375,
+        2616.2841796875
+      ],
+      "errorsHz": [
+        2.520751953125,
+        3.167724609375,
+        16.2841796875
+      ],
+      "passed": true
+    },
+    {
+      "rate": 44100,
+      "vowel": 1,
+      "frequency": 110,
+      "breath": 0,
+      "frames": 2654208,
+      "windows": 161,
+      "peak": 0.05440413951873779,
+      "silent": true,
+      "expected": [
+        110
+      ],
+      "measured": [
+        109.97266192323595
+      ],
+      "errorsHz": [
+        0.0273380767640532
+      ],
+      "passed": true
+    },
+    {
+      "rate": 44100,
+      "vowel": 1,
+      "frequency": 220,
+      "breath": 0,
+      "frames": 2654208,
+      "windows": 161,
+      "peak": 0.05696946009993553,
+      "silent": true,
+      "expected": [
+        220
+      ],
+      "measured": [
+        219.95741511541704
+      ],
+      "errorsHz": [
+        0.04258488458296483
+      ],
+      "passed": true
+    },
+    {
+      "rate": 44100,
+      "vowel": 1,
+      "frequency": 440,
+      "breath": 0,
+      "frames": 2654208,
+      "windows": 161,
+      "peak": 0.04660891368985176,
+      "silent": true,
+      "expected": [
+        440
+      ],
+      "measured": [
+        440.01312548835995
+      ],
+      "errorsHz": [
+        0.013125488359946758
+      ],
+      "passed": true
+    },
+    {
+      "rate": 44100,
+      "vowel": 2,
+      "frequency": 220,
+      "breath": 1,
+      "frames": 540672,
+      "windows": 32,
+      "peak": 0.03183751553297043,
+      "silent": true,
+      "expected": [
+        300,
+        2200,
+        3000
+      ],
+      "measured": [
+        301.46484375,
+        2201.77001953125,
+        2987.73193359375
+      ],
+      "errorsHz": [
+        1.46484375,
+        1.77001953125,
+        12.26806640625
+      ],
+      "passed": true
+    },
+    {
+      "rate": 44100,
+      "vowel": 2,
+      "frequency": 110,
+      "breath": 0,
+      "frames": 2654208,
+      "windows": 161,
+      "peak": 0.0565011203289032,
+      "silent": true,
+      "expected": [
+        110
+      ],
+      "measured": [
+        109.97266192684668
+      ],
+      "errorsHz": [
+        0.0273380731533166
+      ],
+      "passed": true
+    },
+    {
+      "rate": 44100,
+      "vowel": 2,
+      "frequency": 220,
+      "breath": 0,
+      "frames": 2654208,
+      "windows": 161,
+      "peak": 0.05303863063454628,
+      "silent": true,
+      "expected": [
+        220
+      ],
+      "measured": [
+        219.9574151189395
+      ],
+      "errorsHz": [
+        0.04258488106049185
+      ],
+      "passed": true
+    },
+    {
+      "rate": 44100,
+      "vowel": 2,
+      "frequency": 440,
+      "breath": 0,
+      "frames": 2654208,
+      "windows": 161,
+      "peak": 0.06245236098766327,
+      "silent": true,
+      "expected": [
+        440
+      ],
+      "measured": [
+        440.01312548808465
+      ],
+      "errorsHz": [
+        0.01312548808465408
+      ],
+      "passed": true
+    },
+    {
+      "rate": 48000,
+      "vowel": 0,
+      "frequency": 220,
+      "breath": 1,
+      "frames": 589824,
+      "windows": 35,
+      "peak": 0.030504385009407997,
+      "silent": true,
+      "expected": [
+        350,
+        900,
+        2200
+      ],
+      "measured": [
+        342.7734375,
+        902.34375,
+        2214.84375
+      ],
+      "errorsHz": [
+        7.2265625,
+        2.34375,
+        14.84375
+      ],
+      "passed": true
+    },
+    {
+      "rate": 48000,
+      "vowel": 0,
+      "frequency": 110,
+      "breath": 0,
+      "frames": 2883584,
+      "windows": 175,
+      "peak": 0.06269068270921707,
+      "silent": true,
+      "expected": [
+        110
+      ],
+      "measured": [
+        109.97990636492538
+      ],
+      "errorsHz": [
+        0.020093635074616145
+      ],
+      "passed": true
+    },
+    {
+      "rate": 48000,
+      "vowel": 0,
+      "frequency": 220,
+      "breath": 0,
+      "frames": 2883584,
+      "windows": 175,
+      "peak": 0.053014256060123444,
+      "silent": true,
+      "expected": [
+        220
+      ],
+      "measured": [
+        220.02167327041448
+      ],
+      "errorsHz": [
+        0.02167327041448175
+      ],
+      "passed": true
+    },
+    {
+      "rate": 48000,
+      "vowel": 0,
+      "frequency": 440,
+      "breath": 0,
+      "frames": 2883584,
+      "windows": 175,
+      "peak": 0.06811921298503876,
+      "silent": true,
+      "expected": [
+        440
+      ],
+      "measured": [
+        440.03881747955035
+      ],
+      "errorsHz": [
+        0.03881747955034598
+      ],
+      "passed": true
+    },
+    {
+      "rate": 48000,
+      "vowel": 1,
+      "frequency": 220,
+      "breath": 1,
+      "frames": 589824,
+      "windows": 35,
+      "peak": 0.031068919226527214,
+      "silent": true,
+      "expected": [
+        700,
+        1200,
+        2600
+      ],
+      "measured": [
+        691.40625,
+        1201.171875,
+        2598.6328125
+      ],
+      "errorsHz": [
+        8.59375,
+        1.171875,
+        1.3671875
+      ],
+      "passed": true
+    },
+    {
+      "rate": 48000,
+      "vowel": 1,
+      "frequency": 110,
+      "breath": 0,
+      "frames": 2883584,
+      "windows": 175,
+      "peak": 0.05442454665899277,
+      "silent": true,
+      "expected": [
+        110
+      ],
+      "measured": [
+        109.97990639104562
+      ],
+      "errorsHz": [
+        0.020093608954383058
+      ],
+      "passed": true
+    },
+    {
+      "rate": 48000,
+      "vowel": 1,
+      "frequency": 220,
+      "breath": 0,
+      "frames": 2883584,
+      "windows": 175,
+      "peak": 0.05724828690290451,
+      "silent": true,
+      "expected": [
+        220
+      ],
+      "measured": [
+        220.02167326664986
+      ],
+      "errorsHz": [
+        0.021673266649855805
+      ],
+      "passed": true
+    },
+    {
+      "rate": 48000,
+      "vowel": 1,
+      "frequency": 440,
+      "breath": 0,
+      "frames": 2883584,
+      "windows": 175,
+      "peak": 0.046608079224824905,
+      "silent": true,
+      "expected": [
+        440
+      ],
+      "measured": [
+        440.0388174796875
+      ],
+      "errorsHz": [
+        0.03881747968750915
+      ],
+      "passed": true
+    },
+    {
+      "rate": 48000,
+      "vowel": 2,
+      "frequency": 220,
+      "breath": 1,
+      "frames": 589824,
+      "windows": 35,
+      "peak": 0.03072492592036724,
+      "silent": true,
+      "expected": [
+        300,
+        2200,
+        3000
+      ],
+      "measured": [
+        301.7578125,
+        2200.1953125,
+        3017.578125
+      ],
+      "errorsHz": [
+        1.7578125,
+        0.1953125,
+        17.578125
+      ],
+      "passed": true
+    },
+    {
+      "rate": 48000,
+      "vowel": 2,
+      "frequency": 110,
+      "breath": 0,
+      "frames": 2883584,
+      "windows": 175,
+      "peak": 0.056438054889440536,
+      "silent": true,
+      "expected": [
+        110
+      ],
+      "measured": [
+        109.97990638988931
+      ],
+      "errorsHz": [
+        0.020093610110691884
+      ],
+      "passed": true
+    },
+    {
+      "rate": 48000,
+      "vowel": 2,
+      "frequency": 220,
+      "breath": 0,
+      "frames": 2883584,
+      "windows": 175,
+      "peak": 0.05296320095658302,
+      "silent": true,
+      "expected": [
+        220
+      ],
+      "measured": [
+        220.02167326978366
+      ],
+      "errorsHz": [
+        0.021673269783661908
+      ],
+      "passed": true
+    },
+    {
+      "rate": 48000,
+      "vowel": 2,
+      "frequency": 440,
+      "breath": 0,
+      "frames": 2883584,
+      "windows": 175,
+      "peak": 0.06390717625617981,
+      "silent": true,
+      "expected": [
+        440
+      ],
+      "measured": [
+        440.03881747989334
+      ],
+      "errorsHz": [
+        0.03881747989333917
+      ],
+      "passed": true
+    },
+    {
+      "rate": 96000,
+      "vowel": 0,
+      "frequency": 220,
+      "breath": 1,
+      "frames": 1163264,
+      "windows": 70,
+      "peak": 0.020680343732237816,
+      "silent": true,
+      "expected": [
+        350,
+        900,
+        2200
+      ],
+      "measured": [
+        345.703125,
+        914.0625,
+        2208.984375
+      ],
+      "errorsHz": [
+        4.296875,
+        14.0625,
+        8.984375
+      ],
+      "passed": true
+    },
+    {
+      "rate": 96000,
+      "vowel": 0,
+      "frequency": 110,
+      "breath": 0,
+      "frames": 5767168,
+      "windows": 351,
+      "peak": 0.0627441480755806,
+      "silent": true,
+      "expected": [
+        110
+      ],
+      "measured": [
+        109.91273298933285
+      ],
+      "errorsHz": [
+        0.08726701066714782
+      ],
+      "passed": true
+    },
+    {
+      "rate": 96000,
+      "vowel": 0,
+      "frequency": 220,
+      "breath": 0,
+      "frames": 5767168,
+      "windows": 351,
+      "peak": 0.05264171585440636,
+      "silent": true,
+      "expected": [
+        220
+      ],
+      "measured": [
+        219.95981279135236
+      ],
+      "errorsHz": [
+        0.04018720864763736
+      ],
+      "passed": true
+    },
+    {
+      "rate": 96000,
+      "vowel": 0,
+      "frequency": 440,
+      "breath": 0,
+      "frames": 5767168,
+      "windows": 351,
+      "peak": 0.06732416898012161,
+      "silent": true,
+      "expected": [
+        440
+      ],
+      "measured": [
+        440.0433465315697
+      ],
+      "errorsHz": [
+        0.043346531569682156
+      ],
+      "passed": true
+    },
+    {
+      "rate": 96000,
+      "vowel": 1,
+      "frequency": 220,
+      "breath": 1,
+      "frames": 1163264,
+      "windows": 70,
+      "peak": 0.023031603544950485,
+      "silent": true,
+      "expected": [
+        700,
+        1200,
+        2600
+      ],
+      "measured": [
+        703.125,
+        1207.03125,
+        2630.859375
+      ],
+      "errorsHz": [
+        3.125,
+        7.03125,
+        30.859375
+      ],
+      "passed": true
+    },
+    {
+      "rate": 96000,
+      "vowel": 1,
+      "frequency": 110,
+      "breath": 0,
+      "frames": 5767168,
+      "windows": 351,
+      "peak": 0.054474253207445145,
+      "silent": true,
+      "expected": [
+        110
+      ],
+      "measured": [
+        109.91273303970836
+      ],
+      "errorsHz": [
+        0.08726696029164316
+      ],
+      "passed": true
+    },
+    {
+      "rate": 96000,
+      "vowel": 1,
+      "frequency": 220,
+      "breath": 0,
+      "frames": 5767168,
+      "windows": 351,
+      "peak": 0.056941237300634384,
+      "silent": true,
+      "expected": [
+        220
+      ],
+      "measured": [
+        219.9598127599352
+      ],
+      "errorsHz": [
+        0.040187240064796015
+      ],
+      "passed": true
+    },
+    {
+      "rate": 96000,
+      "vowel": 1,
+      "frequency": 440,
+      "breath": 0,
+      "frames": 5767168,
+      "windows": 351,
+      "peak": 0.048108551651239395,
+      "silent": true,
+      "expected": [
+        440
+      ],
+      "measured": [
+        440.0433465333597
+      ],
+      "errorsHz": [
+        0.043346533359681416
+      ],
+      "passed": true
+    },
+    {
+      "rate": 96000,
+      "vowel": 2,
+      "frequency": 220,
+      "breath": 1,
+      "frames": 1163264,
+      "windows": 70,
+      "peak": 0.023431478068232536,
+      "silent": true,
+      "expected": [
+        300,
+        2200,
+        3000
+      ],
+      "measured": [
+        298.828125,
+        2203.125,
+        3005.859375
+      ],
+      "errorsHz": [
+        1.171875,
+        3.125,
+        5.859375
+      ],
+      "passed": true
+    },
+    {
+      "rate": 96000,
+      "vowel": 2,
+      "frequency": 110,
+      "breath": 0,
+      "frames": 5767168,
+      "windows": 351,
+      "peak": 0.0565660186111927,
+      "silent": true,
+      "expected": [
+        110
+      ],
+      "measured": [
+        109.91273294519064
+      ],
+      "errorsHz": [
+        0.08726705480935948
+      ],
+      "passed": true
+    },
+    {
+      "rate": 96000,
+      "vowel": 2,
+      "frequency": 220,
+      "breath": 0,
+      "frames": 5767168,
+      "windows": 351,
+      "peak": 0.051791321486234665,
+      "silent": true,
+      "expected": [
+        220
+      ],
+      "measured": [
+        219.9598128041876
+      ],
+      "errorsHz": [
+        0.040187195812393384
+      ],
+      "passed": true
+    },
+    {
+      "rate": 96000,
+      "vowel": 2,
+      "frequency": 440,
+      "breath": 0,
+      "frames": 5767168,
+      "windows": 351,
+      "peak": 0.06468641757965088,
+      "silent": true,
+      "expected": [
+        440
+      ],
+      "measured": [
+        440.04334653345694
+      ],
+      "errorsHz": [
+        0.043346533456940506
+      ],
+      "passed": true
+    }
+  ],
+  "passed": true
+}
