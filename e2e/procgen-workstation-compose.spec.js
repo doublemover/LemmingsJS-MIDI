@@ -286,3 +286,73 @@ test('desktop physical take links an acknowledged live master and retains separa
   await page.getByRole('button', { name: 'Review master WAV', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Discard captured PCM', exact: true })).toBeEnabled();
 });
+
+test('stop while the linked processor loads cannot start a late take or resume playback @boundary', async ({ page }) => {
+  await loadTwoWalls(page);
+  await page.locator('#procgenListen').click();
+  await expect.poll(() => page.evaluate(() => window.__PROCGEN_STUDIO__.getPlaybackState().enabled)).toBe(true);
+  await page.evaluate(() => {
+    const studio = window.__PROCGEN_STUDIO__;
+    const original = window.Worklet.prototype.addModule;
+    const gate = new Promise(resolve => { window.releaseCaptureModule = resolve; });
+    window.Worklet.prototype.addModule = async function(url, ...rest) {
+      if (String(url).includes('OwnedPcmCaptureProcessor')) {
+        window.Worklet.prototype.addModule = original;
+        window.captureModulePending = true;
+        await gate;
+      }
+      return original.call(this, url, ...rest);
+    };
+    studio.play();
+    window.pendingTake = studio.handlers.startCausalTake({ captureMaster: true });
+  });
+  await page.waitForFunction(() => window.captureModulePending, null, { timeout: 15000 });
+  const result = await page.evaluate(async () => {
+    const studio = window.__PROCGEN_STUDIO__, api = studio.handlers;
+    const preparing = api.causalTakeState(), stop = api.stopCausalTake();
+    window.releaseCaptureModule(); await Promise.all([window.pendingTake, stop]);
+    const after = api.causalTakeState();
+    return { preparing: preparing.liveMaster?.state, starting: after.starting, recording: after.recording, active: after.active,
+      master: after.liveMaster, playing: studio.transport.getState().playing, midi: studio.getMidiRecordingState().recording, requests: window.composeMidiRequests };
+  });
+  expect(result).toEqual({ preparing: 'preparing', starting: false, recording: false, active: null, master: null, playing: false, midi: false, requests: 0 });
+  const retry = await page.evaluate(async () => {
+    const api = window.__PROCGEN_STUDIO__.handlers;
+    const take = await api.startCausalTake({ takeName: 'After cancel' });
+    await api.stopCausalTake(); const last = api.causalTakeState().last;
+    return { same: take.takeId === last.takeId, durable: last.durableSequence === last.admittedSequence, master: last.master };
+  });
+  expect(retry).toEqual({ same: true, durable: true, master: null });
+});
+
+test('browser takeover finalizes linked audio and physical records without rearming the former tab @boundary', async ({ page, context }, testInfo) => {
+  const other = await context.newPage();
+  await loadTwoWalls(page);
+  await other.goto('/dist/browser/procgen.html?e2e=1&recipe=1&seed=91&lanes=2');
+  await pauseWorkstationWhenReady(other, { retryLoading: true });
+  await page.locator('#procgenListen').click();
+  await expect.poll(() => page.evaluate(() => window.__PROCGEN_STUDIO__.getPlaybackState().enabled)).toBe(true);
+  const id = await page.evaluate(async () => {
+    const studio = window.__PROCGEN_STUDIO__;
+    const take = await studio.handlers.startCausalTake({ captureMaster: true });
+    studio.play();
+    return take.takeId;
+  });
+  expect(id).toBeTruthy();
+  await page.waitForFunction(() => window.__PROCGEN_STUDIO__.handlers.causalTakeState().liveMaster?.capturedFrames > 0);
+  await expect(other.locator('#procgenListen')).toHaveText('Take over browser output');
+  await other.locator('#procgenListen').click();
+  await expect.poll(() => other.evaluate(() => window.__PROCGEN_STUDIO__.getPlaybackState().enabled), { timeout: 15000 }).toBe(true);
+  const previous = await page.evaluate(() => {
+    const studio = window.__PROCGEN_STUDIO__, state = studio.handlers.causalTakeState(), midi = studio.getMidiRecordingState();
+    return { recording: state.recording, active: state.active, tap: state.liveMaster, last: state.last, playing: studio.transport.getState().playing,
+      context: studio.getPlaybackState().audio.contextState, midi: midi.recording, thru: midi.thru, requests: window.composeMidiRequests };
+  });
+  expect(previous).toMatchObject({ recording: false, active: null, tap: null, playing: false, context: 'suspended', midi: false, thru: false, requests: 0 });
+  expect(previous.last.takeId).toBe(id);
+  expect(previous.last.durableSequence).toBe(previous.last.admittedSequence);
+  const audio = previous.last.master;
+  expect(audio.takeId).toBe(id); expect(audio.capturedFrames).toBeGreaterThan(0);
+  expect(audio.endFrameExclusive - audio.sourceStartFrame).toBeGreaterThanOrEqual(audio.capturedFrames);
+  await testInfo.attach('linked-take-handoff.json', { body: JSON.stringify(previous), contentType: 'application/json' });
+});

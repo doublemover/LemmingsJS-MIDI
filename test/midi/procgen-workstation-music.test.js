@@ -17,6 +17,23 @@ const setup = (options = {}) => {
 };
 
 describe('Procgen workstation musical domain', function() {
+  it('retains immutable event metadata through beat changes and isolates later observations', async () => {
+    const { engine, beat, project } = setup({ lanes: [{ mute: true }] });
+    const id = project.procgen.lanes[0].id;
+    const observe = tick => engine.onGameEvent({ laneIndex: 0, tick, action: 'walk', x: tick, y: 30, sfxId: 4 });
+    observe(1); beat(0);
+    const first = (await engine.snapshotCooperative()).lanes[id];
+    expect(first).to.deep.equal(engine.snapshot().lanes[id]);
+    expect(Object.isFrozen(first.eventMeta)).to.equal(true);
+    beat(1);
+    const next = (await engine.snapshotCooperative()).lanes[id];
+    expect(next.eventMeta).to.equal(first.eventMeta); expect(next.observed).to.equal(first.observed);
+    expect(next.lastStep).not.to.equal(first.lastStep);
+    observe(2);
+    const latest = (await engine.snapshotCooperative()).lanes[id];
+    expect(first.eventMeta.tick).to.equal(1); expect(latest.eventMeta.tick).to.equal(2);
+    expect(latest).to.deep.equal(engine.snapshot().lanes[id]);
+  });
   it('skips unconsumed physical observations and CC routing but preserves over-budget event cursors', () => {
     const { project } = setup({ lanes: Array.from({ length: 128 }, () => ({})) });
     for (const lane of project.procgen.lanes) {

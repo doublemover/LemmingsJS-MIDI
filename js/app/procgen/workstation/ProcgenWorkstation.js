@@ -1304,7 +1304,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
       }
       if (causalTakeStart === operation) causalTakeStart = null;
       persistenceHold.release();
-      if (wasPlaying && !disposed && runtime() === sourceRuntime && resumeStopGeneration === transportStopGeneration) play();
+      if (wasPlaying && !disposed && !causalTakeArmCanceled && runtime() === sourceRuntime && resumeStopGeneration === transportStopGeneration) play();
       if (!disposed) view?.renderInspector?.();
     }
   };

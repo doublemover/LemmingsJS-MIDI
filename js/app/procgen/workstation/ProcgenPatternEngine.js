@@ -372,7 +372,15 @@ const createProcgenPatternEngine = ({ getProject, emit, emitCC, getSinkKey = () 
   const reset = () => { admissionGeneration++; sweepAdmissions('engine-reset'); state = emptyState(); automation.reset(); };
   const snapshot = () => clone({ ...state, automation: automation.exportState(), admissionCursor: { ...admissions.counters(), eventSerial }, pendingAdmissions: [...deferred.values()].map(entry => ({ receipt: entry.receipt, cancelling: !!entry.cancelling, cancellationUnconfirmed: !!entry.cancellationUnconfirmed })) });
   const cachedLaneCuts = new WeakMap(), engineCursors = new WeakSet();
-  const emptyControls = Object.freeze({});
+  const emptyControls = Object.freeze({}), observationCuts = new WeakMap(), metadataCuts = new WeakMap();
+  // Observations and event metadata are replaced, never edited in place.
+  // Retain flat immutable copies through beat advances without retaining lanes.
+  const snapshotMetadata = source => {
+    if (metadataCuts.has(source)) return metadataCuts.get(source);
+    if (!scalarRecord(source)) return null;
+    const result = Object.freeze(clone(source));
+    metadataCuts.set(source, result); return result;
+  };
   const cursorFields = new Set(['slot', 'launchSerial', 'origin', 'lastStep', 'events', 'attempts', 'observed', 'cc', 'ccBySink',
     'ccTargets', 'ccRoute', 'queuedMeter', 'queuedSerial', 'launchBeat', 'eventMeta']);
   const scalarRecord = object => object && Object.getPrototypeOf(object) === Object.prototype &&
@@ -380,8 +388,12 @@ const createProcgenPatternEngine = ({ getProject, emit, emitCC, getSinkKey = () 
   const copyLaneCut = current => {
     const known = cachedLaneCuts.get(current);
     if (known) return known;
-    if (engineCursors.has(current) && !current.eventMeta && !current.ccBySink && !current.ccTargets) {
-      const cut = Object.freeze({ ...current, observed: Object.freeze({ ...current.observed }), cc: emptyControls });
+    if (engineCursors.has(current) && !current.ccBySink && !current.ccTargets) {
+      const metadata = current.eventMeta && snapshotMetadata(current.eventMeta);
+      if (current.eventMeta && !metadata) return null;
+      let observed = observationCuts.get(current.observed);
+      if (!observed) { observed = Object.freeze({ ...current.observed }); observationCuts.set(current.observed, observed); }
+      const cut = Object.freeze({ ...current, observed, cc: emptyControls, ...(metadata ? { eventMeta: metadata } : {}) });
       cachedLaneCuts.set(current, cut); return cut;
     }
     // Only the engine's scalar lane cursor has a cheap fixed shape.
