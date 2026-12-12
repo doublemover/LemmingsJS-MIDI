@@ -16,23 +16,30 @@ export function createNativeMidiCodecCorpus(lock) {
     row.rows.forEach((item, type) => assert.deepEqual(item, { type, guard: UMP_WORD_COUNTS[type], ni: UMP_WORD_COUNTS[type],
       cmidi2: cmidi[type], libremidi: lib[type], libremidiIterator: lib[type], niRoundtrip: true }));
   });
-  const batch = (name, words, { fail = 0, throws = 0, mutate = 0 } = {}) => {
+  add('native queue release priority under Data128 pressure', 'Q', row => {
+    assert.deepEqual(row, { kind: 'queue', onsets: 1024, releases: 1024, bulkPackets: 36, pendingWords: 0 });
+  });
+  const batch = (name, words, { fail = 0, throws = 0, mutate = 0, allocation = false } = {}) => {
     let packets = [], invalid = !words.length;
     try { packets = parseWords(words, { preserveUnknown: false }); } catch { invalid = true; }
     const counts = packets.map(packet => packet.wordCount), stops = [fail, throws].filter(at => at > 0 && at <= counts.length);
     const stopped = stops.length ? Math.min(...stops) : 0, accepted = invalid ? 0 : stopped ? stopped - 1 : counts.length;
     const prefix = counts.slice(0, accepted).reduce((a, b) => a + b, 0);
-    add(name, `B ${fail} ${throws} ${mutate} ${words.length} ${words.map(word => word.toString(16)).join(' ')}`.trim(), row => {
+    add(name, `${allocation ? 'M' : 'B'} ${fail} ${throws} ${mutate} ${words.length} ${words.map(word => word.toString(16)).join(' ')}`.trim(), row => {
       assert.equal(row.kind, 'batch'); assert.equal(row.attemptedPackets, invalid ? 0 : stopped || counts.length);
       assert.equal(row.acceptedPackets, accepted); assert.equal(row.acceptedWords, prefix);
       assert.deepEqual(row.acceptedPrefixWords, words.slice(0, prefix));
       assert.equal(row.acceptedPrefixWireHex, Buffer.from(umpWordsToBytes(words.slice(0, prefix))).toString('hex'));
       assert.deepEqual(umpBytesToWords(new Uint8Array(Buffer.from(row.acceptedPrefixWireHex, 'hex'))), words.slice(0, prefix));
       assert.deepEqual(row.callbackWordCounts, invalid ? [] : counts.slice(0, stopped || counts.length));
+      let offset = 0;
+      assert.deepEqual(row.callbackWordOffsets, row.callbackWordCounts.map(length => {
+        const start = offset; offset += length; return start;
+      }));
       assert.equal(row.failedPacketUnconfirmed, !invalid && !!stopped);
       if (invalid) assert.equal(typeof row.reason, 'string');
       else if (stopped) {
-        assert.equal(row.failureWordOffset, prefix); assert.equal(row.reason, stopped === throws ? 'sender-threw' : 'sender-rejected');
+        assert.equal(row.failureWordOffset, prefix); assert.equal(row.reason, stopped !== throws ? 'sender-rejected' : allocation ? 'sender-out-of-memory' : 'sender-threw');
       } else assert.equal(row.reason, null);
     });
   };
@@ -79,6 +86,14 @@ export function createNativeMidiCodecCorpus(lock) {
   for (let at = 1; at <= count; at++) {
     batch('later sender error ' + at, complete, { fail: at }); batch('later sender exception ' + at, complete, { throws: at });
   }
+  const performance = [0x20b00002, 0x20b02003, 0x20c00500, 0x40903c00, 0x80000000,
+    0x40a03c00, 0x80000000, 0x40803c00, 0x40000000];
+  for (let at = 1; at <= 6; at++) {
+    batch('performance write refused ' + at, performance, { fail: at });
+    batch('performance callback threw ' + at, performance, { throws: at });
+    batch('performance allocation failed ' + at, performance, { throws: at, allocation: true, mutate: 1 });
+  }
+  batch('truncated performance release refuses the entire prefix', performance.slice(0, -1));
   batch('empty batch', []); batch('maximum bounded batch', Array(4096).fill(0));
   for (let type = 0; type < 16; type++) {
     const packet = [(type * 0x10000000) >>> 0, ...Array(UMP_WORD_COUNTS[type] - 1).fill(0)];

@@ -75,6 +75,7 @@ struct PendingBatch {
   std::uint32_t request{}, session{}, grant{}, execution{};
   std::uint64_t deadline{}, ordinal{};
   Priority priority = Priority::performance;
+  bool bulk_data{};
   std::vector<std::uint32_t> words;
   std::vector<NoteKey> note_ons;
   std::vector<std::uint32_t> controller_policies;
@@ -83,10 +84,13 @@ struct PendingBatch {
 };
 class BatchQueue {
   std::vector<PendingBatch> queue_;
+  // Only bulk Data128 packets may yield at an equal deadline. Preserve the
+  // original order of musical traffic (including note-on before note-off),
+  // parameter selection and program changes.
   std::size_t words_{};
   static bool before(const PendingBatch &left, const PendingBatch &right) {
-    return std::tie(left.deadline, left.ordinal) <
-           std::tie(right.deadline, right.ordinal);
+    return std::tuple{left.deadline, left.bulk_data, left.ordinal} <
+           std::tuple{right.deadline, right.bulk_data, right.ordinal};
   }
 
 public:
@@ -117,6 +121,9 @@ public:
     return nullptr;
   }
   void insert(PendingBatch batch) {
+    batch.bulk_data = batch.priority == Priority::control && !batch.words.empty() && batch.words.size() % 4 == 0;
+    for (std::size_t i = 0; batch.bulk_data && i < batch.words.size(); i += 4)
+      batch.bulk_data = (batch.words[i] >> 28) == 5;
     words_ += batch.words.size();
     const auto at =
         std::upper_bound(queue_.begin(), queue_.end(), batch, before);
@@ -133,6 +140,8 @@ public:
   template <class Predicate>
   std::vector<PendingBatch> cancel(Predicate predicate) {
     std::vector<PendingBatch> removed;
+    // Allocate before changing any accounting or moving out of the queue.
+    removed.reserve(queue_.size());
     for (auto iterator = queue_.begin(); iterator != queue_.end();)
       if (predicate(*iterator)) {
         words_ -= iterator->words.size();

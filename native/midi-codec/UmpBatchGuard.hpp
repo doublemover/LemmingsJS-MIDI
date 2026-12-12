@@ -1,5 +1,7 @@
 #pragma once
+#include <algorithm>
 #include <array>
+#include <new>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -78,21 +80,36 @@ inline const char* validate_packet(std::span<const std::uint32_t> words) {
   return nullptr;
 }
 
-inline Batch validate_batch(std::span<const std::uint32_t> words) {
-  Batch result;
-  if (words.empty() || words.size() > maximum_words) { result.error.code = "word-capacity"; return result; }
-  result.packets.reserve(words.size());
+template<class Visitor>
+inline Error scan_batch(std::span<const std::uint32_t> words, Visitor visit) {
+  if (words.empty() || words.size() > maximum_words) return {"word-capacity", 0};
   for (std::size_t at = 0; at < words.size();) {
     const auto count = word_counts[words[at] >> 28];
     const char* failure = at + count > words.size() ? "truncated-packet" : validate_packet(words.subspan(at, count));
-    if (failure) { result.packets.clear(); result.error = {failure, at}; return result; }
-    result.packets.push_back({at, count}); at += count;
+    if (failure) return {failure, at};
+    visit(Packet{at, count});
+    at += count;
   }
+  return {};
+}
+
+inline Batch validate_batch(std::span<const std::uint32_t> words) {
+  Batch result;
+  if (words.size() <= maximum_words) result.packets.reserve(words.size());
+  result.error = scan_batch(words, [&](Packet packet) { result.packets.push_back(packet); });
+  if (result.error.code) result.packets.clear();
   return result;
 }
 
 template<class Sender>
-concept RawSender = requires(Sender& sender, const std::uint32_t* words, std::size_t count) { bool(sender.send_ump(words, count).is_set()); };
+concept RawSender = requires(Sender& sender, const std::uint32_t* words, std::size_t count) {
+  bool(sender.send_ump(words, count).is_set());
+};
+
+template<class Sender>
+concept IndexedSender = requires(Sender& sender, const std::uint32_t* words, std::size_t count, std::size_t offset) {
+  bool(sender.send_ump(words, count, offset).is_set());
+};
 
 struct Submission {
   std::size_t attempted_packets = 0, accepted_packets = 0, accepted_words = 0;
@@ -104,22 +121,34 @@ struct Submission {
 // Validate the complete batch before entering any sender callback. A later
 // callback failure preserves its reported prefix and leaves that packet unknown.
 // The synchronous raw sender must consume or copy each packet before returning.
-template<RawSender Sender>
+template<class Sender> requires (IndexedSender<Sender> || RawSender<Sender>)
 inline Submission dispatch(std::span<const std::uint32_t> input, Sender& sender) {
   Submission result;
   if (input.empty() || input.size() > maximum_words) { result.reason = "word-capacity"; return result; }
-  const std::vector<std::uint32_t> words(input.begin(), input.end());
-  const auto batch = validate_batch(words);
-  if (batch.error.code) { result.reason = batch.error.code; result.failure_word_offset = batch.error.word_offset; return result; }
-  for (const auto& packet : batch.packets) {
+  // The guarded snapshot and the caller's queue are distinct allocations.
+  // Send the validated word offset explicitly, never subtract their pointers.
+  std::array<std::uint32_t, maximum_words> storage;
+  std::copy(input.begin(), input.end(), storage.begin());
+  const std::span<const std::uint32_t> words{storage.data(), input.size()};
+  const auto error = scan_batch(words, [](Packet) {});
+  if (error.code) { result.reason = error.code; result.failure_word_offset = error.word_offset; return result; }
+  while (result.accepted_words < words.size()) {
+    const auto offset = result.accepted_words;
+    const auto count = word_counts[words[offset] >> 28];
     ++result.attempted_packets;
-    result.failure_word_offset = packet.offset;
+    result.failure_word_offset = offset;
     try {
-      if (sender.send_ump(words.data() + packet.offset, packet.words).is_set()) {
+      const auto submit = [&] {
+        if constexpr (IndexedSender<Sender>) return sender.send_ump(words.data() + offset, count, offset);
+        else return sender.send_ump(words.data() + offset, count);
+      };
+      if (submit().is_set()) {
         result.reason = "sender-rejected"; result.failed_packet_unconfirmed = true; break;
       }
+    } catch (const std::bad_alloc&) {
+      result.reason = "sender-out-of-memory"; result.failed_packet_unconfirmed = true; break;
     } catch (...) { result.reason = "sender-threw"; result.failed_packet_unconfirmed = true; break; }
-    ++result.accepted_packets; result.accepted_words += packet.words;
+    ++result.accepted_packets; result.accepted_words += count;
   }
   return result;
 }

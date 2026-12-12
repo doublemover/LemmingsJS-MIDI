@@ -195,6 +195,8 @@ class Companion {
   stdx::error observed_write(Grant &owner, std::span<const std::uint32_t> words,
                             std::uint32_t execution, std::uint32_t batch,
                             const char *kind) {
+    if (egress_sequence_ >= maximum_safe_integer)
+      throw std::runtime_error("native-driver-trace-identity-exhausted");
     if (egress_.packets && (egress_.session != owner.session ||
         egress_.grant != owner.id || egress_.execution != execution ||
         egress_.batch != batch || egress_.kind != kind ||
@@ -216,8 +218,6 @@ class Companion {
     egress_.accepted[index] = success ? 1 : 0;
     egress_.unconfirmed[index] = success ? 0 : 1;
     egress_.began[index] = began; egress_.ended[index] = now_us();
-    if (egress_sequence_ >= maximum_safe_integer)
-      throw std::runtime_error("native-driver-trace-identity-exhausted");
     ++egress_sequence_;
     return success ? result : stdx::error{std::errc::io_error};
   }
@@ -850,12 +850,15 @@ class Companion {
       std::uint64_t first_packet_sequence{};
       NativeJrEnvelope envelope{};
       const char *refused{};
-      stdx::error send_ump(const std::uint32_t *words, std::size_t count) {
+      bool retired() const {
+        return !owner.fence->live.load() || owner.fence->fault.load() ||
+               owner.fence->cancellation_requested(batch.execution) ||
+               owner.cancelled.contains(batch.execution) ||
+               now_us() >= owner.fence->expires_us.load();
+      }
+      stdx::error send_ump(const std::uint32_t *words, std::size_t count, std::size_t offset) {
         entered_driver = false;
-        if (!owner.fence->live.load() || owner.fence->fault.load() ||
-            owner.fence->cancellation_requested(batch.execution) ||
-            owner.cancelled.contains(batch.execution) ||
-            now_us() >= owner.fence->expires_us.load()) {
+        if (retired()) {
           refused = "owner-retired-or-cancelled";
           return std::errc::operation_canceled;
         }
@@ -865,15 +868,20 @@ class Companion {
             refused = "native-jr-envelope-failed-or-cancelled"; return std::errc::io_error;
           }
         }
-        if (words == batch.words.data()) first_packet_sequence = self.egress_sequence_;
+        // The final JR write can itself cause cancellation or retirement.
+        if ((offset == 0 && retired()) || self.egress_sequence_ >= maximum_safe_integer) {
+          refused = "owner-retired-or-sequence-exhausted";
+          return std::errc::operation_canceled;
+        }
+        if (offset == 0) first_packet_sequence = self.egress_sequence_;
         entered_driver = true;
         const auto result = self.observed_write(owner, {words, count}, batch.execution, batch.request, "batch-packet");
-        if (!result.is_set() && !owner.fence->fault.load()) {
-          self.account_controller_release(owner, batch, static_cast<std::size_t>(words - batch.words.data()), false);
+        // observed_write already sampled the fence when recording this
+        // packet. Later faults stop the next packet, not this accepted one.
+        if (!result.is_set()) {
+          self.account_controller_release(owner, batch, offset, false);
           self.account_packet(owner, {words, count}, false, batch.priority != Priority::control);
         }
-        if (!result.is_set() && owner.fence->fault.load())
-          return std::errc::io_error;
         return result;
       }
     } sender{*this, owner, batch};
