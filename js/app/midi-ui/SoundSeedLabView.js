@@ -332,7 +332,10 @@ export function createSoundSeedLabView({ document, window, audio, getPlayback = 
       pickupSlot.textContent = 'PICKUP / MIX · ' + compiled.pickup;
     }
     calibration.textContent = compiled ? 'Calibration · ' + compiled.calibration : 'Draft · compile this combination to check its calibration and voice limits.';
-    ownership.textContent = compiled?.ownership || '';
+    const units = i.costUnits;
+    ownership.textContent = compiled ? compiled.ownership + (Number.isSafeInteger(units) && units > 0
+      ? ' · ' + units + ' DSP units per onset.' + (units > 32
+        ? ' Pause playback. In Browser audio settings, allocate 48 units to cue for audition or 48 to live for performance. Let tails finish before switching.' : '') : '') : '';
     if (weatherSceneButton) weatherSceneButton.disabled = busy || !validAsset || pitch.value !== 'pitched';
     const modalSummary = m.analysis; for (const offer of fitOfferButtons) offer.disabled = busy || !modalSummary || modalDraft !== draft || preparedModalRevision !== modalRevision;
     bodyInfo.textContent = m.active ? m.phase : m.error || (modalSummary ? (modalDraft !== draft || preparedModalRevision !== modalRevision ? 'STALE · ' : '') + modalSummary.estimate.status + ' · observed ' + modalSummary.recipe.observationFrames + ' frames / FFT ' + modalSummary.recipe.fftSize + ' / padding ' + modalSummary.recipe.zeroPaddingFrames + ' · minimum resolvable separation ' + modalSummary.recipe.resolutionHz.toFixed(3) + ' Hz · model RMS error ' + modalSummary.estimate.modelRmsError.toExponential(3) + ' · ' + modalSummary.estimate.declined.length + ' declined tracks. Root pitch not inferred.' : 'Fit the original seed or a selected sustained component. Observation length bounds frequency separation; FFT padding alone adds no observed information.');

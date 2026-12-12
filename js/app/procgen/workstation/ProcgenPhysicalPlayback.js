@@ -120,7 +120,14 @@ function createPhysicalPlayback({ audio, getGraph, scoreTimeline, now, getScoreC
     if (session.getState().enabled) { prepareSceneBody(); return; }
     const lease = {}; enableLease = lease;
     try {
-      Promise.resolve(session.enable()).then(enabled => { if (enabled && !disposed && armEnabled && permitted()) prepareSceneBody(); }).catch(() => false).finally(() => { if (enableLease === lease) enableLease = null; });
+      const serial = executionSerial;
+      const current = () => !disposed && armEnabled && executionSerial === serial && permitted() && session.getState().enabled;
+      Promise.resolve(session.enable()).then(enabled => {
+        if (!enabled || enableLease !== lease || !current()) return;
+        prepareSceneBody();
+        if (!continuationStaging) void laneInstruments?.resumeInterrupted(() => materialLaneSources(getLanes()), current)
+          .catch(error => { if (current()) onInstrumentState({ laneId: 'all', state: 'unavailable', code: error.code || 'preparation-failed' }); });
+      }).catch(() => false).finally(() => { if (enableLease === lease) enableLease = null; });
     } catch { if (enableLease === lease) enableLease = null; }
   };
   const preparedPromise = nativeBackend ? Promise.resolve(nativeBackend.prepare(nativeResolution)).then(receipt => {

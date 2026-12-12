@@ -206,6 +206,20 @@ export function createLaneInstrumentPreparation({ session, routed, getCatalog = 
     pumping = run().finally(finish); return pumping;
   };
   return Object.freeze({ prepare, synchronize, synchronizeRealization, needsRealizationObservation: realizations.needsObservation, observeRealizationPressure: realizations.observe, realizationState: realizations.state,
+    async resumeInterrupted(getLanes, isCurrent) {
+      // An earlier session can be stopped after a saved renderer has begun
+      // preparation but before it reaches the queue's failure map.
+      const previous = pumping;
+      if (previous) await previous;
+      if (disposed || !isCurrent()) return [];
+      let retry = false;
+      for (const [laneId, failure] of failures) {
+        if (!['preparation-cancelled', 'preparation-canceled', 'audio-not-ready'].includes(failure.code) ||
+            laneRequests.has(laneId) || observed.get(laneId) !== failure.key) continue;
+        observed.delete(laneId); failures.delete(laneId); retry = true;
+      }
+      return retry ? synchronize(getLanes()) : [];
+    },
     retry(lanes) { for (const laneId of failures.keys()) observed.delete(laneId); failures.clear(); return synchronize(lanes); },
     pendingCount: () => pending.size + queued.size,
     diagnostics: () => Object.freeze({ pending: pending.size, queued: queued.size, maxLanes, realizations: realizations.diagnostics(), realizationReads: realizationRequests.size, metadata: metadata.receipt(), unknownRetirement: unknown.size, failures: Object.freeze([...failures].map(([laneId, value]) => ({ laneId, code: value.code }))), disposed }),

@@ -121,6 +121,7 @@ test('a captured phrase durably branches a fitted body, preserves a shared froze
   await expect(anatomy).toContainText(contract.bodyRef.contentHash);
   await expect(anatomy).toContainText(contract.observationRef.contentHash);
   await expect(anatomy).toContainText('up to 2 logical voices');
+  await expect(anatomy).toContainText('44 DSP units per onset');
   expect(await boundary(page)).toEqual(before);
   await lab.getByLabel('Graft body component', { exact: true }).selectOption('wood');
   await expect(anatomy).toContainText('Draft');
@@ -219,7 +220,70 @@ test('a captured phrase durably branches a fitted body, preserves a shared froze
   expect(admittedGraft.instrument.durable).toBe(false);
   await changeBudget('live');
   expect(await boundary(page)).toEqual(before);
+  await lab.getByRole('button', { name: 'Save derived branch locally', exact: true }).click();
+  await readyInstrument(page, 'durable', true);
+  await applyBranch.press('Enter');
+  await expect.poll(() => page.evaluate(() => window.__PROCGEN_STUDIO__.getProject().procgen.lanes[0].instrumentRef?.packHash),
+    { timeout: 20000 }).toBe(admittedGraft.summary.contentHash);
+  const installed = await boundary(page);
+  expect(installed).toMatchObject({ physics: before.physics, tick: before.tick, sameWorld: true });
+  await page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.undo());
+  expect(await boundary(page)).toEqual(before);
+  await page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.redo());
+  expect(await boundary(page)).toEqual(installed);
+  const persisted = await page.evaluate(async () => {
+    const store = window.__seedRebuildOffline.storage.createProcgenSessionStorage();
+    const studio = window.__PROCGEN_STUDIO__, session = studio.capture('Fitted voice', { resume: false });
+    try {
+      await store.saveDocument('doc:fitted-voice', 0, session, 'fitted-voice-commit');
+      const reopened = await store.loadDocument('doc:fitted-voice');
+      return { reference: reopened.session.project.procgen.lanes[0].instrumentRef, paused: !reopened.session.transport.playing };
+    } finally { store.close(); }
+  });
+  expect(persisted.reference).toEqual(JSON.parse(installed.project).procgen.lanes[0].instrumentRef);
+  expect(persisted.paused).toBe(true);
+  const readGraft = () => page.evaluate(() => {
+    const status = window.__PROCGEN_STUDIO__.getPhysicalOutputDiagnostics({ requestSourceDiagnostics: true, includeSourceTraces: true });
+    const sample = status.sourceRender.renderers.find(row => row.assignedLanes && row.diagnostics.engineId === 'worklet-sample');
+    return { traces: sample?.diagnostics.traces, ready: sample?.diagnostics.readiness, counters: sample?.diagnostics.counters, key: sample?.key,
+      failures: status.instruments?.failures, enabled: status.audioEnabled, accepted: status.accepted, rejected: status.rejected };
+  });
+  // Capture stopped the physical output session. Generate a fresh completed
+  // batch before inspecting the new session, then set the performance gate.
+  await lab.getByRole('button', { name: 'Close seed dock', exact: true }).click();
+  await page.evaluate(() => {
+    const studio = window.__PROCGEN_STUDIO__, api = window.__PROCGEN_LANES__;
+    studio.play(); api.pause(); api.step();
+  });
+  await expect.poll(readGraft, { timeout: 15000 }).toMatchObject({ enabled: true, ready: 'ready' });
+  const liveBefore = await readGraft();
+  const gate = await page.evaluate(() => {
+    const studio = window.__PROCGEN_STUDIO__, world = window.__PROCGEN_LANES__.world;
+    const actor = world.actors.find(a => !a.removed && !a.disabled && (a.action.getActionName?.() ?? a.action.actionName) === 'walk');
+    if (!actor) throw new Error('No walking actor for second performance.');
+    const gateX = actor.x + (actor.lookRight ? 4 : -4);
+    const previous = studio.getProject().procgen.physicalGraph;
+    studio.dispatch({ type: 'procgen/physicalGraph', graph: { version: 1, revision: previous.revision + 1,
+      instruments: [{ id: 'fitted-voice', sourceKind: 'MotionCommitted', gateX, crossingDirection: 'either',
+        pitchCents: 6000, velocity01: 0.8, role: 'crossing', route: 'local' }] } });
+    return { actor: actor.id, from: actor.x, gateX, tick: world.tickIndex };
+  });
+  await page.evaluate(() => window.__PROCGEN_LANES__.resume());
+  await expect.poll(async () => (await readGraft()).counters?.applied, { timeout: 10000 }).toBeGreaterThan(liveBefore.counters.applied);
+  await expect.poll(async () => (await readGraft()).counters?.ended, { timeout: 10000 }).toBeGreaterThan(liveBefore.counters.ended);
+  const liveAfter = await readGraft();
+  expect(liveAfter.accepted).toBeGreaterThan(liveBefore.accepted);
+  expect(liveAfter.counters.faults).toBe(0);
+  // A four-mode graft costs 40 units. A second overlapping actor may
+  // legitimately exceed 48. Distinguish host refusal from kernel rejection.
+  const appliedCommands = liveAfter.traces.filter(row => row.stage === 'render-kernel-applied' && row.voiceId);
+  const ended = liveAfter.traces.filter(row => row.stage === 'render-kernel-ended' && row.voiceId);
+  expect(appliedCommands.some(row => row.appliedFrame === row.targetFrame && ended.some(end => end.voiceId === row.voiceId))).toBe(true);
+  const rejected = liveAfter.traces.filter(row => row.status === 'rejected');
+  expect(rejected.filter(row => row.stage !== 'none' || !['workload-source-reservations', 'reserved-interval-capacity'].includes(row.reason))).toEqual([]);
+  expect(rejected.length).toBe(liveAfter.counters.rejected);
+  await page.getByRole('button', { name: 'Pause world', exact: true }).click();
   await changeBudget('balanced');
-  await testInfo.attach('native-seed-rebuild-receipt', { body: JSON.stringify({ frozen, original: original.instrument, plan, prepared: prepared.rebuild, applied, before, offline, refusedGraft, admittedGraft }), contentType: 'application/json' });
+  await testInfo.attach('native-seed-rebuild-receipt', { body: JSON.stringify({ frozen, original: original.instrument, plan, prepared: prepared.rebuild, applied, before, offline, refusedGraft, admittedGraft, gate, liveBefore, liveAfter, persisted }), contentType: 'application/json' });
   await page.screenshot({ path: testInfo.outputPath('seed-rebuild-desktop.png') });
 });

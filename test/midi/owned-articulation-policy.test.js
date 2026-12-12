@@ -25,6 +25,28 @@ describe('shared owned articulation and large lane preparation', () => {
     expect(blocked).to.deep.equal(['instrument-preparing', 'instrument-preparing', 'current-source-unavailable']);
     expect(reports.filter(event => event.state === 'unavailable').map(event => event.code)).to.deep.equal(['current-source-unavailable']); await owner.dispose().completion;
   });
+  it('joins an unfinished saved preparation on resume without reviving a stale session or retrying permanent failures', async () => {
+    const { candidates } = await nativeSoundCandidates(), reference = Object.freeze({ ...candidates[0].reference, definition: candidates[0].definition });
+    const lanes = [{ id: 'lane-1', instrumentRef: reference }];
+    let release, entered, attempts = 0, reads = 0;
+    const start = new Promise(resolve => { entered = resolve; }), gate = new Promise(resolve => { release = resolve; });
+    const owner = createLaneInstrumentPreparation({
+      session: { createInstrumentBackend() {} }, routed: { canAssign: () => true, retain: () => null, assign() {}, block() {} },
+      getCatalog: async () => {
+        if (++attempts === 1) { entered(); await gate; throw Object.assign(new Error('Stopped'), { code: 'preparation-cancelled' }); }
+        throw Object.assign(new Error('Permanent'), { code: 'unknown-material' });
+      }
+    });
+    try {
+      const pending = owner.synchronize(lanes); await start;
+      const resume = current => owner.resumeInterrupted(() => { reads++; return lanes; }, current);
+      const stale = resume(() => false), active = resume(() => true);
+      release(); await Promise.all([pending, active, stale]);
+      expect(owner.diagnostics().failures).to.deep.equal([{ laneId: 'lane-1', code: 'unknown-material' }]);
+      await resume(() => true);
+      expect(reads).to.equal(1); expect(attempts).to.equal(2);
+    } finally { release(); await owner.dispose().completion; }
+  });
   it('distinguishes the authored one-shot hold from the ownership release envelope', () => {
     expect(resolveOwnedArticulationPolicy({ parameters: { attackSeconds: 0.008, decaySeconds: 0.05, releaseSeconds: 0.2 } })).to.include({
       policy: 'owned-local-envelope-hold-v1', releaseSeconds: 0.2, oneShotTailSeconds: 0.058, semanticEndsRewritten: false });
