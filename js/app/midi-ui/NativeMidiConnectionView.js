@@ -37,7 +37,7 @@ export function createNativeMidiConnectionView({ document, container, routes, ge
   uncertaintyBudget.min = '100'; uncertaintyBudget.max = '25000'; uncertaintyBudget.step = '100'; nativeLookahead.min = '25'; nativeLookahead.max = '1950'; nativeLookahead.step = '1';
   const timingPolicy = button('Apply timing budget with performance stopped', async () => { await routes.setTimingPolicy({ maximumUncertaintyUs: Number(uncertaintyBudget.value), maximumLookaheadMs: Number(nativeLookahead.value) }); message.textContent = 'Timing budget applied and clock recalibrated. Rebind affected native lanes before the next performance.'; });
   const groups = input('Granted groups (1–16, comma-separated)', '1');
-  const sysex = checkbox('Allow SysEx / CI data'), timing = checkbox('Allow timing'), sensing = checkbox('Allow active sensing'), control = checkbox('Allow endpoint control');
+  const sysex = checkbox('Allow SysEx / CI data and mixed data sets'), timing = checkbox('Allow timing'), sensing = checkbox('Allow active sensing'), control = checkbox('Allow endpoint control');
   const groupMask = () => {
     if (!groups.value.trim() && control.checked) return 0;
     const values = groups.value.split(',').map(value => Number(value.trim()));
@@ -60,6 +60,22 @@ export function createNativeMidiConnectionView({ document, container, routes, ge
   for (let value = 0; value < 16; value++) { const a = element(document, 'option', String(value + 1)); a.value = String(value); group.append(a); const b = a.cloneNode(true); channel.append(b); }
   for (const [value, label] of [['midi2', 'MIDI2 · receiver support unverified'], ['midi1-in-ump', 'MIDI1 in UMP · reduced expression']]) { const option = element(document, 'option', label); option.value = value; protocol.append(option); }
   for (const [value, label] of [['dedicated', 'Dedicated lane channel'], ['shared-ensemble', 'Share ensemble channel explicitly']]) { const option = element(document, 'option', label); option.value = value; sharing.append(option); }
+  const transferStatus = element(document, 'output', '', 'midi-status');
+  const confirmTransfer = input('Allow one fixed test ramp on this published virtual group', '', 'checkbox', routeControls);
+  const startProbe = kind => async () => {
+    const confirmed = confirmTransfer.checked; confirmTransfer.checked = false;
+    await routes.dataTransfer.start({ grant: Number(active.value), group: Number(group.value), kind, confirmed });
+  };
+  const sysexProbe = button('Send SysEx8 loopback ramp', startProbe('sysex8'), routeControls);
+  const dataProbe = button('Send mixed data loopback ramp', startProbe('mixed-data-set'), routeControls);
+  const cancelProbe = button('Cancel outgoing test data', () => routes.dataTransfer?.cancel(), routeControls, true);
+  const cancelReceive = button('Cancel incoming data assembly', () => {
+    const incoming = routes.input.state().lastTransfer;
+    if (incoming?.status === 'receiving') routes.input.cancelTransfer(incoming.grant, incoming);
+  }, routeControls, true);
+  routeControls.append(transferStatus);
+  let transferScope = null;
+  bindEvent(group, 'change', () => render()); bindEvent(confirmTransfer, 'change', () => render());
   const assign = button('Route this lane', async () => {
     await routes.prepareOutput(Number(active.value));
     if (!getLanes().some(value => value.id === lane.value)) throw new Error('Choose a current lane');
@@ -204,7 +220,11 @@ export function createNativeMidiConnectionView({ document, container, routes, ge
     getLane: () => getLanes().find(row => row.id === lane.value), getWireTarget: () => ({ grant: Number(active.value), group: Number(group.value), channel: Number(channel.value), protocol: protocol.value }), onSaveMappings: onSaveParameterMappings, onStatus });
   let profileSession = null, profileCi = null, profileUnsubscribe = null;
   let reportSession = null, reportCi = null, reportUnsubscribe = null, ciSession = null, ciUnsubscribe = null, inputTimer = null;
-  const renderInput = () => { const input = routes.input.state(); inputStatus.textContent = input.receivedPackets + ' native input packets · ' + input.losses + ' loss boundaries' + (input.lastObservation ? ' · ' + input.lastObservation.category + (input.lastObservation.jrTiming ? ' · JR ' + input.lastObservation.jrTiming.status + ' · ' + input.lastObservation.jrTiming.reason : '') : ''); };
+  const renderInput = () => {
+    const input = routes.input.state(), transfer = input.lastTransfer;
+    cancelReceive.disabled = transfer?.status !== 'receiving';
+    inputStatus.textContent = (transfer ? transfer.kind + ' · group ' + (transfer.group + 1) + ' · ' + transfer.status + ' · ' + transfer.bytes +
+      ' bytes' + (transfer.reason ? ' · ' + transfer.reason : '') + ' · ' : '') + input.receivedPackets + ' native input packets · ' + input.losses + ' loss boundaries' + (input.lastObservation ? ' · ' + input.lastObservation.category + (input.lastObservation.jrTiming ? ' · JR ' + input.lastObservation.jrTiming.status + ' · ' + input.lastObservation.jrTiming.reason : '') : ''); };
   let reconnectPlan = null, reconnectPage = 0;
   let operationSerial = 0, busy = false, selectedGrant = null, inventoryEpoch = null, laneSignature = '';
   const percussionView = createNativeMidiPercussionView({ document, container: root, routes, getLane: () => getLanes().find(row => row.id === lane.value),
@@ -231,6 +251,15 @@ export function createNativeMidiConnectionView({ document, container, routes, ge
     for (const node of buttons) node.disabled = busy;
     connect.disabled ||= connected; disconnect.disabled = !connected; refresh.disabled ||= !connected; open.disabled ||= !connected || !state.inventory; publish.disabled ||= !connected; publishInput.disabled ||= !connected;
     const selected = state.grants.find(row => row.grant === (selectedGrant || Number(active.value)));
+    const transfer = routes.dataTransfer?.state(), sending = ['queued', 'sending'].includes(transfer?.status);
+    const nextScope = JSON.stringify([state.connectionEpoch, selected?.grant, group.value, selected?.groupMask]);
+    if (transferScope !== nextScope) { transferScope = nextScope; confirmTransfer.checked = false; }
+    confirmTransfer.disabled = !routes.dataTransfer || !selected?.virtual || selected.direction !== 'output' || !(selected.permissions & 1) ||
+      !group.value || !(selected.groupMask & 1 << Number(group.value)) || busy || sending;
+    sysexProbe.disabled = dataProbe.disabled = confirmTransfer.disabled || !confirmTransfer.checked;
+    cancelProbe.disabled = !sending;
+    transferStatus.textContent = transfer ? transfer.kind + ' · ' + transfer.status + ' · ' + transfer.submittedBytes + '/' + transfer.requestedBytes +
+      ' bytes submitted · receiver unconfirmed' + (transfer.reason ? ' · ' + transfer.reason : '') : 'Only the fixed 0–255 diagnostic pattern can be sent. Received data stays inert.';
     revalidate.disabled ||= !selected || selected.virtual || routes.client.capabilities?.groupRetirementVersion !== 1 || !(selected.originalGroupMask & ~selected.groupMask);
     switchBackend.disabled ||= !connected || !!state.grants.length; revoke.disabled = !state.grants.length; assign.disabled ||= !writable; all.disabled ||= !writable; exportTrace.disabled ||= !state.traceRecords; exportInput.disabled ||= !state.ingress.receivedPackets; renderInput();
     timingPolicy.disabled ||= !connected; rememberRoute.disabled ||= !routes.resolve(getLanes().find(value => value.id === lane.value)?.outputId, lane.value); reviewReconnect.disabled ||= !writable || !active.value; applyReconnect.disabled ||= !reconnectPlan?.rows.some(row => row.status === 'ready') || reconnectPlan.grant !== Number(active.value); previousReconnect.disabled ||= reconnectPage <= 0; nextReconnect.disabled ||= !reconnectPlan || (reconnectPage + 1) * 64 >= reconnectPlan.rows.length; paintReconnect();

@@ -758,6 +758,8 @@ class Companion {
       if (!permits_packet(words, owner.groups, owner.flags))
         throw std::invalid_argument("packet-outside-device-grant");
       const auto type = words[0] >> 28;
+      if (type == 5 && batch.priority != Priority::control)
+        throw std::invalid_argument("data128-requires-control-priority");
       const auto mutation = note_mutation(words);
       if (batch.priority == Priority::release && (!mutation || mutation->begin)) {
         const auto pedal = pedal_mutation(words); bool owned_reset = pedal && !pedal->active && owner.owned_pedals[pedal->index] == batch.execution;

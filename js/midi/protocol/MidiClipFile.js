@@ -60,10 +60,10 @@ const payloadValidator = () => {
         }
         headerMessages++;
       }
-      if (['sysex7', 'sysex8'].includes(packet.kind) || packet.kind === 'flex-data' && [1, 2].includes(packet.bank) || packet.kind === 'stream' && [3, 4, 18].includes(packet.status)) {
+      if (['sysex7', 'sysex8', 'mixed-data-set-header', 'mixed-data-set-payload'].includes(packet.kind) || packet.kind === 'flex-data' && [1, 2].includes(packet.bank) || packet.kind === 'stream' && [3, 4, 18].includes(packet.status)) {
         if (++pendingPackets > 65536) throw fail('payload-capacity', 'Multipart Clip data exceeds its total packet workspace.');
         const result = collector.accept(packet);
-        if (result.status === 'complete') pendingPackets -= result.packets;
+        if (result.status !== 'partial') pendingPackets -= result.packets;
         if (result.status === 'complete' && result.kind === 'sysex7' && result.payload[0] === 0x7e && result.payload[2] === 0x0d) {
           if (result.payload[3] >= 0x30 && result.payload[3] <= 0x3f) throw fail('property-exchange', 'Property Exchange belongs in a MIDI Container, not a Clip File.');
           if (result.payload[3] === 0x22) throw fail('unsupported-profile-preface', 'Set Profile On requires a separate untimed Clip preface.');

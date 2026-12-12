@@ -46,12 +46,12 @@ inline bool permits_packet(std::span<const std::uint32_t> words,
                            std::uint16_t groups, std::uint32_t flags) {
   if (words.empty())
     return false;
-  const auto first = words[0], type = first >> 28, status = (first >> 20) & 15;
+  const auto first = words[0], type = first >> 28;
   if (type == 0 || type == 15)
     return (flags & endpoint_control) != 0;
   if (!(groups & (1u << ((first >> 24) & 15))))
     return false;
-  if (type == 3 || (type == 5 && status <= 3))
+  if (type == 3 || type == 5)
     return (flags & sysex) != 0;
   if (type == 1) {
     const auto code = (first >> 16) & 255;

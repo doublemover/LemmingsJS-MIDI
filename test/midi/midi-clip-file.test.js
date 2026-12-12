@@ -69,6 +69,14 @@ describe('bounded standards MIDI Clip files with independent jzz-midi-smf 1.9.9 
     const parsed = await decodeMidiClipFile(bytes, fast); expect(parsed.configurationEndTick).to.equal(gap); expect(parsed.endTick).to.equal(gap * 2);
     expect((await encodeMidiClipFile(parsed, fast)).bytes).to.deep.equal(bytes);
   });
+  it('validates mixed data set boundaries before preserving opaque packets in a Clip', async () => {
+    const start = [0x50830013, 0x00010001, 0x007d0001, 0x00010001], payload = [0x5093ff00, 0, 0, 0];
+    const events = [[0, start], [1, payload]], encoded = await encodeMidiClipFile(source(events), fast);
+    const parsed = await decodeMidiClipFile(encoded.bytes, fast);
+    expect(eventsOf(parsed.sequence)).to.deep.equal(events);
+    await rejecting(() => encodeMidiClipFile(source([[0, start]]), fast), 'unfinished-payload');
+    await rejecting(() => encodeMidiClipFile(source([[0, payload]]), fast), 'dataset-order');
+  });
   it('preserves all reserved message widths and multipart SysEx/Flex as opaque data without dispatch', async () => {
     const events = [[0, [0x31160102, 0x03040506]], [0, [0x31310700, 0]], [0, [0x520301fe, 0xff000000, 0, 0]],
       [0, [0xd1500101, 0x48656c6c, 0x6f20776f, 0x726c6420]], [0, [0xd1d00101, 0x61676169, 0x6e000000, 0]]];
