@@ -60,7 +60,16 @@ try {
     try {
       await page.goto(`${origin}/${build.buildId}/procgen.html?e2e=1&startup=recipe&seed=42&lanes=${required.laneCount}`);
       await page.waitForFunction(() => window.__PROCGEN_STUDIO__ && window.__PROCGEN_LANES__?.world?.workstationEnabled, null, { timeout: 180000 });
-      const observed = await page.evaluate(() => ({ lanes: window.__PROCGEN_LANES__.world.laneCount, dpr: window.devicePixelRatio }));
+      const observed = await page.evaluate(async finite => {
+        const studio=window.__PROCGEN_STUDIO__;
+        studio.transport.pause(); window.__PROCGEN_LANES__.pause();
+        const advanced=window.__PROCGEN_LANES__.world.tickIndex>0;
+        if (finite && advanced) {
+          if (!await studio.handlers.replay()) throw new Error('The paused initial world could not be restored for the finite cohort.');
+          studio.transport.pause(); window.__PROCGEN_LANES__.pause();
+        }
+        return { lanes: window.__PROCGEN_LANES__.world.laneCount, dpr: window.devicePixelRatio, restarted:finite && advanced };
+      },workload==='finite-mixed');
       if (observed.lanes !== required.laneCount || observed.dpr !== required.dpr) throw new Error('Resource workload differs from the requested world or display scale.');
       // A profiled case is a diagnostic only. It can never qualify the matrix.
       const session = profileCase ? await context.newCDPSession(page) : null;
@@ -90,6 +99,7 @@ try {
       }
       if (!done) { row.error = 'Scenario deadline exceeded; browser owner terminated without a fabricated cleanup receipt.'; await page.close(); await work.catch(() => {}); }
       else row = await work;
+      row.restartedForFiniteCohort=observed.restarted;
       if (row.samples) row.timing = Object.fromEntries(Object.entries(row.samples).map(([key, values]) => [key, summarizeResourceSamples(values)]));
     } catch (error) { row.error = String(error.message).slice(0, 4096); }
     finally { clearTimeout(caseTimer); if (expired) row.error = 'Scenario deadline exceeded; context retirement requested, no workload completion inferred.'; row.browserErrors = browserErrors; row.driverClicks = driverClicks; report.cases.push(row); await fs.writeFile(path.join(output, `case-${required.laneCount}-${required.dpr}.json`), JSON.stringify(row, null, 2), { flag: 'wx' }); await context.close(); }
