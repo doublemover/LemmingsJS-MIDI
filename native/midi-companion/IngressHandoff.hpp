@@ -8,6 +8,12 @@
 #include <memory>
 #include <mutex>
 #include <span>
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <Windows.h>
+#endif
 namespace lemmings::companion {
 inline constexpr std::size_t maximum_ingress_words = 4096,
                              ingress_capacity = 64;
@@ -87,13 +93,52 @@ struct IngressBlock {
   std::int64_t source_timestamp_ns{};
   std::uint64_t arrival_us{}, loss_generation{};
 };
+// Windows condition-variable timeouts can round up to a whole system tick.
+// Keep the auto-reset signal latched across the owner's drain-to-wait gap.
+// No process-wide timer resolution changes or spins in the callback.
+#ifdef _WIN32
+class DeadlineWake {
+  HANDLE signal_ = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+  HANDLE timer_ = CreateWaitableTimerExW(nullptr, nullptr,
+      CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_MODIFY_STATE | SYNCHRONIZE);
+  std::condition_variable fallback_;
+public:
+  DeadlineWake() = default;
+  DeadlineWake(const DeadlineWake &) = delete;
+  DeadlineWake &operator=(const DeadlineWake &) = delete;
+  ~DeadlineWake() {
+    if (timer_) CloseHandle(timer_);
+    if (signal_) CloseHandle(signal_);
+  }
+  void notify_one() noexcept {
+    if (signal_ && timer_) SetEvent(signal_);
+    else fallback_.notify_one();
+  }
+  void wait_for(std::unique_lock<std::mutex> &lock, std::chrono::microseconds budget) {
+    if (!signal_ || !timer_) {
+      fallback_.wait_for(lock, budget);
+      return;
+    }
+    LARGE_INTEGER due{};
+    due.QuadPart = -10 * budget.count();
+    const HANDLE handles[]{signal_, timer_};
+    if (!SetWaitableTimer(timer_, &due, 0, nullptr, nullptr, FALSE)) {
+      WaitForSingleObject(signal_, 2);
+      return;
+    }
+    WaitForMultipleObjects(2, handles, FALSE, INFINITE);
+  }
+};
+#else
+using DeadlineWake = std::condition_variable;
+#endif
 class IngressHandoff {
   std::array<IngressBlock, ingress_capacity> rows_{};
   std::mutex mutex_;
   std::size_t first_{}, size_{};
 
 public:
-  std::condition_variable wake;
+  DeadlineWake wake;
   std::atomic<std::uint64_t> oversized{}, contended{}, full{}, retired{};
   // Sample the grant before testing emptiness. A block racing this read is
   // either still queued or carries at least this generation on the next pop.

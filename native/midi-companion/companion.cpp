@@ -1386,6 +1386,7 @@ public:
         jr_clocks(now_us());
         receive();
         flush_egress();
+        if (stopping_ || input_.pending()) continue;
         const auto until = batches_.next_deadline(now_us() + 2000);
         std::unique_lock lock(sleep_mutex);
         const auto current = now_us();
@@ -1429,6 +1430,15 @@ int main() {
     status = 1;
   }
   stop.store(true, std::memory_order_release);
+#ifdef _WIN32
+  // Cover a reader between the stop check and ReadFile as well as an
+  // already-blocked reader. The thread publishes ended on every exit.
+  while (!input.ended.load(std::memory_order_acquire)) {
+    CancelSynchronousIo(reader.native_handle());
+    if (WaitForSingleObject(reader.native_handle(), 2) == WAIT_OBJECT_0)
+      break;
+  }
+#endif
   reader.join();
   output.close();
   return status;

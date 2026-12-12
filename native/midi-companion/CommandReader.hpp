@@ -23,24 +23,11 @@ inline void read_commands(NativeInput &input, IngressHandoff &handoff,
       std::size_t count = 0;
 #ifdef _WIN32
       const auto handle = GetStdHandle(STD_INPUT_HANDLE);
-      DWORD ready = 0, received = 0;
-      if (GetFileType(handle) == FILE_TYPE_PIPE) {
-        if (!PeekNamedPipe(handle, nullptr, 0, nullptr, &ready, nullptr))
-          break;
-        if (!ready) {
-          std::this_thread::sleep_for(std::chrono::milliseconds(2));
-          continue;
-        }
-      } else {
-        if (WaitForSingleObject(handle, 2) != WAIT_OBJECT_0)
-          continue;
-        ready = bytes.size();
-      }
-      if (!ReadFile(
-              handle, bytes.data(),
-              static_cast<DWORD>(std::min<std::size_t>(ready, bytes.size())),
-              &received, nullptr) ||
-          !received)
+      // A blocking pipe read wakes on the first command byte. A polling
+      // sleep here could consume the entire scheduled lookahead on Windows.
+      DWORD received = 0;
+      if (!ReadFile(handle, bytes.data(), static_cast<DWORD>(bytes.size()),
+                    &received, nullptr) || !received)
         break;
       count = received;
 #else

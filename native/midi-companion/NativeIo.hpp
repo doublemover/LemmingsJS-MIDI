@@ -98,6 +98,10 @@ public:
     (priority ? priority_ : regular_).emplace_back(line);
     return true;
   }
+  bool pending() {
+    std::lock_guard lock(mutex_);
+    return !priority_.empty() || !regular_.empty();
+  }
   bool pop(std::string &line) {
     std::lock_guard lock(mutex_);
     auto &queue = priority_.empty() ? regular_ : priority_;

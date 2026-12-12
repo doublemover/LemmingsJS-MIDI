@@ -32,12 +32,12 @@
     "unconfirmedCleanupNotes": 1,
     "callStartMinusDeadlineUs": {
       "count": 32,
-      "p50": 11978,
-      "p95": 12371,
-      "p99": 12456,
-      "maximum": 12456
+      "p50": 318,
+      "p95": 494,
+      "p99": 499,
+      "maximum": 499
     },
-    "executableSha256": "0322aa505c843c46ddc52755d279869abc66f26dece986276e6effe3213fe970"
+    "executableSha256": "5c3c01a5552b93edef8012152016fdf32c7d65156cae2686f45185f00f673dfe"
   },
   "source": [
     {
@@ -47,8 +47,8 @@
     },
     {
       "path": "native/midi-companion/IngressHandoff.hpp",
-      "bytes": 5833,
-      "sha256": "b9f836109fc7e10286b7ad23c73f1cdce2b474c6fc171530e0e05157bd40cc2b"
+      "bytes": 7301,
+      "sha256": "6c273debd13e9c1c027424a0a163da2fdd83bed1c86ef6ed538e358c5da2d8e6"
     },
     {
       "path": "scripts/native-midi/NativeMidiBridgeServer.js",
@@ -72,13 +72,13 @@
     },
     {
       "path": "native/midi-companion/companion.cpp",
-      "bytes": 75626,
-      "sha256": "61b2e7e66fd73828bda1bb2499843825b2d286c6f918da230d4381dd37be3d3b"
+      "bytes": 76037,
+      "sha256": "fb6f4e1cb7c7f24048847fcf57b7b3191d0fec47182cf429044f86a57a1e7185"
     },
     {
       "path": "native/midi-companion/NativeIo.hpp",
-      "bytes": 3031,
-      "sha256": "d28d90e27a6bb44e165c048710f221aa60b19461ad3d41d5ae071ba021a568cd"
+      "bytes": 3140,
+      "sha256": "360c0c383f4ebd7580326b24e962b1f61ea6e345329f4b3e8b22e167506b7fdf"
     },
     {
       "path": "js/midi/native/NativeMidiBridgeProtocol.js",
@@ -92,8 +92,8 @@
     },
     {
       "path": "native/midi-companion/CommandReader.hpp",
-      "bytes": 3242,
-      "sha256": "af479e217087f56f08ca424e2608341e8c2e353e55a71046e0100c2d4de08ad0"
+      "bytes": 2921,
+      "sha256": "62e66b17bd27f5d416252a74ca68b49f82938c5ca85601b4d39cd598d81406ed"
     },
     {
       "path": "native/midi-companion/NativeControllerRelease.hpp",
@@ -125,5 +125,16 @@
       "bytes": 10115,
       "sha256": "921e5cb0d1d0861ad2bacac5b2fc9b2eec60d277983ca10510feabbaf4828a39"
     }
-  ]
+  ],
+  "baseline": {
+    "revision": "2ec2143a",
+    "callStartMinusDeadlineUs": {
+      "count": 32,
+      "p50": 11978,
+      "p95": 12371,
+      "p99": 12456,
+      "maximum": 12456
+    },
+    "executableSha256": "0322aa505c843c46ddc52755d279869abc66f26dece986276e6effe3213fe970"
+  }
 }
