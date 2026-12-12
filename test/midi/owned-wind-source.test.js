@@ -1,3 +1,4 @@
+import { compileInstrumentPerformance } from '../../js/midi/content/InstrumentPerformance.js';
 import { expect } from 'chai';
 import fs from 'node:fs/promises';
 import { OwnedWindKernel } from '../../js/app/midi-ui/worklet/OwnedWindProcessor.js';
@@ -43,6 +44,13 @@ describe('owned modal wind integration (runtime/browser/listening qualification 
   it('admits only the explicit acoustic-size/pitch region and rejects unimplemented live bend', () => { const p = parameters(2); expect(profile.acceptsOnset(p, 220)).to.equal(true); expect(profile.acceptsOnset(p, 660)).to.equal(false); expect(profile.acceptsOnset({ ...p, acousticLengthRatio: 0.75 }, 330)).to.equal(false); expect(profile.writeUpdate({ pitchOffsetCents: 100 }, {}, {})).to.equal(null); });
   it('compiles and control-renders three ordinary recipes without PCM or an external feedback graph', async () => {
     const [descriptor] = await describeNativeInstrumentEngines([{ engineId: 'worklet-wind', engineVersion: 1, artifactHash: 'a'.repeat(64) }]), compiled = await compileSoundContent(JSON.parse(await fs.readFile(new URL('../../content/sounds/wind-bodies.json', import.meta.url), 'utf8')), { targets: [{ descriptor }] }); expect(compiled.prepared.patches).to.have.length(3); expect(descriptor.capabilities).to.include({ sealedWindModel: true, pressureDrivenWind: true, livePitchUpdates: false });
-    for (const patch of compiled.prepared.patches) { expect(patch.definition.sampleRefs).to.have.length(0); expect(patch.definition.macros.map(value => value.name)).to.deep.equal(['AIR', 'BITE', 'LENGTH', 'LEAK'].sort()); const source = { packId: compiled.prepared.pack.id, packVersion: compiled.prepared.pack.version, contentHash: compiled.prepared.contentHash, patchIdentity: patch.identity, definitionHash: await hashData(patch.definition), attribution: 'Original modal wind control fixture' }, result = await renderOwnedSourceControls({ definition: patch.definition, descriptor, source }, { yieldControl: async () => {} }); expect(result.manifest.statistics.peak).to.be.greaterThan(0); expect(result.manifest.physicalTakeEvidence).to.equal(false); }
+    for (const patch of compiled.prepared.patches) {
+      const performance = compileInstrumentPerformance(patch.archivedDefinition, profile.parameters);
+      for (const length of [0,0.5,1]) {
+        const { values } = performance.resolve({ macros: { length } }, 128);
+        expect(profile.acceptsOnset(values, 440 * 2 ** (-9/12), null, 48000), patch.identity).to.equal(true);
+        if (length === 0.5) expect(values.acousticLengthRatio).to.equal(1);
+      }
+      expect(patch.definition.sampleRefs).to.have.length(0); expect(patch.definition.macros.map(value => value.name)).to.deep.equal(['AIR', 'BITE', 'LENGTH', 'LEAK'].sort()); const source = { packId: compiled.prepared.pack.id, packVersion: compiled.prepared.pack.version, contentHash: compiled.prepared.contentHash, patchIdentity: patch.identity, definitionHash: await hashData(patch.definition), attribution: 'Original modal wind control fixture' }, result = await renderOwnedSourceControls({ definition: patch.definition, descriptor, source }, { yieldControl: async () => {} }); expect(result.manifest.statistics.peak).to.be.greaterThan(0); expect(result.manifest.physicalTakeEvidence).to.equal(false); }
   });
 });

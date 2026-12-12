@@ -2,7 +2,7 @@
   "schema": "lemmings-sound-recipes/v1",
   "pack": {
     "id": "lemmings.wind-bodies",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "name": "Breath and modal wind bodies",
     "author": "LemmingsJS-MIDI contributors",
     "sourceUrl": "urn:lemmings:original:sealed-modal-wind:v1",
@@ -226,7 +226,7 @@
     },
     {
       "id": "wind.air-pipe",
-      "revision": 1,
+      "revision": 2,
       "name": "Air Pipe",
       "author": "LemmingsJS-MIDI contributors",
       "tags": [
@@ -384,11 +384,11 @@
             {
               "parameter": "acousticLengthRatio",
               "minimum": {
-                "value": 0.75,
+                "value": 0.82,
                 "unit": "ratio"
               },
               "maximum": {
-                "value": 1.25,
+                "value": 1.18,
                 "unit": "ratio"
               },
               "curve": "linear",
@@ -435,7 +435,7 @@
     },
     {
       "id": "wind.overblown-branch",
-      "revision": 1,
+      "revision": 2,
       "name": "Overblown Branch · experimental",
       "author": "LemmingsJS-MIDI contributors",
       "tags": [
@@ -593,11 +593,11 @@
             {
               "parameter": "acousticLengthRatio",
               "minimum": {
-                "value": 0.75,
+                "value": 0.8,
                 "unit": "ratio"
               },
               "maximum": {
-                "value": 1.25,
+                "value": 1.2,
                 "unit": "ratio"
               },
               "curve": "linear",
