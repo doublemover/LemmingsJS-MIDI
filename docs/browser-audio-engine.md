@@ -2131,3 +2131,12 @@ The command compares six exact shipped native/owned entries through the existing
 Results retain source snapshots, common plans/cases, WAVs and gesture descriptor receipts. Transfer inventory sums separately gzip-compressed verified source modules per renderer closure; shared modules are counted per candidate. HTTP headers, generated banks, cache reuse and device transfers are excluded.
 
 Offline planning/assets/render/encoding wall times and reserved workspace bounds are distinct from real-time cost. Live block/queue p99, first usable live note, observed memory, device latency and subjective quality stay unknown until their separate campaign. Offline time is not substituted for those columns. No current comparison results were generated during the frontloaded development pass.
+
+### Contact Circle held brushes
+
+With the sealed friction engine installed, choose **Contact Circle · Held brush**
+and start playback. Two walkers rub a grainy surface and a glass plate.
+The 18 ms attack softens each entry. PRESS, DRAG, CONTACT and BODY change
+subsequent attacks. Motion supplies work to each body and a reversal keeps the
+same voice. A stationary interval allows the previous motion to ring out.
+The short brush regions in the tactile multisample remain finite strikes.

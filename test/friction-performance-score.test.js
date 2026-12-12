@@ -1,3 +1,4 @@
+import { FrictionModalKernel } from '../js/app/midi-ui/worklet/FrictionModalKernel.js';
 import { expect } from 'chai';
 import { createFrictionPerformanceScore } from '../js/app/procgen/workstation/FrictionPerformanceScore.js';
 import { createInstalledPerformanceSceneCatalog } from '../js/app/procgen/workstation/PerformanceSceneInstalledCatalog.js';
@@ -22,6 +23,50 @@ describe('Bow Orchard authored score (runtime/browser/listening qualification de
     expect((await checkPerformanceSceneRequirements(scene, { resolveDependency: catalog.resolveDependency })).status).to.equal('ready'); await verifyPerformanceSceneOrigin(await catalog.origin(scene), { sourceHash: h('b') });
     const recipe = catalog.getRecipe(scene); expect(recipe.initialTerrainLayout.width).to.equal(1024); expect(recipe.assistPolicy).to.equal('manual-only'); expect(recipe.initialReleaseGesture.finiteBurstCount).to.equal(2); expect(scene.initialTransport.playing).to.equal(false);
     expect(scene.patchRefs.map(patch => patch.reference.definition.parameters.frictionKind)).to.deep.equal([0, 1]); expect(scene.patchRefs.every(patch => patch.reference.definition.sampleRefs.length === 0 && patch.reference.definition.macros.length === 4)).to.equal(true); expect(scene.causalMappings.instruments.every(value => value.articulation.sustain && value.articulation.lifetimeScope === 'actorJourney')).to.equal(true);
+  });
+  it('keeps both brushes on a single signed path with no extra work at rest or after release', async () => {
+    const catalog = await createInstalledPerformanceSceneCatalog({ getCatalog: async () => ({
+      state: 'bound-application-engines', executionIdentity: { buildId: h('b') }, descriptors: await descriptors()
+    }) });
+    const item = catalog.registry.page({ limit: 64 }).rows.find(row => row.id === 'contact-circle.brush');
+    const scene = catalog.registry.resolve(item);
+    expect((await checkPerformanceSceneRequirements(scene, { resolveDependency: catalog.resolveDependency })).status).to.equal('ready');
+    await verifyPerformanceSceneOrigin(await catalog.origin(scene), { sourceHash: h('b') });
+    expect(scene.patchRefs.map(row => row.reference.definition.parameters.frictionKind)).to.deep.equal([2, 1]);
+    for (const [laneId, patch] of scene.patchRefs.entries()) {
+      const parameters = patch.reference.definition.parameters;
+      const engine = createCausalMusicEngine({ getGraph: () => scene.causalMappings });
+      const intents = [];
+      try {
+        for (const [index, [from, to]] of [[0, 8], [8, 16], [16, 16], [16, 8]].entries())
+          intents.push(...engine.processBatch(sampleMotionBatch(index + 1, from, to, {
+            laneId, action: 'walk', physicalPayload: { pathEvidence: 'committed-coordinate-write', contactObserved: false }
+          })));
+      } finally { engine.dispose(); }
+      expect(intents.filter(row => row.kind === 'begin')).to.have.length(1);
+      for (const rate of [44100, 48000, 96000]) {
+        const kernel = new FrictionModalKernel(rate);
+        const travel = intents.filter(row => row.articulationState?.travel);
+        expect(travel).to.have.length(4);
+        let frame = 0;
+        for (const intent of travel) {
+          const span = planFrictionTravel(parameters, intent, frame, rate);
+          const values = [span.from * 128, span.to * 128, frame, span.endFrame];
+          if (frame === 0) expect(kernel.begin(parameters.frictionKind, 440 * 2 ** ((intent.pitch.cents - 6900) / 1200), 91,
+            parameters.frictionDragSlope, parameters.frictionPressure01, parameters.frictionContact01, parameters.frictionBodyMix01, ...values)).to.equal(true);
+          else expect(kernel.setSpan(...values)).to.equal(true);
+          const initial = kernel.diagnostics().inputWork;
+          while (frame < span.endFrame) kernel.sample(frame++);
+          if (span.from === span.to) expect(kernel.diagnostics().inputWork).to.equal(initial);
+        }
+        expect(kernel.diagnostics().peak).to.be.above(0);
+        const work = kernel.diagnostics().inputWork;
+        kernel.end(frame);
+        const end = frame + Math.ceil(rate * parameters.releaseSeconds);
+        while (frame < end) kernel.sample(frame++);
+        expect(kernel.diagnostics()).to.include({ inputWork: work, faults: 0 });
+      }
+    }
   });
   it('does not install an approximate replacement when the required source is absent', async () => {
     const entries = (await descriptors()).filter(value => value.engineId !== 'worklet-friction'), catalog = await createInstalledPerformanceSceneCatalog({ getCatalog: async () => ({ state: 'bound-application-engines', executionIdentity: { buildId: h('b') }, descriptors: entries }) }); expect(catalog.registry.page({ limit: 64 }).rows.some(row => row.id === 'bow-orchard')).to.equal(false);

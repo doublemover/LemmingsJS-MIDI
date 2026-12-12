@@ -202,6 +202,8 @@ export async function createInstalledPerformanceSceneCatalog({ getCatalog = getN
         finally { funding.release(); }
       }
     };
+    if (friction?.capabilities.sealedFrictionModel && friction.capabilities.canonicalFrictionTravel && friction.maximumVoices >= 2)
+      await registerAuthoredScores([await createFrictionPerformanceScore({ sourceHash, descriptor: friction, brush: true })]);
     if (modal?.maximumVoices >= 4) await registerAuthoredScores(await createTactileCircleScores({ sourceHash, descriptor: modal, signal }));
     if (descriptor.maximumVoices >= 4) await registerAuthoredScores(await createCrowdKilnScores({ sourceHash, descriptor }));
     await registerAuthoredScores([await createPhysicalMusicStarter({ sourceHash, reference })]);
