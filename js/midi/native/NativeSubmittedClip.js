@@ -7,6 +7,9 @@ const safe = value => Number.isSafeInteger(value) && value >= 0;
 const rowAt = (snapshot, index) => { const page = snapshot.pages[Math.floor(index / snapshot.pageSize)], at = index % snapshot.pageSize; return { page, at }; };
 export async function encodeNativeSubmittedClip(snapshot, options = {}, controls = {}) {
   const smf = options.format === 'smf1';
+  const placement = options.placement ?? 'rebased-first-included-SDK-call';
+  if (!['rebased-first-included-SDK-call', 'relative-to-first-captured-SDK-call'].includes(placement))
+    throw new Error('Choose the first selected call or the retained capture origin.');
   const { sourceLayer, timeProjection, metadataPolicy, scope, group, initialTempoBpm, ppq = smf ? 30000 : 48000, allowIncomplete = false, allowBaselineDependentRelative = false } = options;
   if (options.format !== undefined && !['smf1', 'clip'].includes(options.format)) throw new Error('Unknown native export format');
   if (smf && (scope !== 'selected-group' || metadataPolicy !== 'fixed-seconds-omit-tempo-meter' || ppq !== 30000))
@@ -16,6 +19,9 @@ export async function encodeNativeSubmittedClip(snapshot, options = {}, controls
       !['fixed-seconds-omit-tempo-meter', 'strict-original-context'].includes(metadataPolicy) || !['single-captured-grant', 'selected-group'].includes(scope) ||
       scope === 'selected-group' && (!Number.isInteger(group) || group < 0 || group > 15) || metadataPolicy === 'strict-original-context' && scope !== 'selected-group' ||
       !Number.isInteger(ppq) || ppq < 24 || ppq > 65535 || !safe(snapshot.dropped) || !safe(snapshot.unconfirmed)) throw new Error('Choose one native submitted source, explicit SDK time projection, group scope and metadata policy');
+  const captureOrigin = snapshot.pages[0]?.beginMonoUs?.[0];
+  if (!safe(captureOrigin)) throw new Error('Missing native capture clock origin.');
+  const channelStates = new Map();
   const current = controls.current || (() => true), yieldControl = controls.yieldControl || (() => new Promise(resolve => setTimeout(resolve, 0)));
   const guard = () => { controls.signal?.throwIfAborted(); if (!current()) throw new Error('Native output export source was retired'); };
   const pulse = async count => { guard(); controls.onProgress?.({ phase: 'projecting-native-submitted-output', completedUnits: count, totalUnits: snapshot.count }); await yieldControl(); guard(); };
@@ -39,7 +45,8 @@ export async function encodeNativeSubmittedClip(snapshot, options = {}, controls
     const kind = packet.scoreContext?.kind, value = packet.scoreContext?.value;
     if (metadataPolicy === 'fixed-seconds-omit-tempo-meter' && (kind === 'tempo' || kind === 'meter')) { exclusions[kind + 'Packets']++; omittedScoreContext.push({ sourceIndex: index, driverSequence: sequence, beginMonoUs: begin, kind, value, words: packet.words }); continue; }
     if (originUs == null) {
-      originUs = previousUs = begin;
+      originUs = previousUs = placement === 'relative-to-first-captured-SDK-call' ? captureOrigin : begin;
+      if (placement === 'relative-to-first-captured-SDK-call' && originUs < begin && quarterUs == null) throw new Error('The retained leading interval needs an explicitly declared initial tempo.');
       if (quarterUs == null && kind === 'tempo') { quarterUs = value.tenNanosecondsPerQuarter / 100; firstTempoWords = packet.words; }
       if (quarterUs == null) throw new Error('Retained context requires the captured initial Flex tempo or an explicitly supplied initial tempo');
     }
@@ -67,6 +74,31 @@ export async function encodeNativeSubmittedClip(snapshot, options = {}, controls
     const midi1 = packet.kind === 'midi1-channel-voice', status = packet.status, data = packet.data;
     if (['relativeRegisteredController', 'relativeAssignableController'].includes(status) || midi1 && status === 'controlChange' && [96, 97].includes(data[0])) relativeControllers++;
     const noteOn = status === 'noteOn' && !(midi1 && data[1] === 0), noteOff = status === 'noteOff' || midi1 && status === 'noteOn' && data[1] === 0;
+    if (midi1 || packet.kind === 'midi2-channel-voice') {
+      const address = packet.group * 16 + packet.channel;
+      let channel = channelStates.get(address);
+      if (!channel) {
+        channel = { group: packet.group, channel: packet.channel, firstSourceIndex: index, firstOnsetIndex: null,
+          firstOnsetTick: null, program: null, bankMSB: null, bankLSB: null, observedControls: [] };
+        channelStates.set(address, channel);
+      }
+      if (channel.firstOnsetIndex == null) {
+        if (noteOn) { channel.firstOnsetIndex = index; channel.firstOnsetTick = tick; }
+        else if (status === 'programChange') {
+          channel.observedControls.push({ sourceIndex: index, status, words: packet.words });
+          const explicit = !midi1 && packet.bankValid;
+          channel.program = { value: midi1 ? data[0] : packet.program, sourceIndex: index,
+            bankMSB: explicit ? packet.bankMSB : midi1 ? channel.bankMSB : null,
+            bankLSB: explicit ? packet.bankLSB : midi1 ? channel.bankLSB : null };
+        } else if (!noteOff) {
+          if (midi1 && status === 'controlChange' && data[0] === 0) channel.bankMSB = data[1];
+          if (midi1 && status === 'controlChange' && data[0] === 32) channel.bankLSB = data[1];
+          // Preserve order and exact carrier fields. A later bank selection
+          // does not change the bank attached to a previous program change.
+          channel.observedControls.push({ sourceIndex: index, status, words: packet.words });
+        }
+      }
+    }
     if (noteOn || noteOff) {
       const key = [packet.kind, packet.group, packet.channel, midi1 ? data[0] : packet.note, page.executions[at]].join(':'), active = notes.get(key) || 0;
       if (noteOn) notes.set(key, active + 1); else if (active > 1) notes.set(key, active - 1); else if (active === 1) notes.delete(key); else unmatchedReleases++;
@@ -115,7 +147,10 @@ export async function encodeNativeSubmittedClip(snapshot, options = {}, controls
   guard(); const digest = Array.from(new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', result.bytes)), byte => byte.toString(16).padStart(2, '0')).join(''); guard();
   const report = Object.freeze({ schema: smf ? 'lemmings-native-submitted-smf/v1' : 'lemmings-native-submitted-clip/v1', captureId: snapshot.captureId, session: snapshot.session, grant: snapshot.grant, sourceLayer, timeProjection,
     outputId: snapshot.outputId, groupMask: snapshot.groupMask, sourceLinkage: Object.freeze({ linkedPackets, unlinkedPackets: count - linkedPackets, omittedRanges: snapshot.omittedSources ?? 0 }),
-    originMonoUs: originUs, placement: 'rebased-first-included-SDK-call', metadataPolicy, scope, group: scope === 'selected-group' ? group : null, ppq, packets: count,
+    originMonoUs: originUs, placement, captureOriginMonoUs: captureOrigin, leadingMicroseconds: first.page.beginMonoUs[first.at] - originUs,
+    initialChannelInventory: Object.freeze({ scope: 'selected-driver-submissions-before-first-note-per-group-and-channel',
+      receiverState: 'unobserved', missingControls: 'unknown-no-defaults-inferred', channels: Object.freeze([...channelStates.values()].map(row =>
+        Object.freeze({ ...row, program: row.program && Object.freeze(row.program), observedControls: Object.freeze(row.observedControls.map(Object.freeze)) }))) }), metadataPolicy, scope, group: scope === 'selected-group' ? group : null, ppq, packets: count,
     sourcePackets: snapshot.count, exclusions: Object.freeze(exclusions), incomplete, omittedCapturePackets: snapshot.dropped, unconfirmedCapturePackets: snapshot.unconfirmed,
     noteBoundaries: Object.freeze({ initial: snapshot.initialOwnedNotes, final: snapshot.latest?.finalOwnedNotes || 'unknown', unmatchedReleases, openNotes, repair: 'none' }),
     relativeReplay: relativeControllers ? 'explicit-baseline-dependent-original-words' : 'none', relativeControllers, initialReceiverState: 'unknown-control-plane-setup-excluded',

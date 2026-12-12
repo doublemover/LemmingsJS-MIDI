@@ -49,6 +49,34 @@ describe('native submitted output Clip attribution', () => {
     expect(manifest.smfSha256).to.match(/^[0-9a-f]{64}$/); expect(manifest.smf.omitted).to.equal(1);
     expect(manifest.attribution[manifest.smf.examples[1].sequenceIndex].driverSequence).to.equal(102);
   });
+  for (const format of ['clip', 'smf1']) it('retains omitted lead time and ordered pre-onset controls in ' + format, async () => {
+    const lead = [0x20923c40], bank = [0x21b30003], lsb = [0x21b32007], program = [0x21c32d00], nextBank = [0x21b30008];
+    const rows = [[1000,lead],[101000,bank],[101000,lsb],[101000,program],[101000,nextBank],
+      [201000,[0x21933c40]],[202000,[0x21b34000]],[451000,[0x21833c00]]];
+    const options = { ...compatibility, format, placement: 'relative-to-first-captured-SDK-call' };
+    const output = await project(rows, options), rebased = await project(rows, { ...compatibility, format });
+    const times = bytes => format === 'smf1' ? Array.from(new JZZ.MIDI.SMF(bytes)[1]).filter(m => m[0] < 240).map(m => m.tt) :
+      events(bytes).filter(([, word]) => word >>> 28 === 2).map(([tick]) => tick);
+    const ppq = format === 'smf1' ? 30000 : 48000;
+    expect(times(output.bytes)).to.deep.equal([0.1,0.1,0.1,0.1,0.2,0.201,0.45].map(time => Math.round(time * ppq)));
+    expect(times(rebased.bytes)[0]).to.equal(0);
+    const manifest = JSON.parse(new TextDecoder().decode(output.manifestBytes));
+    expect(manifest).to.include({ captureOriginMonoUs: 1000, leadingMicroseconds: 100000, placement: options.placement });
+    expect(manifest.initialChannelInventory.channels).to.have.length(1);
+    const channel = manifest.initialChannelInventory.channels[0];
+    expect(channel).to.include({ group: 1, channel: 3, firstOnsetIndex: 5, firstOnsetTick: ppq / 5, bankMSB: 8 });
+    expect(channel.program).to.deep.equal({ value: 45, sourceIndex: 3, bankMSB: 3, bankLSB: 7 });
+    expect(channel.observedControls.map(c => c.words)).to.deep.equal([bank,lsb,program,nextBank]);
+    expect(manifest.initialChannelInventory.receiverState).to.equal('unobserved');
+    await assertError(project(rows, { ...options, placement: 'unspecified' }), /origin/);
+  });
+  it('keeps a declared MIDI2 bank and program separate from unknown receiver state', async () => {
+    const rows = [[0, [0x41c30001,0x0a000302]], [10, on], [20, off]];
+    const { report } = await project(rows, fixed);
+    expect(report.initialChannelInventory.channels[0].program).to.deep.equal({ value: 10, sourceIndex: 0, bankMSB: 3, bankLSB: 2 });
+    await assertError(project([[0,[0x20944455]], [101000,tempo], [201000,on], [301000,off]],
+      { ...strict, placement: 'relative-to-first-captured-SDK-call' }), /declared initial tempo/);
+  });
   it('uses owned rounded pitch for release and handles a later MIDI1 zero-velocity release independently', async () => {
     const rows = [[0,[0x41933c03,0x80000000 + 61 * 512 + 300]],[500,off],[600,[0x21943d40]],[900,[0x21943d00]]];
     const { bytes, report } = await project(rows);
