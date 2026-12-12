@@ -94,6 +94,24 @@ overwritten, and a conflicting byte is an error. Artifact metadata excludes
 timestamps. The builder reports offline installation and entry execution as
 not yet performed; staging alone does not grant either claim.
 
+The browser build uses the split ProcGen entry by default. Rollup reads only
+modules from the verified inventory. The generation contains the original
+modules, the generated ProcGen page, hashed ESM chunks, source maps and
+`procgen-entry/route.json`. This route manifest records the compiler version,
+entry builder digest, original page digest, static imports, deferred imports
+and profiling entry points. An entry facade may contain only re-exports.
+Use its implementation chunk's map to locate the application source.
+
+Workers, vendor modules, worklets and the generated identity use their
+original URLs under the same generation. The installer verifies all generated
+files before publication, including deferred chunks. The extra installed
+bytes are the cost of keeping the original sources available for the other
+routes and source maps. To compare the original ESM route, pass
+`--entry=source` to the browser build command. The lower-level
+`buildBrowserRuntime` API retains its source default for existing qualification
+fixtures. Select `splitProcgen: true` for the release layout and use a separate
+output folder when testing both layouts concurrently.
+
 The source checkout's `ActiveExecutionIdentity.js` has no build authority.
 Generated identity is accepted only from its matching immutable URL namespace
 and a distinct runtime realm, with the actual state schema and selected

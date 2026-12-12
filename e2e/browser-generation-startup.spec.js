@@ -6,7 +6,7 @@ import { buildBrowserRuntime } from '../scripts/BrowserRuntimeBuild.js';
 
 test.use({ permissions: [] });
 let build;
-test.beforeAll(async () => { build = await buildBrowserRuntime({ rootDir: fileURLToPath(new URL('../', import.meta.url)) }); });
+test.beforeAll(async () => { test.setTimeout(150000); build = await buildBrowserRuntime({ rootDir: fileURLToPath(new URL('../', import.meta.url)), outputDir: fileURLToPath(new URL('../dist/entry-check', import.meta.url)), splitProcgen: true }); });
 for (const isolated of [true, false]) test('installed ProcGen generation completes module imports online and after offline reload · isolation ' + isolated + ' @boundary', async ({ page, context }, testInfo) => {
   test.setTimeout(210000);
   const server = await browserGenerationServer({ directory: dirname(build.path), isolated, scope: '/music/instrument/' });
@@ -66,6 +66,19 @@ for (const isolated of [true, false]) test('installed ProcGen generation complet
     expect(offline.lanes).toBe(2); expect(offline.paused).toBe(true);
     await expect(page.locator('#procgenStudio')).toBeVisible();
     expect(offline.transport).toEqual(online.transport); expect(offline.shared).toEqual(online.shared);
+    const route = await page.evaluate(async () => {
+      const graph = await (await fetch('./procgen-entry/route.json')).json();
+      const entry = new URL(document.getElementById('procgenBootModule').src);
+      const stale = await fetch(entry.href + '?rev=stale');
+      const mapped = graph.chunks.find(chunk => chunk.modules.includes('js/app/procgenBoot.js'));
+      const map = await (await fetch(new URL(mapped.file + '.map', entry))).json();
+      return { entry: entry.pathname.split('/').at(-1), expected: graph.entry, stale: stale.status,
+        critical: graph.critical.length, chunks: graph.chunks.length, map: map.sources };
+    });
+    expect(route.entry).toEqual(route.expected);
+    expect(route.stale).toBe(503);
+    expect(route.map).toContain('../js/app/procgenBoot.js');
+    expect(route.critical).toBeLessThan(route.chunks);
     const panel = page.locator('#midiNativeConnection');
     await expect(panel.locator('button')).toHaveCount(0);
     const endpointModule = new URL('js/app/midi-ui/NativeMidiConnectionView.js', page.url());

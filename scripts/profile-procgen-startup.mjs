@@ -16,7 +16,7 @@ for (const argument of process.argv.slice(2)) {
 if (options.lanes && !['1','8','1024'].includes(options.lanes)) throw new Error('Choose one of the declared startup lane counts.');
 if (options.speed && !(Number(options.speed) >= 0.25 && Number(options.speed) <= 10)) throw new Error('Use a playback speed from 0.25 to 10.');
 if (options.cpu && !options.lanes) throw new Error('Select one lane count for CPU profiling.');
-const rootDir = fileURLToPath(new URL('../', import.meta.url)), build = await buildBrowserRuntime({ rootDir });
+const rootDir = fileURLToPath(new URL('../', import.meta.url)), build = await buildBrowserRuntime({ rootDir, splitProcgen: true });
 const report = { schema: 'procgen-startup-observation/v2', agent: options.name ?? null, host: { platform: process.platform, arch: process.arch, network: 'local HTTP, no throttling' }, buildId: build.buildId, viewport: MIN_DESKTOP_VIEWPORT, seed: 42, requestedSpeed: options.speed ? Number(options.speed) : null, cpuProfile: !!options.cpu,
   harnessHash: createHash('sha256').update(await readFile(fileURLToPath(import.meta.url))).digest('hex'),
   scope: 'Direct immutable recipe entry, fresh Chromium context per lane count. Cold ends at paused workstation readiness. Warm replays the same seed in the same document. Browser resource timing excludes worker-internal requests. Memory is the shared budget estimate. First audio is the first observed local admission after a trusted Listen click and Play on the replayed world. No microphone, speaker, device or stable-runner latency claim.',
@@ -56,9 +56,11 @@ try {
         row = await page.evaluate(async () => {
           const coldEnd = performance.now();
           const root = new URL('./js/', location.href);
+          const graph = await (await fetch(new URL('./procgen-entry/route.json', location.href))).json();
+          const diagnostic = path => import(new URL('./procgen-entry/' + graph.diagnostics['js/' + path], location.href));
           const [{ groundAssetActivity }, { getActiveExecutionIdentity }, { captureProcgenCheckpoint }, { hashProcgenPhysicsCheckpoint }] = await Promise.all([
-            import(new URL('app/resources/GroundAssetRegistry.js', root)), import(new URL('runtime/ActiveExecutionIdentity.js', root)),
-            import(new URL('app/procgen/workstation/ProcgenCheckpoint.js', root)), import(new URL('app/procgen/workstation/ProcgenCheckpointProvenance.js', root))
+            diagnostic('app/resources/GroundAssetRegistry.js'), import(new URL('runtime/ActiveExecutionIdentity.js', root)),
+            diagnostic('app/procgen/workstation/ProcgenCheckpoint.js'), diagnostic('app/procgen/workstation/ProcgenCheckpointProvenance.js')
           ]);
           const studio = window.__PROCGEN_STUDIO__, original = window.__PROCGEN_LANES__.world;
           const measure = () => {

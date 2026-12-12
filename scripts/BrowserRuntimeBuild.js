@@ -24,7 +24,7 @@ const forEachBuildFile = async (files, visit) => {
 };
 const bootstrapPage = (buildId, route) => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Lemmings application</title><body><main><h1>Lemmings</h1><p id="generation-status" role="status">Preparing application files…</p><noscript>JavaScript is required to open this application.</noscript></main><script type="module">import { startBrowserGenerationEntry } from './${buildId}/js/runtime/BrowserGenerationClient.js'; startBrowserGenerationEntry({route:${JSON.stringify(route)}}).catch(() => {});</script></body></html>\n`;
 
-export async function buildBrowserRuntime({ rootDir, outputDir = null, inventory = null, fsImpl = fs } = {}) {
+export async function buildBrowserRuntime({ rootDir, outputDir = null, inventory = null, fsImpl = fs, splitProcgen = false } = {}) {
   const root = path.resolve(rootDir), output = path.resolve(outputDir || path.join(root, 'dist', 'browser'));
   if (!inside(path.join(root, 'dist'), output) || output === path.join(root, 'dist')) throw new Error('Browser build output must be inside this workspace dist directory.');
   const preparedCode = new Map(), coreCachePath = path.join(root, OWNED_STRETCH_CORE.cachePath), coreRuntimePath = OWNED_STRETCH_CORE.runtimePath;
@@ -41,7 +41,14 @@ export async function buildBrowserRuntime({ rootDir, outputDir = null, inventory
   const recipeFiles = ['scripts/BrowserRuntimeBuild.js', 'scripts/BrowserRuntimeClosure.js', 'scripts/RuntimeSourceClosure.js', 'scripts/RuntimeProvenance.js', 'scripts/InstrumentArtifactClosure.js'];
   const recipe = [];
   for (const file of recipeFiles) recipe.push({ path: file, sha256: sha256(await fsImpl.readFile(path.join(root, file))) });
-  const normalized = [...closure.files, ...[...preparedCode].map(([name, bytes]) => ({ path: name, bytes: bytes.byteLength, sha256: sha256(bytes) }))].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+  let sources = closure.files;
+  if (splitProcgen) {
+    const { buildProcgenEntry } = await import('./ProcgenEntryBuild.js');
+    const outputs = await buildProcgenEntry({ root, fsImpl, inventory: sources });
+    for (const [file, bytes] of outputs) preparedCode.set(file, bytes);
+    sources = sources.filter(file => file.path !== 'procgen.html');
+  }
+  const normalized = [...sources, ...[...preparedCode].map(([name, bytes]) => ({ path: name, bytes: bytes.byteLength, sha256: sha256(bytes) }))].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
   if (new Set(normalized.map(file => file.path)).size !== normalized.length) throw new Error('A generated code artifact conflicts with a tracked runtime source.');
   const { profiles: instrumentArtifactProfiles } = await collectInstrumentArtifactProfiles({ rootDir: root, inventory: normalized, fsImpl });
   const identity = await computeBrowserBuildIdentity(normalized, recipe, instrumentArtifactProfiles), { buildId } = identity;
@@ -61,7 +68,13 @@ export async function buildBrowserRuntime({ rootDir, outputDir = null, inventory
   }
   await fsImpl.mkdir(output, { recursive: true });
   const realOutput = await fsImpl.realpath(output), finalPath = path.join(realOutput, buildId);
+  // The published HTML is generated. On both reuse and initial staging
+  // still check its reviewed input against the original closure.
+  const originalPage = splitProcgen && closure.files.find(file => file.path === 'procgen.html');
   const sourceBytes = async file => {
+    if (originalPage && file.path === originalPage.path &&
+        sha256(await fsImpl.readFile(path.join(root, file.path))) !== originalPage.sha256)
+      throw new Error('ProcGen page changed during staging.');
     const source = preparedCode.get(file.path) ?? await fsImpl.readFile(path.join(root, file.path));
     if (source.byteLength !== file.bytes || sha256(source) !== file.sha256) throw new Error(`Browser build input changed during staging: ${file.path}`);
     return source;
@@ -111,7 +124,7 @@ export async function buildBrowserRuntime({ rootDir, outputDir = null, inventory
   for (const route of manifest.routes) published[route] = bootstrapPage(buildId, route);
   const deploymentDocuments = Object.values(published).filter(value => value.startsWith('<!doctype html>'));
   for (const route of manifest.routes) {
-    deploymentDocuments.push(await fsImpl.readFile(path.join(root, route), 'utf8'));
+    deploymentDocuments.push(preparedCode.get(route)?.toString('utf8') ?? await fsImpl.readFile(path.join(root, route), 'utf8'));
   }
   const deploymentHeaders = await createBrowserDeploymentHeaders({ html: deploymentDocuments.join('\n'), isolated: true });
   published['_headers'] = '/*\n' + Object.entries(deploymentHeaders).map(([name, value]) => '  ' + name + ': ' + value).join('\n') + '\n';
