@@ -1278,3 +1278,29 @@ The November5qualification retains512original seed golden values and512actual on
 `qualify-sound-content.mjs` accepts `--include-macro-grid=false` for an explicitly limited requested plan and records that scope. Profile2includes same-trace `identity-zero` and `identity-reroll` rows for authored variation profiles. Numerical analysis retains at most32spectral windows and anchors one at the10ms energy peak, so short attacks between uniform windows are represented. These sampled features remain diagnostics.
 
 Blind packages normally require technically valid rows. Explicit `--allow-source-defaults=true` on `create-sound-listening-set.mjs` permits an identity-only comparison whose sole finding is missing qualified physical control input, backed by a positive missing-binding count. The page and manifest preserve that caveat; this does not qualify those controls. Clipping, nonfinite samples, repeat mismatch, admission failures and other technical findings still refuse. Original render reports and their acceptance state remain unchanged. Human observations belong to their exact package, pair and reported listening conditions; matching RMS alone is not evidence that the intended difference can be heard.
+
+### Checking exported levels
+
+Open **Output levels** in PRELISTEN to inspect the master and prepared cue.
+Each tap uses a stereo window of 2,048 samples per channel. The panel updates
+at most ten times per second. Only the master compressor supplies a reduction
+reading. The peak and RMS windows on either side of protection can be offset
+by processing delay. A rehearsal cue feeds the master. A separate device has
+its own cue path and asynchronous buffering.
+
+For an unmodified workstation stereo float WAV with an embedded PCM hash,
+run the following command from the repository root.
+
+```sh
+node scripts/measure-export-levels.mjs --input=take.wav --name=reviewer --out=levels.json --ffmpeg=ffmpeg
+```
+
+The optional FFmpeg argument enables EBU R128 integrated loudness, loudness
+range and the estimated true peak. Without it, the report contains sample
+peak, RMS, crest factor and a count of samples at or above full scale.
+The 256 MiB file limit bounds the read. The tool checks the declared frame
+count, format and PCM digest, then analyzes the same bytes in memory.
+It preserves the tap label, file hash, PCM hash and available source IDs.
+A null value means unavailable or gated silence. The measurements describe
+the file at its specified tap. They do not establish acoustic levels or a
+preferred listening target. No gain changes are applied.
