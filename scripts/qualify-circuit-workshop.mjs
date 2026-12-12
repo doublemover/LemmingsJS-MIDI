@@ -1,3 +1,9 @@
+import { PROCGEN_DRUM_SCHEMES, createProcgenDrumMappings } from '../js/midi/project/ProcgenDrumSchemes.js';
+import { loadProcgenMasks } from './bench-procgen-lanes.js';
+import { ProcgenLaneWorld } from '../js/app/procgen/ProcgenLaneWorld.js';
+import { LemmingStateType } from '../js/lemmings/LemmingStateType.js';
+import { createCausalMusicEngine } from '../js/app/procgen/workstation/CausalMusicEngine.js';
+import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
@@ -38,6 +44,40 @@ function pinSource({bytes,sha256}) {
   const retain=()=>{let active=true;return {ref,variant,buffer,isActive:()=>active,retain,release(){if (!active) return false;active=false;return true;}};};
   return retain();
 }
+// Stagger real starting action phases across 32 lanes. Preserve the
+// production work facts, source times and causal identities through rendering.
+async function workContacts() {
+  const graph = { version: 1, revision: 1, instruments: [{ id: 'strikes', sourceKind: 'TerrainWorkCommitted',
+    operationKind: 'build', pitchCents: 6000, velocity01: .48, role: 'physical', route: 'local' }] };
+  const world = new ProcgenLaneWorld({ masks: await loadProcgenMasks(), seed: 42, laneCount: 32, maxActors: 32, assists: false });
+  const engine = createCausalMusicEngine({ getGraph: () => graph, traceLimit: 0 });
+  const intents = [];
+  let failure;
+  try {
+    world.actors.forEach((actor, i) => {
+      actor.setAction(world.actions[LemmingStateType.BUILDING]);
+      actor.frameIndex = (8 + i % 16) % 16;
+    });
+    world.soundEvents.onBatch.on(batch => {
+      try {
+        const facts = batch.facts.filter(row => row.kind === 'TerrainWorkCommitted' && row.operationKind === 'build');
+        const rows = engine.processBatch(batch), starts = rows.filter(row => row.kind === 'begin');
+        assert.equal(starts.length, facts.length);
+        for (const row of starts) assert.ok(facts.some(fact => fact.actorId === row.actorId && row.sourceEventIds.includes(fact.eventId)));
+        intents.push(...rows);
+      } catch (error) { failure ??= error; }
+    });
+    for (let tick = 0; tick < 32; ++tick) world.step();
+    world.dispose();
+    if (failure) throw failure;
+    const starts = intents.filter(row => row.kind === 'begin');
+    assert.equal(new Set(starts.map(row => row.actorId)).size, 32);
+    assert.equal(starts.length, intents.filter(row => row.kind === 'end').length);
+    assert.ok(new Set(starts.map(row => row.scoreTime.sourceTimeMs)).size >= 16);
+    return { intents, digest: await hashData(intents), starts: starts.length };
+  } finally { world.dispose(); engine.dispose(); }
+}
+const contacts = await workContacts();
 for (const variant of Object.keys(CIRCUIT_WORKSHOP_VARIANTS)) {
   const built=await buildCircuitWorkshop({variant},{descriptors,applicationBuildId,yieldControl,estimatedPeakBytes:128*1048576});
   const kit=validateDrumKitDefinition(built.kit),prepared=await prepareSoundContentPack(built.pack,{engineDescriptors:descriptors});
@@ -76,11 +116,41 @@ for (const variant of Object.keys(CIRCUIT_WORKSHOP_VARIANTS)) {
       if (cut.length!==(independent?0:1)) throw new Error('Hat choke escaped its kit');
       chokes.push({independent,spacingMs,cutFrames:cut.map(v=>v.chokeFrame),render:await run([46,42],100,independent,spacingMs)});
     }
+    const legacy = PROCGEN_DRUM_SCHEMES.map(scheme => {
+      const mappings = [...createProcgenDrumMappings(scheme).values()];
+      const notes = [...new Set(mappings.flatMap(row => row.notes ?? [row.note]))];
+      return { id: scheme.id, actions: mappings.length, notes: notes.map(note => {
+        const row = strike(note);
+        assert.equal(row.gmFallbackNote, note);
+        return { note, voice: row.voiceId, disposition: row.localDisposition };
+      }) };
+    });
+    const fixture = await createAuthoredNoteQualificationFixture({ note: 36, velocity: 60, gateSeconds: 2 });
+    const intents = contacts.intents.map(intent => {
+      const note = [36,38,41,43,45,47,48,50,42,46,39,37][intent.actorId % 12];
+      const { sampleGesture, sampleKitId, pitchCents } = strike(note, 'work-' + intent.actorId);
+      return { ...intent, sampleGesture, sampleKitId, pitch: { ...intent.pitch, cents: pitchCents } };
+    });
+    const revoice = { ...fixture.revoice, sourceVersions: { fixture: 'builder-work-v1' }, takeId: 'work:' + contacts.digest,
+      intents, sourceCanonicalHash: await hashData(intents) };
+    const input = { definition, descriptor, revoice, sampleRate, applicationBuildId, pcm: copy.payload, startSeconds: 0, endSeconds: 3, tail: { mode: 'exact-crop' } };
+    const plan = await planCausalSourceRender(input);
+    assert.equal(plan.capturedBegins, contacts.starts);
+    assert.equal(plan.capturedEnds, contacts.starts);
+    assert.ok(plan.peakVoices > 1 && plan.peakVoices <= 16);
+    const output = await renderCausalOwnedTake(input, { yieldControl });
+    const { planes } = decodeQualificationFloatWav(output.files.find(row => row.name === 'master').bytes);
+    const { rms, peak, clippedSamples, nonfiniteSamples } = measureSoundRender(planes, sampleRate);
+    assert.ok(rms > 0 && !clippedSamples && !nonfiniteSamples && peak < 1);
+    const first = Math.round(intents[0].scoreTime.sourceTimeMs * sampleRate / 1000);
+    assert.ok(planes.every(plane => plane.subarray(0, first).every(value => value === 0) && plane.subarray(-128).every(value => value === 0)));
+    const work = { actors: 32, onsets: contacts.starts, ends: plan.capturedEnds, physicalIntentHash: contacts.digest, peakVoices: plan.peakVoices,
+      first, rms, peak, clippedSamples, nonfiniteSamples, pcmHash: digest(new Uint8Array(planes[0].buffer)) };
     let denied=null;
     try { await run(Array(32).fill(36),64,true,0,true); } catch(error) { if (error.code !== 'intent-voice-capacity') throw error; denied=error.message; }
     if (!denied) throw new Error('Missing 32-actor refusal '+denied);
     kits.push({variant,kitHash:built.kitHash,contentHash:built.contentHash,exact:dispositions.filter(d=>d==='authored-prepared-source').length,
-      approximations:dispositions.filter(d=>d==='named-approximation').length,voices,chokes,overload32:denied});
+      approximations:dispositions.filter(d=>d==='named-approximation').length,voices,chokes,legacy,work,overload32:denied});
   } finally {
     await copy.release().completion;await set.discard().completion;for (const pin of pins) pin.release();
     if (resources.diagnostics().reservations) throw new Error('Retained PCM leases');
@@ -88,6 +158,6 @@ for (const variant of Object.keys(CIRCUIT_WORKSHOP_VARIANTS)) {
   }
 }
 await writeFile(options.out,JSON.stringify({schema:'circuit-workshop-qualification/v1',agent:options.name,
-  scope:'Prepared kit through owned causal renderer at 48 kHz. Synthetic authored notes. Instrument artifact inventory hash only. No live or listening qualification.',
+  scope:'Prepared kit through owned causal renderer at 48 kHz. Single hits and 32 physical builders revoiced by actor. Instrument artifact inventory hash only. No live or listening qualification.',
   applicationBuildId,engineHash:descriptor.artifactHash,kits},null,2)+'\n',{flag:'wx'});
-console.log({kits:kits.length,renders:kits.reduce((sum,k)=>sum+k.voices.length*3+k.chokes.length,0)});
+console.log({kits:kits.length,renders:kits.reduce((sum,k)=>sum+k.voices.length*3+k.chokes.length+1,0)});

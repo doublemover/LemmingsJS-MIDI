@@ -1,3 +1,4 @@
+import { PROCGEN_DRUM_SCHEMES, createProcgenDrumMappings } from '../../js/midi/project/ProcgenDrumSchemes.js';
 import { expect } from 'chai';
 import { generatePatchNeighborhood } from '../../js/midi/content/PatchNeighborhood.js';
 import { compileInstrumentPerformance } from '../../js/midi/content/InstrumentPerformance.js';
@@ -33,6 +34,22 @@ describe('original Circuit Workshop prepared-source edition (deferred qualificat
     reference = { schema: 'lemmings-sound-reference/v1', packHash: prepared.contentHash, patchId: patch.archivedDefinition.id, revision: patch.archivedDefinition.revision,
       definitionHash: patch.definitionHash, engineRequirement: patch.engineRequirement, assetHashes: patch.dependencies, definition: patch.archivedDefinition,
       drumKit: { hash: built.kitHash, definition: built.kit } };
+  });
+  it('retains the original external note and an explicit local disposition for every legacy drum mapping and fill', () => {
+    const kit = validateDrumKitDefinition(built.kit);
+    expect(PROCGEN_DRUM_SCHEMES).to.have.length(6);
+    for (const scheme of PROCGEN_DRUM_SCHEMES) {
+      const mapping = createProcgenDrumMappings(scheme);
+      expect(mapping.size).to.be.greaterThan(0);
+      for (const row of mapping.values()) for (const gmNote of row.notes ?? [row.note]) {
+        const strike = resolveDrumKitStrike(kit, { gmNote, instanceId: scheme.id });
+        const voice = kit.voices.find(entry => entry.gmNote === gmNote);
+        expect(strike.gmFallbackNote).to.equal(gmNote);
+        expect(strike.localDisposition).to.equal(voice ? 'authored-prepared-source' : 'named-approximation');
+        if (voice) expect(strike.voiceId).to.equal(voice.id);
+        else expect(strike.localName).to.include('approximation for unmapped GM ' + gmNote);
+      }
+    }
   });
   it('retains all named GM strikes, component counts, source clocks and exact source-data ancestry', async () => {
     const kit = validateDrumKitDefinition(built.kit), patch = prepared.patches[0];
