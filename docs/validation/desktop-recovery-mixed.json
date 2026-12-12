@@ -1,0 +1,5938 @@
+{
+  "revision": "017139d925a8ca22f85cb659c438d182eea49b87",
+  "build": "f911e4f1e4f874b943349620ac506bbad306dd5420f3a0328f6168655b5d711a",
+  "snapshot": "cd3664b18edd18f9f68f60bb9fdd61ea64c746f2173a05cad2a37ed4610bc141",
+  "scope": "actual immutable application, native offline decode, real renderer/CCTV, real worker recovery and candidate replacement; no audio/hardware qualification",
+  "environment": {
+    "browserName": "chromium",
+    "browserVersion": "153.0.8010.12",
+    "channel": null,
+    "customExecutable": false,
+    "measurementScope": "resource-and-recovery-browser-workload",
+    "chromiumSandbox": true,
+    "realtime": "simulation-and-interaction-measured; audio-not-qualified",
+    "listened": "not-run",
+    "physicalLoopback": "not-run"
+  },
+  "evaluation": {
+    "schema": "resource-recovery-evaluation/v1",
+    "status": "measured-profile-passed",
+    "requiredCases": 6,
+    "observedCases": 6,
+    "failures": [],
+    "workload": "finite-mixed",
+    "qualificationScope": "accounted-estimates-and-browser-lifecycle",
+    "nativeHeapQualification": "not-established",
+    "acousticQualification": "not-performed"
+  },
+  "cases": [
+    {
+      "laneCount": 8,
+      "dpr": 1,
+      "initialCapture": {
+        "slices": 48,
+        "maximumSliceMs": 2.5,
+        "elapsedMs": 324.79999999701977,
+        "reservedBytes": 12582912,
+        "graphBytes": 3869936
+      },
+      "transport": {
+        "playing": true,
+        "reason": "playing",
+        "lastDiscontinuity": null,
+        "bpm": 360,
+        "speed": 3
+      },
+      "playingTickDelta": 356,
+      "pressure": {
+        "rejectedBeforeAllocation": true,
+        "activeWorldPreserved": true,
+        "activePinsPreserved": true,
+        "continuedTicks": 14
+      },
+      "durableWhileAdvancing": 8,
+      "timing": {
+        "schedulingLatenessMs": {
+          "count": 977,
+          "p50": 0.20000000298023224,
+          "p95": 11.700000002980232,
+          "p99": 30.5,
+          "maximum": 249.80000000447035
+        },
+        "clickPaintMs": {
+          "count": 71,
+          "p50": 8.299999997019768,
+          "p95": 14,
+          "p99": 17.5,
+          "maximum": 17.5
+        },
+        "frameGapMs": {
+          "count": 565,
+          "p50": 16.699999999999818,
+          "p95": 16.799999999999272,
+          "p99": 50,
+          "maximum": 116.69999999999891
+        }
+      },
+      "peakAccountedBytes": 348490069,
+      "limitBytes": 536870912,
+      "pausedRecovery": {
+        "accepted": true,
+        "error": null,
+        "playing": false,
+        "state": "saved"
+      },
+      "cleanup": "complete",
+      "writeCount": 8,
+      "writes": [
+        {
+          "accepted": true,
+          "playingBefore": true,
+          "playingAfter": true,
+          "tickBefore": 13,
+          "tickAfter": 125,
+          "elapsedMs": 2245.5,
+          "error": null,
+          "failedPage": null,
+          "durable": true,
+          "state": "saved",
+          "tick": 13,
+          "revision": 9,
+          "snapshotMs": 3.3000000044703484,
+          "retries": 0,
+          "snapshotWallMs": 16.600000001490116,
+          "encodeMs": 2216.3000000044703,
+          "commitMs": 5.300000004470348,
+          "transactionMaximumSliceMs": 0.19999999552965164,
+          "maximumStoredPayloadBytes": 48140,
+          "resultCopyMs": 0.10000000149011612,
+          "resultCopyMaximumSliceMs": 0.10000000149011612,
+          "resultCopyPackets": 23,
+          "inputCopyMs": 1537.8999999985099,
+          "inputCopyMaximumSliceMs": 3.7999999970197678,
+          "inputCopyPackets": 688,
+          "workerQueueWaitMs": 118.10000000149012,
+          "encodedPages": 23,
+          "reusedPages": 0
+        },
+        {
+          "accepted": true,
+          "playingBefore": true,
+          "playingAfter": true,
+          "tickBefore": 138,
+          "tickAfter": 160,
+          "elapsedMs": 435.1000000014901,
+          "error": null,
+          "failedPage": null,
+          "durable": true,
+          "state": "saved",
+          "tick": 138,
+          "revision": 10,
+          "snapshotMs": 1.2999999970197678,
+          "retries": 0,
+          "snapshotWallMs": 1.2999999970197678,
+          "encodeMs": 422.29999999701977,
+          "commitMs": 9.300000004470348,
+          "transactionMaximumSliceMs": 0.20000000298023224,
+          "maximumStoredPayloadBytes": 48140,
+          "resultCopyMs": 0,
+          "resultCopyMaximumSliceMs": 0.10000000149011612,
+          "resultCopyPackets": 6,
+          "inputCopyMs": 217.90000000596046,
+          "inputCopyMaximumSliceMs": 3.7999999970197678,
+          "inputCopyPackets": 17,
+          "workerQueueWaitMs": 67.20000000298023,
+          "encodedPages": 6,
+          "reusedPages": 18
+        },
+        {
+          "accepted": true,
+          "playingBefore": true,
+          "playingAfter": true,
+          "tickBefore": 173,
+          "tickAfter": 192,
+          "elapsedMs": 374.79999999701977,
+          "error": null,
+          "failedPage": null,
+          "durable": true,
+          "state": "saved",
+          "tick": 173,
+          "revision": 11,
+          "snapshotMs": 0.8000000044703484,
+          "retries": 0,
+          "snapshotWallMs": 0.8000000044703484,
+          "encodeMs": 368.20000000298023,
+          "commitMs": 3.899999998509884,
+          "transactionMaximumSliceMs": 0.20000000298023224,
+          "maximumStoredPayloadBytes": 48140,
+          "resultCopyMs": 0,
+          "resultCopyMaximumSliceMs": 0.10000000149011612,
+          "resultCopyPackets": 5,
+          "inputCopyMs": 204,
+          "inputCopyMaximumSliceMs": 3.7999999970197678,
+          "inputCopyPackets": 10,
+          "workerQueueWaitMs": 63.19999999552965,
+          "encodedPages": 5,
+          "reusedPages": 19
+        },
+        {
+          "accepted": true,
+          "playingBefore": true,
+          "playingAfter": true,
+          "tickBefore": 205,
+          "tickAfter": 222,
+          "elapsedMs": 339.79999999701977,
+          "error": null,
+          "failedPage": null,
+          "durable": true,
+          "state": "saved",
+          "tick": 205,
+          "revision": 12,
+          "snapshotMs": 0.8999999985098839,
+          "retries": 0,
+          "snapshotWallMs": 0.8999999985098839,
+          "encodeMs": 331.79999999701977,
+          "commitMs": 5.100000001490116,
+          "transactionMaximumSliceMs": 0.20000000298023224,
+          "maximumStoredPayloadBytes": 48140,
+          "resultCopyMs": 0,
+          "resultCopyMaximumSliceMs": 0.10000000149011612,
+          "resultCopyPackets": 5,
+          "inputCopyMs": 208.6000000089407,
+          "inputCopyMaximumSliceMs": 3.7999999970197678,
+          "inputCopyPackets": 13,
+          "workerQueueWaitMs": 0.10000000149011612,
+          "encodedPages": 5,
+          "reusedPages": 19
+        },
+        {
+          "accepted": true,
+          "playingBefore": true,
+          "playingAfter": true,
+          "tickBefore": 235,
+          "tickAfter": 254,
+          "elapsedMs": 371.1000000014901,
+          "error": null,
+          "failedPage": null,
+          "durable": true,
+          "state": "saved",
+          "tick": 235,
+          "revision": 13,
+          "snapshotMs": 0.7999999970197678,
+          "retries": 0,
+          "snapshotWallMs": 0.7999999970197678,
+          "encodeMs": 349.19999999552965,
+          "commitMs": 19.399999998509884,
+          "transactionMaximumSliceMs": 0.20000000298023224,
+          "maximumStoredPayloadBytes": 48140,
+          "resultCopyMs": 0.10000000149011612,
+          "resultCopyMaximumSliceMs": 0.10000000149011612,
+          "resultCopyPackets": 5,
+          "inputCopyMs": 180.00000000745058,
+          "inputCopyMaximumSliceMs": 3.7999999970197678,
+          "inputCopyPackets": 15,
+          "workerQueueWaitMs": 63.79999999701977,
+          "encodedPages": 5,
+          "reusedPages": 19
+        },
+        {
+          "accepted": true,
+          "playingBefore": true,
+          "playingAfter": true,
+          "tickBefore": 266,
+          "tickAfter": 289,
+          "elapsedMs": 445.79999999701977,
+          "error": null,
+          "failedPage": null,
+          "durable": true,
+          "state": "saved",
+          "tick": 266,
+          "revision": 14,
+          "snapshotMs": 0.8000000044703484,
+          "retries": 0,
+          "snapshotWallMs": 0.8000000044703484,
+          "encodeMs": 429.90000000596046,
+          "commitMs": 13.700000002980232,
+          "transactionMaximumSliceMs": 0.20000000298023224,
+          "maximumStoredPayloadBytes": 48140,
+          "resultCopyMs": 0,
+          "resultCopyMaximumSliceMs": 0.10000000149011612,
+          "resultCopyPackets": 6,
+          "inputCopyMs": 229,
+          "inputCopyMaximumSliceMs": 3.7999999970197678,
+          "inputCopyPackets": 17,
+          "workerQueueWaitMs": 77,
+          "encodedPages": 6,
+          "reusedPages": 19
+        },
+        {
+          "accepted": true,
+          "playingBefore": true,
+          "playingAfter": true,
+          "tickBefore": 301,
+          "tickAfter": 322,
+          "elapsedMs": 401,
+          "error": null,
+          "failedPage": null,
+          "durable": true,
+          "state": "saved",
+          "tick": 301,
+          "revision": 15,
+          "snapshotMs": 0.7999999970197678,
+          "retries": 0,
+          "snapshotWallMs": 0.7999999970197678,
+          "encodeMs": 391.1000000014901,
+          "commitMs": 8,
+          "transactionMaximumSliceMs": 0.20000000298023224,
+          "maximumStoredPayloadBytes": 48140,
+          "resultCopyMs": 0,
+          "resultCopyMaximumSliceMs": 0.10000000149011612,
+          "resultCopyPackets": 5,
+          "inputCopyMs": 216.2999999895692,
+          "inputCopyMaximumSliceMs": 3.7999999970197678,
+          "inputCopyPackets": 10,
+          "workerQueueWaitMs": 69.20000000298023,
+          "encodedPages": 5,
+          "reusedPages": 20
+        },
+        {
+          "accepted": true,
+          "playingBefore": true,
+          "playingAfter": true,
+          "tickBefore": 335,
+          "tickAfter": 357,
+          "elapsedMs": 448.29999999701977,
+          "error": null,
+          "failedPage": null,
+          "durable": true,
+          "state": "saved",
+          "tick": 335,
+          "revision": 16,
+          "snapshotMs": 0.8999999985098839,
+          "retries": 0,
+          "snapshotWallMs": 0.8999999985098839,
+          "encodeMs": 432.19999999552965,
+          "commitMs": 13.899999998509884,
+          "transactionMaximumSliceMs": 0.20000000298023224,
+          "maximumStoredPayloadBytes": 48140,
+          "resultCopyMs": 0,
+          "resultCopyMaximumSliceMs": 0.10000000149011612,
+          "resultCopyPackets": 5,
+          "inputCopyMs": 229.89999999850988,
+          "inputCopyMaximumSliceMs": 3.7999999970197678,
+          "inputCopyPackets": 13,
+          "workerQueueWaitMs": 75.79999999701977,
+          "encodedPages": 5,
+          "reusedPages": 20
+        }
+      ],
+      "population": {
+        "workload": "finite-mixed",
+        "initial": 8,
+        "birthsAtStart": 8,
+        "min": 8,
+        "max": 8,
+        "birthsAtEnd": 8
+      },
+      "mixedJobs": [
+        {
+          "kind": "parse-json",
+          "revision": 0,
+          "queueWaitMs": 0,
+          "elapsedMs": 136.39999999850988,
+          "bytes": 4096,
+          "completed": true
+        },
+        {
+          "kind": "encode-midi-clip",
+          "revision": 0,
+          "queueWaitMs": 0,
+          "elapsedMs": 164.5,
+          "bytes": 65696,
+          "completed": true
+        },
+        {
+          "kind": "parse-json",
+          "revision": 1,
+          "queueWaitMs": 0,
+          "elapsedMs": 68.70000000298023,
+          "bytes": 4096,
+          "completed": true
+        },
+        {
+          "kind": "encode-midi-clip",
+          "revision": 1,
+          "queueWaitMs": 0,
+          "elapsedMs": 79.60000000149012,
+          "bytes": 65696,
+          "completed": true
+        },
+        {
+          "kind": "parse-json",
+          "revision": 2,
+          "queueWaitMs": 0,
+          "elapsedMs": 64.29999999701977,
+          "bytes": 4096,
+          "completed": true
+        },
+        {
+          "kind": "encode-midi-clip",
+          "revision": 2,
+          "queueWaitMs": 0,
+          "elapsedMs": 92.19999999552965,
+          "bytes": 65696,
+          "completed": true
+        },
+        {
+          "kind": "parse-json",
+          "revision": 3,
+          "canceled": true,
+          "elapsedMs": 0.6000000014901161
+        },
+        {
+          "kind": "encode-midi-clip",
+          "revision": 3,
+          "queueWaitMs": 0,
+          "elapsedMs": 79.70000000298023,
+          "bytes": 65696,
+          "completed": true
+        },
+        {
+          "kind": "parse-json",
+          "revision": 4,
+          "queueWaitMs": 0,
+          "elapsedMs": 64.89999999850988,
+          "bytes": 4096,
+          "completed": true
+        },
+        {
+          "kind": "encode-midi-clip",
+          "revision": 4,
+          "queueWaitMs": 0.10000000149011612,
+          "elapsedMs": 86,
+          "bytes": 65696,
+          "completed": true
+        },
+        {
+          "kind": "parse-json",
+          "revision": 5,
+          "queueWaitMs": 0,
+          "elapsedMs": 78,
+          "bytes": 4096,
+          "completed": true
+        },
+        {
+          "kind": "encode-midi-clip",
+          "revision": 5,
+          "queueWaitMs": 0,
+          "elapsedMs": 96.70000000298023,
+          "bytes": 65696,
+          "completed": true
+        },
+        {
+          "kind": "parse-json",
+          "revision": 6,
+          "queueWaitMs": 0.10000000149011612,
+          "elapsedMs": 70.20000000298023,
+          "bytes": 4096,
+          "completed": true
+        },
+        {
+          "kind": "encode-midi-clip",
+          "revision": 6,
+          "queueWaitMs": 0,
+          "elapsedMs": 85.39999999850988,
+          "bytes": 65696,
+          "completed": true
+        },
+        {
+          "kind": "parse-json",
+          "revision": 7,
+          "queueWaitMs": 0,
+          "elapsedMs": 76.80000000447035,
+          "bytes": 4096,
+          "completed": true
+        },
+        {
+          "kind": "encode-midi-clip",
+          "revision": 7,
+          "queueWaitMs": 0.10000000149011612,
+          "elapsedMs": 95.60000000149012,
+          "bytes": 65696,
+          "completed": true
+        }
+      ],
+      "workers": {
+        "activeWorkers": 0,
+        "retainedResults": 8,
+        "queuedJobs": 0,
+        "queuedInputBytes": 0,
+        "maxWorkers": 2,
+        "maxQueuedJobs": 32,
+        "maxQueuedInputBytes": 67108864,
+        "failedAdmissionRetirements": 0,
+        "admitted": 164,
+        "denied": 0,
+        "peakWorkers": 2,
+        "queueWaitMs": 1391.5999999791384,
+        "peakQueueWaitMs": 127.19999999552965,
+        "retired": false,
+        "failedOrUnknown": 0
+      },
+      "terrainEditCells": 4096,
+      "patternLanes": 8,
+      "patternLength": 64,
+      "cctvViews": 8,
+      "restartedForFiniteCohort": false,
+      "driverClicks": [
+        {
+          "elapsedMs": 82.9974000000002,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 145.10180000000037,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 65.48670000000129,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 37.12379999999757,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 113.61199999999735,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 38.3112000000001,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 47.710800000000745,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 48.324899999999616,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 48.15299999999843,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.27379999999903,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.09690000000046,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 42.721700000001874,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 39.371399999999994,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 60.46050000000105,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.476300000002084,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.723699999998644,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.49159999999756,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 31.91690000000017,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 44.976300000002084,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 38.48689999999988,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 33.22960000000239,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.0609000000004,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 39.04530000000159,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 48.41440000000148,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 37.361699999997654,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 58.52479999999923,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 41.35030000000188,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 38.66949999999997,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.89640000000145,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 37.96030000000246,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.978900000001886,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 65.08179999999993,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 39.045500000000175,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 49.40769999999975,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 51.41200000000026,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 49.14850000000297,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 38.44319999999789,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 48.6211000000003,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 33.119200000001,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 43.66849999999977,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 52.31209999999919,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 38.0099999999984,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.16410000000178,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 51.50879999999961,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 32.07010000000082,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 45.40569999999934,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 48.806400000001304,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 39.27990000000136,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 63.868500000000495,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 55.72780000000057,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 50.94830000000002,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 38.257800000003044,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 65.82250000000204,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 66.73469999999725,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 47.89919999999984,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 92.8360999999968,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 66.76529999999912,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 108.90279999999984,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 137.195499999998,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 286.54479999999967,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 30.364300000001094,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 58.32500000000073,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.86479999999938,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 37.907899999998335,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 30.48120000000199,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 37.52679999999964,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 32.56339999999909,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 40.913799999998446,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 32.23459999999977,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 31.241900000000896,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 41.28500000000349,
+          "outcome": "delivered"
+        }
+      ]
+    },
+    {
+      "laneCount": 8,
+      "dpr": 2,
+      "initialCapture": {
+        "slices": 32,
+        "maximumSliceMs": 2.5,
+        "elapsedMs": 212,
+        "reservedBytes": 12582912,
+        "graphBytes": 3869936
+      },
+      "transport": {
+        "playing": true,
+        "reason": "playing",
+        "lastDiscontinuity": null,
+        "bpm": 360,
+        "speed": 3
+      },
+      "playingTickDelta": 286,
+      "pressure": {
+        "rejectedBeforeAllocation": true,
+        "activeWorldPreserved": true,
+        "activePinsPreserved": true,
+        "continuedTicks": 13
+      },
+      "durableWhileAdvancing": 8,
+      "timing": {
+        "schedulingLatenessMs": {
+          "count": 807,
+          "p50": 0.29999999701976776,
+          "p95": 10.399999998509884,
+          "p99": 24.399999998509884,
+          "maximum": 216.10000000149012
+        },
+        "clickPaintMs": {
+          "count": 60,
+          "p50": 8.799999997019768,
+          "p95": 15,
+          "p99": 16.5,
+          "maximum": 16.5
+        },
+        "frameGapMs": {
+          "count": 457,
+          "p50": 16.699999999999818,
+          "p95": 16.700000000000728,
+          "p99": 50,
+          "maximum": 116.69999999999891
+        }
+      },
+      "peakAccountedBytes": 357920953,
+      "limitBytes": 536870912,
+      "pausedRecovery": {
+        "accepted": true,
+        "error": null,
+        "playing": false,
+        "state": "saved"
+      },
+      "cleanup": "complete",
+      "writeCount": 8,
+      "writes": [
+        {
+          "accepted": true,
+          "playingBefore": true,
+          "playingAfter": true,
+          "tickBefore": 13,
+          "tickAfter": 90,
+          "elapsedMs": 1542,
+          "error": null,
+          "failedPage": null,
+          "durable": true,
+          "state": "saved",
+          "tick": 13,
+          "revision": 9,
+          "snapshotMs": 2,
+          "retries": 0,
+          "snapshotWallMs": 2.6999999955296516,
+          "encodeMs": 1528.8000000044703,
+          "commitMs": 4.399999998509884,
+          "transactionMaximumSliceMs": 0.10000000149011612,
+          "maximumStoredPayloadBytes": 48140,
+          "resultCopyMs": 0,
+          "resultCopyMaximumSliceMs": 0,
+          "resultCopyPackets": 23,
+          "inputCopyMs": 984.9000000059605,
+          "inputCopyMaximumSliceMs": 1.7000000029802322,
+          "inputCopyPackets": 688,
+          "workerQueueWaitMs": 74.39999999850988,
+          "encodedPages": 23,
+          "reusedPages": 0
+        },
+        {
+          "accepted": true,
+          "playingBefore": true,
+          "playingAfter": true,
+          "tickBefore": 103,
+          "tickAfter": 121,
+          "elapsedMs": 348,
+          "error": null,
+          "failedPage": null,
+          "durable": true,
+          "state": "saved",
+          "tick": 103,
+          "revision": 10,
+          "snapshotMs": 0.7999999970197678,
+          "retries": 0,
+          "snapshotWallMs": 0.7999999970197678,
+          "encodeMs": 343.09999998658895,
+          "commitMs": 2.5,
+          "transactionMaximumSliceMs": 0.10000000149011612,
+          "maximumStoredPayloadBytes": 48140,
+          "resultCopyMs": 0,
+          "resultCopyMaximumSliceMs": 0,
+          "resultCopyPackets": 5,
+          "inputCopyMs": 196.19999999552965,
+          "inputCopyMaximumSliceMs": 1.7000000029802322,
+          "inputCopyPackets": 14,
+          "workerQueueWaitMs": 46.19999999552965,
+          "encodedPages": 5,
+          "reusedPages": 18
+        },
+        {
+          "accepted": true,
+          "playingBefore": true,
+          "playingAfter": true,
+          "tickBefore": 133,
+          "tickAfter": 149,
+          "elapsedMs": 312.8999999985099,
+          "error": null,
+          "failedPage": null,
+          "durable": true,
+          "state": "saved",
+          "tick": 133,
+          "revision": 11,
+          "snapshotMs": 0.7999999970197678,
+          "retries": 0,
+          "snapshotWallMs": 0.7999999970197678,
+          "encodeMs": 307.79999999701977,
+          "commitMs": 3,
+          "transactionMaximumSliceMs": 0.10000000149011612,
+          "maximumStoredPayloadBytes": 48140,
+          "resultCopyMs": 0,
+          "resultCopyMaximumSliceMs": 0,
+          "resultCopyPackets": 6,
+          "inputCopyMs": 155.30000000447035,
+          "inputCopyMaximumSliceMs": 1.7000000029802322,
+          "inputCopyPackets": 17,
+          "workerQueueWaitMs": 59.69999998807907,
+          "encodedPages": 6,
+          "reusedPages": 18
+        },
+        {
+          "accepted": true,
+          "playingBefore": true,
+          "playingAfter": true,
+          "tickBefore": 162,
+          "tickAfter": 175,
+          "elapsedMs": 261.80000000447035,
+          "error": null,
+          "failedPage": null,
+          "durable": true,
+          "state": "saved",
+          "tick": 162,
+          "revision": 12,
+          "snapshotMs": 0.6999999955296516,
+          "retries": 0,
+          "snapshotWallMs": 0.6999999955296516,
+          "encodeMs": 257.6000000089407,
+          "commitMs": 2.399999998509884,
+          "transactionMaximumSliceMs": 0.10000000149011612,
+          "maximumStoredPayloadBytes": 48140,
+          "resultCopyMs": 0,
+          "resultCopyMaximumSliceMs": 0,
+          "resultCopyPackets": 5,
+          "inputCopyMs": 164.39999999850988,
+          "inputCopyMaximumSliceMs": 1.7000000029802322,
+          "inputCopyPackets": 10,
+          "workerQueueWaitMs": 0,
+          "encodedPages": 5,
+          "reusedPages": 19
+        },
+        {
+          "accepted": true,
+          "playingBefore": true,
+          "playingAfter": true,
+          "tickBefore": 188,
+          "tickAfter": 203,
+          "elapsedMs": 287.20000000298023,
+          "error": null,
+          "failedPage": null,
+          "durable": true,
+          "state": "saved",
+          "tick": 188,
+          "revision": 13,
+          "snapshotMs": 0.6000000014901161,
+          "retries": 0,
+          "snapshotWallMs": 0.6000000014901161,
+          "encodeMs": 283.1000000163913,
+          "commitMs": 2.2999999970197678,
+          "transactionMaximumSliceMs": 0.10000000149011612,
+          "maximumStoredPayloadBytes": 48140,
+          "resultCopyMs": 0,
+          "resultCopyMaximumSliceMs": 0,
+          "resultCopyPackets": 5,
+          "inputCopyMs": 151.19999999552965,
+          "inputCopyMaximumSliceMs": 1.7000000029802322,
+          "inputCopyPackets": 11,
+          "workerQueueWaitMs": 51.00000000745058,
+          "encodedPages": 5,
+          "reusedPages": 19
+        },
+        {
+          "accepted": true,
+          "playingBefore": true,
+          "playingAfter": true,
+          "tickBefore": 215,
+          "tickAfter": 229,
+          "elapsedMs": 278.6000000014901,
+          "error": null,
+          "failedPage": null,
+          "durable": true,
+          "state": "saved",
+          "tick": 215,
+          "revision": 14,
+          "snapshotMs": 0.7000000029802322,
+          "retries": 0,
+          "snapshotWallMs": 0.7000000029802322,
+          "encodeMs": 274.59999999403954,
+          "commitMs": 2.5,
+          "transactionMaximumSliceMs": 0.10000000149011612,
+          "maximumStoredPayloadBytes": 48140,
+          "resultCopyMs": 0,
+          "resultCopyMaximumSliceMs": 0,
+          "resultCopyPackets": 5,
+          "inputCopyMs": 143.60000000149012,
+          "inputCopyMaximumSliceMs": 1.7000000029802322,
+          "inputCopyPackets": 13,
+          "workerQueueWaitMs": 50.20000000298023,
+          "encodedPages": 5,
+          "reusedPages": 19
+        },
+        {
+          "accepted": true,
+          "playingBefore": true,
+          "playingAfter": true,
+          "tickBefore": 243,
+          "tickAfter": 256,
+          "elapsedMs": 270.79999999701977,
+          "error": null,
+          "failedPage": null,
+          "durable": true,
+          "state": "saved",
+          "tick": 243,
+          "revision": 15,
+          "snapshotMs": 0.5999999940395355,
+          "retries": 0,
+          "snapshotWallMs": 0.5999999940395355,
+          "encodeMs": 267.1000000014901,
+          "commitMs": 2.3000000044703484,
+          "transactionMaximumSliceMs": 0.10000000149011612,
+          "maximumStoredPayloadBytes": 48140,
+          "resultCopyMs": 0,
+          "resultCopyMaximumSliceMs": 0,
+          "resultCopyPackets": 5,
+          "inputCopyMs": 141.89999999850988,
+          "inputCopyMaximumSliceMs": 1.7000000029802322,
+          "inputCopyPackets": 15,
+          "workerQueueWaitMs": 43.600000001490116,
+          "encodedPages": 5,
+          "reusedPages": 19
+        },
+        {
+          "accepted": true,
+          "playingBefore": true,
+          "playingAfter": true,
+          "tickBefore": 269,
+          "tickAfter": 287,
+          "elapsedMs": 354.8999999985099,
+          "error": null,
+          "failedPage": null,
+          "durable": true,
+          "state": "saved",
+          "tick": 269,
+          "revision": 16,
+          "snapshotMs": 0.5,
+          "retries": 0,
+          "snapshotWallMs": 0.5,
+          "encodeMs": 350.5000000074506,
+          "commitMs": 2.5,
+          "transactionMaximumSliceMs": 0.10000000149011612,
+          "maximumStoredPayloadBytes": 48140,
+          "resultCopyMs": 0,
+          "resultCopyMaximumSliceMs": 0,
+          "resultCopyPackets": 6,
+          "inputCopyMs": 193.69999999552965,
+          "inputCopyMaximumSliceMs": 1.7000000029802322,
+          "inputCopyPackets": 17,
+          "workerQueueWaitMs": 54.900000005960464,
+          "encodedPages": 6,
+          "reusedPages": 19
+        }
+      ],
+      "population": {
+        "workload": "finite-mixed",
+        "initial": 8,
+        "birthsAtStart": 8,
+        "min": 8,
+        "max": 8,
+        "birthsAtEnd": 8
+      },
+      "mixedJobs": [
+        {
+          "kind": "parse-json",
+          "revision": 0,
+          "queueWaitMs": 0,
+          "elapsedMs": 77.79999999701977,
+          "bytes": 4096,
+          "completed": true
+        },
+        {
+          "kind": "encode-midi-clip",
+          "revision": 0,
+          "queueWaitMs": 0,
+          "elapsedMs": 86.29999999701977,
+          "bytes": 65696,
+          "completed": true
+        },
+        {
+          "kind": "parse-json",
+          "revision": 1,
+          "queueWaitMs": 0,
+          "elapsedMs": 47,
+          "bytes": 4096,
+          "completed": true
+        },
+        {
+          "kind": "encode-midi-clip",
+          "revision": 1,
+          "queueWaitMs": 0,
+          "elapsedMs": 66.19999999552965,
+          "bytes": 65696,
+          "completed": true
+        },
+        {
+          "kind": "parse-json",
+          "revision": 2,
+          "queueWaitMs": 0,
+          "elapsedMs": 60.29999999701977,
+          "bytes": 4096,
+          "completed": true
+        },
+        {
+          "kind": "encode-midi-clip",
+          "revision": 2,
+          "queueWaitMs": 0,
+          "elapsedMs": 68.79999999701977,
+          "bytes": 65696,
+          "completed": true
+        },
+        {
+          "kind": "parse-json",
+          "revision": 3,
+          "canceled": true,
+          "elapsedMs": 0.3999999985098839
+        },
+        {
+          "kind": "encode-midi-clip",
+          "revision": 3,
+          "queueWaitMs": 0,
+          "elapsedMs": 79.60000000149012,
+          "bytes": 65696,
+          "completed": true
+        },
+        {
+          "kind": "parse-json",
+          "revision": 4,
+          "queueWaitMs": 0,
+          "elapsedMs": 51.70000000298023,
+          "bytes": 4096,
+          "completed": true
+        },
+        {
+          "kind": "encode-midi-clip",
+          "revision": 4,
+          "queueWaitMs": 0,
+          "elapsedMs": 56.399999998509884,
+          "bytes": 65696,
+          "completed": true
+        },
+        {
+          "kind": "parse-json",
+          "revision": 5,
+          "queueWaitMs": 0,
+          "elapsedMs": 50.900000005960464,
+          "bytes": 4096,
+          "completed": true
+        },
+        {
+          "kind": "encode-midi-clip",
+          "revision": 5,
+          "queueWaitMs": 0,
+          "elapsedMs": 75.30000000447035,
+          "bytes": 65696,
+          "completed": true
+        },
+        {
+          "kind": "parse-json",
+          "revision": 6,
+          "queueWaitMs": 0,
+          "elapsedMs": 44.399999998509884,
+          "bytes": 4096,
+          "completed": true
+        },
+        {
+          "kind": "encode-midi-clip",
+          "revision": 6,
+          "queueWaitMs": 0.10000000149011612,
+          "elapsedMs": 67.79999999701977,
+          "bytes": 65696,
+          "completed": true
+        },
+        {
+          "kind": "parse-json",
+          "revision": 7,
+          "queueWaitMs": 0,
+          "elapsedMs": 55.70000000298023,
+          "bytes": 4096,
+          "completed": true
+        },
+        {
+          "kind": "encode-midi-clip",
+          "revision": 7,
+          "queueWaitMs": 0,
+          "elapsedMs": 69.79999999701977,
+          "bytes": 65696,
+          "completed": true
+        }
+      ],
+      "workers": {
+        "activeWorkers": 0,
+        "retainedResults": 8,
+        "queuedJobs": 0,
+        "queuedInputBytes": 0,
+        "maxWorkers": 2,
+        "maxQueuedJobs": 32,
+        "maxQueuedInputBytes": 67108864,
+        "failedAdmissionRetirements": 0,
+        "admitted": 164,
+        "denied": 0,
+        "peakWorkers": 2,
+        "queueWaitMs": 981.7000000029802,
+        "peakQueueWaitMs": 114,
+        "retired": false,
+        "failedOrUnknown": 0
+      },
+      "terrainEditCells": 4096,
+      "patternLanes": 8,
+      "patternLength": 64,
+      "cctvViews": 8,
+      "restartedForFiniteCohort": false,
+      "driverClicks": [
+        {
+          "elapsedMs": 69.02540000000226,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.04399999999805,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 87.61049999999886,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 37.47190000000046,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 47.17399999999907,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.344199999999546,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.97270000000208,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 38.272000000000844,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.85699999999997,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.72660000000178,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 51.26800000000003,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.66860000000088,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.074000000000524,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.944400000000314,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.8015000000014,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 45.59549999999945,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 46.541699999997945,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 53.340000000000146,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 52.00170000000071,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 25.626099999997678,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.15950000000157,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 51.647899999999936,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.66860000000088,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 47.193999999999505,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 45.42920000000231,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 55.21359999999913,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 26.67399999999907,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.0283999999956,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 32.060199999999895,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 38.87550000000192,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 32.907899999998335,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 40.722900000000664,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 31.56180000000313,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 45.96530000000348,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 37.31319999999687,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 33.656599999994796,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.25879999999597,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.355100000000675,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 47.4997000000003,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 31.878300000003946,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.20369999999821,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 32.78110000000015,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 37.29349999999977,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 47.34360000000015,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 32.008999999998196,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 32.71310000000085,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.039199999999255,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.66909999999916,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 28.24090000000433,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 239.53080000000045,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 99.45390000000043,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 255.29809999999998,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 147.25310000000172,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 38.49779999999737,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 37.06230000000505,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.422599999998056,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 33.54490000000078,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 38.200700000001234,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.17029999999795,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.45430000000488,
+          "outcome": "delivered"
+        }
+      ]
+    },
+    {
+      "laneCount": 128,
+      "dpr": 1,
+      "initialCapture": {
+        "slices": 35,
+        "maximumSliceMs": 2.6999999955296516,
+        "elapsedMs": 225,
+        "reservedBytes": 13631488,
+        "graphBytes": 5009648
+      },
+      "transport": {
+        "playing": true,
+        "reason": "playing",
+        "lastDiscontinuity": null,
+        "bpm": 360,
+        "speed": 3
+      },
+      "playingTickDelta": 319,
+      "pressure": {
+        "rejectedBeforeAllocation": true,
+        "activeWorldPreserved": true,
+        "activePinsPreserved": true,
+        "continuedTicks": 13
+      },
+      "durableWhileAdvancing": 8,
+      "timing": {
+        "schedulingLatenessMs": {
+          "count": 998,
+          "p50": 0.09999999403953552,
+          "p95": 10.5,
+          "p99": 20.200000002980232,
+          "maximum": 287.6000000014901
+        },
+        "clickPaintMs": {
+          "count": 74,
+          "p50": 11.800000004470348,
+          "p95": 15,
+          "p99": 15.5,
+          "maximum": 15.5
+        },
+        "frameGapMs": {
+          "count": 542,
+          "p50": 16.699999999999818,
+          "p95": 16.799999999999727,
+          "p99": 33.399999999999636,
+          "maximum": 183.29999999999927
+        }
+      },
+      "peakAccountedBytes": 374835349,
+      "limitBytes": 536870912,
+      "pausedRecovery": {
+        "accepted": true,
+        "error": null,
+        "playing": false,
+        "state": "saved"
+      },
+      "cleanup": "complete",
+      "writeCount": 8,
+      "writes": [
+        {
+          "accepted": true,
+          "playingBefore": true,
+          "playingAfter": true,
+          "tickBefore": 13,
+          "tickAfter": 118,
+          "elapsedMs": 2090.5999999940395,
+          "error": null,
+          "failedPage": null,
+          "durable": true,
+          "state": "saved",
+          "tick": 15,
+          "revision": 129,
+          "snapshotMs": 1.4000000059604645,
+          "retries": 1,
+          "snapshotWallMs": 10.400000005960464,
+          "encodeMs": 2007.2000000104308,
+          "commitMs": 6.399999998509884,
+          "transactionMaximumSliceMs": 0.10000000149011612,
+          "maximumStoredPayloadBytes": 60117,
+          "resultCopyMs": 0,
+          "resultCopyMaximumSliceMs": 0,
+          "resultCopyPackets": 31,
+          "inputCopyMs": 1210.5000000149012,
+          "inputCopyMaximumSliceMs": 1.5,
+          "inputCopyPackets": 968,
+          "workerQueueWaitMs": 37.5,
+          "encodedPages": 31,
+          "reusedPages": 0
+        },
+        {
+          "accepted": true,
+          "playingBefore": true,
+          "playingAfter": true,
+          "tickBefore": 130,
+          "tickAfter": 148,
+          "elapsedMs": 360,
+          "error": null,
+          "failedPage": null,
+          "durable": true,
+          "state": "saved",
+          "tick": 131,
+          "revision": 130,
+          "snapshotMs": 0.5,
+          "retries": 0,
+          "snapshotWallMs": 0.5,
+          "encodeMs": 344.70000000298023,
+          "commitMs": 1.7999999970197678,
+          "transactionMaximumSliceMs": 0.10000000149011612,
+          "maximumStoredPayloadBytes": 60117,
+          "resultCopyMs": 0,
+          "resultCopyMaximumSliceMs": 0,
+          "resultCopyPackets": 6,
+          "inputCopyMs": 180.1000000089407,
+          "inputCopyMaximumSliceMs": 1.5,
+          "inputCopyPackets": 38,
+          "workerQueueWaitMs": 41.19999999552965,
+          "encodedPages": 6,
+          "reusedPages": 26
+        },
+        {
+          "accepted": true,
+          "playingBefore": true,
+          "playingAfter": true,
+          "tickBefore": 161,
+          "tickAfter": 178,
+          "elapsedMs": 342.29999999701977,
+          "error": null,
+          "failedPage": null,
+          "durable": true,
+          "state": "saved",
+          "tick": 162,
+          "revision": 131,
+          "snapshotMs": 0.6000000014901161,
+          "retries": 0,
+          "snapshotWallMs": 0.5,
+          "encodeMs": 320.49999998509884,
+          "commitMs": 2.399999998509884,
+          "transactionMaximumSliceMs": 0.10000000149011612,
+          "maximumStoredPayloadBytes": 60117,
+          "resultCopyMs": 0,
+          "resultCopyMaximumSliceMs": 0,
+          "resultCopyPackets": 5,
+          "inputCopyMs": 170.90000001341105,
+          "inputCopyMaximumSliceMs": 1.8999999985098839,
+          "inputCopyPackets": 31,
+          "workerQueueWaitMs": 38.99999999254942,
+          "encodedPages": 5,
+          "reusedPages": 27
+        },
+        {
+          "accepted": true,
+          "playingBefore": true,
+          "playingAfter": true,
+          "tickBefore": 191,
+          "tickAfter": 205,
+          "elapsedMs": 277.8999999985099,
+          "error": null,
+          "failedPage": null,
+          "durable": true,
+          "state": "saved",
+          "tick": 192,
+          "revision": 132,
+          "snapshotMs": 0.5,
+          "retries": 0,
+          "snapshotWallMs": 0.5,
+          "encodeMs": 252.09999999403954,
+          "commitMs": 12,
+          "transactionMaximumSliceMs": 0.10000000149011612,
+          "maximumStoredPayloadBytes": 60117,
+          "resultCopyMs": 0,
+          "resultCopyMaximumSliceMs": 0,
+          "resultCopyPackets": 5,
+          "inputCopyMs": 140.80000000447035,
+          "inputCopyMaximumSliceMs": 1.8999999985098839,
+          "inputCopyPackets": 33,
+          "workerQueueWaitMs": 0.20000000298023224,
+          "encodedPages": 5,
+          "reusedPages": 27
+        },
+        {
+          "accepted": true,
+          "playingBefore": true,
+          "playingAfter": true,
+          "tickBefore": 218,
+          "tickAfter": 233,
+          "elapsedMs": 299.3999999985099,
+          "error": null,
+          "failedPage": null,
+          "durable": true,
+          "state": "saved",
+          "tick": 218,
+          "revision": 133,
+          "snapshotMs": 0.5,
+          "retries": 0,
+          "snapshotWallMs": 0.5,
+          "encodeMs": 290.2999999895692,
+          "commitMs": 2.5,
+          "transactionMaximumSliceMs": 0.20000000298023224,
+          "maximumStoredPayloadBytes": 60117,
+          "resultCopyMs": 0,
+          "resultCopyMaximumSliceMs": 0,
+          "resultCopyPackets": 5,
+          "inputCopyMs": 154.1000000089407,
+          "inputCopyMaximumSliceMs": 1.8999999985098839,
+          "inputCopyPackets": 34,
+          "workerQueueWaitMs": 39.20000000298023,
+          "encodedPages": 5,
+          "reusedPages": 27
+        },
+        {
+          "accepted": true,
+          "playingBefore": true,
+          "playingAfter": true,
+          "tickBefore": 246,
+          "tickAfter": 262,
+          "elapsedMs": 315.20000000298023,
+          "error": null,
+          "failedPage": null,
+          "durable": true,
+          "state": "saved",
+          "tick": 246,
+          "revision": 134,
+          "snapshotMs": 0.5,
+          "retries": 0,
+          "snapshotWallMs": 0.5,
+          "encodeMs": 305.80000000447035,
+          "commitMs": 2.6999999955296516,
+          "transactionMaximumSliceMs": 0.20000000298023224,
+          "maximumStoredPayloadBytes": 60117,
+          "resultCopyMs": 0,
+          "resultCopyMaximumSliceMs": 0,
+          "resultCopyPackets": 5,
+          "inputCopyMs": 156.19999998807907,
+          "inputCopyMaximumSliceMs": 1.8999999985098839,
+          "inputCopyPackets": 36,
+          "workerQueueWaitMs": 41.600000001490116,
+          "encodedPages": 5,
+          "reusedPages": 27
+        },
+        {
+          "accepted": true,
+          "playingBefore": true,
+          "playingAfter": true,
+          "tickBefore": 275,
+          "tickAfter": 292,
+          "elapsedMs": 336.3999999985099,
+          "error": null,
+          "failedPage": null,
+          "durable": true,
+          "state": "saved",
+          "tick": 275,
+          "revision": 135,
+          "snapshotMs": 0.5,
+          "retries": 0,
+          "snapshotWallMs": 0.5,
+          "encodeMs": 327.3999999985099,
+          "commitMs": 2.399999998509884,
+          "transactionMaximumSliceMs": 0.20000000298023224,
+          "maximumStoredPayloadBytes": 60117,
+          "resultCopyMs": 0,
+          "resultCopyMaximumSliceMs": 0,
+          "resultCopyPackets": 6,
+          "inputCopyMs": 172.50000000745058,
+          "inputCopyMaximumSliceMs": 1.8999999985098839,
+          "inputCopyPackets": 39,
+          "workerQueueWaitMs": 46.80000000447035,
+          "encodedPages": 6,
+          "reusedPages": 27
+        },
+        {
+          "accepted": true,
+          "playingBefore": true,
+          "playingAfter": true,
+          "tickBefore": 304,
+          "tickAfter": 320,
+          "elapsedMs": 302.69999999552965,
+          "error": null,
+          "failedPage": null,
+          "durable": true,
+          "state": "saved",
+          "tick": 305,
+          "revision": 136,
+          "snapshotMs": 0.5,
+          "retries": 0,
+          "snapshotWallMs": 0.5,
+          "encodeMs": 292.09999999403954,
+          "commitMs": 3.600000001490116,
+          "transactionMaximumSliceMs": 0.20000000298023224,
+          "maximumStoredPayloadBytes": 60117,
+          "resultCopyMs": 0,
+          "resultCopyMaximumSliceMs": 0,
+          "resultCopyPackets": 5,
+          "inputCopyMs": 151.1000000089407,
+          "inputCopyMaximumSliceMs": 1.8999999985098839,
+          "inputCopyPackets": 32,
+          "workerQueueWaitMs": 38.400000005960464,
+          "encodedPages": 5,
+          "reusedPages": 28
+        }
+      ],
+      "population": {
+        "workload": "finite-mixed",
+        "initial": 8,
+        "birthsAtStart": 8,
+        "min": 8,
+        "max": 8,
+        "birthsAtEnd": 8
+      },
+      "mixedJobs": [
+        {
+          "kind": "parse-json",
+          "revision": 0,
+          "queueWaitMs": 0,
+          "elapsedMs": 72,
+          "bytes": 4096,
+          "completed": true
+        },
+        {
+          "kind": "encode-midi-clip",
+          "revision": 0,
+          "queueWaitMs": 0.3999999985098839,
+          "elapsedMs": 92.39999999850988,
+          "bytes": 65696,
+          "completed": true
+        },
+        {
+          "kind": "parse-json",
+          "revision": 1,
+          "queueWaitMs": 0,
+          "elapsedMs": 47.69999999552965,
+          "bytes": 4096,
+          "completed": true
+        },
+        {
+          "kind": "encode-midi-clip",
+          "revision": 1,
+          "queueWaitMs": 0,
+          "elapsedMs": 61,
+          "bytes": 65696,
+          "completed": true
+        },
+        {
+          "kind": "parse-json",
+          "revision": 2,
+          "queueWaitMs": 0,
+          "elapsedMs": 49.79999999701977,
+          "bytes": 4096,
+          "completed": true
+        },
+        {
+          "kind": "encode-midi-clip",
+          "revision": 2,
+          "queueWaitMs": 0.09999999403953552,
+          "elapsedMs": 64.29999999701977,
+          "bytes": 65696,
+          "completed": true
+        },
+        {
+          "kind": "parse-json",
+          "revision": 3,
+          "canceled": true,
+          "elapsedMs": 0.29999999701976776
+        },
+        {
+          "kind": "encode-midi-clip",
+          "revision": 3,
+          "queueWaitMs": 0.10000000149011612,
+          "elapsedMs": 61.899999998509884,
+          "bytes": 65696,
+          "completed": true
+        },
+        {
+          "kind": "parse-json",
+          "revision": 4,
+          "queueWaitMs": 0,
+          "elapsedMs": 41.80000000447035,
+          "bytes": 4096,
+          "completed": true
+        },
+        {
+          "kind": "encode-midi-clip",
+          "revision": 4,
+          "queueWaitMs": 0.10000000149011612,
+          "elapsedMs": 55.30000000447035,
+          "bytes": 65696,
+          "completed": true
+        },
+        {
+          "kind": "parse-json",
+          "revision": 5,
+          "queueWaitMs": 0,
+          "elapsedMs": 44.100000001490116,
+          "bytes": 4096,
+          "completed": true
+        },
+        {
+          "kind": "encode-midi-clip",
+          "revision": 5,
+          "queueWaitMs": 0.20000000298023224,
+          "elapsedMs": 58,
+          "bytes": 65696,
+          "completed": true
+        },
+        {
+          "kind": "parse-json",
+          "revision": 6,
+          "queueWaitMs": 0,
+          "elapsedMs": 49.20000000298023,
+          "bytes": 4096,
+          "completed": true
+        },
+        {
+          "kind": "encode-midi-clip",
+          "revision": 6,
+          "queueWaitMs": 0,
+          "elapsedMs": 56.29999999701977,
+          "bytes": 65696,
+          "completed": true
+        },
+        {
+          "kind": "parse-json",
+          "revision": 7,
+          "queueWaitMs": 0,
+          "elapsedMs": 41.5,
+          "bytes": 4096,
+          "completed": true
+        },
+        {
+          "kind": "encode-midi-clip",
+          "revision": 7,
+          "queueWaitMs": 0,
+          "elapsedMs": 63.5,
+          "bytes": 65696,
+          "completed": true
+        }
+      ],
+      "workers": {
+        "activeWorkers": 0,
+        "retainedResults": 8,
+        "queuedJobs": 0,
+        "queuedInputBytes": 0,
+        "maxWorkers": 2,
+        "maxQueuedJobs": 32,
+        "maxQueuedInputBytes": 67108864,
+        "failedAdmissionRetirements": 0,
+        "admitted": 237,
+        "denied": 0,
+        "peakWorkers": 2,
+        "queueWaitMs": 738.3000000193715,
+        "peakQueueWaitMs": 106.20000000298023,
+        "retired": false,
+        "failedOrUnknown": 0
+      },
+      "terrainEditCells": 4096,
+      "patternLanes": 128,
+      "patternLength": 64,
+      "cctvViews": 8,
+      "restartedForFiniteCohort": false,
+      "driverClicks": [
+        {
+          "elapsedMs": 84.10259999999835,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 62.764900000001944,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 37.86109999999462,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 41.0196999999971,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 37.16339999999764,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 37.881200000003446,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 33.36540000000241,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 37.73110000000452,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.27410000000236,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 30.387199999997392,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 32.13609999999608,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 30.709499999997206,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 30.13850000000093,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 39.98790000000008,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 30.89190000000235,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 32.352200000001176,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.0025999999998,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 32.53149999999732,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.65950000000157,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.654600000001665,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.80809999999474,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 32.47750000000087,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.336199999997916,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.63180000000284,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 79.93910000000324,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.621500000001106,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 33.90980000000127,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 32.848400000002584,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.240200000000186,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 52.957900000001246,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 31.809500000003027,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 38.76860000000306,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 31.806600000003527,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 33.244000000006054,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.8292999999976,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 39.060599999997066,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 30.966499999994994,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 45.60989999999583,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.30789999999979,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 31.848000000005413,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.766600000002654,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 29.150500000003376,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 33.36230000000069,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 38.779099999999744,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.21759999999631,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 33.313700000006065,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.533299999995506,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 38.28979999999865,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 33.90879999999743,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 33.47359999999753,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.088000000003376,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 29.850800000000163,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.3489999999947,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 41.20929999999498,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 32.18669999999838,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 32.80109999999695,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 37.61200000000099,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 37.767399999997,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 205.5040999999983,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 308.2714000000051,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 146.25650000000314,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 33.73700000000099,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.51650000000518,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.15890000000218,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.785100000000966,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 26.33299999999872,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 31.723999999994703,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 39.47639999999956,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.34560000000056,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.988100000002305,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.71399999999994,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.56629999999859,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 37.1333999999988,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.27150000000256,
+          "outcome": "delivered"
+        }
+      ]
+    },
+    {
+      "laneCount": 128,
+      "dpr": 2,
+      "initialCapture": {
+        "slices": 44,
+        "maximumSliceMs": 2.1999999955296516,
+        "elapsedMs": 284.90000000596046,
+        "reservedBytes": 13631488,
+        "graphBytes": 5009648
+      },
+      "transport": {
+        "playing": true,
+        "reason": "playing",
+        "lastDiscontinuity": null,
+        "bpm": 360,
+        "speed": 3
+      },
+      "playingTickDelta": 364,
+      "pressure": {
+        "rejectedBeforeAllocation": true,
+        "activeWorldPreserved": true,
+        "activePinsPreserved": true,
+        "continuedTicks": 12
+      },
+      "durableWhileAdvancing": 8,
+      "timing": {
+        "schedulingLatenessMs": {
+          "count": 1023,
+          "p50": 0.30000000447034836,
+          "p95": 11.399999998509884,
+          "p99": 26,
+          "maximum": 278.19999999552965
+        },
+        "clickPaintMs": {
+          "count": 78,
+          "p50": 8.700000002980232,
+          "p95": 13.900000005960464,
+          "p99": 16.30000000447035,
+          "maximum": 16.30000000447035
+        },
+        "frameGapMs": {
+          "count": 600,
+          "p50": 16.699999999999818,
+          "p95": 16.799999999999272,
+          "p99": 33.30000000000109,
+          "maximum": 200.10000000000036
+        }
+      },
+      "peakAccountedBytes": 398688049,
+      "limitBytes": 536870912,
+      "pausedRecovery": {
+        "accepted": true,
+        "error": null,
+        "playing": false,
+        "state": "saved"
+      },
+      "cleanup": "complete",
+      "writeCount": 8,
+      "writes": [
+        {
+          "accepted": true,
+          "playingBefore": true,
+          "playingAfter": true,
+          "tickBefore": 13,
+          "tickAfter": 150,
+          "elapsedMs": 2732.0999999940395,
+          "error": null,
+          "failedPage": null,
+          "durable": true,
+          "state": "saved",
+          "tick": 14,
+          "revision": 129,
+          "snapshotMs": 2.2999999970197678,
+          "retries": 0,
+          "snapshotWallMs": 2.2999999970197678,
+          "encodeMs": 2632.4999999925494,
+          "commitMs": 21.099999994039536,
+          "transactionMaximumSliceMs": 0.30000000447034836,
+          "maximumStoredPayloadBytes": 60117,
+          "resultCopyMs": 0,
+          "resultCopyMaximumSliceMs": 0,
+          "resultCopyPackets": 31,
+          "inputCopyMs": 1654.6999999657273,
+          "inputCopyMaximumSliceMs": 1.7999999970197678,
+          "inputCopyPackets": 968,
+          "workerQueueWaitMs": 44.50000000745058,
+          "encodedPages": 31,
+          "reusedPages": 0
+        },
+        {
+          "accepted": true,
+          "playingBefore": true,
+          "playingAfter": true,
+          "tickBefore": 162,
+          "tickAfter": 181,
+          "elapsedMs": 360.1000000014901,
+          "error": null,
+          "failedPage": null,
+          "durable": true,
+          "state": "saved",
+          "tick": 163,
+          "revision": 130,
+          "snapshotMs": 0.6000000014901161,
+          "retries": 0,
+          "snapshotWallMs": 0.6000000014901161,
+          "encodeMs": 347.50000001490116,
+          "commitMs": 2.2999999970197678,
+          "transactionMaximumSliceMs": 0.30000000447034836,
+          "maximumStoredPayloadBytes": 60117,
+          "resultCopyMs": 0,
+          "resultCopyMaximumSliceMs": 0,
+          "resultCopyPackets": 6,
+          "inputCopyMs": 179.1000000089407,
+          "inputCopyMaximumSliceMs": 1.7999999970197678,
+          "inputCopyPackets": 40,
+          "workerQueueWaitMs": 46.5,
+          "encodedPages": 6,
+          "reusedPages": 26
+        },
+        {
+          "accepted": true,
+          "playingBefore": true,
+          "playingAfter": true,
+          "tickBefore": 193,
+          "tickAfter": 212,
+          "elapsedMs": 362.79999999701977,
+          "error": null,
+          "failedPage": null,
+          "durable": true,
+          "state": "saved",
+          "tick": 194,
+          "revision": 131,
+          "snapshotMs": 0.5,
+          "retries": 0,
+          "snapshotWallMs": 0.5,
+          "encodeMs": 350.9999999925494,
+          "commitMs": 3.399999998509884,
+          "transactionMaximumSliceMs": 0.30000000447034836,
+          "maximumStoredPayloadBytes": 60117,
+          "resultCopyMs": 0.10000000149011612,
+          "resultCopyMaximumSliceMs": 0.10000000149011612,
+          "resultCopyPackets": 5,
+          "inputCopyMs": 175.60000000149012,
+          "inputCopyMaximumSliceMs": 1.7999999970197678,
+          "inputCopyPackets": 33,
+          "workerQueueWaitMs": 64.19999999552965,
+          "encodedPages": 5,
+          "reusedPages": 27
+        },
+        {
+          "accepted": true,
+          "playingBefore": true,
+          "playingAfter": true,
+          "tickBefore": 225,
+          "tickAfter": 240,
+          "elapsedMs": 302.70000000298023,
+          "error": null,
+          "failedPage": null,
+          "durable": true,
+          "state": "saved",
+          "tick": 225,
+          "revision": 132,
+          "snapshotMs": 0.6000000014901161,
+          "retries": 0,
+          "snapshotWallMs": 0.6000000014901161,
+          "encodeMs": 292.6000000014901,
+          "commitMs": 2.5,
+          "transactionMaximumSliceMs": 0.30000000447034836,
+          "maximumStoredPayloadBytes": 60117,
+          "resultCopyMs": 0,
+          "resultCopyMaximumSliceMs": 0.10000000149011612,
+          "resultCopyPackets": 5,
+          "inputCopyMs": 178.99999998509884,
+          "inputCopyMaximumSliceMs": 1.7999999970197678,
+          "inputCopyPackets": 35,
+          "workerQueueWaitMs": 0.10000000149011612,
+          "encodedPages": 5,
+          "reusedPages": 27
+        },
+        {
+          "accepted": true,
+          "playingBefore": true,
+          "playingAfter": true,
+          "tickBefore": 252,
+          "tickAfter": 272,
+          "elapsedMs": 391.79999999701977,
+          "error": null,
+          "failedPage": null,
+          "durable": true,
+          "state": "saved",
+          "tick": 253,
+          "revision": 133,
+          "snapshotMs": 0.7999999970197678,
+          "retries": 0,
+          "snapshotWallMs": 0.7999999970197678,
+          "encodeMs": 362.6000000089407,
+          "commitMs": 8.5,
+          "transactionMaximumSliceMs": 0.30000000447034836,
+          "maximumStoredPayloadBytes": 60117,
+          "resultCopyMs": 0,
+          "resultCopyMaximumSliceMs": 0.10000000149011612,
+          "resultCopyPackets": 5,
+          "inputCopyMs": 190.30000000447035,
+          "inputCopyMaximumSliceMs": 1.7999999970197678,
+          "inputCopyPackets": 37,
+          "workerQueueWaitMs": 47,
+          "encodedPages": 5,
+          "reusedPages": 27
+        },
+        {
+          "accepted": true,
+          "playingBefore": true,
+          "playingAfter": true,
+          "tickBefore": 285,
+          "tickAfter": 306,
+          "elapsedMs": 417.90000000596046,
+          "error": null,
+          "failedPage": null,
+          "durable": true,
+          "state": "saved",
+          "tick": 286,
+          "revision": 134,
+          "snapshotMs": 0.3999999985098839,
+          "retries": 0,
+          "snapshotWallMs": 0.3999999985098839,
+          "encodeMs": 394.2000000104308,
+          "commitMs": 2.399999998509884,
+          "transactionMaximumSliceMs": 0.30000000447034836,
+          "maximumStoredPayloadBytes": 60117,
+          "resultCopyMs": 0,
+          "resultCopyMaximumSliceMs": 0.10000000149011612,
+          "resultCopyPackets": 6,
+          "inputCopyMs": 236.90000000596046,
+          "inputCopyMaximumSliceMs": 1.7999999970197678,
+          "inputCopyPackets": 39,
+          "workerQueueWaitMs": 28.399999998509884,
+          "encodedPages": 6,
+          "reusedPages": 27
+        },
+        {
+          "accepted": true,
+          "playingBefore": true,
+          "playingAfter": true,
+          "tickBefore": 318,
+          "tickAfter": 335,
+          "elapsedMs": 326.30000000447035,
+          "error": null,
+          "failedPage": null,
+          "durable": true,
+          "state": "saved",
+          "tick": 319,
+          "revision": 135,
+          "snapshotMs": 0.6000000014901161,
+          "retries": 0,
+          "snapshotWallMs": 0.6000000014901161,
+          "encodeMs": 306.20000000298023,
+          "commitMs": 4.399999998509884,
+          "transactionMaximumSliceMs": 0.30000000447034836,
+          "maximumStoredPayloadBytes": 60117,
+          "resultCopyMs": 0,
+          "resultCopyMaximumSliceMs": 0.10000000149011612,
+          "resultCopyPackets": 5,
+          "inputCopyMs": 156.50000001490116,
+          "inputCopyMaximumSliceMs": 1.7999999970197678,
+          "inputCopyPackets": 33,
+          "workerQueueWaitMs": 45.79999999701977,
+          "encodedPages": 5,
+          "reusedPages": 28
+        },
+        {
+          "accepted": true,
+          "playingBefore": true,
+          "playingAfter": true,
+          "tickBefore": 347,
+          "tickAfter": 365,
+          "elapsedMs": 342.70000000298023,
+          "error": null,
+          "failedPage": null,
+          "durable": true,
+          "state": "saved",
+          "tick": 348,
+          "revision": 136,
+          "snapshotMs": 0.3999999985098839,
+          "retries": 0,
+          "snapshotWallMs": 0.3999999985098839,
+          "encodeMs": 324.0000000074506,
+          "commitMs": 3.1999999955296516,
+          "transactionMaximumSliceMs": 0.30000000447034836,
+          "maximumStoredPayloadBytes": 60117,
+          "resultCopyMs": 0,
+          "resultCopyMaximumSliceMs": 0.10000000149011612,
+          "resultCopyPackets": 5,
+          "inputCopyMs": 155.79999999701977,
+          "inputCopyMaximumSliceMs": 1.7999999970197678,
+          "inputCopyPackets": 35,
+          "workerQueueWaitMs": 46.00000000745058,
+          "encodedPages": 5,
+          "reusedPages": 28
+        }
+      ],
+      "population": {
+        "workload": "finite-mixed",
+        "initial": 8,
+        "birthsAtStart": 8,
+        "min": 8,
+        "max": 8,
+        "birthsAtEnd": 8
+      },
+      "mixedJobs": [
+        {
+          "kind": "parse-json",
+          "revision": 0,
+          "queueWaitMs": 0,
+          "elapsedMs": 66.20000000298023,
+          "bytes": 4096,
+          "completed": true
+        },
+        {
+          "kind": "encode-midi-clip",
+          "revision": 0,
+          "queueWaitMs": 0.3999999985098839,
+          "elapsedMs": 79.60000000149012,
+          "bytes": 65696,
+          "completed": true
+        },
+        {
+          "kind": "parse-json",
+          "revision": 1,
+          "queueWaitMs": 0,
+          "elapsedMs": 50.69999999552965,
+          "bytes": 4096,
+          "completed": true
+        },
+        {
+          "kind": "encode-midi-clip",
+          "revision": 1,
+          "queueWaitMs": 0.19999999552965164,
+          "elapsedMs": 57.899999998509884,
+          "bytes": 65696,
+          "completed": true
+        },
+        {
+          "kind": "parse-json",
+          "revision": 2,
+          "queueWaitMs": 0,
+          "elapsedMs": 67.39999999850988,
+          "bytes": 4096,
+          "completed": true
+        },
+        {
+          "kind": "encode-midi-clip",
+          "revision": 2,
+          "queueWaitMs": 0.10000000149011612,
+          "elapsedMs": 77.80000000447035,
+          "bytes": 65696,
+          "completed": true
+        },
+        {
+          "kind": "parse-json",
+          "revision": 3,
+          "canceled": true,
+          "elapsedMs": 0.29999999701976776
+        },
+        {
+          "kind": "encode-midi-clip",
+          "revision": 3,
+          "queueWaitMs": 0,
+          "elapsedMs": 55.899999998509884,
+          "bytes": 65696,
+          "completed": true
+        },
+        {
+          "kind": "parse-json",
+          "revision": 4,
+          "queueWaitMs": 0,
+          "elapsedMs": 61.79999999701977,
+          "bytes": 4096,
+          "completed": true
+        },
+        {
+          "kind": "encode-midi-clip",
+          "revision": 4,
+          "queueWaitMs": 0.10000000149011612,
+          "elapsedMs": 67.89999999850988,
+          "bytes": 65696,
+          "completed": true
+        },
+        {
+          "kind": "parse-json",
+          "revision": 5,
+          "queueWaitMs": 0.10000000149011612,
+          "elapsedMs": 44.399999998509884,
+          "bytes": 4096,
+          "completed": true
+        },
+        {
+          "kind": "encode-midi-clip",
+          "revision": 5,
+          "queueWaitMs": 0.10000000149011612,
+          "elapsedMs": 82.10000000149012,
+          "bytes": 65696,
+          "completed": true
+        },
+        {
+          "kind": "parse-json",
+          "revision": 6,
+          "queueWaitMs": 0,
+          "elapsedMs": 57.30000000447035,
+          "bytes": 4096,
+          "completed": true
+        },
+        {
+          "kind": "encode-midi-clip",
+          "revision": 6,
+          "queueWaitMs": 0,
+          "elapsedMs": 70.89999999850988,
+          "bytes": 65696,
+          "completed": true
+        },
+        {
+          "kind": "parse-json",
+          "revision": 7,
+          "queueWaitMs": 0,
+          "elapsedMs": 57.400000005960464,
+          "bytes": 4096,
+          "completed": true
+        },
+        {
+          "kind": "encode-midi-clip",
+          "revision": 7,
+          "queueWaitMs": 0.10000000149011612,
+          "elapsedMs": 73.39999999850988,
+          "bytes": 65696,
+          "completed": true
+        }
+      ],
+      "workers": {
+        "activeWorkers": 0,
+        "retainedResults": 8,
+        "queuedJobs": 0,
+        "queuedInputBytes": 0,
+        "maxWorkers": 2,
+        "maxQueuedJobs": 32,
+        "maxQueuedInputBytes": 67108864,
+        "failedAdmissionRetirements": 0,
+        "admitted": 233,
+        "denied": 0,
+        "peakWorkers": 2,
+        "queueWaitMs": 835.4000000208616,
+        "peakQueueWaitMs": 98.90000000596046,
+        "retired": false,
+        "failedOrUnknown": 0
+      },
+      "terrainEditCells": 4096,
+      "patternLanes": 128,
+      "patternLength": 64,
+      "cctvViews": 8,
+      "restartedForFiniteCohort": false,
+      "driverClicks": [
+        {
+          "elapsedMs": 131.9878000000026,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 48.36710000000312,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 102.03489999999874,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 39.232499999998254,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.59850000000006,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 43.51579999999376,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 55.34939999999915,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 37.81659999999829,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 50.91500000000087,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 50.236400000001595,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 50.943599999998696,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 66.16470000000118,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.83419999999751,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 45.70969999999943,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 31.478100000000268,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 30.199899999999616,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.1849000000002,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 45.81470000000263,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 37.383099999999104,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 46.69959999999992,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.48879999999917,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 33.87829999999667,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 41.595399999998335,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.640800000001036,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 33.035100000000966,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.23219999999856,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 41.56629999999859,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 41.63900000000285,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 38.30129999999917,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 45.68250000000262,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 59.24380000000383,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.87540000000445,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 45.980600000002596,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 40.1079000000027,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.18370000000141,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 38.625700000004144,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 29.865600000004633,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 54.204600000004575,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 50.854700000003504,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 52.07900000000518,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 29.500799999994342,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 37.181400000001304,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.32789999999659,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 52.16319999999541,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 33.7474000000002,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 30.781899999994494,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 37.31880000000092,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 33.47580000000016,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.5002999999997,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 30.383800000003248,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 37.67820000000211,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 37.70309999999881,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 32.084100000000035,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.25810000000638,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 44.15200000000186,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.44190000000526,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.51800000000367,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.12520000000222,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.41400000000431,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 29.947199999995064,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 100.47249999999622,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 101.6929999999993,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 153.71760000000359,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 45.75279999999475,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 39.642399999997,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 40.30019999999786,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 32.82719999999972,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.82259999999951,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 38.50089999999909,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.33260000000155,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.29490000000078,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.52360000000044,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.36170000000129,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 29.47849999999744,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 29.048600000001898,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 30.415899999999965,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 26.81919999999809,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 31.34320000000298,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 5010.072800000009,
+          "outcome": "failed",
+          "reason": "TimeoutError"
+        }
+      ]
+    },
+    {
+      "laneCount": 1024,
+      "dpr": 1,
+      "initialCapture": {
+        "slices": 53,
+        "maximumSliceMs": 2.100000001490116,
+        "elapsedMs": 337,
+        "reservedBytes": 22020096,
+        "graphBytes": 13518256
+      },
+      "transport": {
+        "playing": true,
+        "reason": "playing",
+        "lastDiscontinuity": null,
+        "bpm": 360,
+        "speed": 3
+      },
+      "playingTickDelta": 853,
+      "pressure": {
+        "rejectedBeforeAllocation": true,
+        "activeWorldPreserved": true,
+        "activePinsPreserved": true,
+        "continuedTicks": 13
+      },
+      "durableWhileAdvancing": 8,
+      "timing": {
+        "schedulingLatenessMs": {
+          "count": 3101,
+          "p50": 0.10000000149011612,
+          "p95": 9.299999997019768,
+          "p99": 16.899999998509884,
+          "maximum": 1177.2999999970198
+        },
+        "clickPaintMs": {
+          "count": 228,
+          "p50": 12,
+          "p95": 15.300000004470348,
+          "p99": 16.399999998509884,
+          "maximum": 19.399999998509884
+        },
+        "frameGapMs": {
+          "count": 1662,
+          "p50": 16.69999999999891,
+          "p95": 16.700000000004366,
+          "p99": 16.80000000000291,
+          "maximum": 1033.2999999999993
+        }
+      },
+      "peakAccountedBytes": 485301397,
+      "limitBytes": 536870912,
+      "pausedRecovery": {
+        "accepted": true,
+        "error": null,
+        "playing": false,
+        "state": "saved"
+      },
+      "cleanup": "complete",
+      "writeCount": 8,
+      "writes": [
+        {
+          "accepted": true,
+          "playingBefore": true,
+          "playingAfter": true,
+          "tickBefore": 13,
+          "tickAfter": 605,
+          "elapsedMs": 11834.29999999702,
+          "error": null,
+          "failedPage": null,
+          "durable": true,
+          "state": "saved",
+          "tick": 16,
+          "revision": 1025,
+          "snapshotMs": 2.5999999940395355,
+          "retries": 0,
+          "snapshotWallMs": 10.899999998509884,
+          "encodeMs": 11103.800000041723,
+          "commitMs": 35.5,
+          "transactionMaximumSliceMs": 0.20000000298023224,
+          "maximumStoredPayloadBytes": 36006,
+          "resultCopyMs": 0,
+          "resultCopyMaximumSliceMs": 0,
+          "resultCopyPackets": 164,
+          "inputCopyMs": 6003.400000028312,
+          "inputCopyMaximumSliceMs": 2.2000000029802322,
+          "inputCopyPackets": 3139,
+          "workerQueueWaitMs": 3.7000000327825546,
+          "encodedPages": 164,
+          "reusedPages": 0
+        },
+        {
+          "accepted": true,
+          "playingBefore": true,
+          "playingAfter": true,
+          "tickBefore": 618,
+          "tickAfter": 651,
+          "elapsedMs": 663,
+          "error": null,
+          "failedPage": null,
+          "durable": true,
+          "state": "saved",
+          "tick": 618,
+          "revision": 1026,
+          "snapshotMs": 1.5,
+          "retries": 0,
+          "snapshotWallMs": 1.3999999985098839,
+          "encodeMs": 602.099999986589,
+          "commitMs": 31.899999998509884,
+          "transactionMaximumSliceMs": 0.20000000298023224,
+          "maximumStoredPayloadBytes": 36006,
+          "resultCopyMs": 0,
+          "resultCopyMaximumSliceMs": 0,
+          "resultCopyPackets": 9,
+          "inputCopyMs": 347.8999999985099,
+          "inputCopyMaximumSliceMs": 2.2000000029802322,
+          "inputCopyPackets": 211,
+          "workerQueueWaitMs": 46.600000001490116,
+          "encodedPages": 9,
+          "reusedPages": 159
+        },
+        {
+          "accepted": true,
+          "playingBefore": true,
+          "playingAfter": true,
+          "tickBefore": 665,
+          "tickAfter": 691,
+          "elapsedMs": 532.2999999970198,
+          "error": null,
+          "failedPage": null,
+          "durable": true,
+          "state": "saved",
+          "tick": 665,
+          "revision": 1027,
+          "snapshotMs": 1.3999999985098839,
+          "retries": 0,
+          "snapshotWallMs": 1.3999999985098839,
+          "encodeMs": 484.20000000298023,
+          "commitMs": 4.399999998509884,
+          "transactionMaximumSliceMs": 0.20000000298023224,
+          "maximumStoredPayloadBytes": 36006,
+          "resultCopyMs": 0,
+          "resultCopyMaximumSliceMs": 0,
+          "resultCopyPackets": 6,
+          "inputCopyMs": 281.79999999701977,
+          "inputCopyMaximumSliceMs": 2.2000000029802322,
+          "inputCopyPackets": 179,
+          "workerQueueWaitMs": 52,
+          "encodedPages": 6,
+          "reusedPages": 163
+        },
+        {
+          "accepted": true,
+          "playingBefore": true,
+          "playingAfter": true,
+          "tickBefore": 704,
+          "tickAfter": 721,
+          "elapsedMs": 339.1000000014901,
+          "error": null,
+          "failedPage": null,
+          "durable": true,
+          "state": "saved",
+          "tick": 705,
+          "revision": 1028,
+          "snapshotMs": 1.2999999970197678,
+          "retries": 0,
+          "snapshotWallMs": 1.2999999970197678,
+          "encodeMs": 294,
+          "commitMs": 3.100000001490116,
+          "transactionMaximumSliceMs": 0.20000000298023224,
+          "maximumStoredPayloadBytes": 36006,
+          "resultCopyMs": 0,
+          "resultCopyMaximumSliceMs": 0,
+          "resultCopyPackets": 5,
+          "inputCopyMs": 180.29999999701977,
+          "inputCopyMaximumSliceMs": 2.2000000029802322,
+          "inputCopyPackets": 173,
+          "workerQueueWaitMs": 0.20000000298023224,
+          "encodedPages": 5,
+          "reusedPages": 164
+        },
+        {
+          "accepted": true,
+          "playingBefore": true,
+          "playingAfter": true,
+          "tickBefore": 734,
+          "tickAfter": 753,
+          "elapsedMs": 378.79999999701977,
+          "error": null,
+          "failedPage": null,
+          "durable": true,
+          "state": "saved",
+          "tick": 734,
+          "revision": 1029,
+          "snapshotMs": 1.1000000014901161,
+          "retries": 0,
+          "snapshotWallMs": 1.1000000014901161,
+          "encodeMs": 349.5,
+          "commitMs": 3.899999998509884,
+          "transactionMaximumSliceMs": 0.20000000298023224,
+          "maximumStoredPayloadBytes": 36006,
+          "resultCopyMs": 0,
+          "resultCopyMaximumSliceMs": 0,
+          "resultCopyPackets": 5,
+          "inputCopyMs": 194.7000000104308,
+          "inputCopyMaximumSliceMs": 2.2000000029802322,
+          "inputCopyPackets": 175,
+          "workerQueueWaitMs": 37.899999998509884,
+          "encodedPages": 5,
+          "reusedPages": 164
+        },
+        {
+          "accepted": true,
+          "playingBefore": true,
+          "playingAfter": true,
+          "tickBefore": 766,
+          "tickAfter": 784,
+          "elapsedMs": 367,
+          "error": null,
+          "failedPage": null,
+          "durable": true,
+          "state": "saved",
+          "tick": 766,
+          "revision": 1030,
+          "snapshotMs": 1.1000000014901161,
+          "retries": 0,
+          "snapshotWallMs": 1.1000000014901161,
+          "encodeMs": 344.69999998807907,
+          "commitMs": 2.600000001490116,
+          "transactionMaximumSliceMs": 0.20000000298023224,
+          "maximumStoredPayloadBytes": 36006,
+          "resultCopyMs": 0,
+          "resultCopyMaximumSliceMs": 0,
+          "resultCopyPackets": 5,
+          "inputCopyMs": 198.5,
+          "inputCopyMaximumSliceMs": 2.2000000029802322,
+          "inputCopyPackets": 177,
+          "workerQueueWaitMs": 37.70000000298023,
+          "encodedPages": 5,
+          "reusedPages": 164
+        },
+        {
+          "accepted": true,
+          "playingBefore": true,
+          "playingAfter": true,
+          "tickBefore": 797,
+          "tickAfter": 820,
+          "elapsedMs": 459.40000000596046,
+          "error": null,
+          "failedPage": null,
+          "durable": true,
+          "state": "saved",
+          "tick": 797,
+          "revision": 1031,
+          "snapshotMs": 1.2000000029802322,
+          "retries": 0,
+          "snapshotWallMs": 1.2000000029802322,
+          "encodeMs": 432.1000000089407,
+          "commitMs": 2.7999999970197678,
+          "transactionMaximumSliceMs": 0.20000000298023224,
+          "maximumStoredPayloadBytes": 36006,
+          "resultCopyMs": 0,
+          "resultCopyMaximumSliceMs": 0,
+          "resultCopyPackets": 6,
+          "inputCopyMs": 243.10000000149012,
+          "inputCopyMaximumSliceMs": 2.2000000029802322,
+          "inputCopyPackets": 179,
+          "workerQueueWaitMs": 47.900000005960464,
+          "encodedPages": 6,
+          "reusedPages": 164
+        },
+        {
+          "accepted": true,
+          "playingBefore": true,
+          "playingAfter": true,
+          "tickBefore": 832,
+          "tickAfter": 854,
+          "elapsedMs": 413,
+          "error": null,
+          "failedPage": null,
+          "durable": true,
+          "state": "saved",
+          "tick": 834,
+          "revision": 1032,
+          "snapshotMs": 1.2000000029802322,
+          "retries": 0,
+          "snapshotWallMs": 1.2000000029802322,
+          "encodeMs": 381.8999999910593,
+          "commitMs": 2.600000001490116,
+          "transactionMaximumSliceMs": 0.20000000298023224,
+          "maximumStoredPayloadBytes": 36006,
+          "resultCopyMs": 0,
+          "resultCopyMaximumSliceMs": 0,
+          "resultCopyPackets": 5,
+          "inputCopyMs": 212.19999998807907,
+          "inputCopyMaximumSliceMs": 2.2000000029802322,
+          "inputCopyPackets": 173,
+          "workerQueueWaitMs": 40.19999999552965,
+          "encodedPages": 5,
+          "reusedPages": 165
+        }
+      ],
+      "population": {
+        "workload": "finite-mixed",
+        "initial": 8,
+        "birthsAtStart": 8,
+        "min": 8,
+        "max": 8,
+        "birthsAtEnd": 8
+      },
+      "mixedJobs": [
+        {
+          "kind": "parse-json",
+          "revision": 0,
+          "queueWaitMs": 0.10000000149011612,
+          "elapsedMs": 67.70000000298023,
+          "bytes": 4096,
+          "completed": true
+        },
+        {
+          "kind": "encode-midi-clip",
+          "revision": 0,
+          "queueWaitMs": 0.3999999985098839,
+          "elapsedMs": 75.70000000298023,
+          "bytes": 65696,
+          "completed": true
+        },
+        {
+          "kind": "parse-json",
+          "revision": 1,
+          "queueWaitMs": 0,
+          "elapsedMs": 50.400000005960464,
+          "bytes": 4096,
+          "completed": true
+        },
+        {
+          "kind": "encode-midi-clip",
+          "revision": 1,
+          "queueWaitMs": 0.10000000149011612,
+          "elapsedMs": 57.80000000447035,
+          "bytes": 65696,
+          "completed": true
+        },
+        {
+          "kind": "parse-json",
+          "revision": 2,
+          "queueWaitMs": 0,
+          "elapsedMs": 55.5,
+          "bytes": 4096,
+          "completed": true
+        },
+        {
+          "kind": "encode-midi-clip",
+          "revision": 2,
+          "queueWaitMs": 0,
+          "elapsedMs": 62.399999998509884,
+          "bytes": 65696,
+          "completed": true
+        },
+        {
+          "kind": "parse-json",
+          "revision": 3,
+          "canceled": true,
+          "elapsedMs": 0.29999999701976776
+        },
+        {
+          "kind": "encode-midi-clip",
+          "revision": 3,
+          "queueWaitMs": 0.09999999403953552,
+          "elapsedMs": 55.100000001490116,
+          "bytes": 65696,
+          "completed": true
+        },
+        {
+          "kind": "parse-json",
+          "revision": 4,
+          "queueWaitMs": 0,
+          "elapsedMs": 41.100000001490116,
+          "bytes": 4096,
+          "completed": true
+        },
+        {
+          "kind": "encode-midi-clip",
+          "revision": 4,
+          "queueWaitMs": 0.20000000298023224,
+          "elapsedMs": 57.70000000298023,
+          "bytes": 65696,
+          "completed": true
+        },
+        {
+          "kind": "parse-json",
+          "revision": 5,
+          "queueWaitMs": 0,
+          "elapsedMs": 40.79999999701977,
+          "bytes": 4096,
+          "completed": true
+        },
+        {
+          "kind": "encode-midi-clip",
+          "revision": 5,
+          "queueWaitMs": 0,
+          "elapsedMs": 64.60000000149012,
+          "bytes": 65696,
+          "completed": true
+        },
+        {
+          "kind": "parse-json",
+          "revision": 6,
+          "queueWaitMs": 0,
+          "elapsedMs": 51.70000000298023,
+          "bytes": 4096,
+          "completed": true
+        },
+        {
+          "kind": "encode-midi-clip",
+          "revision": 6,
+          "queueWaitMs": 0.10000000149011612,
+          "elapsedMs": 58.600000001490116,
+          "bytes": 65696,
+          "completed": true
+        },
+        {
+          "kind": "parse-json",
+          "revision": 7,
+          "queueWaitMs": 0,
+          "elapsedMs": 47.600000001490116,
+          "bytes": 4096,
+          "completed": true
+        },
+        {
+          "kind": "encode-midi-clip",
+          "revision": 7,
+          "queueWaitMs": 0.10000000149011612,
+          "elapsedMs": 59.69999999552965,
+          "bytes": 65696,
+          "completed": true
+        }
+      ],
+      "workers": {
+        "activeWorkers": 0,
+        "retainedResults": 8,
+        "queuedJobs": 0,
+        "queuedInputBytes": 0,
+        "maxWorkers": 2,
+        "maxQueuedJobs": 32,
+        "maxQueuedInputBytes": 67108864,
+        "failedAdmissionRetirements": 0,
+        "admitted": 509,
+        "denied": 0,
+        "peakWorkers": 2,
+        "queueWaitMs": 769.8000000864267,
+        "peakQueueWaitMs": 93.20000000298023,
+        "retired": false,
+        "failedOrUnknown": 0
+      },
+      "terrainEditCells": 4096,
+      "patternLanes": 1024,
+      "patternLength": 64,
+      "cctvViews": 8,
+      "restartedForFiniteCohort": false,
+      "driverClicks": [
+        {
+          "elapsedMs": 117.55160000000615,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 66.54060000000754,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 38.51780000000144,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 47.009500000000116,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 33.66969999999856,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 37.838199999998324,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 28.861899999988964,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 33.622099999993225,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.523199999995995,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 37.911000000007334,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 32.99520000000484,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 40.606299999999464,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.6877999999997,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 31.752000000007683,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 32.784800000008545,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.227799999993294,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.788000000000466,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 49.69560000000638,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.875,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 30.183199999999488,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 41.855200000005425,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 30.485499999995227,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 33.21520000000601,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.56710000000021,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 85.13359999998647,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.002599999992526,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 51.17280000000028,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 37.38940000000002,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 38.97819999999774,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 32.02599999999802,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 32.32289999999921,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 30.873299999992014,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 32.081400000010035,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 33.70140000000538,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 32.37619999999879,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 53.16230000001087,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 61.577599999989616,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 54.98659999998927,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 37.45549999999639,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.5002999999997,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.43630000000121,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.13520000000426,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 29.883700000005774,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 37.19250000000466,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 40.84869999998773,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 32.5737000000081,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.52880000000005,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 33.036799999987124,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.938200000004144,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 33.89289999999164,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.36170000000857,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.506099999998696,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 31.03299999999581,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.42689999999129,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.04649999999674,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.19239999999991,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.29739999999583,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 31.913199999995413,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.65720000000147,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 29.255000000004657,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.322000000000116,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 28.828699999998207,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 48.88379999999597,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 38.886899999997695,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 31.994200000001,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 33.75200000000768,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 28.5798000000068,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 32.34169999998994,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.645999999993364,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.909800000008545,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 33.68989999999758,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.00429999998596,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 29.111799999998766,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 32.79869999999937,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 41.727799999993294,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 33.509500000000116,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.702799999999115,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 32.60469999999623,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 43.085800000000745,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.294999999998254,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.70320000000356,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 33.49189999999362,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.927899999995134,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.174299999998766,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 33.822100000004866,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 32.08749999999418,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 66.39479999999458,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 40.862799999988056,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 42.56569999999192,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 40.5399000000034,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 48.306400000001304,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 28.160699999993085,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 42.993799999996554,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 51.933399999994435,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 45.88780000001134,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.385800000003655,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 58.05809999999474,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.21870000001218,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 30.945999999996275,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 37.01489999999467,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 44.02709999999206,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 42.979000000006636,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 33.32129999999597,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 37.42930000000342,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 38.4265000000014,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 54.560900000011316,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 51.29700000000594,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 47.11280000000261,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.49279999999271,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 38.17290000000503,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 95.90119999999297,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 30.499100000000908,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.18990000001213,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 30.3070000000007,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 39.271899999992456,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.85649999999441,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 37.054100000008475,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 30.5795000000071,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.03479999999399,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 37.692800000004354,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 37.04869999999937,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 37.09999999999127,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 33.21349999999802,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 37.12810000000172,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 30.554300000003423,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.13969999999972,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 29.72389999999723,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.28369999999995,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 37.0795999999973,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 41.06490000001213,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 37.93369999999413,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.75669999999809,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.64680000000226,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 33.73649999999907,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 37.529200000004494,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.30449999999837,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 38.623300000006566,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 28.980899999995017,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.82259999999951,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 37.479000000006636,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 31.866200000004028,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 81.2717999999877,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 55.40280000001076,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 38.5454000000027,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 119.5344999999943,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 79.24319999999716,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.89470000000438,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 32.94000000000233,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 33.55680000000575,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 31.051599999991595,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.59649999999965,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.092700000008335,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 38.21790000000328,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 30.493700000006356,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 30.17500000000291,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 33.88610000000335,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 37.61099999998987,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.192800000004354,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.09889999999723,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.443800000008196,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.911999999996624,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 30.882599999997183,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.687100000010105,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 38.66860000000452,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 43.09810000000289,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.23859999999695,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 37.54130000001169,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 24.92500000000291,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.17819999999483,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 38.00239999999758,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.40210000000661,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 32.79559999999765,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 31.48970000000554,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.206300000005285,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 32.08030000000144,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 38.704200000007404,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.85649999999441,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 31.397300000011455,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.949099999998,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.45449999999255,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 32.96879999998782,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 27.066399999996065,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 32.141499999997905,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 33.880300000004354,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.875599999999395,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.10259999999835,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.78300000001036,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 30.763099999996484,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.08090000000084,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.60529999999562,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.82150000000547,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 33.83660000000964,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 33.900699999998324,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 30.59440000000177,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.542499999995925,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.59990000000107,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.443700000003446,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 39.81960000000254,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 31.249299999995856,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 37.669799999988754,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 32.7106000000058,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 32.82060000000638,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 33.79809999999998,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 33.902900000000955,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 40.32749999999942,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.95210000000952,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.32059999999183,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 39.04189999999653,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 30.52619999999297,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.49910000000091,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 32.016600000002654,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.624299999995856,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.55139999999665,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 32.32540000000154,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 31.420700000002398,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.43529999999737,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 28.61830000000191,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 33.27939999999944,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.414199999999255,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 32.96369999999297,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 31.982300000003306,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 38.35889999999199,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 27.049299999998766,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.40099999999802,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 29.746799999993527,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 31.978100000007544,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 29.81050000000687,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 31.52249999999185,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 5001.258699999991,
+          "outcome": "failed",
+          "reason": "TimeoutError"
+        }
+      ]
+    },
+    {
+      "laneCount": 1024,
+      "dpr": 2,
+      "initialCapture": {
+        "slices": 69,
+        "maximumSliceMs": 2.5,
+        "elapsedMs": 452.6000000014901,
+        "reservedBytes": 22020096,
+        "graphBytes": 13518256
+      },
+      "transport": {
+        "playing": true,
+        "reason": "playing",
+        "lastDiscontinuity": null,
+        "bpm": 360,
+        "speed": 3
+      },
+      "playingTickDelta": 1201,
+      "pressure": {
+        "rejectedBeforeAllocation": true,
+        "activeWorldPreserved": true,
+        "activePinsPreserved": true,
+        "continuedTicks": 14
+      },
+      "durableWhileAdvancing": 8,
+      "timing": {
+        "schedulingLatenessMs": {
+          "count": 3539,
+          "p50": 0.30000000447034836,
+          "p95": 12.299999997019768,
+          "p99": 23.30000000447035,
+          "maximum": 1416.1000000014901
+        },
+        "clickPaintMs": {
+          "count": 272,
+          "p50": 9.100000001490116,
+          "p95": 14.399999998509884,
+          "p99": 15.300000004470348,
+          "maximum": 15.799999997019768
+        },
+        "frameGapMs": {
+          "count": 2120,
+          "p50": 16.69999999999709,
+          "p95": 16.700000000004366,
+          "p99": 16.80000000000291,
+          "maximum": 1266.5999999999985
+        }
+      },
+      "peakAccountedBytes": 509154097,
+      "limitBytes": 536870912,
+      "pausedRecovery": {
+        "accepted": true,
+        "error": null,
+        "playing": false,
+        "state": "saved"
+      },
+      "cleanup": "complete",
+      "writeCount": 8,
+      "writes": [
+        {
+          "accepted": true,
+          "playingBefore": true,
+          "playingAfter": true,
+          "tickBefore": 14,
+          "tickAfter": 866,
+          "elapsedMs": 17041,
+          "error": null,
+          "failedPage": null,
+          "durable": true,
+          "state": "saved",
+          "tick": 19,
+          "revision": 1025,
+          "snapshotMs": 1.9000000059604645,
+          "retries": 1,
+          "snapshotWallMs": 7.9000000059604645,
+          "encodeMs": 15888.100000016391,
+          "commitMs": 63.80000000447035,
+          "transactionMaximumSliceMs": 0.29999999701976776,
+          "maximumStoredPayloadBytes": 36006,
+          "resultCopyMs": 0.10000000149011612,
+          "resultCopyMaximumSliceMs": 0.10000000149011612,
+          "resultCopyPackets": 164,
+          "inputCopyMs": 8918.70000000298,
+          "inputCopyMaximumSliceMs": 3.5999999940395355,
+          "inputCopyPackets": 3138,
+          "workerQueueWaitMs": 2.9999999925494194,
+          "encodedPages": 164,
+          "reusedPages": 0
+        },
+        {
+          "accepted": true,
+          "playingBefore": true,
+          "playingAfter": true,
+          "tickBefore": 879,
+          "tickAfter": 928,
+          "elapsedMs": 999.0999999940395,
+          "error": null,
+          "failedPage": null,
+          "durable": true,
+          "state": "saved",
+          "tick": 879,
+          "revision": 1026,
+          "snapshotMs": 2.2999999970197678,
+          "retries": 0,
+          "snapshotWallMs": 10,
+          "encodeMs": 914.6999999880791,
+          "commitMs": 3.2000000029802322,
+          "transactionMaximumSliceMs": 0.29999999701976776,
+          "maximumStoredPayloadBytes": 36006,
+          "resultCopyMs": 0,
+          "resultCopyMaximumSliceMs": 0.10000000149011612,
+          "resultCopyPackets": 11,
+          "inputCopyMs": 539.3999999985099,
+          "inputCopyMaximumSliceMs": 3.5999999940395355,
+          "inputCopyPackets": 230,
+          "workerQueueWaitMs": 66.70000000298023,
+          "encodedPages": 11,
+          "reusedPages": 159
+        },
+        {
+          "accepted": true,
+          "playingBefore": true,
+          "playingAfter": true,
+          "tickBefore": 941,
+          "tickAfter": 976,
+          "elapsedMs": 695.7999999970198,
+          "error": null,
+          "failedPage": null,
+          "durable": true,
+          "state": "saved",
+          "tick": 942,
+          "revision": 1027,
+          "snapshotMs": 1.8000000044703484,
+          "retries": 0,
+          "snapshotWallMs": 1.8000000044703484,
+          "encodeMs": 618.7999999895692,
+          "commitMs": 5.399999998509884,
+          "transactionMaximumSliceMs": 0.29999999701976776,
+          "maximumStoredPayloadBytes": 36006,
+          "resultCopyMs": 0,
+          "resultCopyMaximumSliceMs": 0.10000000149011612,
+          "resultCopyPackets": 6,
+          "inputCopyMs": 363.0000000074506,
+          "inputCopyMaximumSliceMs": 3.5999999940395355,
+          "inputCopyPackets": 180,
+          "workerQueueWaitMs": 63.899999998509884,
+          "encodedPages": 6,
+          "reusedPages": 165
+        },
+        {
+          "accepted": true,
+          "playingBefore": true,
+          "playingAfter": true,
+          "tickBefore": 989,
+          "tickAfter": 1019,
+          "elapsedMs": 590.3999999985099,
+          "error": null,
+          "failedPage": null,
+          "durable": true,
+          "state": "saved",
+          "tick": 989,
+          "revision": 1028,
+          "snapshotMs": 1.7999999970197678,
+          "retries": 0,
+          "snapshotWallMs": 1.7999999970197678,
+          "encodeMs": 545.3000000119209,
+          "commitMs": 3.399999998509884,
+          "transactionMaximumSliceMs": 0.29999999701976776,
+          "maximumStoredPayloadBytes": 36006,
+          "resultCopyMs": 0,
+          "resultCopyMaximumSliceMs": 0.10000000149011612,
+          "resultCopyPackets": 5,
+          "inputCopyMs": 366.5,
+          "inputCopyMaximumSliceMs": 3.5999999940395355,
+          "inputCopyPackets": 175,
+          "workerQueueWaitMs": 0,
+          "encodedPages": 5,
+          "reusedPages": 166
+        },
+        {
+          "accepted": true,
+          "playingBefore": true,
+          "playingAfter": true,
+          "tickBefore": 1032,
+          "tickAfter": 1075,
+          "elapsedMs": 842.7999999970198,
+          "error": null,
+          "failedPage": null,
+          "durable": true,
+          "state": "saved",
+          "tick": 1035,
+          "revision": 1029,
+          "snapshotMs": 1.4000000059604645,
+          "retries": 0,
+          "snapshotWallMs": 1.4000000059604645,
+          "encodeMs": 711.2999999970198,
+          "commitMs": 14.700000002980232,
+          "transactionMaximumSliceMs": 0.29999999701976776,
+          "maximumStoredPayloadBytes": 36006,
+          "resultCopyMs": 0,
+          "resultCopyMaximumSliceMs": 0.10000000149011612,
+          "resultCopyPackets": 6,
+          "inputCopyMs": 450.4999999925494,
+          "inputCopyMaximumSliceMs": 3.5999999940395355,
+          "inputCopyPackets": 178,
+          "workerQueueWaitMs": 31.600000001490116,
+          "encodedPages": 6,
+          "reusedPages": 166
+        },
+        {
+          "accepted": true,
+          "playingBefore": true,
+          "playingAfter": true,
+          "tickBefore": 1088,
+          "tickAfter": 1119,
+          "elapsedMs": 601.5,
+          "error": null,
+          "failedPage": null,
+          "durable": true,
+          "state": "saved",
+          "tick": 1088,
+          "revision": 1030,
+          "snapshotMs": 1.7000000029802322,
+          "retries": 0,
+          "snapshotWallMs": 1.7000000029802322,
+          "encodeMs": 546.5000000149012,
+          "commitMs": 14.199999995529652,
+          "transactionMaximumSliceMs": 0.29999999701976776,
+          "maximumStoredPayloadBytes": 36006,
+          "resultCopyMs": 0,
+          "resultCopyMaximumSliceMs": 0.10000000149011612,
+          "resultCopyPackets": 5,
+          "inputCopyMs": 296.59999999403954,
+          "inputCopyMaximumSliceMs": 3.5999999940395355,
+          "inputCopyPackets": 173,
+          "workerQueueWaitMs": 90.90000000596046,
+          "encodedPages": 5,
+          "reusedPages": 167
+        },
+        {
+          "accepted": true,
+          "playingBefore": true,
+          "playingAfter": true,
+          "tickBefore": 1131,
+          "tickAfter": 1158,
+          "elapsedMs": 541.6999999955297,
+          "error": null,
+          "failedPage": null,
+          "durable": true,
+          "state": "saved",
+          "tick": 1132,
+          "revision": 1031,
+          "snapshotMs": 1.6000000014901161,
+          "retries": 0,
+          "snapshotWallMs": 1.6000000014901161,
+          "encodeMs": 498.1000000014901,
+          "commitMs": 3.4000000059604645,
+          "transactionMaximumSliceMs": 0.29999999701976776,
+          "maximumStoredPayloadBytes": 36006,
+          "resultCopyMs": 0,
+          "resultCopyMaximumSliceMs": 0.10000000149011612,
+          "resultCopyPackets": 5,
+          "inputCopyMs": 295.8999999910593,
+          "inputCopyMaximumSliceMs": 3.5999999940395355,
+          "inputCopyPackets": 176,
+          "workerQueueWaitMs": 45.399999998509884,
+          "encodedPages": 5,
+          "reusedPages": 167
+        },
+        {
+          "accepted": true,
+          "playingBefore": true,
+          "playingAfter": true,
+          "tickBefore": 1171,
+          "tickAfter": 1202,
+          "elapsedMs": 617.3000000044703,
+          "error": null,
+          "failedPage": null,
+          "durable": true,
+          "state": "saved",
+          "tick": 1171,
+          "revision": 1032,
+          "snapshotMs": 1.6999999955296516,
+          "retries": 0,
+          "snapshotWallMs": 1.6999999955296516,
+          "encodeMs": 581.0000000074506,
+          "commitMs": 13.399999998509884,
+          "transactionMaximumSliceMs": 0.29999999701976776,
+          "maximumStoredPayloadBytes": 36006,
+          "resultCopyMs": 0,
+          "resultCopyMaximumSliceMs": 0.10000000149011612,
+          "resultCopyPackets": 6,
+          "inputCopyMs": 337.3999999985099,
+          "inputCopyMaximumSliceMs": 3.5999999940395355,
+          "inputCopyPackets": 179,
+          "workerQueueWaitMs": 71.60000000149012,
+          "encodedPages": 6,
+          "reusedPages": 167
+        }
+      ],
+      "population": {
+        "workload": "finite-mixed",
+        "initial": 8,
+        "birthsAtStart": 8,
+        "min": 8,
+        "max": 8,
+        "birthsAtEnd": 8
+      },
+      "mixedJobs": [
+        {
+          "kind": "parse-json",
+          "revision": 0,
+          "queueWaitMs": 0,
+          "elapsedMs": 143.10000000149012,
+          "bytes": 4096,
+          "completed": true
+        },
+        {
+          "kind": "encode-midi-clip",
+          "revision": 0,
+          "queueWaitMs": 0.5,
+          "elapsedMs": 144.5,
+          "bytes": 65696,
+          "completed": true
+        },
+        {
+          "kind": "parse-json",
+          "revision": 1,
+          "queueWaitMs": 0,
+          "elapsedMs": 79,
+          "bytes": 4096,
+          "completed": true
+        },
+        {
+          "kind": "encode-midi-clip",
+          "revision": 1,
+          "queueWaitMs": 0.10000000149011612,
+          "elapsedMs": 94.30000000447035,
+          "bytes": 65696,
+          "completed": true
+        },
+        {
+          "kind": "parse-json",
+          "revision": 2,
+          "queueWaitMs": 0,
+          "elapsedMs": 77.90000000596046,
+          "bytes": 4096,
+          "completed": true
+        },
+        {
+          "kind": "encode-midi-clip",
+          "revision": 2,
+          "queueWaitMs": 0.10000000149011612,
+          "elapsedMs": 89.70000000298023,
+          "bytes": 65696,
+          "completed": true
+        },
+        {
+          "kind": "parse-json",
+          "revision": 3,
+          "canceled": true,
+          "elapsedMs": 0.3999999985098839
+        },
+        {
+          "kind": "encode-midi-clip",
+          "revision": 3,
+          "queueWaitMs": 0.20000000298023224,
+          "elapsedMs": 70.40000000596046,
+          "bytes": 65696,
+          "completed": true
+        },
+        {
+          "kind": "parse-json",
+          "revision": 4,
+          "queueWaitMs": 0,
+          "elapsedMs": 77.79999999701977,
+          "bytes": 4096,
+          "completed": true
+        },
+        {
+          "kind": "encode-midi-clip",
+          "revision": 4,
+          "queueWaitMs": 0.20000000298023224,
+          "elapsedMs": 92.10000000149012,
+          "bytes": 65696,
+          "completed": true
+        },
+        {
+          "kind": "parse-json",
+          "revision": 5,
+          "queueWaitMs": 0,
+          "elapsedMs": 96.39999999850988,
+          "bytes": 4096,
+          "completed": true
+        },
+        {
+          "kind": "encode-midi-clip",
+          "revision": 5,
+          "queueWaitMs": 0.29999999701976776,
+          "elapsedMs": 117.29999999701977,
+          "bytes": 65696,
+          "completed": true
+        },
+        {
+          "kind": "parse-json",
+          "revision": 6,
+          "queueWaitMs": 0.09999999403953552,
+          "elapsedMs": 60.79999999701977,
+          "bytes": 4096,
+          "completed": true
+        },
+        {
+          "kind": "encode-midi-clip",
+          "revision": 6,
+          "queueWaitMs": 0.10000000149011612,
+          "elapsedMs": 120.60000000149012,
+          "bytes": 65696,
+          "completed": true
+        },
+        {
+          "kind": "parse-json",
+          "revision": 7,
+          "queueWaitMs": 0,
+          "elapsedMs": 75.79999999701977,
+          "bytes": 4096,
+          "completed": true
+        },
+        {
+          "kind": "encode-midi-clip",
+          "revision": 7,
+          "queueWaitMs": 0.10000000149011612,
+          "elapsedMs": 98.89999999850988,
+          "bytes": 65696,
+          "completed": true
+        }
+      ],
+      "workers": {
+        "activeWorkers": 0,
+        "retainedResults": 8,
+        "queuedJobs": 0,
+        "queuedInputBytes": 0,
+        "maxWorkers": 2,
+        "maxQueuedJobs": 32,
+        "maxQueuedInputBytes": 67108864,
+        "failedAdmissionRetirements": 0,
+        "admitted": 492,
+        "denied": 0,
+        "peakWorkers": 2,
+        "queueWaitMs": 1011.6000000089407,
+        "peakQueueWaitMs": 122.5,
+        "retired": false,
+        "failedOrUnknown": 0
+      },
+      "terrainEditCells": 4096,
+      "patternLanes": 1024,
+      "patternLength": 64,
+      "cctvViews": 8,
+      "restartedForFiniteCohort": false,
+      "driverClicks": [
+        {
+          "elapsedMs": 134.39250000000175,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 101.91790000000037,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 50.92149999999674,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 64.15589999999793,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 38.30130000000645,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 49.198400000008405,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 86.00319999999192,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 51.51260000000184,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 50.27360000000044,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 52.108600000006845,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.95339999999851,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 42.39990000000398,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.15929999999935,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 47.7103999999963,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 52.99539999999979,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 66.74549999998999,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 52.78509999999369,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.01480000000447,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 48.06840000000375,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 45.15350000000035,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 48.57640000000538,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 54.32540000000154,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 62.775399999998626,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 42.570999999996275,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 50.2671999999875,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 53.166299999997136,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 38.387000000002445,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 44.76380000000063,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.11359999999695,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 52.754200000010314,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 52.1137000000017,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 51.38280000000668,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 47.98110000000452,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 67.24379999999655,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 49.37579999999434,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.54210000000603,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 63.546000000002095,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 38.958700000002864,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 40.77850000000035,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 79.170100000003,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 81.57660000000033,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 49.79340000000957,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 48.72510000001057,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 80.99899999999616,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 65.1368999999977,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.865200000000186,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.96970000000147,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 51.52279999999155,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 48.46820000000298,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 33.04799999999523,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 60.28889999999956,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 59.86710000000312,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.71410000001197,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 47.66220000000612,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 53.126799999998184,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 71.59329999999318,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 54.82830000000831,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 37.26669999999285,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 45.423500000004424,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 45.725399999995716,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.91400000000431,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 40.55019999999786,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 48.756099999998696,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 38.06350000000384,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 53.5851999999868,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 46.83040000000619,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.43499999999767,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.95769999999902,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 37.64919999999984,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 64.96880000000237,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 30.65449999998964,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 39.107399999993504,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 50.448199999998906,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 31.712199999994482,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 43.015299999999115,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 37.496200000008685,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 37.74640000000363,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 77.74139999999898,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 50.87149999999383,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 46.6079000000027,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 37.91730000000098,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 41.802800000004936,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 48.68270000000484,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 46.02820000000065,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 67.19180000000051,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 39.5396999999939,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 43.88630000001285,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 47.22980000000098,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 39.68970000000263,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 46.869899999990594,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 38.099600000001374,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 83.16280000000552,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 84.50310000000172,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 70.60099999999511,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 62.970200000010664,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 49.16120000000228,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 63.23089999999502,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.405799999978626,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 50.41839999999502,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 50.16130000000703,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.35529999999562,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 33.75199999997858,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.16390000001411,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 65.99539999998524,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 28.374299999995856,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 47.35559999998077,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 41.03049999999348,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 59.981300000014016,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 51.475700000009965,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 72.7895000000135,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 60.180200000002515,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 38.81919999999809,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 68.28250000000116,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 47.186000000016065,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 46.39379999999073,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 48.11060000001453,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 51.70029999999679,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 48.82289999999921,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 50.48099999999977,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.41120000000228,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 42.80189999999129,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 38.375599999999395,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 52.87210000000778,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 46.52650000000722,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 37.83329999999842,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 39.361699999979464,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.04429999997956,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 54.09440000000177,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.2780999999959,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 37.42649999997229,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 48.373300000006566,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 44.20920000001206,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 31.742399999988265,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 67.56029999998282,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.57510000001639,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 38.435900000011316,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 33.81380000000354,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 49.287899999995716,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 77.0105999999796,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 37.63779999999679,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.63889999999083,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 45.5679999999993,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 38.57699999999022,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.797200000000885,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 31.788100000005215,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 42.97040000002016,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 37.89480000000913,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 80.65700000000652,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 49.174499999993714,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 57.36569999999483,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 142.5916000000143,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 45.586100000014994,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 51.26650000002701,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 55.47370000000228,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 66.4372999999905,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 38.05350000000908,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 39.18499999999767,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 39.88969999999972,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 72.47539999999572,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 44.30139999999665,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.33999999999651,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 30.609000000025844,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.35570000001462,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 40.7449000000197,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 43.55770000000484,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 74.83389999999781,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.623200000001816,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 38.466500000009546,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 46.28340000001481,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 38.64550000001327,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 53.94000000000233,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 40.2497999999905,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 37.00109999999404,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 39.48910000000615,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 61.11369999998715,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 33.55329999999958,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.0909999999858,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 56.89069999998901,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 41.55319999999483,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 37.99350000001141,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 70.875,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 106.52009999999427,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 84.54240000000573,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 111.64839999997639,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 30.37270000000717,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 42.085900000005495,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 29.530400000017835,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 39.5734999999986,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 27.841600000014296,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.57310000000871,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.214099999982864,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 33.86429999998654,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 37.07540000000154,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.327799999999115,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 37.84049999999115,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 28.653399999981048,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 37.87159999998403,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 29.728000000002794,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.33640000000014,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 31.230500000005122,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 33.76720000000205,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 26.45940000002156,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 33.1929999999993,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 31.39049999997951,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 33.66029999998864,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 32.617599999997765,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.234900000010384,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.583600000012666,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 39.033599999995204,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 28.5396999999939,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.79989999998361,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 28.859900000010384,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 32.52059999998892,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 31.817399999999907,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 32.85490000000573,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.302900000009686,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 37.451700000005076,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 32.50669999999809,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 33.0566000000108,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 31.73970000000554,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 33.999099999986356,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 28.869899999990594,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 29.897099999972852,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.29459999999381,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.77600000001257,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 30.924700000003213,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.396300000022165,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.62400000001071,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.2607999999891,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 33.564400000002934,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.63180000000284,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 32.62969999999041,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.251900000002934,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 33.33919999998761,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 38.18260000000009,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 28.8920999999973,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.211100000014994,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 33.99540000001434,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.05309999999008,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 28.709399999992456,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 32.8408000000054,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.92939999999362,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 31.71820000000298,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 31.38839999999618,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.45449999999255,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.65519999997923,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.492399999988265,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 29.879300000000512,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 32.38000000000466,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 33.6932000000088,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 40.132199999992736,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.01879999999073,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 32.61579999999958,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 33.60759999998845,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 33.77040000000852,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 31.995500000019092,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 39.175900000002,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.32170000000042,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.732700000022305,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.444900000002235,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 31.23410000000149,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 33.39490000001388,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 33.589099999982864,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 33.577799999999115,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 33.648400000005495,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 34.6193000000203,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 39.36149999999907,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.27650000000722,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 38.00449999998091,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.78870000000461,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 36.9658000000054,
+          "outcome": "delivered"
+        },
+        {
+          "elapsedMs": 35.336300000024494,
+          "outcome": "delivered"
+        }
+      ]
+    }
+  ]
+}
