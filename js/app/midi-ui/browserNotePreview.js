@@ -59,6 +59,27 @@ const createMixCompressor = context => {
   return compressor;
 };
 
+// Use the same graph for live playback and isolated numerical measurement.
+// Return each node through the owner so partial construction is retireable.
+export function connectMasterProtection(context, master, monitorOutput, nodes = {}) {
+  const { limiter, monitorPull } = createOutputCeiling(context, monitorOutput);
+  nodes.limiter = limiter; nodes.monitorPull = monitorPull;
+  const compressor = nodes.compressor = createMixCompressor(context);
+  master.connect(compressor || limiter);
+  if (compressor) {
+    const output = nodes.compressorOutput = context.createGain();
+    output.gain.value = MIX_MAKEUP_COMPENSATION;
+    compressor.connect(output); output.connect(limiter);
+  }
+  return nodes;
+}
+
+export function setMasterProtectionEnabled(gain, now, enabled) {
+  gain.cancelScheduledValues(now);
+  gain.setValueAtTime(0, now);
+  if (enabled) gain.setValueAtTime(MIX_MAKEUP_COMPENSATION, now + MIX_LOOKAHEAD_SECONDS);
+}
+
 /** A local tone monitor. It owns its audio context and never opens a MIDI device. */
 class BrowserNotePreview {
   constructor({ createAudioContext, getInstrumentCatalog = getNativeInstrumentCatalog, nowMs, onStateChange, onPlayback, maxVoices = 32, maxNoteSeconds = 8,
@@ -809,15 +830,9 @@ class BrowserNotePreview {
           context = this._createContext(audioRuntimeContextOptions(this._runtimeConfig));
           master = context.createGain();
           master.gain.value = this._volume * this._masterVolume;
-          ({ limiter, monitorPull } = createOutputCeiling(context, this._monitorOutput));
-          compressor = createMixCompressor(context);
-          master.connect(compressor || limiter);
-          if (compressor) {
-            compressorOutput = context.createGain();
-            compressorOutput.gain.value = MIX_MAKEUP_COMPENSATION;
-            compressor.connect(compressorOutput);
-            compressorOutput.connect(limiter);
-          }
+          const graph = {};
+          try { connectMasterProtection(context, master, this._monitorOutput, graph); }
+          finally { ({ limiter, monitorPull, compressor, compressorOutput } = graph); }
           context.addEventListener?.('statechange', this._onContextState);
           context.addEventListener?.('sinkchange', this._onRuntimeRouteChange);
           context.addEventListener?.('error', this._onRuntimeRouteError);
@@ -952,11 +967,7 @@ class BrowserNotePreview {
 
   _setMixEnabled(enabled) {
     if (!this._compressorOutput || !this._context) return;
-    const now = this._context.currentTime, gain = this._compressorOutput.gain;
-    gain.cancelScheduledValues(now);
-    gain.setValueAtTime(0, now);
-    // Suppress the old lookahead buffer on stop/re-enable, using the existing audio clock.
-    if (enabled) gain.setValueAtTime(MIX_MAKEUP_COMPENSATION, now + MIX_LOOKAHEAD_SECONDS);
+    setMasterProtectionEnabled(this._compressorOutput.gain, this._context.currentTime, enabled);
   }
 
   _performanceMessage() {
