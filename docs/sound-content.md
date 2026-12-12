@@ -1304,3 +1304,47 @@ It preserves the tap label, file hash, PCM hash and available source IDs.
 A null value means unavailable or gated silence. The measurements describe
 the file at its specified tap. They do not establish acoustic levels or a
 preferred listening target. No gain changes are applied.
+
+## Coloration and moving filters
+
+Run `npm run qualify:spectral` to generate `.tmp/spectral-quality.json`.
+The [recorded matrix](validation/spectral-motion-matrix.json) binds 246 cases to
+the source digest, two banks and the runner at `30b670f6`. All numerical gates
+passed at 44.1, 48 and 96 kHz. Each residual has its own maximum in dB.
+A 513-tap, 8× Blackman-windowed reference with a 0.47 cycles/frame cutoff
+measures total time-aligned error, including passband and phase differences.
+The spectral scan instead uses the phase-matched Fourier series. Each residual
+includes three normalized frequency-band energy fractions. These limits detect
+regressions in these fixtures and do not establish perceptual transparency.
+
+| Nonlinear tier | Declared delay in output frames | Worst high-tone residual, cubic / fold | Largest median / worst block in ms |
+| --- | ---: | ---: | ---: |
+| Direct 1× | 0 | −29.0 / −21.4 dB | 0.155 / 0.495 |
+| First-order ADAA 2× | 16.25 | −31.3 / −26.6 dB | 0.303 / 1.901 |
+| First-order ADAA 4× | 16.125 | −36.1 / −32.0 dB | 0.574 / 0.861 |
+
+Delays combine linear-phase resampling and the small-signal half-step
+antiderivative delay. High-pass and tone filters still rotate phase. The
+wall-clock samples cover 128-frame offline Node blocks with host interruptions.
+Some sample and coloration blocks exceeded an audio quantum. These
+observations cannot set a live polyphony guarantee.
+
+In Quarry Echo, PRESS adds 0–12 dB before shaping and trims 0–6 dB after.
+The input high-pass is 70 Hz and the output DC blocker is 20 Hz. Soft Basalt
+and Crowd Kiln use 2× cubic saturation with GRAIN bias 0, 0.04 or 0.08.
+Folded Wire uses 4× triangular folding with 1×, 2× or 3× input gain.
+Crushed Pollen intentionally exposes aliasing at 12 bits/16 kHz,
+9 bits/8 kHz or 6 bits/4 kHz. Its integer hold accumulator preserves phase
+at noninteger sample-rate ratios. SHADE moves the post-filter from 3 to 8 kHz
+for folding and 5 to 10 kHz otherwise. Prepare publishes the staged chain.
+
+Compare the two Crowd Kiln rehearsals. They share terrain, entrances, two
+held contact tones and lane gains. The shared path sums before shaping.
+Independent lane processing sums after shaping at the same per-lane gain.
+Temporary voice selections average up to four returns and expire with their
+owners. The readout reports four mid-channel amplitudes over 200 ms and
+identifies the original attacks. In the 48 kHz two-tone kernel fixture at
+half PRESS and GRAIN 1, the shared 220 Hz amplitude was 0.00138 versus
+1.77 × 10⁻¹⁰ separately. This component has no independent note identity.
+The scene test also removes one crew from the recorded input and checks
+that the products collapse. Listening at matched levels remains separate.
