@@ -197,8 +197,12 @@ export function createOwnedMasterCapture({ preview, resourceBudget, AudioWorklet
     const printMetadata = renderJob === null ? null : JSON.parse(canonicalDataText(renderJob, { maxBytes: 32768, maxNodes: 4096 }).text);
     if (targetStartFrame !== null && (targetStartFrame < Math.ceil(context.currentTime * sampleRate) || targetStartFrame > (context.currentTime + 121) * sampleRate)) throw fail('Choose an exact future capture frame within the admitted real-time print horizon.');
     const maxFrames = Math.ceil(seconds * sampleRate), ownerId = 'master-pcm-' + (++captureSequence), contextEpoch = source.contextEpoch;
-    // Private printing must survive main-thread stalls while DSP continues on its own clock.
-    const poolSize = printMetadata ? Math.max(2, Math.min(32, Math.ceil(maxFrames / CHUNK_FRAMES), 1 + Math.ceil(sampleRate / CHUNK_FRAMES))) : 2;
+    // A fixed two-buffer pool lasts only 43 ms at 192 kHz. Size the
+    // admitted live pool for 250 ms of uninterrupted rendering plus one
+    // producer buffer. Private prints retain their longer overlap window.
+    const overlapSeconds = printMetadata ? 1 : 0.25;
+    const poolSize = Math.max(2, Math.min(32, Math.ceil(maxFrames / CHUNK_FRAMES),
+      1 + Math.ceil(sampleRate * overlapSeconds / CHUNK_FRAMES)));
     const nativeLease = resources.reserve({ kind: 'pcm-capture-runtime', owner: ownerId, generation: contextEpoch,
       bytes: poolSize * (CHUNK_FRAMES * CHANNELS * 4 + 9) + MAX_GAPS * 3 * 8, estimateBytes: 256 * 1024 });
     let storageLease;

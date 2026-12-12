@@ -21,7 +21,7 @@ function fixture({ addModule = async () => {}, provenance = false } = {}) {
     }
     connect() {} disconnect() {}
     emit(message) { this.port.onmessage({ data: { protocol: 1, epoch: this.options.processorOptions.epoch, ...message } }); }
-    ready() { this.emit({ type: 'ready', sampleRate: 48000, channels: 2, chunkFrames: 4096, pool: 2, targetStartFrame: 0 }); }
+    ready() { this.emit({ type: 'ready', sampleRate: 48000, channels: 2, chunkFrames: 4096, pool: this.options.processorOptions.poolSize, targetStartFrame: 0 }); }
     pcm(firstFrame = 0, frameCount = 4) {
       const buffer = new ArrayBuffer(4096 * 8), pcm = new Float32Array(buffer);
       for (let index = 0; index < frameCount; index++) { pcm[index * 2] = 1.25; pcm[index * 2 + 1] = -0.5; }
@@ -76,24 +76,36 @@ describe('owned browser master PCM capture', () => {
     f.context.state = 'closed'; for (const listener of [...f.listeners]) listener(); result.artifact.discard();
     expect(f.budget.diagnostics().accountedBytes).to.equal(0);
   });
-  it('streams a five-minute stereo take through two transfer slots and preserves a real overflow gap in its WAV', async function() {
+  it('reserves enough live buffers at 192 kHz while keeping short captures bounded by their full length',async()=>{
+    for(const [seconds,expected] of [[1,13],[0.01,2]]){
+      const f=fixture(); f.context.sampleRate=192000;
+      await f.owner.start({seconds});
+      const node=f.nodes[0];expect(node.options.processorOptions.poolSize).to.equal(expected);
+      node.emit({type:'ready',sampleRate:192000,channels:2,chunkFrames:4096,pool:expected,targetStartFrame:0});
+      node.pcm();const stop=f.owner.stop();node.end();
+      expect((await stop).transferBuffers).to.equal(expected);
+      f.owner.discard();await f.owner.dispose().completion;
+      expect(f.budget.diagnostics().accountedBytes).to.equal(0);
+    }
+  });
+  it('streams a five-minute stereo take through a rate-sized transfer pool and preserves a real overflow gap in its WAV', async function() {
     this.timeout(30000);
     const { OwnedPcmCaptureKernel } = await import('../../js/app/midi-ui/worklet/OwnedPcmCaptureProcessor.js');
     const f = fixture(), rate = f.context.sampleRate, frames = rate * 300, chunk = 4096, gap = 128;
     await f.owner.start({ seconds: 300 });
     const node = f.nodes[0], initialCost = f.budget.diagnostics().accountedBytes;
     const kernel = new OwnedPcmCaptureKernel({ ...node.options.processorOptions, sampleRate: rate });
-    expect(kernel.pool.length).to.equal(2); node.ready();
+    expect(kernel.pool.length).to.equal(4); const exhaustedAt = kernel.pool.length * chunk; node.ready();
     const emit = (index, token, sequence, sourceStartFrame, firstFrame, frameCount, buffer) => {
       node.emit({ type: 'pcm', index, token, sequence, sourceStartFrame, firstFrame, frameCount,
         buffer: structuredClone(buffer, { transfer: [buffer] }) });
     };
     const input = [new Float32Array(128), new Float32Array(128).fill(-0.5)];
-    // Delay the first two returns by one quantum beyond the whole transfer pool.
+    // Delay the first returns by one quantum beyond the whole transfer pool.
     for (let frame = 0; frame <= frames; frame += 128) {
       input[0].fill((frame / 128 % 256 + 1) / 256);
       if (!kernel.process(input, 128, frame, emit)) break;
-      if (frame >= 2 * chunk) for (const { index, token, buffer } of node.messages.splice(0)) {
+      if (frame >= exhaustedAt) for (const { index, token, buffer } of node.messages.splice(0)) {
         if (!kernel.returnBuffer(index, token, structuredClone(buffer, { transfer: [buffer] }))) throw new Error('Unexpected transfer rejection');
       }
       if (frame % (rate * 10) === 0) expect(f.budget.diagnostics().accountedBytes).to.equal(initialCost);
@@ -104,7 +116,7 @@ describe('owned browser master PCM capture', () => {
     type: 'stopped', reason: kernel.stopReason, lastSequence: kernel.sequence });
     const result = f.owner.state();
     expect(result).to.include({ state: 'partial', frames, nativeRetirement: 'complete', unresolvedOwnership: false });
-    expect(result.manifest.gaps).to.deep.equal([{ firstFrame: 2 * chunk, lastFrame: 2 * chunk + gap, reason: 'transfer-buffer-pressure' }]);
+    expect(result.manifest.gaps).to.deep.equal([{ firstFrame: exhaustedAt, lastFrame: exhaustedAt + gap, reason: 'transfer-buffer-pressure' }]);
     const reader = result.artifact.borrow(), stream = reader.openChunks();
     const header = Buffer.from((await stream.next()).value);
     expect(header.toString('ascii', 48, 52)).to.equal('data');
@@ -113,7 +125,7 @@ describe('owned browser master PCM capture', () => {
     while (cursor < frames) {
       const bytes = (await stream.next()).value, view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
       for (let at = 0; at < bytes.length; at += 8, cursor++) {
-        const missing = cursor >= 2 * chunk && cursor < 2 * chunk + gap;
+        const missing = cursor >= exhaustedAt && cursor < exhaustedAt + gap;
         const left = missing ? 0 : (Math.floor(cursor / 128) % 256 + 1) / 256;
         if (view.getFloat32(at, true) !== left || view.getFloat32(at + 4, true) !== (missing ? 0 : -0.5)) throw new Error('PCM mismatch at frame ' + cursor);
       }
@@ -182,7 +194,7 @@ describe('physical take master readiness', () => {
     expect(admitted).to.equal(false); expect(owner.state()).to.include({ takeId: 'take:linked', state: 'preparing' });
     nodes[0].ready(); expect((await pending).state).to.equal('recording');
     nodes[0].pcm(); const stopping = owner.stop(); nodes[0].end();
-    expect(await stopping).to.include({ takeId: 'take:linked', capturedFrames: 4, sourceStartFrame: 0, endFrameExclusive: 4, transferBuffers: 2 });
+    expect(await stopping).to.include({ takeId: 'take:linked', capturedFrames: 4, sourceStartFrame: 0, endFrameExclusive: 4, transferBuffers: 4 });
     owner.discard(); await owner.dispose().completion;
   });
   it('settles a waiting linked recording even when the processor fails before ready', async () => {
