@@ -6,6 +6,14 @@ import { captureProcgenCheckpoint, restoreProcgenCheckpoint } from '../js/app/pr
 import { loadProcgenMasks } from '../scripts/bench-procgen-lanes.js';
 
 describe('bounded session envelope and container admission', () => {
+  it('distinguishes a session header from a decoded document or an active world', () => {
+    const header = { format: 'lemmings-procgen-session', version: 1, project: {}, settings: {},
+      world: { laneCount: 1, seed: 42 }, transport: {}, patterns: { version: 1, beat: 0, lanes: {}, pending: [], active: [] } };
+    expect(validateProcgenSession(header)).to.equal(header);
+    for (const patch of [{ version: 2 }, { name: ['one'] }, { savedAt: 42 }, { project: { procgen: false } },
+      { world: { laneCount: '1', seed: 42 } }, { world: { laneCount: 1, seed: NaN } }])
+      expect(() => validateProcgenSession({ ...header, ...patch })).to.throw();
+  });
   it('refuses the reproducible generated corpus before changing executable world owners', async () => {
     const world = new ProcgenLaneWorld({ masks: await loadProcgenMasks(), assists: false });
     try {

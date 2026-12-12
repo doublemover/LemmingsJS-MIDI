@@ -10,7 +10,9 @@ import { upgradeCausalJournalStores, createCausalJournalStorage } from './Procge
 
 const SESSION_VERSION = 1;
 const namedError = (name, message) => Object.assign(new Error(message), { name });
+/** @param {unknown} value @returns {value is Record<string, unknown>} */
 const sessionObject = value => !!value && typeof value === 'object' && [Object.prototype, null].includes(Object.getPrototypeOf(value));
+/** @param {unknown} value @returns {import('./ProcgenBoundaryContracts.js').StoredSessionEnvelope} */
 const validateProcgenSession = value => {
   if (!sessionObject(value) || value.format !== 'lemmings-procgen-session' || value.version !== SESSION_VERSION || !value.project || !value.world || !value.settings) throw new Error('This is not a supported ProcGen project.');
   if (!sessionObject(value.project) || !sessionObject(value.world) || !sessionObject(value.settings) ||
@@ -19,10 +21,12 @@ const validateProcgenSession = value => {
       !Array.isArray(value.patterns.pending) || !Array.isArray(value.patterns.active)) throw new Error('Project transport or pattern state is incomplete.');
   if (value.physicalState != null && (!sessionObject(value.physicalState) || value.physicalState.version !== 1) ||
       value.camera != null && !sessionObject(value.camera) || value.ui != null && !sessionObject(value.ui)) throw new Error('Project presentation state is invalid.');
-  if (!Number.isInteger(value.world.laneCount) || value.world.laneCount < 1 || value.world.laneCount > 1024 || !Number.isFinite(value.world.seed)) throw new Error('Invalid world settings.');
+  if (value.name !== undefined && typeof value.name !== 'string' || value.savedAt !== undefined && typeof value.savedAt !== 'string' ||
+      value.project.procgen !== undefined && !sessionObject(value.project.procgen)) throw new Error('Invalid project description or authored document.');
+  if (typeof value.world.laneCount !== 'number' || !Number.isInteger(value.world.laneCount) || value.world.laneCount < 1 || value.world.laneCount > 1024 || !Number.isFinite(value.world.seed)) throw new Error('Invalid world settings.');
   if (value.executionIdentity != null && (!sessionObject(value.executionIdentity) || JSON.stringify(value.executionIdentity).length > 4096)) throw new Error('Invalid bounded session execution provenance.');
   if (value.recoveryJournal != null) validateProcgenRecoveryJournal(value.recoveryJournal);
-  return value;
+  return /** @type {import('./ProcgenBoundaryContracts.js').StoredSessionEnvelope} */ (value);
 };
 const createProcgenSession = ({ name = 'Untitled session', project, settings, world, transport, patterns, physicalTimeline = null, physicalState = null, recoveryJournal = null, camera, ui, executionIdentity = { ...getActiveExecutionIdentity(), deploymentRoot: getApplicationDeploymentRoot()?.href || null } }) => ({
   format: 'lemmings-procgen-session', version: SESSION_VERSION, name: String(name).slice(0, 120), savedAt: new Date().toISOString(),
@@ -60,7 +64,7 @@ const createProcgenSessionStorage = (indexedDB = globalThis.indexedDB, { openTim
   if (!Number.isSafeInteger(openTimeoutMs) || openTimeoutMs < 1) throw new RangeError('Invalid project storage open timeout');
   let database = null, opening = null, generation = 0, retired = false, state = 'closed', lastError = null;
   const lifetime = new AbortController(); let checksumSequence = 0;
-  /** @param {() => unknown | Promise<unknown>} prepareSnapshot @param {import('./ProcgenBoundaryContracts.js').StorageReadOptions & {laneCount?: number}} options */
+  /** @param {() => unknown | Promise<unknown>} prepareSnapshot @param {import('./ProcgenBoundaryContracts.js').StorageReadOptions & {laneCount?: number}} options @returns {Promise<import('./ProcgenBoundaryContracts.js').SessionSnapshotLease>} */
   const checksumSnapshot = async (prepareSnapshot, { signal, laneCount = 1024 } = {}) => {
     const controller = new AbortController(), cancel = () => controller.abort(signal?.reason || lifetime.signal.reason);
     signal?.addEventListener('abort', cancel, { once: true }); lifetime.signal.addEventListener('abort', cancel, { once: true });
@@ -83,11 +87,19 @@ const createProcgenSessionStorage = (indexedDB = globalThis.indexedDB, { openTim
       throw error;
     }
   };
+  /**
+   * @template {import('./ProcgenBoundaryContracts.js').SessionMetadata} Metadata
+   * @param {import('./ProcgenBoundaryContracts.js').SessionSnapshotLease} computed
+   * @param {Metadata} metadata
+   * @returns {import('./ProcgenBoundaryContracts.js').OwnedSessionSource<Metadata>}
+   */
   const ownedSource = (computed, metadata) => {
     let owner = computed;
-    return Object.freeze({ schema: 'procgen-owned-source/v1', ...metadata, signal: computed.signal,
+    /** @type {import('./ProcgenBoundaryContracts.js').OwnedSessionSource<Metadata>} */
+    const source = { ...metadata, schema: 'procgen-owned-source/v1', signal: computed.signal,
       get session() { if (!owner) throw namedError('AbortError', 'Checkpoint source was released'); return owner.snapshot; },
-      release() { if (!owner) return; const previous = owner; owner = null; previous.release(); } });
+      release() { if (!owner) return; const previous = owner; owner = null; previous.release(); } };
+    Object.freeze(source); return source;
   };
   const report = (next, error = null) => { state = next; lastError = error; onState({ state, error, generation }); };
   const invalidate = (db, reason) => {
@@ -504,6 +516,7 @@ const createProcgenSessionStorage = (indexedDB = globalThis.indexedDB, { openTim
       const legacy = await operation('readonly', store => store.get('recovery:latest'));
       return legacy ? validateProcgenSession(legacy.session) : null;
     },
+    /** @param {import('./ProcgenBoundaryContracts.js').RecoveryReadOptions} options @returns {Promise<import('./ProcgenBoundaryContracts.js').OwnedSessionSource<import('./ProcgenBoundaryContracts.js').RecoveryMetadata> | null>} */
     loadRecoveryOwned(options = {}) { return this.loadRecovery({ ...options, requireVerified: true, owned: true }); },
     async removeRecovery() { if (recoveryPages.stats().writing) throw new Error('Wait for recovery publication before removing it.'); await operation('readwrite', store => {
       const first = store.get('recovery:slot:0'), second = store.get('recovery:slot:1');

@@ -2350,7 +2350,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     const previous = transport.getState(), oldSettings = { ...legacy.settings };
     const previousRuntime = runtime();
     let loaded = false;
-    const prepared = { ...session, project: validatedProject, camera: session.camera || null, ui: session.ui || {} };
+    const prepared = { ...session, name: session.name ?? 'Untitled session', project: validatedProject, camera: session.camera || null, ui: session.ui || {} };
     const preferenceHold = recoveryPending ? holdBackgroundPersistence() : preferenceWriter?.suspend();
     try {
       if (preferenceHold) await preferenceHold.completion; lease.signal.throwIfAborted();

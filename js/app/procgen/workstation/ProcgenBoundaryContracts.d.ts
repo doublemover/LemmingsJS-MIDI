@@ -84,7 +84,62 @@ export interface ProjectPageOptions extends StorageReadOptions { limit?: number;
 export interface RecoveryReadOptions extends StorageReadOptions { requireVerified?: boolean; owned?: boolean; expectedGeneration?: number | null; expectedChecksum?: string | null }
 export interface RecoverySourceMetadata { documentRevision?: number | null; tick?: number | null; sourceDocumentId?: string | null; sourceStoredRevision?: number | null }
 export interface RecoveryWriteOptions extends StorageReadOptions, RecoverySourceMetadata { laneCount?: number; snapshotMetadata?: (() => RecoverySourceMetadata) | null; incremental?: boolean }
-export interface StoredProjectRecord { id: string; kind: 'document'; revision: number; name: string; savedAt: string; session: SessionBindingSource & { world: { laneCount: number } } }
+export interface StoredProjectRecord { readonly id: string; readonly kind: 'document'; readonly revision: number; readonly name: string; readonly savedAt: string; readonly session: StoredSessionEnvelope }
 export interface RecoveryCommitReceipt { generation: number; checksum: string; documentRevision: number | null; tick: number | null; durable: boolean; canceledAfterCommit: boolean; retirement?: { readonly outcome?: string; readonly failures?: readonly unknown[] } }
 
 export interface ProjectImportFile { readonly size?: number; text(): string | Promise<string>; stream?: () => ReadableStream<Uint8Array> }
+
+// This envelope certifies only the fields inspected by validateProcgenSession.
+// The graph, project and physical state still require their owner decoders.
+export interface StoredSessionEnvelope extends Readonly<Record<string, unknown>> {
+  readonly format: 'lemmings-procgen-session';
+  readonly version: 1;
+  readonly name?: string;
+  readonly savedAt?: string;
+  readonly settings: Readonly<Record<string, unknown>>;
+  readonly transport: Readonly<Record<string, unknown>>;
+  readonly project: Readonly<Record<string, unknown>> & { readonly procgen?: Readonly<Record<string, unknown>> };
+  readonly world: Readonly<Record<string, unknown>> & { readonly laneCount: number; readonly seed: number };
+  readonly patterns: Readonly<{ version: 1; beat: number; lanes: Readonly<Record<string, unknown>>; pending: readonly unknown[]; active: readonly unknown[] }>;
+  readonly physicalState?: Readonly<{ version: 1 }> | null;
+  readonly physicalTimeline?: unknown;
+  readonly camera?: Readonly<Record<string, unknown>> | null;
+  readonly ui?: Readonly<Record<string, unknown>> | null;
+  readonly executionIdentity?: Readonly<Record<string, unknown>> | null;
+  readonly recoveryJournal?: unknown;
+}
+export interface SessionSnapshotLease {
+  readonly checksum: string;
+  readonly signal: AbortSignal;
+  readonly snapshot: StoredSessionEnvelope;
+  release(): void;
+}
+export interface DocumentMetadata {
+  readonly kind: 'document';
+  readonly id: string;
+  readonly revision: number;
+  readonly name: string;
+  readonly savedAt: string;
+  readonly checksum: string;
+  readonly verification: 'stored-document-snapshot';
+  readonly summary: ProjectSummary;
+}
+export interface RecoveryMetadata {
+  readonly kind: 'recovery';
+  readonly generation: number;
+  readonly checksum: string;
+  readonly verification: 'checksum-verified-recovery';
+  readonly summary: ProjectSummary;
+}
+export interface LegacyMetadata {
+  readonly kind: 'legacy-recovery';
+  readonly verification: 'unverified-legacy';
+  readonly summary: ProjectSummary;
+}
+export type SessionMetadata = DocumentMetadata | RecoveryMetadata | LegacyMetadata;
+export type OwnedSessionSource<T extends SessionMetadata = SessionMetadata> = T & {
+  readonly schema: 'procgen-owned-source/v1';
+  readonly signal: AbortSignal;
+  readonly session: StoredSessionEnvelope;
+  release(): void;
+};
