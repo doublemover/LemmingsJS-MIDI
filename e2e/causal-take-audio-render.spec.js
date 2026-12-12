@@ -40,7 +40,21 @@ for (const engineId of ['worklet-sine', 'worklet-pluck']) test('an immutable wor
   const frozen = page.locator('.studio-physical-score button[data-event-id][aria-pressed=true]');
   await expect(frozen).toBeVisible();
   const sourceEvent = await frozen.getAttribute('data-event-id'), sourceLabel = await frozen.textContent();
-  await page.getByRole('button', { name: 'Render sine WAV…', exact: true }).click();
+  await page.getByRole('button', { name: 'Export selected take…', exact: true }).press('Enter');
+  const desk = page.locator('.studio-take-export');
+  await expect(desk).toContainText('Actual physical ' + engineId + ' revoice');
+  await expect(desk).toContainText('SHA-256');
+  await desk.getByLabel('Take export format').selectOption('midi');
+  await expect(desk.getByRole('button', { name: 'Prepare compatible MIDI1' })).toBeDisabled();
+  await desk.getByLabel('Accept MIDI1 conversion and any listed gaps').check();
+  await expect(desk.getByRole('button', { name: 'Prepare compatible MIDI1' })).toBeEnabled();
+  await desk.getByLabel('Take export format').selectOption('wave');
+  const partial = desk.getByLabel('Accept partial coverage', { exact: true });
+  if (await partial.count()) {
+    await expect(desk.getByRole('button', { name: 'Choose WAV settings' })).toBeDisabled();
+    await partial.check();
+  }
+  await desk.getByRole('button', { name: 'Choose WAV settings' }).click();
   const dialog = page.getByRole('dialog', { name: 'Render causal take owned-source revoice', exact: true });
   await dialog.getByLabel('Render source model', { exact: true }).selectOption(engineId);
   await expect(dialog.getByRole('button', { name: 'Prepare revoice WAV', exact: true })).toBeEnabled();
@@ -84,7 +98,9 @@ for (const engineId of ['worklet-sine', 'worklet-pluck']) test('an immutable wor
     audio: window.causalRenderAudioOpens, midi: window.causalRenderMidiRequests }));
   expect(after.project).toBe(before.project); expect(after.tick).toBe(before.tick); expect(after.audio).toBe(0); expect(after.midi).toBe(0);
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Render sine WAV…', exact: true })).toBeFocused();
+  await expect(desk.getByRole('button', { name: 'Choose WAV settings' })).toBeFocused();
+  await desk.getByRole('button', { name: 'Close take export' }).press('Enter');
+  await expect(page.getByRole('button', { name: 'Export selected take…', exact: true })).toBeFocused();
   await expect(page.locator('.studio-score-sound')).toContainText(engineId);
   await expect(frozen).toHaveAttribute('data-event-id', sourceEvent); await expect(frozen).toHaveText(sourceLabel);
   await page.getByRole('button', { name: 'Render sine WAV…', exact: true }).click();

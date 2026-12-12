@@ -320,7 +320,7 @@ export function createCausalTakeAudioRenderView({ document, window, journal, res
   listen(file, 'change', () => { prelisten.stop(); paint(); }); listen(tail, 'change', paint);
   dialog.append(title, description, sourceText, limits, fields, instrumentInfo, status, details, file, fileSummary, deliveryStatus, actions);
   (document.getElementById('procgenPresentationRoot') || document.body).append(dialog);
-  return Object.freeze({ async open({ takeId, instrumentRef = null, timbreTuningPairs = null } = {}) {
+  return Object.freeze({ async open({ takeId, expected = null, instrumentRef = null, timbreTuningPairs = null } = {}) {
     if (disposed) return; if (readFaults.size) throw new Error('Take metadata reader retirement remains unresolved.');
     owner.cancel(); comparisonOwner.cancel(); bodyComparisonOwner.cancel(); timbreComparisonOwner?.cancel(); realtimePrint?.cancel(); prelisten.stop(); seekOwner?.stop(); captureInstrument(instrumentRef);
     timbrePairs = null;
@@ -334,7 +334,10 @@ export function createCausalTakeAudioRenderView({ document, window, journal, res
       const loan = await borrowCausalTake(journal, takeId, { signal: controller.signal });
       try {
         if (disposed || controller.signal.aborted || serial !== loadSerial) return;
-        const manifest = loan.value, origin = manifest.boundaryState?.sourceTimeMs, end = manifest.stopBoundaryState?.sourceTimeMs;
+        const manifest = loan.value;
+        if (expected && (expected.takeId !== takeId || expected.revision !== manifest.revision || expected.hash !== manifest.canonicalHash))
+          throw new Error('The WAV source changed. Inspect the current take again.');
+        const origin = manifest.boundaryState?.sourceTimeMs, end = manifest.stopBoundaryState?.sourceTimeMs;
         const seconds = Number.isFinite(origin) && Number.isFinite(end) && end >= origin ? (end - origin) / 1000 : null;
         const unavailable = !['finalized', 'partial'].includes(manifest.state) ? 'Finish recording this take before rendering.' :
           seconds == null ? 'This take lacks an exact captured source-clock boundary. Qualified history reconstruction is required.' : seconds <= 0 ? 'This take has no source-clock duration to render.' :

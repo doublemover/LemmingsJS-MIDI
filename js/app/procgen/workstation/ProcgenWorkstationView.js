@@ -206,7 +206,7 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
     configure: value => handlers.configureAudioRuntime?.(value), chooseOutput: () => handlers.chooseAudioOutput?.(),
     useDefault: () => handlers.configureAudioRuntime?.({ sinkPreference: '' }), resetLatency: () => handlers.resetAudioLatency?.() || false });
   topbar.append(audioSettings.element);
-  let includeLiveMaster = false, updatingTake = false, historySelection = null;
+  let includeLiveMaster = false, updatingTake = false, historySelection = null, takeExport = null;
   const recordingSummary = take => {
     const receipt = take.active || take.last, audio = take.liveMaster || receipt?.master;
     if (take.starting) return 'Preparing a source checkpoint and requested tracks…';
@@ -891,6 +891,55 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
         controls.append(node('p', recordingSummary(take), 'studio-physical-take-status studio-recording-range'));
         if (take.liveMaster || receipt?.master) controls.append(button('Review master WAV', () => handlers.openMasterCapture?.()));
         if ((take.selectedTakeId || take.last) && !take.recording) {
+          const selectedId = take.selectedTakeId || take.last?.takeId;
+          const inspectExport = button('Export selected take…', async () => {
+            const verified = await handlers.inspectLastCausalTake?.();
+            if (disposed || verified?.takeId !== selectedId || !verified.hash || verified.status === 'superseded') return;
+            takeExport = { expected: { takeId: verified.takeId, revision: verified.revision, hash: verified.hash }, format: 'archive', acknowledged: false, program: 1 };
+            renderInspector();
+            fields.querySelector('.studio-take-export select')?.focus();
+          });
+          controls.append(inspectExport);
+          const reviewed = take.inspection;
+          if (takeExport && (!reviewed || reviewed.takeId !== takeExport.expected.takeId || reviewed.revision !== takeExport.expected.revision ||
+              reviewed.hash !== takeExport.expected.hash)) takeExport = null;
+          if (takeExport) {
+            const desk = node('fieldset', null, 'studio-take-export'), plan = takeExport;
+            desk.append(node('legend', 'Export selected take'));
+            const range = reviewed.firstTick == null ? 'No captured physical ticks' : 'Ticks ' + reviewed.firstTick + '–' + reviewed.lastTick;
+            desk.append(node('p', [reviewed.takeName, 'Revision ' + reviewed.revision, reviewed.status, range,
+              reviewed.durableSequence + ' durable records', reviewed.gaps + ' gaps', 'SHA-256 ' + reviewed.hash].join(' · '), 'studio-hint'));
+            const format = select([['archive', 'Performance archive'], ['wave', 'Rendered audio'], ['midi', 'MIDI exchange']], plan.format,
+              value => { plan.format = value; plan.acknowledged = false; renderInspector(); }, 'Take export format');
+            desk.append(format);
+            const midi = plan.format === 'midi', archive = plan.format === 'archive';
+            desk.append(node('p', archive ? 'Replayable journal, checkpoints and source identities. ' + reviewed.assets + ' asset references. Linked assets must be available separately.' :
+              midi ? 'MIDI1 revoice uses the captured clock and up to 15 independent melodic channels. The chosen program replaces timbre. Expression resolution changes. A lowering report travels in the file. Original UMP intent is available separately from Project → MIDI2 Clip.' :
+                'Create a new WAV from recorded intent. Choose the engine, exact frame range, tail, shared effects and dry stems in the render window. This does not include external device audio.', 'studio-hint'));
+            if (midi) labeled('Revoice program', input(plan.program, value => { plan.program = value; }, { min: 1, max: 128, step: 1 }), desk);
+            const needsConsent = midi || !reviewed.complete || reviewed.gaps > 0;
+            const prepare = button(archive ? 'Prepare verified archive' : midi ? 'Prepare compatible MIDI1' : 'Choose WAV settings', () => {
+              if (plan !== takeExport || needsConsent && !plan.acknowledged) return;
+              const expected = plan.expected;
+              return archive ? handlers.prepareCausalArchive?.({ expected }) : midi ?
+                handlers.exportPhysicalTakeMidi?.({ expected, program: plan.program - 1 }) : handlers.openCausalAudioRender?.({ expected });
+            });
+            prepare.disabled = needsConsent && !plan.acknowledged || !archive && reviewed.firstTick == null;
+            if (reviewed.gaps) {
+              const gaps = node('details');
+              gaps.append(node('summary', 'Review missing coverage'));
+              for (const item of reviewed.gapSummary || []) gaps.append(node('p', item.kind + ' · ticks ' + item.firstTick + '–' + item.lastTick + ' · ' + item.reason));
+              if (reviewed.gaps > 8) gaps.append(node('p', 'First 8 shown. The archive includes every recorded gap.'));
+              desk.append(gaps);
+            }
+            if (needsConsent) labeled(midi ? 'Accept MIDI1 conversion and any listed gaps' : 'Accept partial coverage',
+              input(plan.acknowledged, value => { plan.acknowledged = value; renderInspector(); }, { type: 'checkbox' }), desk);
+            desk.append(prepare, button('Close take export', () => {
+              takeExport = null; renderInspector();
+              [...fields.querySelectorAll('button')].find(item => item.textContent === 'Export selected take…')?.focus();
+            }));
+            controls.append(desk);
+          }
           controls.append(button('Inspect take', () => handlers.inspectLastCausalTake?.(), 'Verify the stored causal take and show its durable range'));
           controls.append(button('Prepare take archive', () => handlers.prepareCausalArchive?.(), 'Prepare a verified, replayable causal take file'));
           controls.append(button('Render sine WAV…', () => handlers.openCausalAudioRender?.(), 'Render immutable captured intent through a selected sine realization with explicit range, tail and dry stems'));

@@ -10,6 +10,15 @@ const graph = { version: 1, revision: 1, instruments: [
 ] };
 
 describe('causal take portable archive', () => {
+  it('refuses a different revision, prefix or hash after verification and a superseded export selection', async () => {
+    const storage = { loadCausalTake() {}, loadCausalCheckpoint() {}, loadCausalChunk() {} };
+    const takeId = 'take:review', original = { takeId, revision: 4, state: 'finalized', finalizationHash: 'f'.repeat(64), canonicalHash: 'a'.repeat(64), durableSequence: 52 };
+    for (const change of [{ revision: 5 }, { canonicalHash: 'b'.repeat(64) }, { durableSequence: 53 }, {}]) {
+      const journal = { async verify() { return { ...original, verifiedThroughSequence: 52 }; }, async openTake() { return { ...original, ...change }; } };
+      const error = await prepareCausalTakeArchive({ journal, storage, takeId, expected: Object.keys(change).length ? null : { takeId, revision: 3, hash: original.canonicalHash } }).catch(value => value);
+      expect(error.message).to.include('changed during archive verification');
+    }
+  });
   it('passes preparation cancellation to verification and refuses a source returned after cancellation', async () => {
     const controller = new AbortController(); let verifiedSignal, opened = 0;
     const storage = { loadCausalTake() {}, loadCausalCheckpoint() {}, loadCausalChunk() {} };

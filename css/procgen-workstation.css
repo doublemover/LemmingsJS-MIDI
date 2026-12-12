@@ -205,6 +205,9 @@ body.procgen-workstation {
 .studio-physical-take { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .studio-physical-take [data-take-phase="preparing"], .studio-physical-take [data-take-phase="armed"] { box-shadow: inset 0 0 0 2px #a42b37; }
 .studio-physical-take [data-take-phase="recording"] { background: #972232; color: #fff; }
+.studio-take-export { flex-basis: 100%; min-width: 0; overflow-wrap: anywhere; }
+.studio-take-export select { max-width: 100%; }
+.studio-take-export button { margin: 4px 4px 0 0; }
 .studio-command-history { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .studio-command-history select { display: block; width: 100%; max-width: 100%; height: auto; }
 .studio-command-detail { margin: 6px 0; font-size: 13px; }

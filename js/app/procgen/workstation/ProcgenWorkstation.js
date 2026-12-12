@@ -1362,10 +1362,13 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
       if (inspectionAbort === controller) inspectionAbort = null;
     }
     lastCausalInspection = Object.freeze({ takeId, takeName: manifest.takeName, revision: manifest.revision,
-      status: verification.status, durableSequence: manifest.durableSequence,
+      hash: manifest.canonicalHash, assets: manifest.assetRefs?.length || 0, complete: manifest.complete, status: verification.status, durableSequence: manifest.durableSequence,
       firstTick: manifest.coverage?.sourceRange?.firstTick ?? null,
       lastTick: manifest.coverage?.sourceRange?.lastTick ?? null,
-      gaps: manifest.coverage?.gaps?.length ?? 0, paused: manifest.inspection.paused });
+      gaps: manifest.coverage?.gaps?.length ?? 0,
+      gapSummary: Object.freeze((manifest.coverage?.gaps || []).slice(0, 8).map(gap => Object.freeze({
+        kind: gap.kind || 'unavailable', firstTick: gap.firstTick ?? '?', lastTick: gap.lastTick ?? '?', reason: gap.reason || 'coverage unknown' }))),
+      paused: manifest.inspection.paused });
     view?.renderInspector?.();
     status(`Verified ${manifest.takeName}: ${verification.status}, ${manifest.durableSequence} durable records.`);
     return lastCausalInspection;
@@ -1958,8 +1961,8 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     artifact.digest().then(() => { if (preparedExport === artifact && !disposed) publishExportState(); });
     return artifact;
   };
-  /** @param {{signal?: AbortSignal}} options */
-  const prepareCausalArchive = ({ signal } = {}) => {
+  /** @param {{signal?: AbortSignal, expected?: {takeId: string, revision: number, hash: string}}} options */
+  const prepareCausalArchive = ({ signal, expected = null } = {}) => {
     signal?.throwIfAborted();
     if (disposed) throw new Error('The export owner is retired.');
     if (causalTake || causalTakeStart || causalTakeStop) throw new Error('Finish the causal take before preparing its archive.');
@@ -1975,7 +1978,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     const journal = causalJournal ||= createProcgenCausalJournal({ storage, resourceBudget, jobs: backgroundJobs });
     const work = (async () => {
       try {
-        const prepared = await prepareCausalTakeArchive({ journal, storage, takeId, resourceBudget, jobs: backgroundJobs, signal: controller.signal });
+        const prepared = await prepareCausalTakeArchive({ journal, storage, takeId, expected, resourceBudget, jobs: backgroundJobs, signal: controller.signal });
         if (!isCurrent()) { prepared.artifact.discard(); return Object.freeze({ status: 'superseded', takeId }); }
         exportPicker = null; preparedExport?.discard(); preparedManifest?.discard(); preparedManifest = null; preparedExport = prepared.artifact; lastDelivery = null;
         publishExportState(); status(`Causal take ${prepared.manifest.takeName} archive ready. Use Save file to stream its verified source records.`);
@@ -2112,7 +2115,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     } catch (error) { if (!isCurrent()) return null; throw error; }
     finally { computed?.release(); if (midiExportPreparation === pending) { midiExportPreparation = null; publishExportState(); } }
   };
-  const preparePhysicalTakeMidi = async ({ program = 0, bendRangeSemitones = 2, epoch = null, originTick = null, endTick = null } = {}) => {
+  const preparePhysicalTakeMidi = async ({ expected = null, program = 0, bendRangeSemitones = 2, epoch = null, originTick = null, endTick = null } = {}) => {
     if (!Number.isInteger(program) || program < 0 || program > 127 || ![2, 12, 24, 48, 96].includes(bendRangeSemitones)) throw new RangeError('Choose a valid MIDI target program and pitch-bend range.');
     const cropped = originTick != null || endTick != null;
     if (cropped && (!Number.isSafeInteger(originTick) || originTick < 0 || !Number.isSafeInteger(endTick) || endTick < originTick)) throw new RangeError('Choose both captured crop ticks, with the end at or after the start.');
@@ -2130,6 +2133,8 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
       source = await querySoundOnlyRevoiceOwned({ journal, resourceBudget, jobs: backgroundJobs, takeId, executionEpoch: 'physical-midi-' + request,
         soundPatch: { id: 'midi1-independent-melodic-channels', revision: 1 }, limit: 8192, maxIntents: 8192, maxBytes: 4 * 1048576, signal: controller.signal });
       if (!isCurrent()) return null;
+      if (expected && (expected.takeId !== takeId || expected.revision !== source.value.takeRevision || expected.hash !== source.value.sourceCanonicalHash))
+        throw new Error('The MIDI source changed. Inspect the current take again.');
       const epochs = physicalMidiEpochChoices(source.value);
       if (epoch == null && epochs.length > 1) {
         if (!view?.chooseMidiExportRoute) throw new Error('Choose one captured MIDI clock epoch before preparing a file.');
@@ -2592,7 +2597,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
           if (disposed || worldBusy || pendingHistory || physicalAuthoringAbort || state.recording || masterCapture?.state().capture?.unresolvedOwnership || ['preparing', 'recording', 'stopping'].includes(masterCapture?.state().capture?.state) || causalTake || causalTakeStart || causalTakeStop || ownedCausalArm || simulationWorkbench?.state().active || simulationWorkbench?.state().busy) throw new Error('Finish capture and park the isolated worker before stopping live browser output for an explicit real-time print.');
           transport.pause(); return Object.freeze({ paused: true, documentGeneration, source: 'explicit-real-time-print;live-browser-output-stop-authorized' });
         },
-        onHarvest: source => handlers.harvestSoundSeed(source), displayScheduler: view?.displayScheduler, onStatus: status }); await causalAudioRender.open({ takeId, instrumentRef: selected().instrumentRef || null, timbreTuningPairs: options && typeof options === 'object' && 'timbreTuningPairs' in options ? options.timbreTuningPairs : null });
+        onHarvest: source => handlers.harvestSoundSeed(source), displayScheduler: view?.displayScheduler, onStatus: status }); await causalAudioRender.open({ takeId, expected: options && typeof options === 'object' && 'expected' in options ? options.expected : null, instrumentRef: selected().instrumentRef || null, timbreTuningPairs: options && typeof options === 'object' && 'timbreTuningPairs' in options ? options.timbreTuningPairs : null });
     }),
     openPrelistenMonitor() {
       if (disposed || !legacy.local.audio) return;

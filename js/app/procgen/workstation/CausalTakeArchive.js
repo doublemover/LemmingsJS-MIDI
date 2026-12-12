@@ -27,18 +27,21 @@ const uniqueRefs = refs => {
 // A prepared archive names one immutable finalized take revision. Each retry
 // reopens its original canonical records and checks their content hash before
 // yielding bytes to the file sink. The browser cannot certify disk durability.
-const prepareCausalTakeArchive = async ({ journal, storage, takeId, maxDeliveryBytes = MAX_ARCHIVE_BYTES, resourceBudget = null, jobs = backgroundJobService, signal } = {}) => {
+const prepareCausalTakeArchive = async ({ journal, storage, takeId, expected = null, maxDeliveryBytes = MAX_ARCHIVE_BYTES, resourceBudget = null, jobs = backgroundJobService, signal } = {}) => {
   if (!journal?.verify || !storage?.loadCausalTake || !storage?.loadCausalCheckpoint || !storage?.loadCausalChunk ||
       !Number.isSafeInteger(maxDeliveryBytes) || maxDeliveryBytes < 1 || maxDeliveryBytes > MAX_ARCHIVE_BYTES) {
     throw new Error('Causal take archive needs journal storage and a bounded delivery limit.');
   }
   signal?.throwIfAborted();
-  await journal.verify(takeId, { signal });
+  const verified = await journal.verify(takeId, { signal });
   signal?.throwIfAborted();
   const raw = await journal.openTake(takeId);
   signal?.throwIfAborted();
   if (!raw || !['finalized', 'partial'].includes(raw.state) || !raw.finalizationHash)
     throw new Error('Finish the causal take before preparing its archive.');
+  if (verified?.takeId !== takeId || raw.takeId !== takeId || verified.revision !== raw.revision || verified.canonicalHash !== raw.canonicalHash ||
+      verified.verifiedThroughSequence !== raw.durableSequence || expected && (expected.takeId !== takeId || expected.revision !== raw.revision || expected.hash !== raw.canonicalHash))
+    throw new Error('The recorded take changed during archive verification. Inspect the current revision before retrying.');
   const manifest = cloneJournalData(raw, { maxBytes: 8 * 1048576 });
   const checkpoints = uniqueRefs([manifest.initialCheckpoint, ...(manifest.checkpoints || [])]);
   const chunks = uniqueRefs([...(manifest.prefix?.chunks || []), ...(manifest.chunks || [])]);
