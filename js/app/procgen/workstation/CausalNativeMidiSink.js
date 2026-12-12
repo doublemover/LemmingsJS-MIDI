@@ -220,9 +220,21 @@ export function createCausalNativeMidiSink({ routes, getLanes, now, onReceipt = 
   const pianoContribution = (entry, intent, expression, target) => {
     const part = entry.pianoPart, lane = laneFor(entry.laneId); if (!part || !lane) return { words: [], values: {} };
     const policy = part.route.piano.policy;
-    const value = policy.sustainSource === 'pressure01' ? Math.max(0, Math.min(1, expression?.pressure01 ?? intent.expression?.pressure01 ?? part.contributors.get(entry.voiceId) ?? 0)) :
-      policy.sustainSource === 'swarm-density01' ? Math.max(0, Math.min(1, intent.swarm?.sourceCount != null ? Math.log2(intent.swarm.sourceCount + 1) / 8 : intent.pianoPerformance?.sustainContribution01 ?? part.contributors.get(entry.voiceId) ?? 0)) : 0;
-    part.contributors.set(entry.voiceId, value); part.latestIntent = intent; return pianoWords(part, lane, target, { sampleSource: true });
+    // An unrelated expression update carries no new pedal contribution.
+    // Keep the last accepted value rather than replaying the original attack.
+    const prior = part.contributors.get(entry.voiceId);
+    const value = policy.sustainSource === 'pressure01' ? expression?.pressure01 ?? prior ?? intent.expression?.pressure01 ?? 0 :
+      policy.sustainSource === 'swarm-density01' ? Math.max(0, Math.min(1, intent.swarm?.sourceCount != null ? Math.log2(intent.swarm.sourceCount + 1) / 8 : prior ?? intent.pianoPerformance?.sustainContribution01 ?? 0)) : 0;
+    if (!unit(value)) throw new Error('Invalid piano sustain contribution');
+    const previousTarget = part.target, previousSource = part.source;
+    part.contributors.set(entry.voiceId, value);
+    try {
+      const update = pianoWords(part, lane, target, { sampleSource: true });
+      part.latestIntent = intent; return update;
+    } catch (error) {
+      if (prior == null) part.contributors.delete(entry.voiceId); else part.contributors.set(entry.voiceId, prior);
+      part.target = previousTarget; part.source = previousSource; throw error;
+    }
   };
   const removePianoInput = routes.input.subscribe(event => {
     if (event.event !== 'native-packet' || !event.dispatchable || !routes.allowsOrdinaryInput() || event.packet.status !== 'controlChange') return;
@@ -423,10 +435,10 @@ export function createCausalNativeMidiSink({ routes, getLanes, now, onReceipt = 
       const entry = executions.get(execution)?.voices.get(voiceId); if (!entry) return Object.freeze({ status: 'accepted', stage: 'already-retired', outputRequested: false });
       if (entry.ending) return Object.freeze({ status: 'accepted', stage: 'release-pending' });
       if (!enabled() || entry.uncertain) { retireFailedRelease(entry, 'native-release-unconfirmed'); return reject('native-release-unconfirmed'); }
-      entry.lastTarget = targetMicroseconds; entry.organPart?.owner.remove(voiceId, targetMicroseconds);
-      if (entry.controlOnly) { const update = entry.wireOwner.deviceControllers.removeVoice(voiceId); let submitted = null; if (update.words.length) { entry.deviceUpdate = update; entry.parameterObservations = update.observations; submitted = send(entry, causeIntent || entry.intent, admission, update.words, Math.max(targetMicroseconds, Math.round(now() * 1000)), update.releaseOnly ? 0 : 1); } removeVoice(entry); return submitted || Object.freeze({ status: 'accepted', stage: 'semantic-observation', outputRequested: false }); }
       const tail = options?.mode === 'one-shot' ? options.tailSeconds : 0;
       if (!Number.isFinite(tail) || tail < 0 || tail > 1.9) return reject('native-release-tail-outside-horizon');
+      entry.lastTarget = targetMicroseconds; entry.organPart?.owner.remove(voiceId, targetMicroseconds);
+      if (entry.controlOnly) { const update = entry.wireOwner.deviceControllers.removeVoice(voiceId); let submitted = null; if (update.words.length) { entry.deviceUpdate = update; entry.parameterObservations = update.observations; submitted = send(entry, causeIntent || entry.intent, admission, update.words, Math.max(targetMicroseconds, Math.round(now() * 1000)), update.releaseOnly ? 0 : 1); } removeVoice(entry); return submitted || Object.freeze({ status: 'accepted', stage: 'semantic-observation', outputRequested: false }); }
       const releaseTarget = Math.max(Math.round(now() * 1000), targetMicroseconds + Math.round(tail * 1000000));
       const controlTarget = Math.max(Math.round(now() * 1000), targetMicroseconds);
       const releaseWords = entry.route.piano ? pianoNoteWords(entry.route, entry.route.piano, entry.intent, entry.note, entry.pitch, true) : entry.route.orchestral ? orchestralRelease(entry.route.orchestral, { ...entry.route, note: entry.note }, entry.intent.orchestralArticulation) : noteWords(entry.route, 'noteOff', entry.note, entry.percussion?.releaseVelocity01 ?? 0);

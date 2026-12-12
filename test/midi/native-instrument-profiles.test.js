@@ -1,3 +1,4 @@
+import { createOrganRotaryBinding, decodeDrawbarFeatures, DRAWBAR_VALUES } from '../../js/midi/native/OrganRotaryProfileAdapter.js';
 import { expect } from 'chai';
 import { createCausalNativeMidiSink } from '../../js/app/procgen/workstation/CausalNativeMidiSink.js';
 import { createDrumMapBinding, decodeDrumFeatures, resolvePercussionHit, DRUM_PROFILE_ID } from '../../js/midi/native/DrumProfileAdapter.js';
@@ -22,6 +23,94 @@ const pianoRecord = flags => {
 };
 
 describe('native receiving instrument policies', () => {
+  const openPart = (lane,route) => {
+    let owner,epoch=0;
+    const sent=[],canceled=[];
+    const routes={profileControllerBaseline:()=>({}),enabled:()=>true,allowsPerformance:()=>true,allocateExecutionEpoch:()=>++epoch,recordSubmission(){},
+      resolve:()=>route,registerPerformanceOwner(value){owner=value;return ()=>{};},input:{subscribe:()=>()=>{}},
+      client:{session:1,now:()=>0,clockStatus:()=>({status:'synchronized'}),
+        cancelExecution:async(grant,execution)=>{canceled.push({grant,execution});return {kind:'cancelled-execution'};},
+        sendBatch:async({words,targetTimeMs})=>{sent.push({words,targetTimeMs});return {kind:'driver-submitted',acceptedWords:words.length};}}};
+    const sink=createCausalNativeMidiSink({routes,getLanes:()=>[lane],now:()=>0}),backend=sink.sinks[0].backend;
+    const {execution}=backend.registerExecution({executionEpoch:'held-part',generation:1});
+    const start=(voiceId,note,extra={},time=10000)=>backend.begin({kind:'begin',voiceId,batchId:'a',generation:1,laneId:lane.id,scoreTime:{simTick:1},
+      route:'local',velocity01:0.5,pitch:{cents:note*100},...extra},time,execution);
+    return {owner,sink,backend,execution,sent,canceled,start};
+  };
+  const drain=()=>new Promise(resolve=>setImmediate(resolve));
+
+  it('changes all nine drawbars without changing the held-note attack trace or allowing unsupported controls',async()=>{
+    const attacks=[];
+    for (const level of [0,4,8]) {
+      const route={...target,grant:5,outputId:'organ',routeRevision:1};
+      const policy={schema:'lemmings-organ-rotary-policy/v1',profiles:'organ',routeMode:'primary',minimumDrawbars:Array(9).fill(0),maximumDrawbars:Array(9).fill(8),
+        drawbarSource:'represented-actor-density',rotarySource:'cohort-circulation',fullRotationRadiansPerSecond:4,smoothingMs:0,deadband01:0,pickup:false};
+      route.organ=createOrganRotaryBinding({...receiver,id:'7e20010101',organFeatures:decodeDrawbarFeatures([31])},null,policy,route);
+      const f=openPart({id:'organ',outputId:'organ',organ:route.organ.policy,organControls:{drawbars:Array(9).fill(level)}},route);
+      try {
+        for (const [note,time] of [[60,10000],[67,30000],[72,75000]]) {
+          expect(f.start('held-'+note,note,{},time).stage).to.equal('accepted');await drain();
+        }
+        const trace=[],bars=new Map();
+        for (const {words,targetTimeMs} of f.sent) for(let i=0;i<words.length;i+=2) {
+          const header=words[i],op=header>>>20&15;
+          if (op===9) trace.push([header>>>8&127,targetTimeMs]);
+          else {
+            expect([op,header>>>8&127]).to.deep.equal([2,64]);
+            const register=header&127;expect(register).to.be.within(48,56);
+            bars.set(register,words[i+1]);
+          }
+        }
+        expect([...bars.values()]).to.deep.equal(Array(9).fill(DRAWBAR_VALUES[level]));
+        expect(f.owner.organPerformanceState('organ')[0].contributors).to.equal(3);
+        expect(f.backend.end('held-60',{mode:'one-shot',tailSeconds:3},80000,f.execution).status).to.equal('rejected');
+        expect(f.owner.organPerformanceState('organ')[0].contributors).to.equal(3);
+        await f.owner.invalidateGrant(route.grant);
+        expect(f.owner.organPerformanceState('organ')).to.deep.equal([]);
+        expect(f.backend.update('held-67',{},85000,f.execution).status).to.equal('rejected');
+        attacks.push(trace);
+      } finally {await f.sink.dispose().completion;}
+    }
+    expect(attacks).to.deep.equal(Array(3).fill([[60,10],[67,30],[72,75]]));
+  });
+
+  for (const protocol of ['midi2','midi1-in-ump']) it('retains the strongest active pressure during unrelated edits and releases the pedal on final death under '+protocol,async()=>{
+    const route={...target,protocol,grant:4,outputId:'piano',routeRevision:1};
+    route.piano=createPianoProfileBinding(pianoRecord(63),piano,route);
+    const f=openPart({id:'keys',outputId:route.outputId,piano},route);
+    const pressure=()=>f.owner.pianoPerformanceState('keys')[0].submitted.sustain01;
+    const add=(id,note,pressure01)=>f.start(id,note,{expression:{pressure01},pianoPerformance:createPianoPerformanceIntent(piano,{},{velocity01:0.5,expression:{pressure01}})});
+    try {
+      expect(add('soft',60,0.2).stage).to.equal('accepted');await drain();
+      expect(add('loud',62,0.7).stage).to.equal('accepted');await drain();expect(pressure()).to.equal(0.7);
+      f.backend.update('soft',{pressure01:0.85},20000,f.execution);await drain();expect(pressure()).to.equal(0.85);
+      f.backend.update('soft',{pan01:0.1},21000,f.execution);await drain();expect(pressure()).to.equal(0.85);
+      expect(f.backend.update('soft',{pressure01:NaN},22000,f.execution).status).to.equal('rejected');
+      f.backend.end('soft',{},30000,f.execution);await drain();expect(pressure()).to.equal(0.7);
+      f.backend.end('loud',{},40000,f.execution);await drain();expect(pressure()).to.equal(0);
+      const sent=f.sent.flatMap(x=>x.words),sustain=[];
+      for(let i=0;i<sent.length;i+=protocol==='midi2'?2:1) if ((sent[i]>>>8&0xffffff)===(protocol==='midi2'?0x42b440:0x22b440)) sustain.push(protocol==='midi2'?sent[i+1]:sent[i]&127);
+      expect(sustain).to.have.length(5);expect(sustain.at(-1)).to.equal(0);
+      expect(f.owner.pianoPerformanceState('keys')[0]).to.include({contributors:0,pending:0});
+    } finally {await f.sink.dispose().completion;}
+  });
+
+  for (const group of [0,13]) it('retires an open cymbal only on the matching group and blocks stale policy hits in group '+group,async()=>{
+    const policy=validatePercussionIntentPolicy({...drums,instrumentRole:'crash-cymbal',actions:[]});
+    const route={...target,group,groupMask:1<<group,grant:9,outputId:'crash',routeRevision:1};
+    route.percussion=createDrumMapBinding({...drumRecord,group},policy,route);
+    const f=openPart({id:'percussion',outputId:route.outputId,percussion:policy},route);
+    try {
+      expect(f.start('stale',49,{percussionHit:hit('walking')}).status).to.equal('rejected');
+      expect(f.start('live',49,{percussionHit:createPercussionHitIntent(policy,{velocity01:0.5})}).stage).to.equal('accepted');
+      await drain();expect(f.sent[0].words[0]).to.equal(0x40943100+(group<<24));
+      await f.owner.invalidateGroups(9,2);expect(f.canceled).to.have.length(0);
+      await f.owner.invalidateGroups(9,1<<group);expect(f.canceled).to.have.length(1);
+      expect(f.backend.update('live',{},50000,f.execution).status).to.equal('rejected');
+      expect(f.backend.end('live',{},51000,f.execution).stage).to.equal('already-retired');
+      expect(f.owner.isQuiescent(9)).to.equal(true);
+    } finally {await f.sink.dispose().completion;}
+  });
   it('keeps the later same-batch hi-hat alive, never rotates a duplicate and uses the configured group and channel', async () => {
     const route = { ...target, grant: 4, outputId: 'kit', routeRevision: 1, percussion: createDrumMapBinding(drumRecord, drums, target) };
     const lanes = [{ id: 'drums', outputId: 'kit', percussion: drums }], sent = [];

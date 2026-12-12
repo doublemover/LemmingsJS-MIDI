@@ -13,6 +13,29 @@ const articulation = action => createOrchestralArticulationIntent(policy, { acti
 const onset = (binding, pitch, action = 'building') => orchestralOnset(binding, { orchestralArticulation: articulation(action) }, { ...scope, note: 60, pitch, velocity01: .75 });
 
 describe('native orchestral pitch and articulation ownership', () => {
+  for (const [category, semanticId, type, subclass] of [
+    ['strings','pizzicato',17,10], ['woodwinds','growl',18,1], ['brass','cuivre',20,6]
+  ]) it('reads the same three physical gates as '+category+' without additional keyswitch attacks', () => {
+    const selected=validateOrchestralArticulationPolicy({...policy,category,actions:[{action:'building',semanticId,variation:1}],
+      direction:0,stringAssignment:0,resetRoundRobin:false});
+    const binding=createOrchestralBinding(record,selected,{...scope,persistentPitch:true});
+    const emitted=[];
+    for (const [index,tick] of [17,41,78].entries()) {
+      const note=60+index,articulation=createOrchestralArticulationIntent(selected,{action:'building',strength01:0.75,sourceActionId:'actor-'+index});
+      const {words}=orchestralOnset(binding,{orchestralArticulation:articulation},{...scope,note,pitch:note+0.25,velocity01:0.75});
+      expect(words).to.have.length(4);
+      expect(words[0]>>>16).to.equal(0x4204);
+      expect(words[1]/33554432).to.equal(note+0.25);
+      const address=words[2]>>>8&127;
+      expect([words[2]>>>16,address,words[2]&255,words[3]>>>12&15,words[3]>>>8&15]).to.deep.equal([0x4294,note,type,subclass,1]);
+      const release=orchestralRelease(binding,{...scope,note},articulation);
+      expect([release[0]>>>16,release[0]>>>8&127,release[1]&65535]).to.deep.equal([0x4284,address,0x2100]);
+      emitted.push([tick,address]);
+      expect(()=>orchestralOnset(binding,{orchestralArticulation:{...articulation,variation:0}},{...scope,note,pitch:note,velocity01:1})).to.throw();
+      expect(()=>orchestralRelease(binding,{...scope,note,group:1},articulation)).to.throw();
+    }
+    expect(emitted).to.deep.equal([[17,60],[41,61],[78,62]]);
+  });
   it('keeps per-note pitch outside the articulation slot and explicitly returns a reused index to integer tuning', () => {
     const strict = createOrchestralBinding(record, policy, scope);
     expect(() => onset(strict,60.25)).to.throw('attribute slot');

@@ -40,6 +40,8 @@ export function resolvePercussionHit(binding, hit) {
   if (!binding || hit?.schema !== 'lemmings-percussion-hit/v1') throw new Error('An authored percussion role and explicitly reviewed native drum map are required');
   if (!Number.isFinite(hit.velocity01) || hit.velocity01 < 0 || hit.velocity01 > 1 || hit.releaseVelocity01 !== binding.policy.releaseVelocity01)
     throw new Error('Percussion velocity or release does not match the reviewed lane policy');
+  if (hit.instrumentRole !== binding.policy.instrumentRole && !binding.policy.actions.some(action => action.instrumentRole === hit.instrumentRole))
+    throw new Error('This drum role was not selected by the reviewed lane policy');
   const row = binding.mapping.find(row => row.instrumentRole === hit.instrumentRole);
   if (!row || binding.profileRecord && !binding.profileRecord.drumFeatures.availableNotes.includes(row.note)) throw new Error('This drum role is unavailable in the accepted map');
   if (hit.articulation !== 'default') throw new Error('This note-map binding does not define the requested articulation; select its distinct instrument role');

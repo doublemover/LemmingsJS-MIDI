@@ -10,7 +10,7 @@ export function decodeOrchestralFeatures(data) {
 export function createOrchestralBinding(record, policy, { groupMask, group, channel, protocol, persistentPitch = false } = {}) {
   if (typeof persistentPitch !== 'boolean') throw new Error('Confirm the receiver pitch policy explicitly');
   const requested = validateOrchestralArticulationPolicy(policy), features = record?.orchestralFeatures;
-  if (protocol !== 'midi2' || !record || record.id !== '7e21010101' || record.freshness !== 'current' || record.enabled !== true || record.channels !== 1 ||
+  if (!Number.isInteger(group) || group < 0 || group > 15 || !Number.isInteger(channel) || channel < 0 || channel > 15 || protocol !== 'midi2' || !record || record.id !== '7e21010101' || record.freshness !== 'current' || record.enabled !== true || record.channels !== 1 ||
       record.group !== group || record.scope !== channel || !(groupMask & 1 << group) || !features) throw new Error('Review the enabled single-channel orchestral profile, active MIDI2 protocol and current sound details on this route');
   if (requested.muteType != null && !features.muteType || requested.muteAmount01 != null && !features.muteAmount || requested.playingPosition01 != null && !features.playingPosition || requested.release.velocity01 != null && !features.releaseVelocity) throw new Error('The receiver did not report the requested optional orchestral control');
   for (const selection of [requested, ...requested.actions]) {
@@ -22,7 +22,12 @@ export function createOrchestralBinding(record, policy, { groupMask, group, chan
 }
 export function orchestralOnset(binding, intent, { group, channel, note, pitch, velocity01 }) {
   const articulation = intent.orchestralArticulation, features = binding.features;
-  if (!articulation || !Number.isInteger(articulation.variation) || articulation.variation < 0 || articulation.variation > 15 ||
+  const policy = binding.policy;
+  if (!articulation || articulation.direction !== policy.direction || articulation.stringAssignment !== policy.stringAssignment ||
+      articulation.resetRoundRobin !== policy.resetRoundRobin ||
+      !(policy.semanticId === articulation.semanticId && policy.variation === articulation.variation ||
+        policy.actions.some(rule => rule.semanticId === articulation.semanticId && rule.variation === articulation.variation)) ||
+      !Number.isInteger(articulation.variation) || articulation.variation < 0 || articulation.variation > 15 ||
       !Number.isInteger(articulation.stringAssignment) || articulation.stringAssignment < 0 || articulation.stringAssignment > 7 ||
       !Number.isInteger(articulation.direction) || articulation.direction < 0 || articulation.direction > 2 || typeof articulation.resetRoundRobin !== 'boolean' ||
       group !== binding.group || channel !== binding.channel || articulation.profileMappingRevision !== 'M2-123-v1.0' || articulation.category !== binding.policy.category ||
@@ -43,6 +48,7 @@ export function orchestralOnset(binding, intent, { group, channel, note, pitch, 
   return Object.freeze({ words: Object.freeze(words), attributeType: articulation.attributeType, attributeData, pitchEvidence: binding.persistentPitch ? Object.freeze({ source: 'declared-PNCC3-7.25', requested: pitch, represented: Math.round(pitch * 33554432) / 33554432, receiverPrecision: 'unverified' }) : null, semantic: articulation, qualification: binding.qualification });
 }
 export function orchestralRelease(binding, { group, channel, note }, articulation) {
+  if (group !== binding.group || channel !== binding.channel) throw new Error('Release requires the original orchestral route');
   const release = binding.policy.release;
   return encodeIntent({ group, channel, status: 'noteOff', note, velocity: { value: release.velocity01 == null ? 0x8000 : Math.round(release.velocity01 * 65535), bits: 16 },
     ...(release.subclass == null ? {} : { attributeType: 16, attributeData: release.subclass << 12 | release.variation << 8 | (articulation?.stringAssignment || 0) }) });
