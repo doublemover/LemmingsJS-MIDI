@@ -489,6 +489,25 @@ body.procgen-workstation {
 .studio-morph-reference-controls { display: flex; flex-wrap: wrap; gap: .5rem; min-width: 0; }
 .studio-morph-reference-controls p, .studio-morph-reference-controls output { flex-basis: 100%; }
 
+.studio-live-morph-rail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(8rem, 2fr) minmax(0, 1fr) 5rem;
+  align-items: center;
+  flex: 1 1 100%;
+  gap: .5rem;
+  min-width: 0;
+  padding: .55rem;
+  border: 1px solid currentColor;
+  border-radius: .4rem;
+  font-variant-numeric: tabular-nums;
+}
+.studio-live-morph-rail > span { overflow-wrap: anywhere; }
+.studio-live-morph-rail > input { width: 100%; min-width: 0; box-sizing: border-box; }
+.studio-live-morph-rail > input[type="range"] { accent-color: #66e2cb; box-shadow: inset 0 2px 4px #0008; }
+.studio-live-morph-rail > output, .studio-morph-commands { grid-column: 1 / -1; }
+.studio-morph-commands { display: flex; flex-wrap: wrap; gap: .4rem; }
+.studio-morph-commands button[aria-pressed] { touch-action: none; }
+.studio-morph-commands button[aria-pressed="true"] { outline: 2px solid currentColor; outline-offset: 1px; box-shadow: inset 0 3px 5px #0009; }
 .studio-morph-signatures { overflow-x: auto; max-width: 100%; }
 .studio-morph-signatures input[type="number"] { width: 7rem; }
 .studio-morph-signatures td { min-width: 8rem; vertical-align: top; }

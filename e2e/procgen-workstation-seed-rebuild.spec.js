@@ -25,7 +25,7 @@ const boundary = page => page.evaluate(async () => {
     tick: window.__PROCGEN_LANES__.world.tickIndex, sameWorld: window.__seedRebuildWorld === window.__PROCGEN_LANES__.world };
 });
 
-test('a captured phrase durably branches a fitted body, preserves a shared frozen project and refuses an over-budget graft cue', { tag: ['@boundary', '@workstation-local-audio'] }, async ({ page }, testInfo) => {
+async function prepareBodyTake(page) {
   await page.goto('/dist/browser/procgen.html?e2e=1&workstation=1&seed=42&lanes=1');
   await page.waitForFunction(() => window.__PROCGEN_STUDIO__ && window.__PROCGEN_LANES__, null, { timeout: 90000 });
   await page.evaluate(() => { window.__PROCGEN_STUDIO__.transport.pause(); window.__PROCGEN_LANES__.pause(); window.__seedRebuildWorld = window.__PROCGEN_LANES__.world; });
@@ -44,7 +44,7 @@ test('a captured phrase durably branches a fitted body, preserves a shared froze
   await page.evaluate(() => { window.__PROCGEN_STUDIO__.play(); window.__PROCGEN_LANES__.pause(); window.__PROCGEN_LANES__.step(96); window.__PROCGEN_STUDIO__.transport.pause(); window.__PROCGEN_LANES__.pause(); });
   await page.getByRole('button', { name: 'Stop causal take', exact: true }).click();
   await expect.poll(() => page.evaluate(() => { const take = window.__PROCGEN_STUDIO__.handlers.causalTakeState(); return !!take.last?.takeId && !take.stopping; })).toBe(true);
-  let before = await boundary(page); const capturedBoundary = before;
+  const before = await boundary(page);
   const render = async model => {
     await page.evaluate(async () => { await window.__PROCGEN_STUDIO__.handlers.openCausalAudioRender(); });
     const dialog = page.getByRole('dialog', { name: 'Render causal take owned-source revoice' }); await expect(dialog).toBeVisible();
@@ -60,7 +60,12 @@ test('a captured phrase durably branches a fitted body, preserves a shared froze
     await expect(dialog.getByRole('button', { name: 'Harvest selected file as seed', exact: true })).toBeEnabled({ timeout: 60000 });
     await dialog.getByLabel('Prepared rendered file', { exact: true }).selectOption('1'); return dialog;
   };
-  let dialog = await render('native-modal');
+  return { before, render, dialog: await render('native-modal') };
+}
+
+test('a captured phrase durably branches a fitted body, preserves a shared frozen project and refuses an over-budget graft cue', { tag: ['@boundary', '@workstation-local-audio'] }, async ({ page }, testInfo) => {
+  const { before: capturedBoundary, render, dialog: initialDialog } = await prepareBodyTake(page);
+  let before = capturedBoundary, dialog = initialDialog;
   const downloadPromise = page.waitForEvent('download'); await dialog.getByRole('button', { name: 'Download selected WAV', exact: true }).click();
   const download = await downloadPromise, file = testInfo.outputPath('original-phrase.wav'); await download.saveAs(file);
   const bytes = await readFile(file), frames = bytes.readUInt32LE(44); let onset = 0;
@@ -286,4 +291,43 @@ test('a captured phrase durably branches a fitted body, preserves a shared froze
   await changeBudget('balanced');
   await testInfo.attach('native-seed-rebuild-receipt', { body: JSON.stringify({ frozen, original: original.instrument, plan, prepared: prepared.rebuild, applied, before, offline, refusedGraft, admittedGraft, gate, liveBefore, liveAfter, persisted }), contentType: 'application/json' });
   await page.screenshot({ path: testInfo.outputPath('seed-rebuild-desktop.png') });
+});
+
+test('manual MORPH returns to its exact graph after pointer loss, key release and baseline recall', { tag: ['@boundary', '@workstation-local-audio'] }, async ({ page }, testInfo) => {
+  const { dialog, before } = await prepareBodyTake(page);
+  await dialog.getByRole('button', { name: 'Harvest selected file as seed', exact: true }).click();
+  const panel = page.locator('.studio-resonator-morph');
+  await panel.locator(':scope > summary').click();
+  const button = name => panel.getByRole('button', { name, exact: true });
+  await button('Load original dry / bright proof').click();
+  await expect(panel).toContainText('Original four/six-mode endpoints loaded', { timeout: 30000 });
+  await panel.getByLabel('Reviewed map transition policy').selectOption('paired-synthetic-held');
+  await panel.getByLabel(/Corresponding excitation/).check();
+  await button('Analyze correspondence candidates').click();
+  await expect(panel).toContainText('Candidate assignment ready', { timeout: 30000 });
+  await panel.getByLabel(/I reviewed the resolved pairs/).check();
+  await button('Prepare reviewed map').click();
+  await button('Prepare live reviewed body').click();
+  const rail = panel.getByRole('group', { name: 'Live body position' });
+  const position = rail.getByRole('slider', { name: 'Live manual MORPH' });
+  const numeric = rail.getByLabel('Manual MORPH position', { exact: true });
+  await expect(position).toBeEnabled({ timeout: 30000 });
+  await expect(rail).toContainText('proof.dry'); await expect(rail).toContainText('proof.bright');
+  await button('Set Center').click(); await expect(position).toHaveValue('0.5');
+  await numeric.fill('0.375'); await numeric.press('Enter'); await expect(position).toHaveValue('0.375');
+  const hold = button('Hold B'); await hold.focus();
+  await page.keyboard.down('Space'); await expect(position).toHaveValue('1');
+  await page.keyboard.up('Space'); await expect(position).toHaveValue('0.375');
+  await hold.scrollIntoViewIfNeeded(); const box = await hold.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.down();
+  await expect(hold).toHaveAttribute('aria-pressed', 'true');
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await expect(position).toHaveValue('0.375'); await page.mouse.up();
+  await button('Latch B').click(); await expect(hold).toBeDisabled(); await expect(position).toHaveValue('1');
+  await button('Latch B').click(); await expect(position).toHaveValue('0.375');
+  await button('Recall baseline').click(); await expect(position).toHaveValue('0');
+  await expect(rail.getByLabel('Last submitted MORPH')).toContainText('application unverified');
+  await testInfo.attach('manual-morph-rail', { body: await rail.screenshot(), contentType: 'image/png' });
+  await button('Neutral dry with morph tail').click(); await expect(position).toBeDisabled();
+  expect(await boundary(page)).toEqual(before);
 });

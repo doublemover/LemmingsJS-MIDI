@@ -39,7 +39,7 @@ export function createResonatorMorphView({ document, window, audio, getPlayback 
   const policyLabel = node('label', 'Map transition policy'), policy = node('select'); policy.setAttribute('aria-label', 'Reviewed map transition policy'); for (const [value, label] of [['next-onset-only', 'Next-onset parameters'], ['paired-synthetic-held', 'Experimental paired-held body'], ['prepared-dual-body-blend', 'Prepared blend · both endpoint bodies and tails']]) { const option = node('option', label); option.value = value; policy.append(option); } policyLabel.append(policy); controls.append(policyLabel);
   const siteMap = state => sites.checked ? Object.fromEntries(roles.map(role => [role, { a: state.endpoints[0].sites[role], b: state.endpoints[1].sites[role] }])) : {};
   const analyze = button('Analyze correspondence candidates', () => run(async () => { const state = owner.state(); reviewed.checked = false; await owner.analyze({ anchors, siteCorrespondence: siteMap(state) }); say('Candidate assignment ready. Ambiguity and missing signatures still require review.'); }));
-  const resolve = button('Prepare reviewed next-onset map', () => run(async () => { if (!sites.checked || !reviewed.checked) throw new Error('Review the displayed pairs and explicit site correspondence before preparing the map.'); const state = owner.state(), pairs = [...selected].filter(([, bId]) => bId).map(([aId, bId]) => ({ aId, bId })); await owner.resolve({ pairs, siteCorrespondence: siteMap(state), reviewed: true, transitionPolicy: policy.value }); paintPreview(); say(owner.state().map.transitionPolicy === 'prepared-dual-body-blend' ? 'Reviewed two-body blend prepared. Both endpoint states and tails remain owned; audio qualification is pending.' : 'Reviewed map prepared. This is a parameter preview; audio/render qualification remains pending.'); }));
+  const resolve = button('Prepare reviewed map', () => run(async () => { if (!sites.checked || !reviewed.checked) throw new Error('Review the displayed pairs and explicit site correspondence before preparing the map.'); const state = owner.state(), pairs = [...selected].filter(([, bId]) => bId).map(([aId, bId]) => ({ aId, bId })); await owner.resolve({ pairs, siteCorrespondence: siteMap(state), reviewed: true, transitionPolicy: policy.value }); paintPreview(); say(owner.state().map.transitionPolicy === 'prepared-dual-body-blend' ? 'Reviewed two-body blend prepared. Both endpoint states and tails remain owned; audio qualification is pending.' : 'Reviewed map prepared. This is a parameter preview; audio/render qualification remains pending.'); }));
   const exportMap = button('Download reviewed map JSON', () => run(() => { const artifact = owner.prepareExport(), receipt = deliverArtifactToAnchor(artifact, { document, windowRef: window }); artifact.discard(); say(receipt.state === 'delivery-requested' ? 'Map download requested. Browser completion is unacknowledged; source endpoints remain unchanged.' : 'Map delivery: ' + receipt.state); }));
   const cancel = button('Cancel map preparation', () => owner.cancel()), uLabel = node('label', 'Parameter preview · MORPH'), u = node('input'); u.type = 'range'; u.min = '0'; u.max = '1'; u.step = '0.01'; u.value = '0.5'; u.setAttribute('aria-label', 'Reviewed map parameter preview position'); uLabel.append(u);
   const referenceControls = node('fieldset'), referenceLegend = node('legend', 'Body control reference · separate from a physical take'), referenceStatus = node('output'), referenceProgram = node('select'), referenceRate = node('select'); referenceControls.className = 'studio-morph-reference-controls'; referenceStatus.setAttribute('aria-live', 'polite'); referenceProgram.setAttribute('aria-label', 'Body control reference program'); referenceRate.setAttribute('aria-label', 'Body control reference sample rate');
@@ -61,8 +61,90 @@ export function createResonatorMorphView({ document, window, audio, getPlayback 
   const refreshVoices = () => { const selected = liveVoice.value, manual = node('option', 'Manual MORPH · existing owner audio sum'); manual.value = ''; liveVoice.replaceChildren(manual); for (const voice of getPlayback()?.travelEffectSources?.() || []) { const option = node('option', voice.voiceId + ' · generation ' + voice.generation); option.value = JSON.stringify([voice.voiceId, voice.generation]); liveVoice.append(option); } if ([...liveVoice.options].some(option => option.value === selected)) liveVoice.value = selected; };
   const liveButton = (label, operation, immediate = false) => { const element = node('button', label); element.type = 'button'; listen(element, 'click', () => { if (immediate) { try { operation(); } catch (caught) { say(caught.message); } } else run(operation); }); return element; };
   const refreshLive = liveButton('Refresh observed travel voices', refreshVoices), applyLive = liveButton('Prepare live reviewed body', async () => { const selected = liveVoice.value ? JSON.parse(liveVoice.value) : [null, null]; await live.prepare({ voiceId: selected[0], generation: selected[1], travelPixels: Number(liveDistance.value), morph01: Number(livePosition.value) }); }), cancelLive = liveButton('Cancel live preparation', () => live.cancel(), true), tailLive = liveButton('Neutral dry with morph tail', () => live.release('tail')), panicLive = liveButton('Panic live morph body', () => live.release('panic'));
-  listen(livePosition, 'input', () => { try { live.control(Number(livePosition.value)); liveStatus.textContent = 'Manual MORPH scheduled on the exact canonical body; acoustic output is unacknowledged.'; } catch (caught) { liveStatus.textContent = caught.message; } });
-  liveControls.append(node('p', 'Actual owner audio excites one reviewed body. Manual MORPH or one selected sustained voice’s committed signed travel changes retained modes. Route end freezes the body coordinate; canonical tails remain owned. Preparing a new map leaves the current body intact until explicit publication. Closing this panel leaves the canonical graph with its audio owner.'), liveVoice, liveDistance, refreshLive, applyLive, cancelLive, livePosition, tailLive, panicLive, liveStatus); refreshVoices();
+  const rail = node('div'), ends = [node('span'), node('span')], numeric = node('input'), submitted = node('output');
+  rail.className = 'studio-live-morph-rail'; rail.setAttribute('role', 'group'); rail.setAttribute('aria-label', 'Live body position');
+  numeric.type = 'number'; numeric.min = '0'; numeric.max = '1'; numeric.step = '0.005';
+  numeric.setAttribute('aria-label', 'Manual MORPH position');
+  submitted.setAttribute('aria-label', 'Last submitted MORPH'); submitted.setAttribute('aria-live', 'off');
+  let hold = null;
+  const setPosition = value => {
+    try { live.control(value); }
+    catch (caught) { refresh(); liveStatus.textContent = caught.message; }
+  };
+  const jumps = [['A', 0], ['Center', 0.5], ['B', 1]].map(([label, value]) =>
+    liveButton('Set ' + label, () => setPosition(value), true));
+  const recall = liveButton('Recall baseline', () => live.recall(), true);
+  const holdButton = node('button', 'Hold B'); holdButton.type = 'button'; holdButton.setAttribute('aria-pressed', 'false');
+  const latch = node('button', 'Latch B'); latch.type = 'button'; latch.setAttribute('aria-pressed', 'false');
+  let latched = null;
+  const releaseHold = () => {
+    const prior = hold; hold = null;
+    if (prior) try { live.endHold(prior.token); } catch (caught) { liveStatus.textContent = caught.message; }
+  };
+  const startHold = pointer => {
+    if (hold || holdButton.disabled) return;
+    try {
+      const token = live.hold(1);
+      if (live.state().holding) hold = { token, pointer };
+    } catch (caught) { liveStatus.textContent = caught.message; }
+  };
+  listen(holdButton, 'pointerdown', event => {
+    if (event.button !== 0 || !event.isPrimary || hold) return;
+    holdButton.setPointerCapture(event.pointerId); startHold(event.pointerId);
+  });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'])
+    listen(holdButton, type, event => { if (event.pointerId === hold?.pointer) releaseHold(); });
+  listen(holdButton, 'keydown', event => {
+    if (event.key === 'Escape') releaseHold();
+    if (![' ', 'Enter'].includes(event.key)) return;
+    event.preventDefault(); if (!event.repeat) startHold(event.key);
+  });
+  listen(holdButton, 'keyup', event => { if (hold?.pointer === event.key) releaseHold(); });
+  listen(holdButton, 'blur', releaseHold); listen(window, 'blur', releaseHold);
+  listen(document, 'visibilitychange', () => { if (document.hidden) releaseHold(); });
+  listen(root, 'toggle', () => { if (!root.open) releaseHold(); });
+  listen(latch, 'click', () => {
+    const state = live.state();
+    const prior = latched;
+    latched = prior ? null : { expected: state.expected, position: state.position };
+    try { live.control(prior ? prior.position : 1); }
+    catch (caught) { latched = prior; refresh(); liveStatus.textContent = caught.message; }
+  });
+  listen(numeric, 'change', () => setPosition(numeric.valueAsNumber));
+  listen(numeric, 'keydown', event => {
+    if (event.key === 'Enter') { event.preventDefault(); numeric.blur(); }
+    if (event.key === 'Escape') { event.preventDefault(); numeric.value = livePosition.value; numeric.blur(); }
+  });
+  listen(livePosition, 'input', () => setPosition(Number(livePosition.value)));
+  const railButtons = node('div'); railButtons.className = 'studio-morph-commands';
+  railButtons.append(...jumps, holdButton, latch, recall);
+  rail.append(ends[0], livePosition, ends[1], numeric, railButtons, submitted);
+  const paintRail = (state, current) => {
+    const owned = current.active && current.currentSource && !current.routeBound;
+    if (!owned || latched?.expected !== current.expected) latched = null;
+    if (!current.holding) hold = null;
+    for (const [index, field] of ends.entries()) {
+      const endpoint = state.endpoints[index];
+      field.textContent = (index ? 'B · ' : 'A · ') + (endpoint ? endpoint.id + ' r' + endpoint.revision : 'unavailable');
+    }
+    const disabled = !owned || current.preparing || lockedForEdit(state);
+    holdButton.disabled = disabled || !!latched;
+    holdButton.setAttribute('aria-pressed', String(current.holding));
+    latch.disabled = disabled || current.holding;
+    latch.setAttribute('aria-pressed', String(!!latched));
+    for (const field of [livePosition, numeric, ...jumps, recall]) field.disabled = disabled || current.holding || !!latched;
+    if (owned) {
+      livePosition.value = String(current.position);
+      if (document.activeElement !== numeric) numeric.value = String(current.position);
+    } else numeric.value = '';
+    const receipt = current.lastControl;
+    submitted.textContent = !owned ? current.routeBound && current.active ? 'Travel owns the position' : 'Manual control unavailable' :
+      'Baseline ' + current.baseline.toFixed(3) + ' · ' + (receipt ? 'Submitted ' + receipt.position.toFixed(3) +
+        (receipt.targetFrame == null ? '' : ' at frame ' + receipt.targetFrame) +
+        (receipt.appliedFrame == null ? ' · application unverified' : ' · applied at frame ' + receipt.appliedFrame) : 'Prepared position ' + current.position.toFixed(3));
+  };
+  const lockedForEdit = state => busy || state.active || state.unknownRetirement > 0;
+  liveControls.append(node('p', 'Actual owner audio excites one reviewed body. Manual MORPH or one selected sustained voice’s committed signed travel changes retained modes. Route end freezes the body coordinate; canonical tails remain owned. Preparing a new map leaves the current body intact until explicit publication. Closing this panel leaves the canonical graph with its audio owner.'), liveVoice, liveDistance, refreshLive, applyLive, cancelLive, rail, tailLive, panicLive, liveStatus); refreshVoices();
   const paintPreview = () => { if (!owner.state().map) { preview.textContent = ''; return; } try { if (owner.state().map.transitionPolicy === 'prepared-dual-body-blend') { const b = Math.sin(Math.PI * Number(u.value) * 0.5) ** 2; preview.textContent = 'Prepared audio blend · two independent endpoint bodies/tails · A weight ' + (1 - b).toFixed(3) + ' / B weight ' + b.toFixed(3) + '. Mode parameters remain at their own endpoints. Both endpoint bodies remain owned during live application and control rendering.'; return; } const value = owner.preview(Number(u.value)); preview.textContent = 'Parameter preview only · u=' + value.u.toFixed(2) + '\n' + value.modes.map(mode => mode.id + ' · ' + mode.frequencyHz.toFixed(2) + ' Hz · amplitude T60 ' + mode.t60Seconds.toFixed(3) + ' s').join('\n'); } catch (error) { preview.textContent = error.message; } };
   listen(u, 'input', paintPreview);
   listen(policy, 'change', () => { reviewed.checked = false; owner.invalidateMap(); });
@@ -99,9 +181,10 @@ export function createResonatorMorphView({ document, window, audio, getPlayback 
     }
   };
   function refresh() {
-    if (disposed) return; const state = owner.state(), refs = reference.state(), mapHash = state.map?.hash || ''; if (mapHash !== lastMapHash) { lastMapHash = mapHash; reference.invalidate(); live.invalidate(); } const locked = busy || state.active || state.unknownRetirement > 0;
+    if (disposed) return; const state = owner.state(), refs = reference.state(), mapHash = state.map?.hash || ''; if (mapHash !== lastMapHash) { lastMapHash = mapHash; reference.invalidate(); live.invalidate(); } const locked = lockedForEdit(state);
     for (const element of [...files, ...sourceInputs, original, analyze, resolve, exportMap]) element.disabled = locked; analyze.disabled ||= state.endpoints.some(value => !value); resolve.disabled ||= !state.candidate; exportMap.disabled ||= !state.map; cancel.disabled = !state.active; u.disabled = !state.map || locked;
-    const liveState = live.state(); applyLive.disabled = locked || liveState.preparing || liveState.unknownRetirement > 0 || !['paired-synthetic-held', 'prepared-dual-body-blend'].includes(state.map?.transitionPolicy) || !getPlayback()?.prepareMorphEffect; cancelLive.disabled = !liveState.preparing; tailLive.disabled = panicLive.disabled = !liveState.active; livePosition.disabled = !liveState.active || !liveState.currentSource || liveState.routeBound; liveVoice.disabled = liveDistance.disabled = refreshLive.disabled = locked || liveState.preparing;
+    const liveState = live.state(); applyLive.disabled = locked || liveState.preparing || liveState.unknownRetirement > 0 || !['paired-synthetic-held', 'prepared-dual-body-blend'].includes(state.map?.transitionPolicy) || !getPlayback()?.prepareMorphEffect; cancelLive.disabled = !liveState.preparing; tailLive.disabled = panicLive.disabled = !liveState.active; liveVoice.disabled = liveDistance.disabled = refreshLive.disabled = locked || liveState.preparing;
+    paintRail(state, liveState);
     liveStatus.textContent = liveState.error || (liveState.unknownRetirement ? 'Live preparation storage has unresolved retirement.' : liveState.preparing ? 'Preparing the exact reviewed body on the canonical owner…' : liveState.active ? !liveState.currentSource ? 'The old frozen body remains active. Prepare the new reviewed source before manual changes.' : liveState.bodyCount === 2 ? 'Prepared blend active · both endpoint bodies and tails are owned; ' + (liveState.routeBound ? 'observed signed travel owns readout weights.' : 'manual MORPH changes only audio weights.') : liveState.routeBound ? 'Observed signed travel owns live MORPH on the retained body.' : liveState.currentSource ? 'Prepared manual body. MORPH preserves retained synthetic state; listening qualification remains pending.' : 'The old frozen body remains active. Prepare the new reviewed source before manual changes.' : 'Prepare a reviewed paired-held map and enable physical audio before live application.');
     const sourceKey = String(state.sourceRevision);
     if (sourceKey !== lastSources) { lastSources = sourceKey; drawEndpoints(state); }
@@ -114,5 +197,5 @@ export function createResonatorMorphView({ document, window, audio, getPlayback 
   }
   const offerSource = async (index, kind, file, options = {}) => { if (disposed || busy) throw new Error('Finish the current morph operation before offering a source.'); await owner.importEndpointSource(index, file, { kind, options }); const fields = sourceSettings[index]; fields.kind.value = kind; fields.modeIds.value = (options.modeIds || options.modeIndices || []).join(', '); fields.excitationId.value = options.excitationSiteId || ''; fields.leftId.value = options.pickupLeftSiteId || ''; fields.rightId.value = options.pickupRightSiteId || ''; if (options.commonReference != null) fields.reference.value = String(options.commonReference); fields.show(); anchors = []; reviewed.checked = false; sites.checked = false; root.open = true; refresh(); root.scrollIntoView?.({ block: 'nearest' }); return owner.state(); };
   root.append(help, controls, siteLabel, reviewLabel, status, endpoints, table, uLabel, preview, referenceControls, liveControls); refresh();
-  return Object.freeze({ element: root, offerEndpointFile: offerSource, offerEndpointSource(index, kind, source, options = {}) { return offerSource(index, kind, { size: 2 * 1048576, text: () => canonicalDataText(source, { maxBytes: 2 * 1048576, maxNodes: 131072 }).text }, options); }, state: () => Object.freeze({ ...owner.state(), reference: reference.state(), live: live.state() }), suspend() { owner.cancel(); reference.suspend(); live.suspend(); }, dispose() { if (retirement.getReceipt()) return retirement.getReceipt(); disposed = true; const referenceProducer = reference.dispose(), liveProducer = live.dispose(); return retirement.retire([{ name: 'morph-owner', run: async () => { await liveProducer.completion; if (liveProducer.outcome !== 'complete') throw new Error('Live morph preparation retains unresolved ownership.'); await referenceProducer.completion; if (referenceProducer.outcome !== 'complete') throw new Error('Morph reference producers retain unresolved ownership.'); const producer = owner.dispose(); await producer.completion; if (producer.outcome !== 'complete') throw new Error('Morph endpoints or exports retain unresolved ownership.'); } }, { name: 'morph-view', run: () => { for (const remove of [...listeners.splice(0), ...rowListeners.splice(0), ...endpointListeners.splice(0)]) remove(); root.remove(); } }]); } });
+  return Object.freeze({ element: root, offerEndpointFile: offerSource, offerEndpointSource(index, kind, source, options = {}) { return offerSource(index, kind, { size: 2 * 1048576, text: () => canonicalDataText(source, { maxBytes: 2 * 1048576, maxNodes: 131072 }).text }, options); }, state: () => Object.freeze({ ...owner.state(), reference: reference.state(), live: live.state() }), suspend() { releaseHold(); owner.cancel(); reference.suspend(); live.suspend(); }, dispose() { if (retirement.getReceipt()) return retirement.getReceipt(); disposed = true; const referenceProducer = reference.dispose(), liveProducer = live.dispose(); return retirement.retire([{ name: 'morph-owner', run: async () => { await liveProducer.completion; if (liveProducer.outcome !== 'complete') throw new Error('Live morph preparation retains unresolved ownership.'); await referenceProducer.completion; if (referenceProducer.outcome !== 'complete') throw new Error('Morph reference producers retain unresolved ownership.'); const producer = owner.dispose(); await producer.completion; if (producer.outcome !== 'complete') throw new Error('Morph endpoints or exports retain unresolved ownership.'); } }, { name: 'morph-view', run: () => { for (const remove of [...listeners.splice(0), ...rowListeners.splice(0), ...endpointListeners.splice(0)]) remove(); root.remove(); } }]); } });
 }
