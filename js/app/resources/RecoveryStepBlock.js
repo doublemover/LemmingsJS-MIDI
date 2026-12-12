@@ -18,12 +18,24 @@ const simpleStep = step => shape(step,keys) && boolean(step.enabled) && numeric(
 
 // This is an in-flight representation only. The worker reconstructs fresh
 // records before the ordinary recovery validator, JSON codec and checksum.
+const packed = new WeakMap();
 export function packRecoverySteps(steps) {
+  // Only verifier-sealed arrays enter the cache. Both the inspection and
+  // transport passes can then reuse the same immutable block.
+  const previous = packed.get(steps);
+  if (previous !== undefined) return previous;
   if (!Array.isArray(steps) || steps.length<8 || steps.length>64 || !isSealedMidiProjectNode(steps) ||
       !steps[0] || typeof steps[0].enabled!=='boolean' || Object.keys(steps).length!==steps.length) return null;
   const unique=[], lookup=new Map(), indices=[];
   for (const step of steps) {
     if (!simpleStep(step)) return null;
+    // Most sequencer pages repeat a short phrase. Test exact repeated
+    // scalar rows before allocating a JSON key for every time position.
+    const repeated = unique.findIndex(other => other === step || other.chord === step.chord &&
+      other.enabled === step.enabled && other.degree === step.degree && other.note === step.note &&
+      other.velocity === step.velocity && other.duration === step.duration && other.probability === step.probability &&
+      other.probabilityBasis === step.probabilityBasis && other.tie === step.tie && other.hold === step.hold && other.repeats === step.repeats);
+    if (repeated >= 0) { indices.push(repeated); continue; }
     const key=JSON.stringify(step);
     let index=lookup.get(key);
     if (index===undefined) {
@@ -34,7 +46,9 @@ export function packRecoverySteps(steps) {
     indices.push(index);
   }
   const block=JSON.stringify([unique,indices]);
-  return block.length<=4096?block:null;
+  if (block.length > 4096) return null;
+  packed.set(steps,block);
+  return block;
 }
 
 export function unpackRecoverySteps(block) {

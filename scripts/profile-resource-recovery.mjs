@@ -10,11 +10,16 @@ import { launchAudioEvidenceBrowser } from './audio-evidence-runtime.js';
 import { RESOURCE_RECOVERY_CASES, summarizeResourceSamples, evaluateResourceRecoveryEvidence } from './ResourceRecoveryEvidence.js';
 import { runResourceRecoveryBrowserScenario } from './ResourceRecoveryBrowserScenario.js';
 const root = fileURLToPath(new URL('../', import.meta.url)), options = {};
-for (const argument of process.argv.slice(2)) { const match = /^--(out-dir|browser|channel|executable|profile-case|workload)=(.+)$/.exec(argument); if (!match || options[match[1]]) throw new Error('Unknown/repeated resource qualification option.'); options[match[1]] = match[2]; }
+for (const argument of process.argv.slice(2)) { const match = /^--(out-dir|browser|channel|executable|profile-case|cases|workload)=(.+)$/.exec(argument); if (!match || options[match[1]]) throw new Error('Unknown/repeated resource qualification option.'); options[match[1]] = match[2]; }
 if (!options['out-dir']) throw new Error('Explicit new --out-dir=temp/... required. This command runs deferred browser/resource qualification.');
 const profileCase = options['profile-case'], workload=options.workload||'growing';
 if (!['growing','finite-mixed'].includes(workload)) throw new Error('Choose growing or finite-mixed workload.');
-const cases = RESOURCE_RECOVERY_CASES.filter(row => !profileCase || profileCase === row.laneCount + '@' + row.dpr);
+const selected = options.cases?.split(',');
+if (selected && (profileCase || new Set(selected).size !== selected.length ||
+    selected.some(key => !RESOURCE_RECOVERY_CASES.some(row => key === row.laneCount + '@' + row.dpr))))
+  throw new Error('Choose unique desktop lane/DPR pairs without CPU profiling.');
+const cases = RESOURCE_RECOVERY_CASES.filter(row => selected ? selected.includes(row.laneCount + '@' + row.dpr) :
+  !profileCase || profileCase === row.laneCount + '@' + row.dpr);
 if (!cases.length) throw new Error('Choose an existing desktop lane/DPR pair for CPU profiling.');
 const inside = (parent, child) => { const relative = path.relative(parent, child); return relative && relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative); };
 const output = path.resolve(root, options['out-dir']); if (!inside(path.join(root, 'temp'), output)) throw new Error('Qualification reports must be inside project temp/.');
@@ -106,6 +111,7 @@ try {
   }
   report.evaluation = evaluateResourceRecoveryEvidence(report);
   if (profileCase) report.diagnosticCase = profileCase;
+  if (selected) report.selectedCases = selected;
   await fs.writeFile(path.join(output, 'report.json'), JSON.stringify(report, null, 2), { flag: 'wx' });
   process.stdout.write(JSON.stringify({ applicationBuildId: build.buildId, evaluation: report.evaluation, directory: path.relative(root, output) }, null, 2) + '\n');
   if (report.evaluation.status !== 'measured-profile-passed') process.exitCode = 1;

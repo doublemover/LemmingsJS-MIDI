@@ -27,6 +27,24 @@ describe('authored recovery project layout', () => {
     const mutable = structuredClone(project);
     expect((await encodeRecoveryProject(mutable, encode, grouped)).procgen.lanes).to.have.length(33);
   });
+  it('amortizes dense recipe lanes without changing legacy layouts or reusing a modified group', async()=>{
+    const source=sealMidiProjectSnapshot({procgen:{lanes:Array.from({length:257},(_,id)=>({id,patterns:[]}))}});
+    const group=createRecoveryLaneGroups(), pages=[];
+    const encode=async value=>{pages.push(value);return {key:pages.length-1};};
+    const first=await encodeRecoveryProject(source,encode,group);
+    expect(first.schema).to.equal('procgen-recovery-project/v3');
+    expect(first.procgen.lanes).to.have.length(9);
+    expect(await decodeRecoveryProject(first,ref=>pages[ref.key])).to.deep.equal(source);
+    const changed=sealMidiProjectSnapshot({procgen:{lanes:source.procgen.lanes.map((v,i)=>i===33?{...v,gain:0.1}:v)}});
+    await encodeRecoveryProject(changed,encode,group);
+    expect(pages[0]).to.equal(pages[9]);expect(pages[1]).not.to.equal(pages[10]);
+    const heavy=sealMidiProjectSnapshot({procgen:{lanes:source.procgen.lanes.map((v,i)=>i? v:{...v,instrumentRef:{}})}});
+    const legacy=await encodeRecoveryProject(heavy,encode,group);
+    expect(legacy.schema).to.equal('procgen-recovery-project/v2');
+    expect(await decodeRecoveryProject(legacy,ref=>pages[ref.key])).to.deep.equal(heavy);
+    const bad=await decodeRecoveryProject(first,ref=>ref.key===8?pages[0]:pages[ref.key]).catch(error=>error);
+    expect(bad).to.be.instanceOf(Error);
+  });
   it('rejects ambiguous fields and prototype pollution without publishing a partial project', async () => {
     const valid = { schema: 'procgen-recovery-project/v1', fields: [], procgen: { fields: [], lanes: [] } };
     for (const entry of [{ key: '__proto__', value: 1 }, { key: 'name', page: {}, value: 'ambiguous' }, { key: 'procgen', value: null }]) {

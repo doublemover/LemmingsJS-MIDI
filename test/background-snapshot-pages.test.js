@@ -28,7 +28,7 @@ describe('bounded owned background snapshot pages', () => {
     const standard=await inspectBackgroundSnapshot(input,limits), compact=await inspectBackgroundSnapshot(input,{...limits,recoverySteps:true});
     expect(compact.retainedEstimateBytes).to.equal(standard.retainedEstimateBytes);
     expect(compact.nodes).to.equal(standard.nodes);
-    expect(compact.canonicalMaxBytes).to.be.at.least(JSON.stringify(input).length);
+    expect(compact.canonicalMaxBytes).to.equal(JSON.stringify(input).length);
     const packets=[];
     for await (const packet of encodeBackgroundSnapshotPages(input,{...limits,recoverySteps:true})) packets.push(packet);
     expect(packets).to.have.length(1); expect(packets[0].operations[0][0]).to.equal('recovery-steps');

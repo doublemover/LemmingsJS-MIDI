@@ -97,9 +97,13 @@ export async function inspectBackgroundSnapshot(value, { maxBytes, maxNodes = 40
       if (next.done) { check(); return Object.freeze({ ...next.value, canonicalMaxBytes: Math.max(1, Math.min(maxBytes, canonicalBytes)) }); }
       const [kind, data, extra] = next.value;
       if (kind === 'recovery-steps') {
-        // The largest supported step has eight degrees and no text other
-        // than the probability selector. Include delimiters and float text.
-        canonicalBytes += 64 * 768 + 2;
+        // This envelope contains only validated ASCII keys, finite numbers,
+        // booleans, null and one of three fixed ASCII probability selectors.
+        // Count its expanded representation without allocating every step.
+        const [unique,indices] = JSON.parse(data);
+        const lengths = unique.map(step => JSON.stringify(step).length);
+        canonicalBytes += 1 + indices.length;
+        for (const index of indices) canonicalBytes += lengths[index];
       } else if (kind === 'field') {
         canonicalBytes += data.length * 6 + 4 + canonicalScalarBytes(extra);
       } else if (kind === 'value' || kind === 'literal') {

@@ -7,6 +7,8 @@ const fail = () => { throw new Error('Invalid paged recovery project.'); };
 
 const groupedSchema = 'procgen-recovery-project/v2';
 const GROUP_SIZE = 8;
+const denseSchema = 'procgen-recovery-project/v3';
+const DENSE_GROUP_SIZE = 32;
 
 export function createRecoveryLaneGroups() {
   const groups = new WeakMap();
@@ -37,12 +39,18 @@ export async function encodeRecoveryProject(project, encode, groupLanes = null) 
   const top = await fields(project, 'procgen'), procgen = await fields(project.procgen, 'lanes'), lanes = [];
   const source = project.procgen.lanes;
   if (groupLanes && source.length >= 32 && source.every(isSealedMidiProjectNode)) {
-    for (let start = 0; start < source.length; start += GROUP_SIZE) {
-      const group = groupLanes(source.slice(start, start + GROUP_SIZE));
+    // Amortize the worker startup only for simple, bounded recipe lanes.
+    // Larger custom sources retain the eight-lane admission unit.
+    const dense = source.length >= 256 && source.every(lane => !lane.instrumentRef && !lane.materialPalette &&
+      !lane.timbreTuningSet && !lane.deviceParameters?.length && !lane.ccAutomation?.length &&
+      !lane.nativeRouteIntent && !lane.gestureCompatibilityReceipt && Array.isArray(lane.patterns) && lane.patterns.length <= 4);
+    const width = dense ? DENSE_GROUP_SIZE : GROUP_SIZE;
+    for (let start = 0; start < source.length; start += width) {
+      const group = groupLanes(source.slice(start, start + width));
       if (!group || group.some(lane => !lane || typeof lane !== 'object' || Array.isArray(lane))) fail();
       lanes.push(await encode(group, 'project-lanes', group.length * 1048576, group.length * 9 * 1048576, true));
     }
-    return { schema: groupedSchema, fields: top, procgen: { fields: procgen, lanes, count: source.length } };
+    return { schema: dense ? denseSchema : groupedSchema, fields: top, procgen: { fields: procgen, lanes, count: source.length } };
   }
   for (const lane of project.procgen.lanes) {
     if (!lane || typeof lane !== 'object' || Array.isArray(lane)) fail();
@@ -52,7 +60,7 @@ export async function encodeRecoveryProject(project, encode, groupLanes = null) 
 }
 
 export async function decodeRecoveryProject(layout, decode) {
-  if (![schema, groupedSchema].includes(layout?.schema) || !Array.isArray(layout.procgen?.lanes) || layout.procgen.lanes.length > 1024) fail();
+  if (![schema, groupedSchema, denseSchema].includes(layout?.schema) || !Array.isArray(layout.procgen?.lanes) || layout.procgen.lanes.length > 1024) fail();
   const fields = async (entries, excluded) => {
     if (!Array.isArray(entries) || entries.length > 64) fail();
     const result = {};
@@ -64,11 +72,12 @@ export async function decodeRecoveryProject(layout, decode) {
     return result;
   };
   const project = await fields(layout.fields, 'procgen'), procgen = await fields(layout.procgen.fields, 'lanes'), lanes = [];
-  const grouped = layout.schema === groupedSchema, count = layout.procgen.count;
-  if (grouped && (!Number.isSafeInteger(count) || count < 32 || count > 1024 || layout.procgen.lanes.length !== Math.ceil(count / GROUP_SIZE))) fail();
+  const grouped = layout.schema !== schema, count = layout.procgen.count;
+  const width = layout.schema === denseSchema ? DENSE_GROUP_SIZE : GROUP_SIZE;
+  if (grouped && (!Number.isSafeInteger(count) || count < (width === DENSE_GROUP_SIZE ? 256 : 32) || count > 1024 || layout.procgen.lanes.length !== Math.ceil(count / width))) fail();
   for (const ref of layout.procgen.lanes) {
     const value = await decode(ref), group = grouped ? value : [value];
-    if (!Array.isArray(group) || group.length !== (grouped ? Math.min(GROUP_SIZE, count - lanes.length) : 1)) fail();
+    if (!Array.isArray(group) || group.length !== (grouped ? Math.min(width, count - lanes.length) : 1)) fail();
     for (const lane of group) { if (!lane || typeof lane !== 'object' || Array.isArray(lane)) fail(); lanes.push(lane); }
   }
   return { ...project, procgen: { ...procgen, lanes } };
