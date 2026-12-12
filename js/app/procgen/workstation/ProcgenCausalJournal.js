@@ -178,6 +178,7 @@ const createProcgenCausalJournal = ({ storage, maxRecordBytes = 1048576, maxChun
       }
     };
     const flush = () => {
+      if (manifest.state !== 'recording') return Promise.resolve();
       if (checkpointing) return checkpointing.then(() => flush());
       if (draining) return draining;
       draining = drain().then(() => { if (!rejectedRange) { failure = null; state = finishing ? 'stopping' : 'recording'; } })
@@ -236,7 +237,7 @@ const createProcgenCausalJournal = ({ storage, maxRecordBytes = 1048576, maxChun
       return checkpointing;
     };
     const discardPending = ({ reason } = {}) => {
-      if (!finishing || draining || checkpointing || !nameReason(reason)) throw new Error('Pending take data requires an explicit discard reason after completed stop.');
+      if (manifest.state !== 'recording' || !finishing || stopping || draining || checkpointing || !nameReason(reason)) throw new Error('Pending take data requires an explicit discard reason after completed stop.');
       if (stopping) throw new Error('Wait for the finishing attempt before discarding its suffix.');
       if (pending.length) {
         let firstTick = Infinity, lastTick = -Infinity;
@@ -252,7 +253,7 @@ const createProcgenCausalJournal = ({ storage, maxRecordBytes = 1048576, maxChun
       pending = []; pendingBytes = 0; state = 'recovery-required';
       notify(); return status();
     };
-    return { appendMany, append: input => appendMany([input]), flush, stop, status, checkpoint, discardPending,
+    return { appendMany, append: input => appendMany([input]), flush, stop, status, checkpoint: request => checkpoint({ ...request, finalBoundary: false }), discardPending,
       manifest: () => cloneJournalData(manifest, { maxBytes: 8 * 1048576 }), canReplaceDocument: () => manifest.state !== 'recording' && !pendingBytes };
   };
   const readChunk = async ref => {

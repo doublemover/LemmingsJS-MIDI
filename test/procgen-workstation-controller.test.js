@@ -806,6 +806,48 @@ describe('ProcGen workstation orchestration', () => {
     expect(f.studio.handlers.retryExport()).to.include({ artifactId: originalId, state: 'delivery-requested' });
     deliveryTimers.shift()(); await f.studio.dispose().completion;
   });
+  for (const fault of ['quota', 'lost receipt']) it('keeps the original stop boundary through finalization ' + fault + ' and concurrent retry', async () => {
+    const masks = await loadProcgenMasks(), memory = createMemoryCausalStore(), budget = createResourceBudget();
+    let rejected = 0, attempts = 0;
+    const storage = { ...memory.storage, close() {}, async commitCausalTake(request) {
+      if ((request.head || request.manifest)?.state === 'finalized') {
+        attempts++;
+        if (attempts === 1) {
+          if (fault === 'lost receipt') memory.control.loseNextReceipt = true;
+          else { rejected++; throw Object.assign(new Error('Storage full'), { name: 'QuotaExceededError' }); }
+        }
+      }
+      return memory.storage.commitCausalTake(request);
+    } };
+    const f = setup({ storageOverride: storage, resourceBudget: budget, physicalOnly: true,
+      worldFactory: () => new ProcgenLaneWorld({ masks, assists: false, seed: 7, laneCount: 1 }) });
+    f.studio.bindRuntime(); f.studio.transport.pause(); const world = f.runtime.world; f.runtime.lanes.step = () => world.step();
+    try {
+      const api = f.studio.handlers, { takeId } = await api.startCausalTake({ takeName: 'Interrupted stop' });
+      expect(f.physicalOwner.step()).to.equal(true);
+      const stopped = await f.studio.stopCausalTake().catch(error => error);
+      if (fault === 'quota') {
+        expect(stopped.message).to.include('recovery'); expect(rejected).to.equal(1);
+        const pending = api.causalTakeState();
+        expect(pending).to.include({ recording: false, recovering: true, stopping: false });
+        expect(pending.active).to.include({ takeId, captureStopped: true, terminal: false, recoveryRequired: true });
+        expect(await api.startCausalTake()).to.equal(false);
+        expect(memory.manifests.get(takeId).state).to.equal('recording');
+        const [first, second] = await Promise.all([f.studio.stopCausalTake(), f.studio.stopCausalTake()]);
+        expect(first).to.equal(second); expect(attempts).to.equal(2);
+      } else { expect(stopped.complete).to.equal(true); expect(attempts).to.equal(1); }
+      const state = api.causalTakeState();
+      expect(state).to.include({ recording: false, recovering: false, active: null, liveMaster: null });
+      expect(state.last.takeId).to.equal(takeId); expect(state.last.durableSequence).to.equal(state.last.admittedSequence);
+      expect(state.last.sourceRange).to.include({ firstTick: 1, lastTick: 1 });
+      expect(f.studio.transport.getState().playing).to.equal(false);
+      expect(f.studio.getMidiRecordingState()).to.include({ recording: false, thru: false });
+      const reopened = createProcgenCausalJournal({ storage });
+      try { expect(await reopened.verify(takeId)).to.include({ status: 'complete' }); } finally { reopened.dispose?.(); }
+    } finally { await f.studio.dispose().completion; world.dispose(); }
+    expect(budget.diagnostics().accountedBytes).to.equal(0);
+  });
+
   it('joins an active recovery observer copy before finalizing a complete causal take', async () => {
     const masks = await loadProcgenMasks(), memory = createMemoryCausalStore(), budget = createResourceBudget();
     const storage = { ...memory.storage, close() {} }, f = setup({ workstationFactory: interleavedRecovery, storageOverride: storage, resourceBudget: budget, physicalOnly: true,

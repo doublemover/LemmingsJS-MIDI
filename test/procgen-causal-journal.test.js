@@ -237,6 +237,32 @@ describe('durable causal take journal', function() {
     expect((await journal.verify('take:retry')).status).to.equal('complete');
   });
 
+  for (const partial of [false, true]) it('keeps a ' + (partial ? 'partial' : 'complete') + ' journal terminal after a stale flush or discard', async () => {
+    const { journal, control } = setup(), writer = await journal.createTake(definition('take:late-flush'));
+    writer.append(marker(1));
+    const terminal = await writer.stop({ coverage: { status: partial ? 'partial' : 'complete', gaps: [] } });
+    expect(terminal).to.include({ terminal: true, complete: !partial, state: partial ? 'partial' : 'finalized' });
+    const count = control.commits;
+    await writer.flush();
+    expect(() => writer.discardPending({ reason: 'stale-discard' })).to.throw();
+    expect(writer.status()).to.deep.equal(terminal);
+    expect(await writer.stop()).to.deep.equal(terminal);
+    expect(control.commits).to.equal(count);
+  });
+
+  it('does not allow a public checkpoint to claim the internal final fence while a terminal write is pending', async () => {
+    const { storage, journal } = setup(), writer = await journal.createTake(definition('take:pending-stop'));
+    const commit = storage.commitCausalTake; let enter, release;
+    const gate = new Promise(resolve => { release = resolve; }), entered = new Promise(resolve => { enter = resolve; });
+    storage.commitCausalTake = async request => { enter(); await gate; return commit(request); };
+    const stopping = writer.stop(); await entered;
+    try {
+      expect(() => writer.discardPending({ reason: 'early-discard' })).to.throw();
+      expect(() => writer.checkpoint({ value: {}, tick: 1, generation: 1, finalBoundary: true })).to.throw();
+    } finally { release(); }
+    expect(await stopping).to.include({ terminal: true, complete: true });
+  });
+
   it('recovers a lost successful commit receipt without duplicating the source sequence', async () => {
     const { journal, control, chunks } = setup(), writer = await journal.createTake(definition('take:receipt'));
     control.loseNextReceipt = true; writer.append(marker(1));
