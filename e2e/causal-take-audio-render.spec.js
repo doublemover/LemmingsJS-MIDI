@@ -107,7 +107,9 @@ test('a prepared real-time print realizes a frozen physical take in a silent pri
   expect(await page.evaluate(() => window.__PROCGEN_STUDIO__.getCausalAudioRenderState().realtimePrint.plan.intents)).toBeGreaterThan(0);
   expect(await page.evaluate(() => window.printAudioContexts.length)).toBe(before.contexts);
   await dialog.getByRole('button', { name: 'Start real-time print · stop live browser output', exact: true }).click();
-  await expect.poll(() => page.evaluate(() => window.__PROCGEN_STUDIO__.getCausalAudioRenderState().realtimePrint?.phase), { timeout: 60000 }).toBe('prepared');
+  await expect.poll(() => page.evaluate(() => window.__PROCGEN_STUDIO__.getCausalAudioRenderState().realtimePrint?.phase), { timeout: 60000 }).toMatch(/^(prepared|failed|canceled)$/);
+  const print = await page.evaluate(() => window.__PROCGEN_STUDIO__.getCausalAudioRenderState().realtimePrint);
+  expect(print.phase, print.error || 'Private print did not reach acknowledged completion').toBe('prepared');
   const downloadReady = page.waitForEvent('download'); await dialog.getByRole('button', { name: 'Download selected WAV', exact: true }).click();
   const download = await downloadReady, filename = testInfo.outputPath('private-real-time-print.wav'); await download.saveAs(filename);
   const bytes = await readFile(filename), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength); let manifest = null, pcm = null;

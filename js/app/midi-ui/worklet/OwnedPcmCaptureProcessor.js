@@ -2,20 +2,21 @@ const PCM_CAPTURE_PROTOCOL = 1, PCM_CAPTURE_CHANNELS = 2, PCM_CAPTURE_POOL = 2, 
 const BUFFER_PRESSURE = 1, MISSING_INPUT = 2;
 
 class OwnedPcmCaptureKernel {
-  constructor({ sampleRate, maxFrames, targetStartFrame, chunkFrames = 4096 } = {}) {
+  constructor({ sampleRate, maxFrames, targetStartFrame, chunkFrames = 4096, poolSize = PCM_CAPTURE_POOL } = {}) {
     if (!Number.isSafeInteger(sampleRate) || sampleRate < 8000 || sampleRate > 192000 || !Number.isSafeInteger(maxFrames) || maxFrames < 1 || maxFrames > sampleRate * 300 ||
         !Number.isSafeInteger(targetStartFrame) || targetStartFrame < 0 || targetStartFrame > Number.MAX_SAFE_INTEGER - maxFrames ||
+        !Number.isSafeInteger(poolSize) || poolSize < 2 || poolSize > 32 ||
         !Number.isSafeInteger(chunkFrames) || chunkFrames < 1024 || chunkFrames > 8192 || (chunkFrames & (chunkFrames - 1))) throw new TypeError('Invalid PCM capture bounds.');
     this.sampleRate = sampleRate; this.maxFrames = maxFrames; this.targetStartFrame = targetStartFrame; this.chunkFrames = chunkFrames;
-    this.pool = Array.from({ length: PCM_CAPTURE_POOL }, () => new Float32Array(chunkFrames * PCM_CAPTURE_CHANNELS));
-    this.states = new Uint8Array(PCM_CAPTURE_POOL); this.tokens = new Uint32Array(PCM_CAPTURE_POOL); this.gaps = new Float64Array(PCM_CAPTURE_GAPS * 3);
+    this.pool = Array.from({ length: poolSize }, () => new Float32Array(chunkFrames * PCM_CAPTURE_CHANNELS));
+    this.states = new Uint8Array(poolSize); this.tokens = new Uint32Array(poolSize); this.gaps = new Float64Array(PCM_CAPTURE_GAPS * 3);
     this.current = -1; this.used = 0; this.chunkStartFrame = 0; this.sourceStartFrame = null; this.firstCapturedFrame = null; this.lastFrame = null;
     this.stopFrame = Infinity; this.stopReason = 'user-stop'; this.stopped = false; this.capturedFrames = 0; this.droppedFrames = 0;
     this.sequence = 0; this.gapCount = 0; this.overflowFirstFrame = null; this.overflowLastFrame = null; this.rejectedReturns = 0; this.clockDiscontinuity = null;
     this.zeroChannelFrames = 0; this.monoFrames = 0;
   }
   returnBuffer(index, token, buffer) {
-    if (this.stopped || !Number.isSafeInteger(index) || index < 0 || index >= PCM_CAPTURE_POOL || this.states[index] !== 2 || token !== this.tokens[index] ||
+    if (this.stopped || !Number.isSafeInteger(index) || index < 0 || index >= this.pool.length || this.states[index] !== 2 || token !== this.tokens[index] ||
         !(buffer instanceof ArrayBuffer) || buffer.byteLength !== this.chunkFrames * PCM_CAPTURE_CHANNELS * 4) { this.rejectedReturns++; return false; }
     this.pool[index] = new Float32Array(buffer); this.states[index] = 0; return true;
   }
@@ -65,7 +66,7 @@ class OwnedPcmCaptureKernel {
       }
       if (!inputAvailable) { this.flush(emit); if (this.stopped) { this.lastFrame = frame; return false; } this.gap(frame, frame + 1, MISSING_INPUT); continue; }
       if (this.current < 0) {
-        const available = this.states[0] === 0 ? 0 : this.states[1] === 0 ? 1 : -1;
+        const available = this.states.indexOf(0);
         if (available < 0) { this.gap(frame, frame + 1, BUFFER_PRESSURE); continue; }
         this.current = available; this.states[available] = 1; this.used = 0; this.chunkStartFrame = frame;
       }
@@ -85,7 +86,7 @@ class OwnedPcmCaptureProcessor extends ProcessorBase {
     if (!settings || settings.protocol !== PCM_CAPTURE_PROTOCOL || typeof settings.epoch !== 'string' || !settings.epoch || settings.epoch.length > 160) throw new TypeError('Invalid PCM capture owner.');
     this.epoch = settings.epoch; this.terminalSent = false;
     this.kernel = new OwnedPcmCaptureKernel({ sampleRate: globalThis.sampleRate || 48000, maxFrames: settings.maxFrames,
-      targetStartFrame: settings.targetStartFrame, chunkFrames: settings.chunkFrames });
+      targetStartFrame: settings.targetStartFrame, chunkFrames: settings.chunkFrames, poolSize: settings.poolSize });
     this.emit = (index, token, sequence, sourceStartFrame, firstFrame, frameCount, buffer) => this.port.postMessage({ type: 'pcm', protocol: PCM_CAPTURE_PROTOCOL,
       epoch: this.epoch, index, token, sequence, sourceStartFrame, firstFrame, frameCount, buffer }, [buffer]);
     this.port.onmessage = event => {
@@ -95,7 +96,7 @@ class OwnedPcmCaptureProcessor extends ProcessorBase {
       else if (message.type === 'stop') this.kernel.requestStop(message.frame, message.reason);
     };
     this.port.postMessage({ type: 'ready', protocol: PCM_CAPTURE_PROTOCOL, epoch: this.epoch, sampleRate: this.kernel.sampleRate,
-      channels: PCM_CAPTURE_CHANNELS, chunkFrames: this.kernel.chunkFrames, pool: PCM_CAPTURE_POOL, targetStartFrame: settings.targetStartFrame });
+      channels: PCM_CAPTURE_CHANNELS, chunkFrames: this.kernel.chunkFrames, pool: this.kernel.pool.length, targetStartFrame: settings.targetStartFrame });
   }
   process(inputs, outputs) {
     const output = outputs[0], frames = output?.[0]?.length;

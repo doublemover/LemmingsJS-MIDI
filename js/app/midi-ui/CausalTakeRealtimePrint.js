@@ -112,7 +112,13 @@ export function createCausalTakeRealtimePrint({ journal, resourceBudget, jobs, g
           }
           progress = { completedUnits: Math.max(0,Math.min(plan.end,nowFrame-origin)), totalUnits: plan.end }; report(); await wait();
         }
-        if (captureResult.state !=='ready' || captureResult.unresolvedOwnership || captureResult.manifest.nativeRetirement !== 'complete' || captureResult.manifest.sourceStartFrame !== origin+plan.first || captureResult.manifest.timelineFrames !==frames || !captureResult.manifest.terminalAcknowledged) throw fail('Real-time print ended without a complete exact-frame private PCM capture.');
+        if (captureResult.state !=='ready' || captureResult.unresolvedOwnership || captureResult.manifest.nativeRetirement !== 'complete' || captureResult.manifest.sourceStartFrame !== origin+plan.first || captureResult.manifest.timelineFrames !==frames || !captureResult.manifest.terminalAcknowledged) {
+          const manifest = captureResult.manifest;
+          const reason = manifest?.gaps?.[0]?.reason || manifest?.stopReason || captureResult.error || captureResult.state;
+          throw fail('Real-time print ended without a complete exact-frame private PCM capture. ' +
+            String(reason).slice(0, 128) + ' · ' + (manifest?.capturedFrames ?? 0) + '/' + frames + ' frames · ' +
+            (manifest?.gaps?.length ?? 0) + ' gaps · requested start ' + (origin + plan.first) + ', observed ' + (manifest?.sourceStartFrame ?? 'unknown') + '.');
+        }
       } catch (caught) { failure = caught; error = caught.message; if (capture) { try { await capture.stop('panic'); captureResult = capture.state(); } catch {} } }
       const producerReceipt = operation.retirement = producers.retire([{ name: 'private-print-producer-chain', run: async () => {
         for (const owner of [dispatcher, instruments, routed || fallback, session, preview]) { const result = owner?.dispose(), receipt = result?.completion ? result : await result; await receipt?.completion; if (receipt === false || receipt?.outcome && receipt.outcome !== 'complete') throw fail('An actual private print producer did not retire.'); }

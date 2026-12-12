@@ -1,3 +1,4 @@
+import { pauseWorkstationWhenReady } from './helpers/workstationReady.js';
 import { useWorkstationControl } from './helpers/workstationChrome.js';
 import { inspectLane } from './helpers/workstationDock.js';
 import { MIN_DESKTOP_VIEWPORT } from './helpers/desktopViewports.js';
@@ -11,8 +12,8 @@ test.beforeAll(async () => { await buildBrowserRuntime({ rootDir: fileURLToPath(
 const ready = async (page, { patterns = false } = {}) => {
   test.setTimeout(Math.max(test.info().timeout, 90000));
   await page.goto('/dist/browser/procgen.html?e2e=1&seed=42&lanes=8');
-  await page.waitForFunction(() => window.__PROCGEN_STUDIO__ && window.__PROCGEN_LANES__?.world?.terrain, null, { timeout: 60000 });
-  await page.evaluate(() => window.__PROCGEN_STUDIO__.transport.pause());
+  const startup = await pauseWorkstationWhenReady(page, { timeout: 60000, retryLoading: true });
+  if (startup.retried) await test.info().attach('workflow-startup-retry', { body: JSON.stringify(startup), contentType: 'application/json' });
   if (patterns) { await enableComplementaryPatterns(page); await inspectLane(page); }
 };
 

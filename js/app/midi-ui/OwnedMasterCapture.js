@@ -157,7 +157,7 @@ export function createOwnedMasterCapture({ preview, resourceBudget, AudioWorklet
       provenance, segments: provenance.segments,
       externalMidiAudio: false, microphone: false, acousticEvidence: false, sampleRate: operation.sampleRate, channels: CHANNELS, format: 'float32-le',
       intendedStartFrame: operation.targetStartFrame, sourceStartFrame: operation.sourceStartFrame, endFrameExclusive: end,
-      timelineFrames, capturedFrames: operation.capturedFrames, state: complete ? 'Ready' : timelineFrames ? 'Partial' : 'Failed',
+      timelineFrames, capturedFrames: operation.capturedFrames, transferBuffers: operation.tokens.length, state: complete ? 'Ready' : timelineFrames ? 'Partial' : 'Failed',
       stopReason: reason || operation.stopRequested || 'capture-interrupted', requestedStopReason: operation.stopRequested ?? null, terminalAcknowledged: verified, gaps,
       clockDiscontinuity: verified ? terminal.clockDiscontinuity || null : null,
       missingFramePolicy: 'explicit-zero-placeholders-preserve-source-time', trailingCoverage: verified ? 'verified-through-end-frame' : 'unknown-after-last-received-frame',
@@ -196,13 +196,15 @@ export function createOwnedMasterCapture({ preview, resourceBudget, AudioWorklet
     const printMetadata = renderJob === null ? null : JSON.parse(canonicalDataText(renderJob, { maxBytes: 32768, maxNodes: 4096 }).text);
     if (targetStartFrame !== null && (targetStartFrame < Math.ceil(context.currentTime * sampleRate) || targetStartFrame > (context.currentTime + 121) * sampleRate)) throw fail('Choose an exact future capture frame within the admitted real-time print horizon.');
     const maxFrames = Math.ceil(seconds * sampleRate), ownerId = 'master-pcm-' + (++captureSequence), contextEpoch = source.contextEpoch;
+    // Private printing must survive main-thread stalls while DSP continues on its own clock.
+    const poolSize = printMetadata ? Math.max(2, Math.min(32, Math.ceil(maxFrames / CHUNK_FRAMES), 1 + Math.ceil(sampleRate / CHUNK_FRAMES))) : 2;
     const nativeLease = resources.reserve({ kind: 'pcm-capture-runtime', owner: ownerId, generation: contextEpoch,
-      bytes: 2 * CHUNK_FRAMES * CHANNELS * 4 + MAX_GAPS * 3 * 8, estimateBytes: 256 * 1024 });
+      bytes: poolSize * (CHUNK_FRAMES * CHANNELS * 4 + 9) + MAX_GAPS * 3 * 8, estimateBytes: 256 * 1024 });
     let storageLease;
     try { storageLease = resources.reserve({ kind: 'captured-pcm-f32', owner: ownerId, generation: contextEpoch, bytes: maxFrames * CHANNELS * 4 + 512 * 1024 }); }
     catch (error) { try { nativeLease.release(); } catch { ownershipFault = true; } throw error; }
     const operation = { ownerId, context, contextEpoch, sampleRate, maxFrames, nativeLease, storageLease, storage: null, phase: 'preparing',
-      frames: 0, capturedFrames: 0, sequence: 0, tokens: new Uint32Array(2), sourceStartFrame: null, lastFrame: null, packetGaps: [], finished: false,
+      frames: 0, capturedFrames: 0, sequence: 0, tokens: new Uint32Array(poolSize), sourceStartFrame: null, lastFrame: null, packetGaps: [], finished: false,
       complete: null, completion: null, targetStartFrame: 0, error: null, monitorAtStart: source.monitorRoute || null, monitorOutput: source.monitorOutput || 'audible', printMetadata };
     operation.completion = new Promise(resolve => { operation.complete = resolve; }); current = operation; report();
     operation.provenance = createMasterCaptureProvenance({ contextEpoch, sampleRate });
@@ -225,20 +227,20 @@ export function createOwnedMasterCapture({ preview, resourceBudget, AudioWorklet
       if (operation.targetStartFrame < Math.ceil(context.currentTime * sampleRate)) throw fail('The requested capture frame passed before its processor was prepared. Retry with a new explicit print origin.');
       operation.node = new AudioWorkletNodeType(context, 'lemmings-owned-pcm-capture-v1', { numberOfInputs: 1, numberOfOutputs: 1,
         outputChannelCount: [CHANNELS], channelCount: CHANNELS, channelCountMode: 'explicit', channelInterpretation: 'speakers',
-        processorOptions: { protocol: PROTOCOL, epoch: ownerId, maxFrames, targetStartFrame: operation.targetStartFrame, chunkFrames: CHUNK_FRAMES } });
+        processorOptions: { protocol: PROTOCOL, epoch: ownerId, maxFrames, targetStartFrame: operation.targetStartFrame, chunkFrames: CHUNK_FRAMES, poolSize } });
       operation.node.port.onmessage = event => {
         const message = event.data; if (operation.finished) return;
         try {
           if (message?.protocol !== PROTOCOL || message.epoch !== ownerId) throw fail('Capture message belongs to another owner.');
           if (preview.getAudioContext() !== context || preview.getState().contextEpoch !== contextEpoch || context.sampleRate !== sampleRate) { finish(operation, null, 'context-interrupted'); return; }
           if (message.type === 'ready') {
-            if (operation.ready || message.sampleRate !== sampleRate || message.channels !== CHANNELS || message.chunkFrames !== CHUNK_FRAMES || message.pool !== 2 ||
+            if (operation.ready || message.sampleRate !== sampleRate || message.channels !== CHANNELS || message.chunkFrames !== CHUNK_FRAMES || message.pool !== poolSize ||
                 message.targetStartFrame !== operation.targetStartFrame) throw fail('Invalid capture readiness receipt.');
             operation.ready = true; clearTimeout(operation.readyTimer); operation.phase = operation.stopRequested ? 'stopping' : 'recording'; report(); return;
           }
           if (!operation.ready) throw fail('Capture data preceded readiness.');
           if (message.type === 'stopped') { finish(operation, message); return; }
-          if (message.type !== 'pcm' || !integer(message.index) || message.index > 1 || !integer(message.token) || message.token > 0xffffffff || message.token !== operation.tokens[message.index] + 1 ||
+          if (message.type !== 'pcm' || !integer(message.index) || message.index >= poolSize || !integer(message.token) || message.token > 0xffffffff || message.token !== operation.tokens[message.index] + 1 ||
               message.sequence !== operation.sequence + 1 || !integer(message.sourceStartFrame) || message.sourceStartFrame < operation.targetStartFrame ||
               operation.sourceStartFrame != null && message.sourceStartFrame !== operation.sourceStartFrame || !integer(message.firstFrame) ||
               !integer(message.frameCount) || message.frameCount < 1 || message.frameCount > CHUNK_FRAMES ||

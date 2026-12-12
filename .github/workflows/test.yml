@@ -44,6 +44,15 @@ jobs:
       - run: npm run release-readiness
       - run: npm run depcheck
       - run: npm run check-mcp-clients
+      - run: npm run qualify:spectral
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: spectral-quality
+          path: .tmp/spectral-quality.json
+          retention-days: 7
+          overwrite: true
+          if-no-files-found: error
   unit-coverage:
     runs-on: ubuntu-latest
     steps:

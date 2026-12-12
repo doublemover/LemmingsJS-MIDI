@@ -44,6 +44,24 @@ describe('bounded read-only PCM capture kernel', () => {
       expect(output.packets[0].pcm[index * 2 + 1]).to.equal(-(index + 200) / 32768);
     }
   });
+  it('absorbs delayed private-print returns without losing a frame and bounds genuine overrun', () => {
+    for (const sampleRate of [44100, 48000, 96000]) {
+      const poolSize = 1 + Math.ceil(sampleRate / 4096), maxFrames = poolSize * 4096 + 256;
+      const capture = kernel({ sampleRate, poolSize, maxFrames, chunkFrames: 4096 });
+      const { packets, emit } = receiver(capture, { transfer: true });
+      const data = signal(128);
+      for (let frame = 0; frame < poolSize * 4096; frame += 128) capture.process(data, 128, frame, emit);
+      expect(capture.capturedFrames).to.equal(poolSize * 4096); expect(capture.droppedFrames).to.equal(0);
+      expect(packets).to.have.length(poolSize);
+      capture.process(data, 128, poolSize * 4096, emit);
+      const last = packets.at(-1); expect(capture.returnBuffer(last.index, last.token, last.buffer)).to.equal(true);
+      capture.process(data, 128, maxFrames - 128, emit); capture.process(data, 128, maxFrames, emit);
+      expect(capture.droppedFrames).to.equal(128); expect(capture.capturedFrames).to.equal(maxFrames - 128);
+      expect(packets.at(-1)).to.include({ index: poolSize - 1, token: 2, firstFrame: maxFrames - 128 });
+      expect([...capture.gaps.subarray(0, 3)]).to.deep.equal([poolSize * 4096, maxFrames - 128, BUFFER_PRESSURE]);
+    }
+    expect(() => kernel({ poolSize: 33 })).to.throw('bounds');
+  });
   it('bounds transport to two transferred buffers and records exact pressure gaps without gluing them', () => {
     const capture = kernel(), output = receiver(capture, { transfer: true });
     for (let frame = 0; frame < 2560; frame += 128) capture.process(signal(128, frame), 128, frame, output.emit);

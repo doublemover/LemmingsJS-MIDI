@@ -39,3 +39,16 @@ node scripts/check-browser-results.js --smoke
 ```
 
 Set `PLAYWRIGHT_JSON_OUTPUT_NAME=.tmp/workstation-results.json` for the merge command, as the workflow does. Playwright's [sharding and blob-report documentation](https://playwright.dev/docs/test-sharding) describes the supported merge format. Certs, server logs, coverage and browser artifacts remain local or ignored unless uploaded explicitly.
+
+The static lane runs `npm run qualify:spectral` and uploads the numerical
+report as `spectral-quality`. The runner compares eight-times oversampled,
+low-pass filtered reference signals with real nonlinear, fractional delay and
+sample kernels. It checks the spectrum oscillator separately against analytic
+Fourier sums. A measured residual includes filtering, phase, and level changes.
+The 1.25× and 1.5× sample fixtures deliberately probe a transition band. Their
+limits describe the current bandwidth tradeoff. They are unsuitable as general
+aliasing thresholds. Block wall times are diagnostic and include host scheduling.
+
+The aggregate job runs `npm run qualify:release` using the evidence described in
+[the desktop release checklist](release-readiness.md). It keeps seven days of
+compact runtime observations, without embedding captured PCM or project data.
