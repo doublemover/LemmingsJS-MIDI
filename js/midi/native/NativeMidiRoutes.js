@@ -498,19 +498,42 @@ export function createNativeMidiRoutes({ client = new NativeMidiBridgeClient(), 
       const route = Object.freeze({ ...base, groupRevisions: Object.freeze([...new Set(binding.addresses.map(row => row.group))].map(group => Object.freeze([group, owner.groupRevisions[group]]))), expressionMode: 'ci-mpe-profile', mpe: binding, independentSamePitchVoices: true });
       profileClaims.set(outputId, { grant, binding, current: () => session.isBindingCurrent(binding) }); routes.set(outputId, route); notify(); return route;
     },
-    allocateDedicated(laneIds, { grant, protocol = 'midi2' }) {
-      const owner = grants.get(grant); if (!owner || owner.direction !== 'output' || !Array.isArray(laneIds) || laneIds.length > 1024 || new Set(laneIds).size !== laneIds.length) throw new Error('Invalid native lane allocation');
-      const addresses = [];
-      for (let group = 0; group < 16; group++) if (owner.groupMask & 1 << group) for (let channel = 0; channel < 16; channel++) {
-        const id = 'native-midi:' + owner.logicalDestination + ':' + group + ':' + channel;
-        if (!routes.has(id) && [...endpointRegistries.values()].every(registry => registry.state().outputGrant !== grant || registry.allowsAddress({ group, protocol })) && routes.size + addresses.length < 1024) addresses.push({ group, channel });
+    allocateDedicated(laneIds, { grant, protocol = 'midi2' }, publishAssignments = null) {
+      const owner = grants.get(grant);
+      if (disposed || !owner || owner.direction !== 'output' || owner.connectionEpoch !== client.session ||
+          !['midi2', 'midi1-in-ump'].includes(protocol) || !Array.isArray(laneIds) || laneIds.length > 1024 ||
+          laneIds.some(id => typeof id !== 'string' || !id || id.length > 160) || new Set(laneIds).size !== laneIds.length ||
+          publishAssignments != null && typeof publishAssignments !== 'function') throw new Error('Invalid native lane allocation');
+      const reserved = new Uint16Array(16), prior = new Map(), available = [];
+      for (const claim of profileClaims.values()) if (claim.grant === grant && claim.current())
+        for (const address of claim.binding.addresses) reserved[address.group] |= 1 << address.channel;
+      for (const route of routes.values()) if (route.grant === grant && !route.auxiliary && current(route))
+        for (const id of route.laneIds) if (!prior.has(id)) prior.set(id, route);
+      for (let group = 0; group < 16; group++) {
+        if (!(owner.groupMask & 1 << group) || [...endpointRegistries.values()].some(registry =>
+          registry.state().outputGrant === grant && !registry.allowsAddress({ group, protocol }))) continue;
+        for (let channel = 0; channel < 16; channel++) {
+          const id = 'native-midi:' + owner.logicalDestination + ':' + group + ':' + channel;
+          if (!(reserved[group] & 1 << channel) && !routes.has(id) && routes.size + available.length < 1024) available.push({ group, channel });
+        }
       }
-      return Object.freeze(laneIds.map(laneId => {
-        const previous = [...routes.values()].find(route => route.grant === grant && route.laneIds.includes(laneId));
+      const staged = new Map(routes), additions = [];
+      let nextRevision = revision;
+      const result = Object.freeze(laneIds.map(laneId => {
+        const previous = prior.get(laneId);
         if (previous) return Object.freeze({ laneId, status: 'assigned', route: previous });
-        const address = addresses.shift(); return address ? Object.freeze({ laneId, status: 'assigned', route: bind({ laneId, grant, protocol, ...address }) }) :
-          Object.freeze({ laneId, status: 'local-only', reason: 'native-channel-capacity', outputId: 'native-midi:unassigned:' + owner.logicalDestination + ':' + laneId });
+        const address = available[additions.length];
+        if (!address) return Object.freeze({ laneId, status: 'local-only', reason: 'native-channel-capacity', outputId: 'native-midi:unassigned:' + owner.logicalDestination + ':' + laneId });
+        const route = buildRoute({ laneId, grant, protocol, ...address }, staged, ++nextRevision);
+        staged.set(route.outputId, route); additions.push(route);
+        return Object.freeze({ laneId, status: 'assigned', route });
       }));
+      if (publishAssignments && publishAssignments(result) === false) throw new Error('The project refused native lane allocation.');
+      if (additions.length) {
+        for (const route of additions) routes.set(route.outputId, route);
+        revision = Math.max(revision, nextRevision); notify();
+      }
+      return result;
     },
     resolve(outputId, laneId = null) { const route = routes.get(outputId); return current(route) && (laneId == null || route.laneIds.includes(laneId)) ? route : null; },
     enabled() { return !disposed && [...routes.values()].some(current); },

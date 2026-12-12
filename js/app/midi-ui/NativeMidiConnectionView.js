@@ -111,8 +111,13 @@ export function createNativeMidiConnectionView({ connectPhysicalInput = null, do
     onAssign(lane.value, route); message.textContent = 'Lane routed to group ' + (route.group + 1) + ', channel ' + (route.channel + 1) + '.';
   }, routeControls);
   const all = button('Allocate dedicated channels to all lanes', async () => {
-    await routes.prepareOutput(Number(active.value));
-    const result = routes.allocateDedicated(getLanes().map(value => value.id), { grant: Number(active.value), protocol: protocol.value }); onAssignMany(result);
+    const grant = Number(active.value), selectedProtocol = protocol.value, ids = getLanes().map(value => value.id);
+    await routes.prepareOutput(grant);
+    const current = getLanes();
+    if (disposed || grant !== Number(active.value) || selectedProtocol !== protocol.value ||
+        current.length !== ids.length || current.some((row, index) => row.id !== ids[index]))
+      throw new Error('The lane list or native output changed before allocation. Review the current selection.');
+    const result = routes.allocateDedicated(ids, { grant, protocol: selectedProtocol }, onAssignMany);
     const assigned = result.filter(value => value.status === 'assigned').length; message.textContent = assigned + ' lanes assigned; ' + (result.length - assigned) + ' remain local only. Channels are never wrapped.';
   }, routeControls);
   const rememberRoute = button('Remember this lane route for reconnect', async () => {

@@ -196,7 +196,7 @@ export function createCausalNativeMidiSink({ routes, getLanes, now, onReceipt = 
           }
           entry.drumSubmitted = true;
         }
-        if (entry.mpeSetupRequested) { const gain = entry.state.mpeGains.get(entry.mpeSetupRequested); if (gain) gain.pending = false; } if (terminal) removeVoice(entry); }
+        if (entry.mpeSetupRequested) { const gain = entry.state.mpeGains.get(entry.mpeSetupRequested); if (gain) { gain.pending = false; continueMpeGain(entry, entry.mpeSetupRequested, gain); } } if (terminal) removeVoice(entry); }
     }, error => {
       if (pianoUpdate) { entry.pianoPart.pending--; entry.pianoPart.fault = error.message; routes.notifyPerformanceChange?.(); }
       if (retiredSource(entry)) { report(entry, intent, admission, { kind: 'error', reason: error.message, failedPacketUnconfirmed: true }, words); return; }
@@ -204,9 +204,23 @@ export function createCausalNativeMidiSink({ routes, getLanes, now, onReceipt = 
     });
     return Object.freeze({ status: 'accepted', stage: submission.stage });
   };
+  const mpeCurrent = entry => {
+    const active = routes.resolve(entry.route.outputId, entry.laneId);
+    return active?.mpe === entry.route.mpe && active?.routeRevision === entry.route.routeRevision;
+  };
+  const continueMpeGain = (entry, key, control) => {
+    if (entry.state.closed || entry.state.mpeGains.get(key) !== control || control.fault) return;
+    for (const voice of entry.state.voices.values()) {
+      if (!voice.ending && voice.route.mpe === entry.route.mpe && voice.route.routeRevision === entry.route.routeRevision && !retiredSource(voice)) {
+        const lane = laneFor(voice.laneId);
+        if (lane) synchronizeMpeGain(voice, lane);
+        return;
+      }
+    }
+  };
   const synchronizeMpeGain = (entry, lane) => {
     const state = entry.state, route = entry.route, key = route.grant + ':' + route.routeRevision, control = state.mpeGains.get(key), value = Math.min(1, lane.gain ?? 1);
-    if (retiredSource(entry) || !route.mpe || !control || control.pending || control.fault || control.value === value || !routes.allowsPerformance(route.grant) || entry.uncertain) return;
+    if (retiredSource(entry) || !route.mpe || !control || !mpeCurrent(entry) || control.pending || control.fault || control.value === value || !routes.allowsPerformance(route.grant) || entry.uncertain) return;
     const words = mpeManagerGainWords(route, route.mpe, value), provenance = Object.freeze({ schema: 'lemmings-native-cohort-control/v1', kind: 'lane-gain', laneId: lane.id,
       outputId: route.outputId, connectionEpoch: route.connectionEpoch, routeRevision: route.routeRevision, executionEpoch: state.epoch, value, observedHostMs: now() });
     const queued = batches.enqueue({ grant: route.grant, execution: entry.wireExecution, targetTimeMs: now() + 10, priority: 1, words, provenance });
@@ -214,7 +228,7 @@ export function createCausalNativeMidiSink({ routes, getLanes, now, onReceipt = 
     control.pending = true;
     queued.completion.then(receipt => {
       routes.recordSubmission({ words, receipt, provenance }); control.pending = false;
-      if (receipt.kind === 'driver-submitted') control.value = value; else control.fault = receipt.reason || 'cohort-gain-unconfirmed';
+      if (receipt.kind === 'driver-submitted') { control.value = value; continueMpeGain(entry, key, control); } else control.fault = receipt.reason || 'cohort-gain-unconfirmed';
     }, error => { control.pending = false; control.fault = error.message; });
   };
   const partKey = route => route.grant + ':' + route.routeRevision;
@@ -416,6 +430,7 @@ export function createCausalNativeMidiSink({ routes, getLanes, now, onReceipt = 
     update(voiceId, expression, targetMicroseconds, execution, slewSeconds, causeIntent, admission) {
       const entry = executions.get(execution)?.voices.get(voiceId);
       if (!enabled() || !entry || retiredSource(entry) || entry.uncertain || entry.ending) return reject('native-voice-unavailable');
+      if (entry.route.mpe && !mpeCurrent(entry)) return reject('native-mpe-profile-changed');
       if (entry.choked) return Object.freeze({ status: 'accepted', stage: 'semantic-observation', outputRequested: false, reason: 'receiver-profile-mutually-exclusive-sound' });
       if (!routes.allowsPerformance(entry.route.grant)) return reject('native-device-observation-active');
       if (!Number.isSafeInteger(targetMicroseconds) || targetMicroseconds < 0) return reject('invalid-native-update-time');
