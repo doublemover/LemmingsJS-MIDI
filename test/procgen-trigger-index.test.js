@@ -43,6 +43,18 @@ describe('live blocker rectangle index', () => {
     manager.reset(); expect(manager.snapshot()).to.include({ owners: 0, directionalTriggers: 0, retainedCells: 0 });
   });
 
+  it('keeps wide and two-cell blockers ordered across moves, rebuilds and removal', () => {
+    const { manager, add, scan } = fixture(), owner = add(64, 70);
+    const wide = { x: 0, y: 70, laneIndex: 0, action: { actionName: 'blocking' } };
+    manager.add(new Trigger(Types.BLOCKER_RIGHT, 20, 60, 110, 74, 0, -1, wide));
+    for (const x of [64, 68, 103]) {
+      owner.x = x; manager.synchronize(owner); manager.rebuildIndex();
+      for (let at = 0; at < 120; at++) expect(manager.trigger(at, 70, null, 1)).to.equal(scan(at, 70, null, 1));
+    }
+    manager.removeByOwner(wide); manager.removeByOwner(owner);
+    expect(manager.snapshot().retainedCells).to.equal(0);
+    expect(manager.trigger(60, 70, null, 1)).to.equal(Types.NO_TRIGGER);
+  });
   it('keeps local candidate work independent of distant row occupancy', () => {
     for (const count of [1, 8, 32, 128, 1024]) {
       const { manager, add } = fixture();

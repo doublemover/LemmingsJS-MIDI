@@ -15,6 +15,24 @@ describe('incremental recovery boundaries', function() {
   this.timeout(30000); let masks;
   before(async () => { masks = await loadProcgenMasks(); });
   const make = () => new ProcgenLaneWorld({ masks, seed: 42, laneCount: 2, assists: false, cohorts: true });
+  it('charges growing checkpoint pages and keeps the old base intact if admission fails midway', async () => {
+    const world = make(), budget = createResourceBudget({ limitBytes: 64 * 1048576 });
+    const first = await prepareProcgenRecoveryJournal(world, { resourceBudget: budget, isCurrent: () => true });
+    const baseline = budget.diagnostics().residentBytes;
+    expect(baseline).to.equal(first.stats().capture.reservedBytes);
+    expect(baseline).to.be.at.least(first.checkpoint().graph.estimatedBytes + 8 * 1048576);
+    const requests = [];
+    const constrained = { release: budget.release, reserve(request) {
+      requests.push(request.bytes); if (requests.length === 3) throw new Error('page refused');
+      return budget.reserve(request);
+    } };
+    world.testRecoveryPages = new Uint8Array(40000);
+    const error = await prepareProcgenRecoveryJournal(world, { resourceBudget: constrained, isCurrent: () => true }).catch(value => value);
+    expect(error.message).to.equal('page refused'); expect(requests).to.eql([8, 9, 10].map(n => n * 1048576));
+    expect(getProcgenRecoveryJournal(world)).to.equal(first);
+    expect(budget.diagnostics().residentBytes).to.equal(baseline); world.dispose();
+    expect(budget.diagnostics().residentBytes).to.equal(0);
+  });
   it('does not free a newly published recovery base when old-base retirement fails', async () => {
     const world = make(), actual = createResourceBudget(), releases = []; let reject = false;
     const budget = { reserve: actual.reserve, release(request) { releases.push(request); return reject ? false : actual.release(request); } };

@@ -6,7 +6,7 @@ import { FileContainer } from '../js/data/FileContainer.js';
 import { GroundReader } from '../js/level/GroundReader.js';
 import { DEFAULT_STEEL_SPRITES } from '../js/steelSpritesData.js';
 import { GROUND_DECODE_VERSION, hydrateGroundAssets, estimateGroundAssetDecodePeakBytes } from '../js/app/resources/GroundAssetDecode.js';
-import { acquireSharedGroundAssets } from '../js/app/resources/GroundAssetRegistry.js';
+import { acquireSharedGroundAssets, groundAssetActivity } from '../js/app/resources/GroundAssetRegistry.js';
 import { runBackgroundJobKernel } from '../js/app/resources/BackgroundJobKernels.js';
 import { createBackgroundJobService } from '../js/app/resources/BackgroundJobService.js';
 import { createBackgroundWorkerAdmission } from '../js/app/resources/BackgroundWorkerAdmission.js';
@@ -79,6 +79,7 @@ describe('shared verified terrain decode jobs', () => {
       expect(kept.value.terrainImages).to.have.length(64); expect(computations).to.equal(1); expect(terminated).to.equal(1);
       expect(admission.diagnostics().retainedResults).to.equal(1); expect(admission.diagnostics().memory.accountedBytes).to.be.greaterThan(0);
     } finally { kept.release(); second.ground.reader.release(); second.vgagr.reader.release(); contentJobs.dispose(); jobs.dispose(); admission.dispose(); }
+    expect(groundAssetActivity(contentJobs)).to.deep.equal({ requests: 2, prepared: 1, delivered: 1, released: 1, inputBytes: ground.byteLength + vgagr.byteLength });
     expect(admission.diagnostics().memory.accountedBytes).to.equal(0);
   });
 });

@@ -49,13 +49,15 @@ let browser;
 try {
   const launched = await launchAudioEvidenceBrowser(); browser = launched.browser; report.environment = { ...launched.environment, measurementScope: 'resource-and-recovery-browser-workload', realtime: 'simulation-and-interaction-measured; audio-not-qualified' };
   for (const required of RESOURCE_RECOVERY_CASES) {
-    const context = await browser.newContext({ viewport: MIN_DESKTOP_VIEWPORT, deviceScaleFactor: required.dpr, permissions: [], serviceWorkers: 'block' });
+    const context = await browser.newContext({ viewport: MIN_DESKTOP_VIEWPORT, deviceScaleFactor: required.dpr, permissions: [] });
     const page = await context.newPage(), browserErrors = [], driverClicks = []; page.on('pageerror', error => browserErrors.push(String(error.message).slice(0, 1024)));
     await context.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
     let row = { ...required }, expired = false; const caseTimer = setTimeout(() => { expired = true; void context.close().catch(() => {}); }, 600000);
     try {
-      await page.goto(`${origin}/${build.buildId}/procgen.html?e2e=1&startup=fresh&seed=42&lanes=${required.laneCount}`);
+      await page.goto(`${origin}/${build.buildId}/procgen.html?e2e=1&startup=recipe&seed=42&lanes=${required.laneCount}`);
       await page.waitForFunction(() => window.__PROCGEN_STUDIO__ && window.__PROCGEN_LANES__?.world?.workstationEnabled, null, { timeout: 180000 });
+      const observed = await page.evaluate(() => ({ lanes: window.__PROCGEN_LANES__.world.laneCount, dpr: window.devicePixelRatio }));
+      if (observed.lanes !== required.laneCount || observed.dpr !== required.dpr) throw new Error('Resource workload differs from the requested world or display scale.');
       let done = false; const work = page.evaluate(runResourceRecoveryBrowserScenario, { ...required, buildId: build.buildId, fixtures, origin }).finally(() => { done = true; });
       work.catch(() => {}); const deadline = Date.now() + 600000;
       while (!done && Date.now() < deadline) {

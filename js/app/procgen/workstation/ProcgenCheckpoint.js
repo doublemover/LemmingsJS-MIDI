@@ -94,8 +94,13 @@ function* bindingSteps(world) {
 }
 const exhaust = iterator => { let result; do { result = iterator.next(); } while (!result.done); return result.value; };
 const bindings = world => exhaust(bindingSteps(world));
-function* graphSteps(world, { maxBytes = MAX_GRAPH_BYTES } = {}) {
+function* graphSteps(world, { maxBytes = MAX_GRAPH_BYTES, admitGraph = null } = {}) {
   const bound = yield* bindingSteps(world), nodes = [], seen = new Map(); let estimatedBytes = 1024;
+  let admitted = admitGraph ? 0 : maxBytes;
+  const checkBytes = () => {
+    if (estimatedBytes > maxBytes) throw new Error('Checkpoint capture graph exceeds its byte bound.');
+    if (estimatedBytes > admitted) admitted = admitGraph(estimatedBytes);
+  };
   const props = function*(value, extra = new Set(), array = false) {
     const output = {};
     for (const key of Object.keys(value)) if (!forbidden(key) && !OMIT.has(key) && !extra.has(key) && !(array && /^\d+$/.test(key)) && typeof value[key] !== 'function') output[key] = yield encode(value[key]);
@@ -103,7 +108,7 @@ function* graphSteps(world, { maxBytes = MAX_GRAPH_BYTES } = {}) {
   };
   const encode = function*(value) {
     estimatedBytes += typeof value === 'string' ? value.length * 4 + 32 : 32;
-    if (estimatedBytes > maxBytes) throw new Error('Checkpoint capture graph exceeds its byte bound.');
+    checkBytes();
     yield;
     if (value === undefined) return { special: 'undefined' };
     if (typeof value === 'number' && (!Number.isFinite(value) || Object.is(value, -0))) return encodeNumber(value);
@@ -113,7 +118,7 @@ function* graphSteps(world, { maxBytes = MAX_GRAPH_BYTES } = {}) {
     const index = nodes.length; seen.set(value, index); nodes.push(null); let entry;
     if (ArrayBuffer.isView(value)) {
       if (!Object.hasOwn(TYPES, value.constructor.name)) throw new Error('Unsupported checkpoint view: ' + value.constructor.name);
-      const values = []; for (const number of value) { values.push(encodeNumber(number)); estimatedBytes += 32; if (estimatedBytes > maxBytes) throw new Error('Checkpoint capture graph exceeds its byte bound.'); yield; }
+      const values = []; for (const number of value) { estimatedBytes += 32; checkBytes(); values.push(encodeNumber(number)); yield; }
       entry = { type: value.constructor.name, values };
     } else if (value instanceof Map) {
       const entries = []; for (const [key, child] of Map.prototype.entries.call(value)) entries.push([yield encode(key), yield encode(child)]);
@@ -170,7 +175,7 @@ const captureProcgenCheckpoint = world => {
   assertTopologyEvidenceBoundary(world);
   return checkpointEnvelope(world, exhaust(graphSteps(world)));
 };
-async function captureProcgenCheckpointCooperative(world, { signal, isCurrent, now = () => performance.now(), yieldTask = () => new Promise(resolve => setTimeout(resolve, 0)), sliceMs = 3, maxGraphBytes = MAX_GRAPH_BYTES, onSlice = () => {} } = {}) {
+async function captureProcgenCheckpointCooperative(world, { signal, isCurrent, now = () => performance.now(), yieldTask = () => new Promise(resolve => setTimeout(resolve, 0)), sliceMs = 3, maxGraphBytes = MAX_GRAPH_BYTES, admitGraph = null, onSlice = () => {} } = {}) {
   if (!Number.isSafeInteger(maxGraphBytes) || maxGraphBytes < 4096 || maxGraphBytes > MAX_GRAPH_BYTES || typeof isCurrent !== 'function' || !Number.isFinite(sliceMs) || sliceMs <= 0 || sliceMs > 16) throw new Error('Cooperative checkpoints require an exclusive paused owner.');
   const boundary = [world.tickIndex, world.generation, world.terrainRevision, world.interventionState?.sequence, world.timer.speedFactor];
   const check = () => {
@@ -178,7 +183,7 @@ async function captureProcgenCheckpointCooperative(world, { signal, isCurrent, n
     assertTopologyEvidenceBoundary(world);
     if (!isCurrent() || world._stepping || world._failedTick || [world.tickIndex, world.generation, world.terrainRevision, world.interventionState?.sequence, world.timer.speedFactor].some((value, index) => value !== boundary[index])) throw new Error('Checkpoint source changed while its quiescent lease was held.');
   };
-  check(); const iterator = graphSteps(world, { maxBytes: maxGraphBytes }); let result, started = now(), units = 0;
+  check(); const iterator = graphSteps(world, { maxBytes: maxGraphBytes, admitGraph }); let result, started = now(), units = 0;
   try {
     do {
       result = iterator.next();

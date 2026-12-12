@@ -1,6 +1,9 @@
 import { TriggerTypes as Types } from '../../level/TriggerTypes.js';
-const CELL_WIDTH = 32, MAX_RECT_CELLS = 8;
-const INDEX_BYTES_PER_ACTOR = 2 * 384 + 2 * MAX_RECT_CELLS * 96;
+const CELL_WIDTH = 32, MAX_RECT_CELLS = 2;
+// Directional blockers fit in at most two adjacent cells. Keep irregular
+// rectangles in the existing per-lane fallback, with the same ordering.
+const RECORD_BYTES = 320;
+const INDEX_BYTES_PER_ACTOR = 2 * RECORD_BYTES + 2 * MAX_RECT_CELLS * 96;
 const INDEX_FIELDS = Object.freeze(['spatial', 'wide', 'triggerRecords', 'indexStats', 'retainedCells']);
 
 // Source hazards retain their chunk owners; blockers use the actual actor as
@@ -16,14 +19,17 @@ class ProcgenTriggerManager {
   _index(trigger, lane, index) {
     if (!Number.isSafeInteger(trigger._procgenTriggerOrder) || trigger._procgenTriggerOrder < 0) trigger._procgenTriggerOrder = this.nextOrder++;
     this.nextOrder = Math.max(this.nextOrder, trigger._procgenTriggerOrder + 1);
-    const record = { lane, index, cells: [], wide: false };
+    const record = { lane, index, first: 0, last: -1, wide: false };
     const first = Math.floor(trigger.x1 / CELL_WIDTH), last = Math.ceil(trigger.x2 / CELL_WIDTH) - 1;
-    if (!Number.isFinite(first) || !Number.isFinite(last) || last - first + 1 > MAX_RECT_CELLS) {
+    if (!Number.isSafeInteger(first) || !Number.isSafeInteger(last) || last - first + 1 > MAX_RECT_CELLS) {
       (this.wide[lane] ||= new Set()).add(trigger); record.wide = true;
-    } else for (let cell = first; cell <= last; cell++) {
-      const row = this.spatial[lane] ||= new Map(); let bucket = row.get(cell);
-      if (!bucket) { bucket = new Set(); row.set(cell, bucket); this.retainedCells++; }
-      bucket.add(trigger); record.cells.push(cell);
+    } else {
+      record.first = first; record.last = last;
+      for (let cell = first; cell <= last; cell++) {
+        const row = this.spatial[lane] ||= new Map(); let bucket = row.get(cell);
+        if (!bucket) { bucket = new Set(); row.set(cell, bucket); this.retainedCells++; }
+        bucket.add(trigger);
+      }
     }
     this.triggerRecords.set(trigger, record); this.indexStats.membershipMoves++;
     this.indexStats.peakCells = Math.max(this.indexStats.peakCells, this.retainedCells);
@@ -31,7 +37,7 @@ class ProcgenTriggerManager {
   _unindex(trigger) {
     const record = this.triggerRecords.get(trigger); if (!record) return;
     if (record.wide) this.wide[record.lane]?.delete(trigger);
-    for (const cell of record.cells) {
+    for (let cell = record.first; cell <= record.last; cell++) {
       const row = this.spatial[record.lane], bucket = row?.get(cell); bucket?.delete(trigger);
       if (bucket?.size === 0) { row.delete(cell); this.retainedCells--; }
     }
@@ -118,7 +124,7 @@ class ProcgenTriggerManager {
     if (this.triggerRecords.size !== ownedCount) throw new Error('Incomplete blocker ownership in checkpoint.');
   }
   snapshot() { return { owners: this.byOwner.size, directionalTriggers: this.triggerRecords.size, ...this.indexStats,
-    retainedCells: this.retainedCells, estimatedIndexBytes: this.triggerRecords.size * 384 + this.retainedCells * 96 }; }
+    retainedCells: this.retainedCells, estimatedIndexBytes: this.triggerRecords.size * RECORD_BYTES + this.retainedCells * 96 }; }
   reset() { this.byOwner.clear(); this.byLane.fill(null); this.spatial.fill(null); this.wide.fill(null); this.triggerRecords.clear(); this.retainedCells = 0; this.nextOrder = 0; this.hazards.reset(); }
   dispose() { this.reset(); this.hazards.dispose(); this.world = null; }
 }
