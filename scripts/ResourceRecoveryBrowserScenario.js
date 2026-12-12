@@ -83,6 +83,9 @@ export async function runResourceRecoveryBrowserScenario({ laneCount, dpr, build
       reusedPages: after.storage.reusedPages - before.storage.reusedPages, retirement: after.retirement });
     }
     report.playingTickDelta = initial.world.tickIndex - startTick;
+    const transport = studio.transport.getState();
+    report.transportAfterWrites = { playing: transport.playing, reason: transport.reason, lastDiscontinuity: transport.lastDiscontinuity, bpm: transport.bpm, speed: initial.world.timer.speedFactor };
+    report.runtimeAfterWrites = initial.getOperationalState?.();
     const activePins = loader.diagnostics().activePins, pressureToken = {}; let allocated = false, rejected = false;
     try { budget.reserve({ token: pressureToken, owner: 'qualification-over-cap', category: 'other', bytes: budget.diagnostics().limitBytes + 1, pinned: true }); allocated = true; }
     catch (error) { rejected = error.name === 'ResourceBudgetError'; }

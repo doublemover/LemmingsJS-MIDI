@@ -10,8 +10,11 @@ import { launchAudioEvidenceBrowser } from './audio-evidence-runtime.js';
 import { RESOURCE_RECOVERY_CASES, summarizeResourceSamples, evaluateResourceRecoveryEvidence } from './ResourceRecoveryEvidence.js';
 import { runResourceRecoveryBrowserScenario } from './ResourceRecoveryBrowserScenario.js';
 const root = fileURLToPath(new URL('../', import.meta.url)), options = {};
-for (const argument of process.argv.slice(2)) { const match = /^--(out-dir|browser|channel|executable)=(.+)$/.exec(argument); if (!match || options[match[1]]) throw new Error('Unknown/repeated resource qualification option.'); options[match[1]] = match[2]; }
+for (const argument of process.argv.slice(2)) { const match = /^--(out-dir|browser|channel|executable|profile-case)=(.+)$/.exec(argument); if (!match || options[match[1]]) throw new Error('Unknown/repeated resource qualification option.'); options[match[1]] = match[2]; }
 if (!options['out-dir']) throw new Error('Explicit new --out-dir=temp/... required. This command runs deferred browser/resource qualification.');
+const profileCase = options['profile-case'];
+const cases = RESOURCE_RECOVERY_CASES.filter(row => !profileCase || profileCase === row.laneCount + '@' + row.dpr);
+if (!cases.length) throw new Error('Choose an existing desktop lane/DPR pair for CPU profiling.');
 const inside = (parent, child) => { const relative = path.relative(parent, child); return relative && relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative); };
 const output = path.resolve(root, options['out-dir']); if (!inside(path.join(root, 'temp'), output)) throw new Error('Qualification reports must be inside project temp/.');
 await fs.mkdir(path.dirname(output), { recursive: true }); if (!inside(path.join(await fs.realpath(root), 'temp'), path.join(await fs.realpath(path.dirname(output)), path.basename(output)))) throw new Error('Output ancestor escapes temp/.'); await fs.mkdir(output);
@@ -48,7 +51,7 @@ const report = { schema: 'resource-recovery-profile/v1', applicationBuildId: bui
 let browser;
 try {
   const launched = await launchAudioEvidenceBrowser(); browser = launched.browser; report.environment = { ...launched.environment, measurementScope: 'resource-and-recovery-browser-workload', realtime: 'simulation-and-interaction-measured; audio-not-qualified' };
-  for (const required of RESOURCE_RECOVERY_CASES) {
+  for (const required of cases) {
     const context = await browser.newContext({ viewport: MIN_DESKTOP_VIEWPORT, deviceScaleFactor: required.dpr, permissions: [] });
     const page = await context.newPage(), browserErrors = [], driverClicks = []; page.on('pageerror', error => browserErrors.push(String(error.message).slice(0, 1024)));
     await context.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
@@ -58,10 +61,21 @@ try {
       await page.waitForFunction(() => window.__PROCGEN_STUDIO__ && window.__PROCGEN_LANES__?.world?.workstationEnabled, null, { timeout: 180000 });
       const observed = await page.evaluate(() => ({ lanes: window.__PROCGEN_LANES__.world.laneCount, dpr: window.devicePixelRatio }));
       if (observed.lanes !== required.laneCount || observed.dpr !== required.dpr) throw new Error('Resource workload differs from the requested world or display scale.');
+      // A profiled case is a diagnostic only. It can never qualify the matrix.
+      const session = profileCase ? await context.newCDPSession(page) : null;
+      let profileStarted = null, profileSaved = false;
+      if (session) await session.send('Profiler.enable');
       let done = false; const work = page.evaluate(runResourceRecoveryBrowserScenario, { ...required, buildId: build.buildId, fixtures, origin }).finally(() => { done = true; });
       work.catch(() => {}); const deadline = Date.now() + 600000;
       while (!done && Date.now() < deadline) {
         if (await page.evaluate(() => !!window.__RESOURCE_QUALIFICATION_ACTIVE__).catch(() => false)) {
+          if (session && !profileStarted) {
+            await session.send('Profiler.start'); profileStarted = Date.now();
+          } else if (session && !profileSaved && Date.now() - profileStarted > 8000) {
+            const { profile } = await session.send('Profiler.stop');
+            await fs.writeFile(path.join(output, 'live.cpuprofile'), JSON.stringify(profile), { flag: 'wx' });
+            profileSaved = true; await session.detach();
+          }
           const started = performance.now(); try { await page.locator('#resource-qualification-pulse').click({ timeout: 5000 }); driverClicks.push({ elapsedMs: performance.now() - started, outcome: 'delivered' }); }
           catch (error) { driverClicks.push({ elapsedMs: performance.now() - started, outcome: 'failed', reason: error.name }); }
         }
@@ -74,6 +88,7 @@ try {
     finally { clearTimeout(caseTimer); if (expired) row.error = 'Scenario deadline exceeded; context retirement requested, no workload completion inferred.'; row.browserErrors = browserErrors; row.driverClicks = driverClicks; report.cases.push(row); await fs.writeFile(path.join(output, `case-${required.laneCount}-${required.dpr}.json`), JSON.stringify(row, null, 2), { flag: 'wx' }); await context.close(); }
   }
   report.evaluation = evaluateResourceRecoveryEvidence(report);
+  if (profileCase) report.diagnosticCase = profileCase;
   await fs.writeFile(path.join(output, 'report.json'), JSON.stringify(report, null, 2), { flag: 'wx' });
   process.stdout.write(JSON.stringify({ applicationBuildId: build.buildId, evaluation: report.evaluation, directory: path.relative(root, output) }, null, 2) + '\n');
   if (report.evaluation.status !== 'measured-profile-passed') process.exitCode = 1;

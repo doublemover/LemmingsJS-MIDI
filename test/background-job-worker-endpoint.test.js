@@ -112,7 +112,8 @@ describe('background snapshot stream owner lifecycle', () => {
     let tasks = 0, timers = 0; const timer = callback => { timers++; callback(); };
     await yieldBackgroundTask({ scheduler: { postTask: async (_work, options) => { tasks++; expect(options.priority).to.equal('background'); } }, timer });
     await yieldBackgroundTask({ scheduler: null, timer }); await yieldBackgroundTask({ scheduler: { postTask: async () => { throw new Error('unsupported'); } }, timer });
-    expect(tasks).to.equal(1); expect(timers).to.equal(2); const controller = new AbortController(); controller.abort(); let error;
+    await yieldBackgroundTask({ scheduler: { postTask: async (_work, options) => { tasks++; expect(options.priority).to.equal('user-visible'); } }, priority: 'user-visible', timer });
+    expect(tasks).to.equal(2); expect(timers).to.equal(2); const controller = new AbortController(); controller.abort(); let error;
     try { await yieldBackgroundTask({ signal: controller.signal, scheduler: null, timer }); } catch (failure) { error = failure; } expect(error.name).to.equal('AbortError'); expect(timers).to.equal(2);
   });
 });

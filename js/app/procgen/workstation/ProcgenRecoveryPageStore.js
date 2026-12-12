@@ -1,7 +1,7 @@
 import { createProcgenProjectSummary } from './ProcgenProjectSummary.js';
 import { MAX_RECOVERY_REFERENCES, recoveryPartCount, recoveryReferenceKeys, storedRecoveryChunks, readRecoveryChunk } from './ProcgenRecoveryChunks.js';
 import { inspectBackgroundSnapshot } from '../../resources/BackgroundSnapshotPages.js';
-import { yieldBackgroundTask } from '../../resources/BackgroundTaskYield.js';
+import { yieldRecoveryTask } from '../../resources/BackgroundTaskYield.js';
 import { createRecoveryLaneGroups, encodeRecoveryProject, decodeRecoveryProject } from './ProcgenRecoveryProjectPages.js';
 import { GENERATION_PIN_STORE, recoveryGenerationPin, withBrowserGenerationRetentionLock } from '../../../runtime/BrowserGenerationPins.js';
 import { requireSynchronousResourceAcknowledgement, retireBackgroundResult, resourceRetirementSummary } from '../../resources/ResourceRetirement.js';
@@ -34,7 +34,7 @@ export function createProcgenRecoveryPageStore({ open, jobs, resourceBudget, isC
       if (!Number.isSafeInteger(documentRevision) || documentRevision < 0 || !Number.isSafeInteger(tick) || tick < 0) throw new Error('Invalid incremental recovery revision.');
       const retained = [], writes = [], published = [], removedKeys = [], referenced = new Map(), transactionToken = {}, nonce = crypto.randomUUID(), lifetime = linked(signal); signal = lifetime.signal; writing = true; let durableReceipt = null, operationError = null, transactionReserved = false, pageSliceStarted = performance.now();
       const encode = async (value, kind, maxBytes, peak, reusable = true) => {
-        check(signal); if (performance.now() - pageSliceStarted >= 3) { await yieldBackgroundTask({ signal }); pageSliceStarted = performance.now(); }
+        check(signal); if (performance.now() - pageSliceStarted >= 3) { await yieldRecoveryTask({ signal }); pageSliceStarted = performance.now(); }
         const prior = reusable && cache.get(value); if (prior?.stored) { stats.reusedPages++; referenced.set(prior.ref.key, prior.ref); return prior.ref; }
         // Size large continuation and manifest jobs by this boundary's data.
         // The wire and worker retain their independent hard admission checks.
@@ -42,8 +42,7 @@ export function createProcgenRecoveryPageStore({ open, jobs, resourceBudget, isC
           const inventory = await inspectBackgroundSnapshot(value, { maxBytes, signal, isCurrent: () => !retired && isCurrent(),
             yieldTask: async () => {
               check(signal);
-              if (globalThis.scheduler?.postTask) await globalThis.scheduler.postTask(() => {}, { priority: 'user-visible', signal });
-              else await yieldBackgroundTask({ signal });
+              await yieldRecoveryTask({ signal });
             } });
           peak = Math.min(peak, 1048576 + Math.max(inventory.retainedEstimateBytes, inventory.canonicalMaxBytes * 8 + inventory.nodes * 64));
         }

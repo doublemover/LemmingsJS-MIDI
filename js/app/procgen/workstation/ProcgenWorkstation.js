@@ -44,7 +44,7 @@ import { createProcgenMidiPorts } from './ProcgenMidiPorts.js';
 import { createProcgenWorkstationView } from './ProcgenWorkstationView.js';
 import { createLaneDisplayEvidence } from './LaneDisplayEvidence.js';
 import { captureProcgenCheckpoint, captureProcgenCheckpointCooperative, assetIdentity } from './ProcgenCheckpoint.js';
-import { yieldBackgroundTask } from '../../resources/BackgroundTaskYield.js';
+import { yieldRecoveryTask } from '../../resources/BackgroundTaskYield.js';
 import { createContinuationYield, continuationCaptureStale } from './CooperativeContinuationCapture.js';
 import { causalRuntimeSourceVersions, describeCausalReperformance } from './CausalRuntimeIdentity.js';
 import { borrowCausalPage, borrowCausalTake, retireCausalRead } from './CausalReadLeases.js';
@@ -1836,7 +1836,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
         const plan = project;
         const prepared = await prepareCausalLaneInputs(plan.procgen.lanes, {
           signal: controller.signal, current: () => !disposed && !worldBusy && project === plan && runtime()?.world === world,
-          yieldTask: yieldBackgroundTask, onSlice: slice => { recoverySnapshotStats.maximumSliceMs = Math.max(recoverySnapshotStats.maximumSliceMs, slice.durationMs); }
+          yieldTask: yieldRecoveryTask, onSlice: slice => { recoverySnapshotStats.maximumSliceMs = Math.max(recoverySnapshotStats.maximumSliceMs, slice.durationMs); }
         });
         if (!prepared) throw continuationCaptureStale();
       }
@@ -1848,7 +1848,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
           current = () => !disposed && documentGeneration === sourceDocumentGeneration && project === sourceProject && runtime()?.world === sourceWorld &&
             sourceWorld.tickIndex === sourceTick && physicalPlayback === sourcePhysical && !worldBusy,
           onSlice = slice => { maxSlice = Math.max(maxSlice, slice.durationMs || 0); recoverySnapshotStats.slices++; recoverySnapshotStats.maximumSliceMs = Math.max(recoverySnapshotStats.maximumSliceMs, slice.durationMs || 0); },
-          turns = continuationScheduler({ signal: controller.signal, onSlice }),
+          turns = continuationScheduler({ signal: controller.signal, onSlice, yieldTask: yieldRecoveryTask }),
           options = { signal: controller.signal, isCurrent: current, onSlice, yieldTask: turns.pause };
         const snapshotStarted = now(); let session;
         try {
