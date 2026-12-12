@@ -22,6 +22,25 @@ import { createLaneMixState } from './LaneMixState.js';
 
 const failure = message => Object.assign(new Error(message), { name: 'PerformanceSceneError', code: 'scene-rehearsal-render-unavailable' });
 const digest = async bytes => [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(value => value.toString(16).padStart(2, '0')).join('');
+// A rectangular 200 ms window spans an integral number of cycles for all
+// four bins. Keep analysis outside the audio callback and bound the work.
+function measureKiln(left, right, frames, rate, intents) {
+  const count = rate / 5, first = Math.floor((frames - count) / 2);
+  if (first < 0) throw failure('The contact spectrum needs a complete window.');
+  const starts = intents.filter(intent => intent.kind === 'begin');
+  const sources = starts.slice(0, 8).map(intent => ({ actorId: intent.actorId, lane: intent.laneId,
+    tick: intent.scoreTime.simTick, eventId: intent.sourceEventIds[0], instrument: intent.mappingId }));
+  const bins = [220,440,660,880].map(hz => {
+    let real = 0, imaginary = 0;
+    for (let i = 0; i < count; i++) {
+      const mid = (left[first + i] + right[first + i]) / 2, angle = 2 * Math.PI * hz * i / rate;
+      real += mid * Math.cos(angle); imaginary += mid * Math.sin(angle);
+    }
+    return { hz, amplitude: Math.hypot(real, imaginary) * 2 / count };
+  });
+  return { firstFrame: first, frames: count, channel: 'mid', bins, sources, onsetCount: starts.length };
+}
+
 export async function renderPerformanceSceneRehearsal(input, { descriptors, buildId, signal, isCurrent = () => true, yieldControl = () => new Promise(resolve => setTimeout(resolve, 0)), maxWorkingBytes = 128 * 1048576 } = {}) {
   const check = () => { signal?.throwIfAborted(); if (!isCurrent()) throw failure('The rehearsal execution changed.'); };
   check(); const scene = cloneData(input?.scene, { maxBytes: 1048576, maxNodes: 65536 }), source = cloneData(input?.source, { maxBytes: 8 * 1048576, maxNodes: 524288 }), rate = input?.sampleRate;
@@ -173,6 +192,7 @@ export async function renderPerformanceSceneRehearsal(input, { descriptors, buil
         for (let frame = first; frame < end; frame++) { const sourceLeft = frame < sourceFrames ? Math.fround(left[frame]) : 0, sourceRight = frame < sourceFrames ? Math.fround(right[frame]) : 0; graph.sample(sourceLeft, sourceRight, sampler?.fill(sourceLeft, sourceRight, frame) || null, sampler?.present || null); left[frame] = graph.leftSample; right[frame] = graph.rightSample; }
         await yieldControl();
       }
+      if (effects.rack.graph.id.startsWith('color.crowd-kiln.')) effectReceipt.spectrum = measureKiln(left,right,sourceFrames,rate,source.intents);
       graph.assertHealthy(); if (effectSources) effectReceipt.realization = graph.diagnostics(); graph.panic(); check();
     }
   }

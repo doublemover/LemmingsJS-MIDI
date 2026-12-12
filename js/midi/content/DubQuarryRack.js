@@ -81,13 +81,16 @@ export function colorationDrive(press01) {
 // The shared rack always keeps one dry owner path. Selected sources are
 // tapped only for wet input and are never replayed as new notes.
 export function createColorationRack({ recipe = 'soft-basalt', revision = 1, press01 = .35, grain = 1, shade01 = .5,
-  send01 = .6, return01 = .25, join = 'shared', voiceSelection = null, tap = 'post-fader' } = {}) {
+  send01 = .6, return01 = .25, join = 'shared', voiceSelection = null, laneIds = null, tap = 'post-fader' } = {}) {
   if (!COLORATION_RECIPES.includes(recipe) || !['shared','independent'].includes(join) ||
       !Number.isInteger(grain) || grain < 1 || grain > 3 || !Number.isFinite(shade01) || shade01 < 0 || shade01 > 1 ||
       !['pre-fader','post-fader'].includes(tap)) throw new TypeError('Select a bounded coloration recipe, scope and tone.');
   const selected = voiceSelection ? validateEffectVoiceSelection(voiceSelection) : null;
-  if (join === 'independent' && (!selected || selected.length > 4)) throw new Error('Independent coloration needs one to four currently admitted voices.');
-  const crush = recipe === 'crushed-pollen', fold = recipe === 'folded-wire', count = join === 'independent' ? selected.length : 1;
+  if (laneIds !== null && (selected || tap !== 'post-fader' || !Array.isArray(laneIds) || laneIds.length < 1 || laneIds.length > 4 ||
+      new Set(laneIds).size !== laneIds.length || !Array.from(laneIds).every(id => typeof id === 'string' && /^[a-zA-Z0-9._:-]{1,96}$/.test(id))))
+    throw new Error('Use one to four distinct post-fader lanes without temporary selections.');
+  if (join === 'independent' && !laneIds && (!selected || selected.length > 4)) throw new Error('Independent coloration needs one to four currently admitted voices.');
+  const crush = recipe === 'crushed-pollen', fold = recipe === 'folded-wire', count = join === 'independent' ? (laneIds || selected).length : 1;
   const parameters = { ...colorationDrive(press01), inputHighpassHz: 70, outputDcBlockHz: 20, oversample: crush ? 1 : fold ? 4 : 2,
     antialiasMode: crush ? 'direct' : 'adaa1', stages: [{ shape: fold ? 'fold' : 'cubic',
       driveDb: fold ? 20 * Math.log10(grain) : 0, bias: fold || crush ? 0 : (grain - 1) * .04 }],
@@ -97,12 +100,19 @@ export function createColorationRack({ recipe = 'soft-basalt', revision = 1, pre
   const edge = (from,to,gain01 = 1) => ({ from:{ nodeId:from,port:'audio' }, to:{ nodeId:to,port:'audio' }, gain01 });
   const nodes = [bus('source','bus-in'),bus('return','gain',{gain01:return01,gainMaximum01:.35}),bus('output','bus-out')];
   const edges = [edge('source','output'),edge('return','output')];
+  if (laneIds) {
+    if (join === 'shared') nodes.push(bus('joined','gain',{gain01:1,gainMaximum01:1}));
+    for (const [index,id] of laneIds.entries()) {
+      nodes.push(bus('lane-' + index,'sidechain-in',{sourceBusId:'lane:' + id,tap,inputLayout:'audioStereo'}));
+      if (join === 'shared') edges.push(edge('lane-' + index,'joined'));
+    }
+  }
   for (let i = 0; i < count; i++) {
-    const suffix = join === 'shared' ? '' : '-' + i, input = selected ? 'tap' + suffix : 'source';
+    const suffix = join === 'shared' ? '' : '-' + i, input = laneIds ? join === 'shared' ? 'joined' : 'lane-' + i : selected ? 'tap' + suffix : 'source';
     if (selected) nodes.push(bus(input,'sidechain-in',{sourceBusId:'voices:selected',tap,inputLayout:'audioStereo',
       voiceSelection:join === 'shared' ? selected : [selected[i]]}));
     nodes.push(bus('send' + suffix,'gain',{gain01:send01,gainMaximum01:.65}),bus('color' + suffix,'nonlinear-chain',parameters));
-    edges.push(edge(input,'send' + suffix),edge('send' + suffix,'color' + suffix),edge('color' + suffix,'return',1/count));
+    edges.push(edge(input,'send' + suffix),edge('send' + suffix,'color' + suffix),edge('color' + suffix,'return',laneIds ? 1 : 1/count));
   }
   return prepareEffectGraphRevision({ schema:'lemmings-effect-graph/v1',id:'color.' + recipe + '.' + join,revision,
     latencyPolicy:'align-declared', maximumLatencyFrames:128, maximumTailSeconds:1, nodes, edges }).definition;

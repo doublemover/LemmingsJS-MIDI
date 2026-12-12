@@ -23,6 +23,7 @@ import { createBentLadderScores } from './BentLadderScore.js';
 import { createPhysicalMusicStarter } from './PhysicalMusicStarter.js';
 import { createInstrumentNurseryScore } from './InstrumentNurseryScore.js';
 import { createDiggingOcarinaScores } from './DiggingOcarinaScore.js';
+import { createCrowdKilnScores } from './CrowdKilnScore.js';
 import { createGlacierChoirScores } from './GlacierChoirScore.js';
 import { createRescueOrchestraScores } from './RescueOrchestraScore.js';
 import { createSwitchyardScores } from './SwitchyardScore.js';
@@ -198,6 +199,7 @@ export async function createInstalledPerformanceSceneCatalog({ getCatalog = getN
         finally { funding.release(); }
       }
     };
+    if (descriptor.maximumVoices >= 4) await registerAuthoredScores(await createCrowdKilnScores({ sourceHash, descriptor }));
     await registerAuthoredScores([await createPhysicalMusicStarter({ sourceHash, reference })]);
     if (modal?.capabilities.worldSpatialControl && modal.capabilities.sharedAcousticZoneSends && quarryScores.length) await registerAuthoredScores(await createQuarryWorldScores({ sourceHash, descriptor: modal, scores: quarryScores, signal }));
     if (descriptor.maximumVoices >= 4) await registerAuthoredScores(await createThreeHandsScores({ sourceHash, descriptor, signal }));
