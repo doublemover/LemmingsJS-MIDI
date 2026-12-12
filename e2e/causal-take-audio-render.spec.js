@@ -4,7 +4,9 @@ import { fileURLToPath } from 'node:url';
 import { readFile } from 'node:fs/promises';
 import { buildBrowserRuntime } from '../scripts/BrowserRuntimeBuild.js';
 
-test.use({ permissions: [] });
+// Preserve DOM/network traces and failure screenshots. Continuous desktop
+// video encoding competes with the real-time capture clock on shared runners.
+test.use({ permissions: [], video: 'off', trace: { mode: 'retain-on-failure', screenshots: false, snapshots: true } });
 test.setTimeout(120000);
 test.beforeAll(async () => { await buildBrowserRuntime({ rootDir: fileURLToPath(new URL('../', import.meta.url)) }); });
 

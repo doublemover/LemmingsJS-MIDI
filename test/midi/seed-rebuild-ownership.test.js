@@ -26,7 +26,7 @@ const fixture = async () => {
     const encoded = canonicalDataText(input); return { value, inputBytes: encoded.bytes.length, nodes: encoded.nodes, retainedBytes: canonicalDataText(value).bytes.length * 4 };
   } });
   const source = (amplitude, change = {}) => {
-    const manifest = { schema: 'lemmings-causal-audio-render/v1', operation: 'sound-only-revoice', takeId: 'shared-take', takeRevision: 4, sourceCanonicalHash: 'a'.repeat(64),
+    const manifest = { schema: 'lemmings-causal-audio-render/v1', operation: 'sound-only-revoice', intentHash: '8'.repeat(64), sourceState: 'finalized', exactEndSourceFrame: 4000, takeId: 'shared-take', takeRevision: 4, sourceCanonicalHash: 'a'.repeat(64),
       frames: 4096, sampleRate: 48000, channels: 2, sampleFormat: 'ieee-float32-le', timelineZeroSourceFrame: 0, tap: 'source-dry', tail: { mode: 'exact-crop', truncated: false },
       definitionHash: (amplitude === 0.3 ? 'b' : 'c').repeat(64), engineRequirement: { engineId: 'worklet-sine', engineVersion: 1, artifactHash: 'd'.repeat(64), parameterSchemaHash: 'f'.repeat(64) }, ...change };
     const pcm = new Uint8Array(manifest.frames * 8), samples = new DataView(pcm.buffer);
@@ -65,7 +65,7 @@ describe('reviewed derived-branch ownership and real analysis closure', function
     try {
       const missingDigest = { ...f.replacement, artifact: { ...f.replacement.artifact, digest: async () => null } };
       expect((await planSoundSeedRebuild({ ...f, replacement: missingDigest })).blockers.some(entry => entry.reason.includes('verified digest'))).to.equal(true);
-      for (const change of [{ operation: 'reinterpretation' }, { channels: 1 }, { sampleFormat: 'pcm16' }, { takeRevision: 5 }, { frames: 2048 }, { sampleRate: 96000 }, { tap: 'audition-output' }]) {
+      for (const change of [{ intentHash: '7'.repeat(64) }, { sourceState: 'partial' }, { exactEndSourceFrame: 3000 }, { coverage: { status: 'known-covered', gaps: [{ firstFrame: 16, endFrame: 32 }] } }, { operation: 'reinterpretation' }, { channels: 1 }, { sampleFormat: 'pcm16' }, { takeRevision: 5 }, { frames: 2048 }, { sampleRate: 96000 }, { tap: 'audition-output' }]) {
         const plan = await planSoundSeedRebuild({ ...f, replacement: { ...f.replacement, manifest: { ...f.replacement.manifest, ...change } } }); expect(plan.state).to.equal('unavailable');
       }
       const partial = { ...f.seed, manifest: { ...f.seed.manifest, coverage: { status: 'partial', gaps: [{ firstFrame: 100, endFrame: 200 }] } } };

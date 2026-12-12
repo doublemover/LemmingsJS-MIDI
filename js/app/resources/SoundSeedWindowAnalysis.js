@@ -20,7 +20,7 @@ function sourceCoverage(origin, source, first, end) {
     }
     return { ...prior, status: gaps.length ? 'missing-source-region' : prior.status === 'missing-source-region' ? 'known-material' : prior.status, gaps, frameDomain: 'seed-local-output-frames', physicalEvidence: 'frozen-derived-material;original-coverage-retained' };
   }
-  if (origin.schema !== 'lemmings-master-pcm/v1') return { status: 'known-material', originalState: 'complete-rendered-range', gaps: [], frameDomain: 'seed-local-output-frames',
+  if (origin.schema !== 'lemmings-master-pcm/v1') return { status: 'known-material', originalState: origin.sourceState === 'partial' ? 'partial-take-covered-rendered-range' : 'complete-rendered-range', gaps: [], frameDomain: 'seed-local-output-frames',
     sourceTailTruncated: origin.tail?.truncated === true, physicalEvidence: 'new-render-from-covered-semantic-history;not-original-live-PCM' };
   if (!Array.isArray(origin.gaps) || origin.gaps.length > 256 || !integer(origin.sourceStartFrame, 0)) fail('The captured source omitted its bounded gap/frame inventory.');
   const gaps = [];
@@ -95,6 +95,10 @@ export async function analyzeSoundSeedWindow(input, { signal, current = () => tr
   const ancestry = [...inherited, { originKind: source.originKind, immutableSourceRef: source.immutableSourceRef, completeParentArtifactHash: source.sourceDigest,
     parentManifestHash, parentFrameDomain: source.originalFrameDomain, parentSampleRate: sampleRate, firstFrame, endFrame, parentTimelineOriginFrame: source.parentTimelineOriginFrame,
     sourceTap: source.sourceTap, takeId: origin.takeId ?? null, takeRevision: origin.takeRevision ?? null, sourceCanonicalHash: origin.sourceCanonicalHash ?? null, sourcePatchReceipt: origin.schema === 'lemmings-causal-audio-render/v1' ? { definitionHash: origin.definitionHash ?? null, engineRequirement: origin.engineRequirement ?? null } : null,
+    ...(origin.schema === 'lemmings-causal-audio-render/v1' ? {
+      sourceIntentHash: origin.intentHash ?? null, sourceState: origin.sourceState ?? null,
+      parentEndSourceFrame: origin.exactEndSourceFrame ?? null, parentTailTruncated: origin.tail?.truncated ?? null
+    } : {}),
     bakedEffects: origin.schema === 'lemmings-master-pcm/v1' ? 'all-original-master-effects-and-protection' : origin.effectGraph?.hash ?? origin.bakedEffects ?? 'none-declared',
     regeneration: 'requires-separately-retained-original-source;not-required-to-play-frozen-PCM' }];
   const manifest = freezeData({ schema: 'lemmings-sound-seed/v1', revision: SOUND_SEED_ANALYSIS_REVISION, frames, sampleRate, channels: 2, sampleFormat: 'ieee-float32-le', tap: 'frozen-source-region-with-explicit-fades',

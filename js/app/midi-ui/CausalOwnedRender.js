@@ -440,7 +440,7 @@ export async function renderCausalOwnedTake(input, { signal, yieldControl = () =
   }
   signal?.throwIfAborted(); effects?.assertHealthy();
   const common = { schema: 'lemmings-causal-audio-render/v1', mode: 'intent-render', operation: 'sound-only-revoice', takeId: plan.source.takeId,
-    takeRevision: plan.source.takeRevision, sourceCanonicalHash: plan.source.sourceCanonicalHash,
+    takeRevision: plan.source.takeRevision, sourceState: plan.source.sourceState, sourceCanonicalHash: plan.source.sourceCanonicalHash,
     causalOnsets: createCausalOnsetCoverage({ voices: plan.voices.values(), firstFrame, frames: outputFrames, sampleRate, takeId: plan.source.takeId,
       takeRevision: plan.source.takeRevision, sourceCanonicalHash: plan.source.sourceCanonicalHash, panicFrame: panicApplied ? panicFrame : null }),
     ...(plan.laneRoutingReceipt ? { sourceLaneRouting: plan.laneRoutingReceipt } : {}), sourceVersions: plan.source.sourceVersions, intentHash: plan.intentHash,
