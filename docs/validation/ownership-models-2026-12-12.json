@@ -162,6 +162,40 @@
         "stop": 1180,
         "dispose": 256
       }
+    },
+    {
+      "schema": "gesture-voice-model/v1",
+      "scope": "Production macro owner and native oscillator backend, controlled AudioContext with delayed and repeated terminal callbacks. Same public IDs across executions. No device, PCM or hardware claim.",
+      "replay": "node scripts/profile-gesture-voice-model.mjs --name=rook --out-dir=temp/<new-directory> --runs=256 --steps=96 --max-ms=120000",
+      "node": "v20.20.2",
+      "initialSeed": 1979,
+      "maximumSteps": 96,
+      "maximumMs": 120000,
+      "maximumHeapBytes": 268435456,
+      "sourceFiles": 680,
+      "sourceInventorySha256": "e3ecc89ef2947f49530fcb712b32c0fa0340c8fa582c679b1d53d6a36025b7a9",
+      "reportSha256": "3aad1808ff9b082e52986d8141e0ec5e971c8fb2ee9ffc7836ad473288f8bab3",
+      "status": "passed",
+      "cases": 256,
+      "complete": 256,
+      "transitions": 25285,
+      "observedHeapBytes": 122542992,
+      "elapsedMs": 4400.9366,
+      "commandCounts": {
+        "controller": 3302,
+        "start": 3278,
+        "disconnect": 3334,
+        "stop": 1548,
+        "callback": 2615,
+        "duplicate": 2840,
+        "replace": 3459,
+        "manual": 3331,
+        "cancel": 664,
+        "commit": 658,
+        "close": 256
+      },
+      "actualAttacks": 3278,
+      "committedGestures": 1425
     }
   ]
 }

@@ -19,7 +19,15 @@ export function createInstrumentMacroGestures({ getLane, getDocumentEpoch, commi
     if (disposed || entry.epoch !== getDocumentEpoch()) return false;
     try { const next = source(entry.laneId, entry.macroId); return next.identity === entry.identity && next.value === entry.baseline; } catch { return false; }
   };
-  const remove = entry => { if (active.get(entry.key) !== entry) return false; active.delete(entry.key); changed(); return true; };
+  const remove = entry => {
+    if (active.get(entry.key) !== entry) return false;
+    active.delete(entry.key);
+    const binding = bindings.get(entry.key);
+    if (binding?.handle === entry.handle) {
+      binding.handle = null; binding.pickedUp = false; binding.previous = null;
+    }
+    changed(); return true;
+  };
   const begin = (laneId, macroId, { momentary = false, origin = 'manual' } = {}) => {
     if (disposed || !['manual', 'controller', 'pressure'].includes(origin)) fail('Unavailable gesture source.');
     const selected = source(laneId, macroId), id = key(laneId, macroId), previous = active.get(id);
@@ -85,9 +93,24 @@ export function createInstrumentMacroGestures({ getLane, getDocumentEpoch, commi
       }
       return Object.freeze({ matched, application: 'declared-macro-rate', noteCreation: false });
     },
-    disconnect(endpointId, endpointEpoch) { for (const [id, binding] of bindings) if (binding.endpointId === endpointId && (endpointEpoch == null || binding.endpointEpoch === endpointEpoch)) {
-      if (binding.handle) { try { finish(binding.handle, { cancel: binding.type === 'pressure' }); } finally { bindings.delete(id); } } else bindings.delete(id);
-    } changed(); },
+    disconnect(endpointId, endpointEpoch) {
+      const pending = [], failures = [];
+      for (const [id, binding] of bindings) {
+        if (binding.endpointId !== endpointId || endpointEpoch != null && binding.endpointEpoch !== endpointEpoch) continue;
+        bindings.delete(id);
+        const entry = active.get(id);
+        if (entry && entry.handle === binding.handle) pending.push(entry);
+      }
+      for (const entry of pending) {
+        if (active.get(entry.key) !== entry) continue;
+        try {
+          if (valid(entry)) finish(entry.handle, { cancel: entry.origin === 'pressure' });
+          else remove(entry);
+        } catch (error) { failures.push(error); }
+      }
+      changed();
+      if (failures.length) throw new AggregateError(failures, 'Controller disconnected with failed macro commits.');
+    },
     commitAll() { const outcomes = []; for (const entry of [...active.values()]) outcomes.push(finish(entry.handle)); return Object.freeze(outcomes); },
     state(laneId, macroId) { const entry = active.get(key(laneId, macroId)), binding = bindings.get(key(laneId, macroId)); return Object.freeze({ preview01: entry?.value ?? null, requestedOnly: true, mode: (entry?.macro || getSupportedInstrumentDefinition(getLane(laneId)?.instrumentRef)?.macros?.find(macro => macro.id === macroId))?.mode === 'continuous' ? 'held-voices-and-next-onset' : 'next-causal-onset',
       pickup01: binding && !binding.pickedUp ? binding.previous : null, controllerBound: !!binding, gestureId: entry?.handle.gestureId ?? null }); },

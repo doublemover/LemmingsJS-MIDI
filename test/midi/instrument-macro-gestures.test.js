@@ -41,6 +41,39 @@ describe('bounded physical-onset macro gesture owner', () => {
     handle = start(); f.change({ instrumentRef: { ...f.lane().instrumentRef, definitionHash: 'new' } }); expect(() => f.owner.finish(handle)).to.throw('lease');
     expect(f.commits).to.have.length(0); f.owner.dispose();
   });
+  it('disconnects stale controllers without publishing a replacement gesture or losing a sibling', () => {
+    const f = fixture(), scope = {endpointId:'input',endpointEpoch:2}, lane=f.lane().id;
+    for (const [macro,controller] of [['a',74],['b',75]]) {
+      f.owner.bindController(lane,macro,{...scope,channel:1,controller});
+      for (const value of [64,100]) f.owner.observeController({type:'cc',controller,channel:1,value},scope);
+    }
+    const manual=f.owner.begin(lane,'a'); f.owner.set(manual,.25);
+    f.owner.disconnect('input',2); f.owner.disconnect('input',2);
+    expect(f.owner.diagnostics()).to.include({active:1,bindings:0});
+    expect(f.commits).to.have.length(1); expect(f.lane().instrumentControls.macros).to.deep.equal({b:100/127});
+    expect(f.owner.finish(manual).canonicalEdit).to.equal(true);
+    expect(f.lane().instrumentControls.macros).to.deep.equal({a:.25,b:100/127});
+    f.owner.dispose();
+  });
+  it('finishes disconnect cleanup after a failed publication and preserves a rebound endpoint', () => {
+    const f=fixture(), scope={endpointId:'input',endpointEpoch:3}, lane=f.lane().id, commits=[];
+    const owner=createInstrumentMacroGestures({getLane:f.lane,getDocumentEpoch:()=>1,commit(id,controls){
+      commits.push(controls);
+      if (commits.length===1) {
+        owner.bindController(lane,'a',{...scope,endpointEpoch:4,channel:1,controller:74});
+        throw new Error('refused');
+      }
+    }});
+    for (const [macro,controller] of [['a',74],['b',75]]) {
+      owner.bindController(lane,macro,{...scope,channel:1,controller});
+      for (const value of [64,100]) owner.observeController({type:'cc',controller,channel:1,value},scope);
+    }
+    expect(()=>owner.disconnect('input',3)).to.throw(AggregateError);
+    expect(owner.diagnostics()).to.include({active:0,bindings:1});
+    expect(commits).to.have.length(2);
+    owner.disconnect('input',3); expect(owner.state(lane,'a').controllerBound).to.equal(true);
+    owner.dispose(); f.owner.dispose();
+  });
   it('requires selected endpoint/epoch pickup and commits the exact final controller value once on disconnect', () => {
     const f = fixture(), scope = { endpointId: 'input', endpointEpoch: 2 }, laneId = f.lane().id;
     f.owner.bindController(laneId, 'a', { ...scope, channel: 1, controller: 74 });
