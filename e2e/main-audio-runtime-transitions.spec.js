@@ -250,3 +250,43 @@ test('built desktop audio settings preserve the authored project and reprepare t
   await page.locator('#procgenPanic').click();
   await testInfo.attach('built-main-audio-runtime-transition', { body: JSON.stringify({ viewport: page.viewportSize(), geometry, prior, stopped, resumed, scope: 'Actual built1920x1080workstation, native context replacement and physical backend admission; no acoustic receipt.' }, null, 2), contentType: 'application/json' });
 });
+
+test('the selected lane meter observes stereo post-fader levels and releases on panic @boundary', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 }); await page.goto('/README.md');
+  const result = await page.evaluate(async () => {
+    const { BrowserNotePreview } = await import('/js/app/midi-ui/browserNotePreview.js');
+    const { createResourceBudget } = await import('/js/app/resources/ResourceBudget.js');
+    const budget = createResourceBudget(), preview = new BrowserNotePreview({ resourceBudget: budget, performanceCoordinator: null });
+    const session = preview.createSession('signal-calibration');
+    session.configureLaneSources(['a', 'b']); await session.enable();
+    const ctx = preview.getAudioContext(), buses = preview._laneSourcesFor(session.getState().ownerId, ctx);
+    const source = ctx.createBufferSource(), buffer = ctx.createBuffer(2, 4096, ctx.sampleRate);
+    buffer.getChannelData(0).fill(0.5); buffer.getChannelData(1).fill(-0.5);
+    const post = ctx.createGain(); post.gain.value = 0.5; source.buffer = buffer; source.loop = true;
+    source.connect(post);
+    const unregister = buses.registerVoice({ laneId: 'a', pre: source, post });
+    source.start();
+    const measure = async (lane, level) => {
+      const deadline = performance.now() + 3000;
+      let reading;
+      do {
+        await new Promise(resolve => setTimeout(resolve, 40));
+        reading = session.readLaneMeter(lane);
+        if (reading && Math.abs(reading.rms - level) < 1e-6) return reading;
+      } while (performance.now() < deadline);
+      throw new Error('Unexpected post-fader level ' + JSON.stringify(reading));
+    };
+    const measured = await measure('a', 0.25);
+    post.gain.value = 0; const muted = await measure('a', 0);
+    post.gain.value = 2; const full = await measure('a', 1);
+    const unrelated = await measure('b', 0); const donors = buses.diagnostics().donors;
+    preview.panic(); const released = buses.diagnostics().donors;
+    unregister(); source.stop(); source.disconnect(); post.disconnect();
+    await session.dispose(); await preview.dispose();
+    return { measured, muted, full, unrelated, donors, released, bytes: budget.diagnostics().accountedBytes };
+  });
+  expect(result.measured).toMatchObject({ peak: 0.25, rms: 0.25, acousticReceipt: false });
+  expect(result.muted.peak).toBe(0); expect(result.full.fullScale).toBe(true); expect(result.unrelated.peak).toBe(0);
+  expect(result.donors.map(item => item.laneId)).toEqual(['b']);
+  expect(result.released).toEqual([]); expect(result.bytes).toBe(0);
+});

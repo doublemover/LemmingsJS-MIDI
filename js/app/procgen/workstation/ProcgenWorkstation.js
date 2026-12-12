@@ -2321,6 +2321,9 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
   };
   const handlers = {
     actorTimbreLockState, lockActorTimbre, clearActorTimbreLocks,
+    laneMeterAvailable: laneId => procgenLane(project.procgen.lanes, laneId)?.mode !== 'pattern' && physicalPlayback?.operationalState().audioEnabled === true,
+    readLaneMeter: laneId => physicalPlayback?.readLaneMeter(laneId),
+    closeLaneMeter: () => physicalPlayback?.closeLaneMeter(),
     laneDisplayState(laneIds) {
       laneDisplayEvidence.setLanes(laneIds);
       const operational = getOperationalSnapshot(), sourceKey = laneDisplaySource(), output = legacy.local.getOperationalState?.() || legacy.local.getState(), midi = ports.getOperationalState();

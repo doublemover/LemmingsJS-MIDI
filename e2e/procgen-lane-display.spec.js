@@ -32,6 +32,9 @@ test('desktop lane displays expose manual pages and complete text without changi
   for (const value of ['cause', 'parameter', 'output', 'identity']) { await page.getByLabel('Selected lane display page').selectOption(value); await expect(page.locator('.studio-lane-display').first()).toHaveAttribute('data-page', value); }
   await page.getByRole('button', { name: 'Read selected lane display', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Selected lane display details' }); await expect(dialog).toBeVisible(); await expect(dialog).toContainText('acoustic evidence unknown');
+  await dialog.getByRole('button', { name: 'Measure local lane signal', exact: true }).click();
+  await expect(dialog).toContainText('MIDI activity has no measured audio level');
+  await expect(dialog).not.toContainText('dBFS');
   const name = await page.evaluate(() => window.__PROCGEN_STUDIO__.getProject().procgen.lanes[0].name); await expect(dialog).toContainText(name);
   await expect(dialog.getByRole('button', { name: 'Panic', exact: true })).toBeVisible(); await page.getByRole('button', { name: 'Close lane display', exact: true }).click();
   expect(await ownerState(page)).toEqual(before);
@@ -87,4 +90,24 @@ test('live physical lane evidence joins real recorded MIDI IDs and leaves receiv
   await page.locator('summary[aria-label="View actions"]').click(); await page.getByLabel('Selected lane display page').selectOption('output');
   await page.getByRole('button', { name: 'Read selected lane display', exact: true }).click(); const dialog = page.getByRole('dialog', { name: 'Selected lane display details' });
   await expect(dialog).toContainText('receiver unknown'); await expect(dialog).toContainText('acoustic evidence unknown'); await expect(dialog).toContainText('Frozen intent pitch'); await expect(dialog).toContainText('execution'); await dialog.getByRole('button', { name: 'Panic', exact: true }).click();
+});
+
+test('selected physical lane meter is opt-in and releases observation when its dialog closes', { tag: '@boundary' }, async ({ page }) => {
+  await ready(page, 2, 'synth');
+  await page.locator('#procgenListen').click();
+  await expect.poll(() => page.evaluate(() => window.__PROCGEN_STUDIO__.getPlaybackState().enabled)).toBe(true);
+  await page.evaluate(() => window.__PROCGEN_STUDIO__.play());
+  await expect.poll(() => page.evaluate(() => window.__PROCGEN_STUDIO__.getPhysicalOutputDiagnostics()?.audioEnabled)).toBe(true);
+  await page.locator('summary[aria-label="View actions"]').click();
+  await page.getByRole('button', { name: 'Read selected lane display', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Selected lane display details' });
+  await expect(dialog).toContainText('Local signal meter off');
+  await dialog.getByRole('button', { name: 'Measure local lane signal', exact: true }).click();
+  await expect(dialog).toContainText('Local post-fader · peak');
+  await expect(dialog).toContainText('dBFS · RMS'); await expect(dialog.locator('meter')).toBeVisible();
+  await page.keyboard.press('Escape'); await expect(dialog).not.toBeVisible();
+  const closed = page.locator('.studio-lane-display-dialog');
+  await expect(closed.locator('meter')).toHaveJSProperty('hidden', true);
+  await expect(closed).toContainText('Local signal meter off');
+  await page.evaluate(() => window.__PROCGEN_STUDIO__.transport.pause());
 });

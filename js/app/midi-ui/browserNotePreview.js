@@ -3,6 +3,7 @@ import { normalizeAudioRuntimeConfig, audioRuntimeContextOptions, audioRuntimeSi
 import { createAudioRuntimeObservation } from './AudioRuntimeObservation.js';
 import { createAudioRuntimeTransition } from './AudioRuntimeTransition.js';
 import { createAudioOutputWatch } from './AudioOutputWatch.js';
+import { createLaneSignalMeter } from './LaneSignalMeter.js';
 import { createLiveLaneSourceBuses } from './LiveLaneSourceBuses.js';
 import { workloadVoiceCount, inspectVoiceInterval, inspectVoiceExtensions } from './AudioVoiceAdmission.js';
 import { nativeVoiceFinished, nativeRenderVoiceCount, releaseNativeVoice, destroyNativeVoice } from './NativeVoiceLifetime.js';
@@ -249,6 +250,13 @@ class BrowserNotePreview {
     }
     if (this._sessions.size >= MAX_AUDIO_SESSIONS) throw new RangeError('Local audio supports at most four owner sessions.');
     const id = label + '#' + (++this._sessionSequence);
+    let meter = null;
+    const closeMeter = () => {
+      if (!meter) return;
+      const receipt = meter.close();
+      if (receipt.outcome !== 'complete') throw new Error('Lane meter retirement is unresolved.');
+      meter = null;
+    };
     const session = { id, name: label, workloadClass, enabled: false, starting: false, disposed: false, generation: 0, pending: new Set(), listeners: new Set(), bodyListeners: new Set(), effectListeners: new Set(), onPlayback };
     const retirement = createProcgenRetirementScope();
     if (typeof onStateChange === 'function') session.listeners.add(onStateChange);
@@ -262,6 +270,7 @@ class BrowserNotePreview {
         message: session.disposed ? 'Local audio session is closed.' : session.enabled || session.starting ? state.message : 'Local audio session is off.' };
     };
     session.report = () => { this._syncPerformanceRoles(); for (const listener of session.listeners) { try { listener(getState()); } catch { /* Session observers do not own audio. */ } } this._reportCaptureProvenance(); };
+    session.closeMeter = closeMeter;
     session.cancel = () => {
       session.audioOperation?.controller.abort(new Error('The audio owner stopped during continuation transfer.'));
       session.generation++; session.enabled = false; session.starting = false;
@@ -277,6 +286,7 @@ class BrowserNotePreview {
         { name: 'session-admission', run: () => session.cancel() },
         { name: 'owned-voices', run: () => this._clearVoices(null, id) },
         { name: 'owner-effects', run: () => this._retireOwnerEffects(id) },
+        { name: 'lane-meter', run: closeMeter },
         { name: 'lane-sources', run: () => this._retireLaneSources(id) },
         { name: 'mix-state', run: () => { if (!this._hasEnabledOwners()) return this.stop(); session.report(); } }
       ]); } finally { session.stopping = false; }
@@ -438,10 +448,21 @@ class BrowserNotePreview {
         catch (error) { const receipt = source.dispose(); await receipt.completion; if (receipt.outcome !== 'complete') error.retirement = receipt; throw error; }
       },
       prepareLiveInputPitchShift: options => session.api.prepareBufferedWarpVoice({ ...options, sourceMode: 'live-input' }),
+      closeLaneMeter: closeMeter,
+      readLaneMeter: laneId => {
+        if (meter && meter.laneId !== laneId) closeMeter();
+        if (session.disposed || !this._ownerReady(id) || !session.laneSourceIds?.includes(laneId)) { closeMeter(); return null; }
+        try {
+          meter ||= createLaneSignalMeter({ context: this._context, resources: this._audioResources, owner: id,
+            generation: session.generation, laneId, buses: this._laneSourcesFor(id, this._context) });
+          return meter.read();
+        } catch (error) { closeMeter(); throw error; }
+      },
       configureLaneSources: laneIds => {
         if (!Array.isArray(laneIds) || laneIds.length > 1024 || laneIds.some(value => typeof value !== 'string' || !value || value.length > 160) || new Set(laneIds).size !== laneIds.length) throw new TypeError('Invalid lane source declaration.');
         if (session.disposed) throw new Error('The lane source session has retired.');
         if (this._laneSourceBuses.has(id)) this._laneSourcesFor(id, this._context).declare(laneIds);
+        if (meter && !laneIds.includes(meter.laneId)) closeMeter();
         session.laneSourceIds = laneIds.slice();
       },
       prepareAcousticMap: async (definition, options = {}) => {
@@ -994,6 +1015,7 @@ class BrowserNotePreview {
       ...[...this._pcmCaptureTaps].map((tap, index) => ({ name: 'pcm-capture-' + index, run: () => tap.onRetire(this._disposed ? 'owner-retired' : 'panic') })),
       { name: 'cue-mute', run: () => this._cueRouting?.stop() },
       ...sessions.map(session => ({ name: `session-${session.name}`, run: session.cancel })),
+      ...sessions.map(session => ({ name: `meter-${session.name}`, run: session.closeMeter })),
       { name: 'mute-mix', run: () => this._setMixEnabled(false) },
       ...pending.map((cancel, index) => ({ name: `pending-enable-${index}`, run: cancel })),
       { name: 'voices', run: () => this._clearVoices() },

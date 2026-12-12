@@ -319,7 +319,44 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
   const displayPageLabel = node('label', 'Lane display page'); displayPageLabel.append(displayPage); fullscreenMenu.append(displayPageLabel, expandDisplay);
   const laneDisplayDialog = node('dialog', null, 'studio-dialog studio-lane-display-dialog'); laneDisplayDialog.setAttribute('aria-label', 'Selected lane display details');
   const laneDisplayDetails = node('pre');
-  laneDisplayDialog.append(node('h2', 'Lane display evidence'), laneDisplayDetails, button('Close lane display', () => laneDisplayDialog.close())); presentationRoot.append(laneDisplayDialog);
+  const signalReadout = node('p', 'Local signal meter off'), signalBar = document.createElement('meter');
+  signalBar.min = 0; signalBar.max = 1; signalBar.hidden = true; signalBar.setAttribute('aria-label', 'Local post-fader sample peak');
+  let observedLane = null, observedTime = null, changedAt = 0;
+  const releaseMeter = (message = 'Local signal meter off') => {
+    observedLane = observedTime = null; signalBar.hidden = true; signalBar.value = 0;
+    meterToggle.textContent = 'Measure local lane signal'; signalReadout.textContent = message;
+    handlers.closeLaneMeter?.();
+  };
+  const meterSurface = displayScheduler.register({ id: 'selected-lane-signal', element: laneDisplayDialog, intervalMs: 100, write() {
+    if (!observedLane) return;
+    if (!laneDisplayDialog.open || document.hidden || state.laneId !== observedLane || !laneDisplays.has(observedLane)) { releaseMeter(); return; }
+    try {
+      const reading = handlers.readLaneMeter?.(observedLane);
+      const now = window.performance.now();
+      if (reading && reading.audioTime !== observedTime) { observedTime = reading.audioTime; changedAt = now; }
+      if (now - changedAt > (reading ? 500 : 2000)) { releaseMeter('No current local signal observation. MIDI activity has no measured audio level.'); return; }
+      if (reading) {
+        const level = value => value > 0 ? (20 * Math.log10(value)).toFixed(1) + ' dBFS' : '−∞ dBFS';
+        signalBar.hidden = false; signalBar.value = Math.min(1, reading.peak);
+        signalReadout.textContent = 'Local post-fader · peak ' + level(reading.peak) + ' · RMS ' + level(reading.rms) +
+          ' · 0.5 s hold ' + level(reading.heldPeak) + (reading.heldPeak >= 1 ? ' · reached full scale' : '') +
+          ' · stereo, ' + reading.windowFrames + ' frames before owner effects';
+      }
+      meterSurface.invalidate();
+    } catch (error) { releaseMeter('Local meter unavailable. ' + error.message); }
+  } });
+  const meterToggle = button('Measure local lane signal', () => {
+    if (observedLane) { releaseMeter(); return; }
+    if (!laneDisplayDialog.open || document.hidden || !laneDisplays.has(state.laneId)) return;
+    if (!handlers.laneMeterAvailable?.(state.laneId)) { releaseMeter('No current local signal observation. MIDI activity has no measured audio level.'); return; }
+    observedLane = state.laneId; changedAt = window.performance.now();
+    meterToggle.textContent = 'Stop local lane meter'; signalReadout.textContent = 'Waiting for the local post-fader signal…';
+    meterSurface.invalidate();
+  });
+  on(laneDisplayDialog, 'close', () => releaseMeter());
+  on(document, 'visibilitychange', () => { if (document.hidden && observedLane) releaseMeter(); });
+  laneDisplayDialog.append(node('h2', 'Lane display evidence'), meterToggle, signalBar, signalReadout, laneDisplayDetails,
+    button('Close lane display', () => { releaseMeter(); laneDisplayDialog.close(); })); presentationRoot.append(laneDisplayDialog);
   const causalView = createCausalVisualView({ document, stage, actions: fullscreenMenu, parent: presentationRoot, resourceBudget, getDocumentIdentity,
     read: readLaneDisplayValues, invalidate: () => laneMixSurface.invalidate() });
   const acousticOverlay = createAcousticFieldOverlay({ document, window, stage, actions: fullscreenMenu, resourceBudget, displayScheduler, getMap: () => handlers.acousticOverlayMap?.() || null, getState: () => handlers.acousticFieldState?.() || null });
@@ -1343,6 +1380,7 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
     for (const [id, control] of laneMixControls) if (!visibleIds.has(id)) { retainLaneDraft('level', id, control, documentIdentity); control.dispose(); laneMixControls.delete(id); }
     for (const [id, control] of lanePanControls) if (!visibleIds.has(id)) { retainLaneDraft('pan', id, control, documentIdentity); control.dispose(); lanePanControls.delete(id); }
     for (const [key, retained] of retainedLaneDrafts) if (!procgenLane(getProject().procgen.lanes, retained.laneId)) retainedLaneDrafts.delete(key);
+    if (observedLane && (!visibleIds.has(observedLane) || state.laneId !== observedLane)) releaseMeter();
     for (const [id, display] of laneDisplays) if (!visibleIds.has(id)) { display.dispose(); laneDisplays.delete(id); }
     paintLaneDisplays();
   }
@@ -1773,6 +1811,7 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
         { name: 'lane-navigator', run: () => laneNavigator.dispose() },
         { name: 'lane-organization', run: () => { laneGroups.dispose(); navigationMetadata.dispose(); } },
         { name: 'lane-mix-controls', run: () => { for (const control of [...laneMixControls.values(), ...lanePanControls.values()]) control.dispose(); laneMixControls.clear(); lanePanControls.clear(); retainedLaneDrafts.clear(); } },
+        { name: 'lane-meter', run: () => { meterSurface.dispose(); releaseMeter(); } },
         { name: 'lane-displays', run: () => { for (const display of laneDisplays.values()) display.dispose(); laneDisplays.clear(); laneDisplayPages.clear(); laneDisplayDialog.close(); laneDisplayDialog.remove(); } },
         { name: 'physical-context-help', run: () => physicalHelp?.dispose() },
         { name: 'world-acoustic-overlay', run: () => acousticOverlay.dispose() },

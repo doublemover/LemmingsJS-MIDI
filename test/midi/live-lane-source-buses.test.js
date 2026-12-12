@@ -57,3 +57,34 @@ describe('live lane source routing (API ownership and production kernel)', () =>
     expect(left.some(sample => sample !== 0)).to.equal(true);
   });
 });
+
+describe('local post-fader signal observation', () => {
+  it('measures each stereo sample, releases peak hold on audio time and rejects stale or nonfinite data', async () => {
+    const { measureLaneSignal } = await import('../../js/app/midi-ui/LaneSignalMeter.js');
+    const unity = measureLaneSignal([1, -1], [-1, 1], 1);
+    expect(unity).to.include({ peak: 1, rms: 1, heldPeak: 1, fullScale: true, acousticReceipt: false });
+    const half = measureLaneSignal([0.5, 0.5], [0, 0], 1.3, unity);
+    expect(half).to.include({ peak: 0.5, heldPeak: 1, fullScale: false });
+    expect(half.rms).to.be.closeTo(Math.sqrt(1 / 8), 1e-12);
+    expect(measureLaneSignal([0], [0], 1.5, half)).to.include({ peak: 0, rms: 0, heldPeak: 0 });
+    expect(measureLaneSignal([0], [0], 0, half).heldPeak).to.equal(0);
+    expect(measureLaneSignal([0], [Infinity], 2)).to.equal(null);
+  });
+  it('borrows one lane, waits for real samples and detaches on removal without dropping a shared donor', async () => {
+    const { createLaneSignalMeter } = await import('../../js/app/midi-ui/LaneSignalMeter.js');
+    const f = fixture(); f.buses.declare(['a', 'b']);
+    const direct = f.pin('a'), leases = f.resources.diagnostics().reservations;
+    f.context.createChannelSplitter = audioNode; let channel = 0;
+    f.context.createAnalyser = () => { const level = channel++ % 2 ? -0.25 : 0.25;
+      return { ...audioNode(), getFloatTimeDomainData(values) { values.fill(level); } }; };
+    const open = () => createLaneSignalMeter({ ...f, owner: 'physical', generation: 7, laneId: 'a' });
+    const first = open(); expect(first.read()).to.equal(null);
+    await new Promise(resolve => setImmediate(resolve));
+    f.context.currentTime = 0.1; expect(first.read()).to.include({ peak: 0.25, rms: 0.25 });
+    first.close(); first.close(); expect(direct.isActive()).to.equal(true);
+    expect(f.resources.diagnostics().reservations).to.equal(leases);
+    const second = open(); f.buses.declare(['b']); expect(() => second.read()).to.throw('retired');
+    expect(second.close().outcome).to.equal('complete'); direct.release();
+    await f.buses.dispose().completion; expect(f.resources.diagnostics().reservations).to.equal(0);
+  });
+});

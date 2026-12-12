@@ -2354,6 +2354,7 @@
         "js/app/midi-ui/EffectSourceBindings.js",
         "js/app/midi-ui/ForegroundAuditionOwner.js",
         "js/app/midi-ui/InstrumentExecutionLifecycle.js",
+        "js/app/midi-ui/LaneSignalMeter.js",
         "js/app/midi-ui/LiveInputWarpOwner.js",
         "js/app/midi-ui/LiveLaneSourceBuses.js",
         "js/app/midi-ui/LocalDrumArticulation.js",
@@ -2978,8 +2979,8 @@
         "js/util/Range.js",
         "js/util/performanceInstrumentation.js"
       ],
-      "fileCount": 692,
-      "sha256": "2d98dc08c45cccb9ee5d85dd707e50e2199f7c4158aec9a3bad97cdc9ef56376",
+      "fileCount": 693,
+      "sha256": "68fcc52580e9671b281e13f1bd23bdf1040e16d93ed597df099e12782ddf4cf7",
       "inventoryScope": "first-party-artifact"
     }
   ]
