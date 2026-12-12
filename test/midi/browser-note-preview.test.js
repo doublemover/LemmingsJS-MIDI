@@ -524,6 +524,28 @@ describe('BrowserNotePreview', function() {
     pitch: { cents: 6000.001, referenceHz: 440 }, velocity01: 0.7501, expression: {},
     sourceEventIds: ['physical:1'], onsetId: 'onset:' + voiceId, actorId: 'actor:' + voiceId });
 
+  it('cancels an already scheduled future release without shortening another execution or extending a tail', async () => {
+    const { preview, context } = setup({ maxVoices: 8 }), session = preview.createSession('scheduled-terminal');
+    const backend = session.createInstrumentBackend({ gateMode: 'owned' });
+    await backend.prepare(nativePatch()); await session.enable(); context.currentTime = 0;
+    try {
+      for (const epoch of ['current', 'other']) {
+        expect(backend.renewExecutionLease(1, epoch, 480000).status).to.equal('accepted');
+        expect(backend.begin(nativeIntent('same'), 0, epoch).status).to.equal('accepted');
+        expect(backend.end('same', { seconds: 0.04 }, 96000, epoch).status).to.equal('accepted');
+      }
+      const [first, other] = [...preview._voices];
+      expect(first.releaseAt).to.equal(2); context.currentTime = 0.5;
+      expect(backend.renderDiagnostics().activeVoices).to.equal(2);
+      expect(backend.cancelGenerationWithReceipt(1, 'current').count).to.equal(1);
+      expect(first.releaseAt).to.equal(0.5); expect(first.end).to.be.closeTo(0.54, 1e-9);
+      expect(first.terminationCause).to.equal('generation-cancel');
+      expect(backend.renderDiagnostics().activeVoices).to.equal(1);
+      expect(other.releaseAt).to.equal(2);
+      context.currentTime = 0.51; backend.cancelGenerationWithReceipt(1, 'current');
+      expect(first.end).to.be.closeTo(0.54, 1e-9); expect(other.releaseAt).to.equal(2);
+    } finally { await preview.dispose(); }
+  });
   it('moves a queued native release earlier without restarting its onset and ignores later repeats', async () => {
     const { preview, context } = setup({ maxVoices: 8 }), session = preview.createSession('early-end'), backend = session.createInstrumentBackend();
     await backend.prepare(nativePatch()); await session.enable(); context.currentTime = 0;

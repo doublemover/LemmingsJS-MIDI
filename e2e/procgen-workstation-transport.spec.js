@@ -83,10 +83,19 @@ test('sustained synth gate and queued phrase survive a paused checkpoint without
   if (!restored.enabled) await page.locator('#procgenListen').click();
   await expect.poll(() => page.evaluate(() => window.__PROCGEN_STUDIO__.getPlaybackState().enabled)).toBe(true);
   await page.evaluate(() => window.__PROCGEN_STUDIO__.play());
-  await expect.poll(() => page.evaluate(() => window.__PROCGEN_STUDIO__.getPlaybackState().audio.activeVoices)).toBe(1);
-  await page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.transport({ bpm: 180, baseBpm: 180 }));
-  const tempo = await page.evaluate(() => ({ voices: window.__PROCGEN_STUDIO__.engine.snapshot().active, audio: window.__PROCGEN_STUDIO__.getPlaybackState().audio }));
-  expect(tempo.voices).toHaveLength(1); expect(new Set(tempo.voices.map(voice => voice.voiceId)).size).toBe(1);
+  const tempoHandle = await page.waitForFunction(() => {
+    const studio = window.__PROCGEN_STUDIO__, resumed = studio.engine.snapshot().active;
+    if (studio.getPlaybackState().audio.activeVoices !== 1 || resumed.length !== 1) return false;
+    const before = { beat: studio.transport.getState().beat, endBeat: resumed[0].endBeat, slot: resumed[0].meta.slot };
+    studio.handlers.transport({ bpm: 180, baseBpm: 180 });
+    return { before, after: { transport: studio.transport.getState(), admissions: studio.engine.getAdmissions().history.slice(-4), message: studio.getPlaybackState().message }, resumedId: resumed[0].receipt.voiceId, savedId: window.heldSession.patterns.active[0].receipt.voiceId,
+      voices: studio.engine.snapshot().active, audio: studio.getPlaybackState().audio };
+  }, null, { timeout: 15000 });
+  const tempo = await tempoHandle.jsonValue(); await tempoHandle.dispose();
+  await test.info().attach('tempo-resume', { body: JSON.stringify(tempo), contentType: 'application/json' });
+  expect(tempo.voices).toHaveLength(1);
+  expect(tempo.savedId).toBeTruthy(); expect(tempo.resumedId).toBe(tempo.savedId);
+  expect(tempo.voices[0].receipt.voiceId).toBe(tempo.savedId);
   // Native source ownership also includes retiring release tails.
   expect(tempo.audio.activeVoices).toBeGreaterThanOrEqual(1); expect(tempo.audio.voiceSteals).toBe(0); expect(tempo.audio.voiceDrops).toBe(0);
   await page.locator('#procgenPanic').click();

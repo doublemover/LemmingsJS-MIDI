@@ -3,7 +3,7 @@ export function installProcgenSoakProbe({ scope = globalThis, capacity = 4096, n
   const studio = scope.__PROCGEN_STUDIO__, lanes = scope.__PROCGEN_LANES__, world = lanes?.world, renderer = lanes?.renderer;
   if (!world?.workstationEnabled || typeof world.step !== 'function' || typeof renderer?.render !== 'function' || typeof studio?.play !== 'function') throw new Error('The actual ProcGen workstation adapter is unavailable.');
   const generation = world.generation, step = world.step, render = renderer.render, streams = {};
-  for (const kind of ['step', 'render', 'raf', 'longTask']) streams[kind] = { values: new Float64Array(capacity), count: 0, sum: 0, maximum: 0 };
+  for (const kind of ['step', 'render', 'changedRender', 'raf', 'longTask', 'edit', 'recovery', 'encode', 'commit', 'scheduler']) streams[kind] = { values: new Float64Array(capacity), count: 0, sum: 0, maximum: 0 };
   let closed = false, completedTicks = 0, failedSteps = 0, frame = null, previousFrame = null, observer = null, baseline = null;
   const check = () => {
     if (closed || scope.__PROCGEN_STUDIO__ !== studio || scope.__PROCGEN_LANES__ !== lanes || lanes.world !== world || world.generation !== generation || !Number.isSafeInteger(world.tickIndex) || world.tickIndex < baseline.tick)
@@ -21,7 +21,12 @@ export function installProcgenSoakProbe({ scope = globalThis, capacity = 4096, n
     catch (error) { failedSteps++; throw error; }
     finally { add('step', now() - before); }
   };
-  const measuredRender = function(...args) { if (closed) return render.apply(this, args); const before = now(); try { return render.apply(this, args); } finally { add('render', now() - before); } };
+  const measuredRender = function(...args) {
+    if (closed) return render.apply(this, args);
+    const before = now(); let presented = false;
+    try { const result = render.apply(this, args); presented = result === true; return result; }
+    finally { const elapsed = now() - before; add('render', elapsed); if (presented) add('changedRender', elapsed); }
+  };
   const observeFrame = stamp => { if (closed) return; if (previousFrame !== null) add('raf', stamp - previousFrame); previousFrame = stamp; frame = scope.requestAnimationFrame(observeFrame); };
   world.step = measuredStep; renderer.render = measuredRender;
   try {
@@ -38,10 +43,32 @@ export function installProcgenSoakProbe({ scope = globalThis, capacity = 4096, n
   };
   const dispose = () => { if (closed) return; closed = true; if (world.step === measuredStep) world.step = step; if (renderer.render === measuredRender) renderer.render = render;
     if (frame !== null) scope.cancelAnimationFrame(frame); observer?.disconnect(); };
-  return Object.freeze({ sample() { check(); return { ...snapshot(), completedTicks, failedSteps, observedStepCalls: streams.step.count, renderCalls: streams.render.count, rafIntervals: streams.raf.count, longTasks: streams.longTask.count }; },
+  const measureRecovery = async () => {
+    check();
+    const before = studio.getRecoveryState(), start = now();
+    const accepted = await studio.recover();
+    check();
+    const after = studio.getRecoveryState(), elapsed = now() - start;
+    add('recovery', elapsed);
+    const observed = { accepted, elapsed, state: after.state, durableTick: after.durableTick ?? null };
+    for (const [field, name] of [['encodeMs', 'encode'], ['commitMs', 'commit']]) {
+      const value = after.storage?.[field], previous = before.storage?.[field];
+      if (Number.isFinite(value) && Number.isFinite(previous) && value >= previous) {
+        observed[field] = value - previous; add(name, observed[field]);
+      }
+    }
+    return observed;
+  };
+  const measureEdit = action => {
+    check(); const start = now(); const result = studio.dispatch(action); add('edit', now() - start); return result;
+  };
+  const observeDeadline = deadline => { check(); add('scheduler', Math.max(0, now() - deadline)); };
+  return Object.freeze({ measureRecovery, measureEdit, observeDeadline, sample() { check(); return { ...snapshot(), completedTicks, failedSteps, observedStepCalls: streams.step.count, renderCalls: streams.render.count, rafIntervals: streams.raf.count, longTasks: streams.longTask.count }; },
     resetWindow() { check(); baseline = snapshot(); completedTicks = failedSteps = 0; previousFrame = null; for (const stream of Object.values(streams)) { stream.values.fill(0); stream.count = stream.sum = stream.maximum = 0; } },
     report() { check(); const end = snapshot(); return { schema: 'procgen-completed-work-probe/v1', capacity, baseline, end, completedTicks, failedSteps,
       worldTickDelta: end.tick - baseline.tick, observedStepCalls: streams.step.count, clock: 'browser-performance-now',
-      stepMs: distribution(streams.step), renderMs: distribution(streams.render), rafIntervalMs: distribution(streams.raf), longTaskMs: distribution(streams.longTask),
+      stepMs: distribution(streams.step), renderMs: distribution(streams.render), changedRenderMs: distribution(streams.changedRender),
+      editMs: distribution(streams.edit), recoveryMs: distribution(streams.recovery), encodeMs: distribution(streams.encode),
+      commitMs: distribution(streams.commit), schedulerLatenessMs: distribution(streams.scheduler), rafIntervalMs: distribution(streams.raf), longTaskMs: distribution(streams.longTask),
       scope: 'actual-completed-world-step-and-all-render-call-durations;RAF-gaps-are-observed;percentiles-use-explicit-bounded-window;no-input-or-audio-latency-claim' }; }, dispose });
 }

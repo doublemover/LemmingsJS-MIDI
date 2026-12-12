@@ -362,7 +362,8 @@ const createNativeOscillatorBackend = (preview, owner = null, { gateMode = 'boun
       const beforeOnset = voice.start > (context?.currentTime ?? 0);
       try {
         const result = beforeOnset ? preview._destroyVoice(voice, 'generation-cancel-before-onset') :
-          !voice.released ? preview._release(voice, context?.currentTime || 0, true, 'generation-cancel') : null;
+          !voice.released || voice.releaseAt > (context?.currentTime ?? 0) ?
+            preview._release(voice, context?.currentTime ?? 0, true, 'generation-cancel') : null;
         const outcome = Object.freeze({ status: result?.outcome === 'partial' ? 'rejected' : 'accepted', stage: 'scheduled-cancellation-requested',
           voiceId: voice.playback.voiceId, generation, executionEpoch, frontierFrame, beforeOnset,
           appliedFrame: null, renderedStatus: 'unknown', acousticReceipt: false });
@@ -380,7 +381,7 @@ const createNativeOscillatorBackend = (preview, owner = null, { gateMode = 'boun
   const cancelGeneration = (generation, executionEpoch = 'live') => cancelGenerationWithReceipt(generation, executionEpoch).count;
   const renderDiagnostics = ({ includeVoices = false, includeTraces = false } = {}) => {
     const now = preview._context?.currentTime ?? 0;
-    return Object.freeze({ publication: publication?.diagnostics() || null, engineId, activeVoices: [...voices.values()].filter(voice => !voice.released && voice.end > now).length,
+    return Object.freeze({ publication: publication?.diagnostics() || null, engineId, activeVoices: [...voices.values()].filter(voice => voice.releaseAt > now && voice.end > now).length,
       deliveryErrors, sharedActiveVoices: preview._voices.size, capabilities, gateMode, smoothingSeconds,
       patchId: prepared?.patch.id ?? null, patchRevision: prepared?.patch.revision ?? null,
       readiness: disposed ? 'disposed' : !prepared ? 'patch-unprepared' : !preview._ownerReady(owner) ? 'audio-not-ready' : 'ready',

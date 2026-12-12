@@ -101,6 +101,25 @@ describe('actual workstation completed-work soak ownership', () => {
     expect(f.world.step).to.equal(originalStep); expect(f.renderer.render).to.equal(originalRender); expect(f.frames.size).to.equal(0); expect(f.disconnected).to.equal(1);
     probe.dispose(); expect(f.disconnected).to.equal(1); expect(() => probe.sample()).to.throw('ownership');
   });
+  it('separates actual presentations from all render calls and accounts for measured recovery phases', async () => {
+    const f = probeFixture(), studio = f.scope.__PROCGEN_STUDIO__;
+    let stored = false, changed = false;
+    f.renderer.render = () => { changed = !changed; return changed; };
+    studio.getRecoveryState = () => ({ state: stored ? 'saved' : 'pending', durableTick: stored ? 1 : null,
+      storage: { encodeMs: stored ? 7 : 3, commitMs: stored ? 125 : 10 } });
+    studio.recover = async () => { stored = true; return true; };
+    studio.dispatch = () => true;
+    const probe = installProcgenSoakProbe({ scope: f.scope, capacity: 16 });
+    try {
+      for (let i = 0; i < 64; i++) { f.world.step(); f.renderer.render(); probe.observeDeadline(0); }
+      probe.measureEdit({ type: 'gain' }); await probe.measureRecovery();
+      const report = probe.report();
+      expect(report.changedRenderMs).to.include({ samples: 32, retainedSamples: 16 }); expect(report.renderMs.samples).to.equal(64);
+      expect(report.encodeMs.maximum).to.equal(4); expect(report.commitMs.maximum).to.equal(115);
+      expect(report.schedulerLatenessMs).to.include({ maximum: 128, overwritten: 48 });
+      probe.resetWindow(); expect(probe.report().commitMs.samples).to.equal(0);
+    } finally { probe.dispose(); }
+  });
   it('refuses a retired classic adapter, stale generations and replaced workstation owners', () => {
     expect(() => installProcgenSoakProbe({ scope: { __E2E__: { getState: () => ({ game: {} }) } } })).to.throw('actual ProcGen');
     const f = probeFixture(), probe = installProcgenSoakProbe({ scope: f.scope, capacity: 16 });
