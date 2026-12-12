@@ -1,3 +1,4 @@
+import { desktopLaneAudit } from './helpers/desktopLaneAudit.js';
 import { useWorkstationControl } from './helpers/workstationChrome.js';
 import { inspectLane } from './helpers/workstationDock.js';
 import { expect, test } from '@playwright/test';
@@ -115,4 +116,48 @@ test('selected physical lane meter is opt-in and releases observation when its d
   await expect(closed.locator('meter')).toHaveJSProperty('hidden', true);
   await expect(closed).toContainText('Local signal meter off');
   await page.evaluate(() => window.__PROCGEN_STUDIO__.transport.pause());
+});
+
+test('desktop lane audit distinguishes selected, muted, solo and queued states and catches four visual regressions @boundary',async({page},testInfo)=>{
+  await ready(page,8);
+  await page.evaluate(()=>{
+    const studio=window.__PROCGEN_STUDIO__,lanes=studio.getProject().procgen.lanes;
+    studio.dispatch({type:'procgen/lane',laneId:lanes[0].id,patch:{mode:'pattern',patternPurpose:'Desktop state probe',name:'Pulse',mute:true}});
+    studio.dispatch({type:'procgen/lane',laneId:lanes[1].id,patch:{name:'Lead',solo:true}});
+    studio.dispatch({type:'procgen/launch',laneId:lanes[0].id,slot:2});
+  });
+  const row=page.locator('.studio-lane-header').first(),mute=row.getByRole('button',{name:'Mute Pulse',exact:true});
+  await expect(mute).toHaveAttribute('aria-pressed','true');
+  await expect(page.getByRole('button',{name:'Solo Lead',exact:true})).toHaveAttribute('aria-pressed','true');
+  await expect(row.getByRole('button',{name:/Phrase 3 on Pulse, queued/})).toHaveClass(/queued/);
+  await row.locator('.studio-lane-title').focus();await page.keyboard.press('Tab');
+  await expect(row.locator('[data-lane-control=solo]')).toBeFocused();
+  const report=await page.evaluate(desktopLaneAudit);
+  await testInfo.attach('desktop-lane-audit',{body:JSON.stringify(report),contentType:'application/json'});
+  expect(report).toMatchObject({issues:[],viewport:[1920,1080],audio:false,midi:{requests:0,sent:0}});
+  // Mixed pattern rows need the taller grid. Check every mounted lane.
+  expect(report.rows).toBeGreaterThanOrEqual(2);
+  expect(report.targets).toBe(report.rows*3+4);
+  await expect(page.locator('.studio-lane-title').nth(1)).toHaveAccessibleName('Lane 2: Lead');
+  await expect(page.locator('.studio-lane-title').nth(1)).toHaveText('2 · Lead');
+  for(const mode of ['none','grayscale(1)']){
+    const filter=await page.addStyleTag({content:'.studio-lane-headers {filter:'+mode+'}'});
+    await testInfo.attach('lane-states-'+mode,{body:await page.screenshot(),contentType:'image/png'});
+    await filter.evaluate(node=>node.remove());
+  }
+  for(const [reason,rule] of [
+    ['focus','.studio-lane-header :focus-visible {outline:none!important}'],
+    ['overlap','.studio-lane-header:first-child [data-lane-control=mute] {transform:translateX(-23px)}'],
+    ['overflow','.studio-lane-header:first-child .studio-lane-title {transform:translateX(-2000px)}']
+  ]){
+    const style=await page.addStyleTag({content:rule});
+    try{expect((await page.evaluate(desktopLaneAudit)).issues).toContain(reason);}
+    finally{await style.evaluate(node=>node.remove());}
+  }
+  await row.evaluate(element=>{const meter=document.createElement('meter');meter.value=0.8;meter.id='meter-negative-control';meter.style.cssText='display:block;position:absolute;top:1px;left:1px';element.append(meter);});
+  expect((await page.evaluate(desktopLaneAudit)).issues).toContain('fake-meter');
+  await page.locator('#meter-negative-control').evaluate(node=>node.remove());
+  await page.keyboard.press('Tab');await expect(mute).toBeFocused();
+  await page.keyboard.press('Space');await expect(mute).toHaveAttribute('aria-pressed','false');
+  expect(await page.evaluate(()=>window.__WEBMIDI_STUB__.metrics().sent)).toBe(0);
 });

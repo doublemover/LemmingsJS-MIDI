@@ -1523,6 +1523,19 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
     if (retainedLaneDrafts.size >= 16) { retainedLaneDrafts.delete(retainedLaneDrafts.keys().next().value); setStatus('An older offscreen parameter draft was discarded.'); }
     retainedLaneDrafts.set(key, { laneId, documentIdentity, snapshot });
   };
+  function describeLaneSwitch(control, lane, key) {
+    const label = key === 'mute' ? 'Mute' : 'Solo';
+    control.setAttribute('aria-label', label + ' ' + lane.name);
+    control.setAttribute('aria-pressed', String(lane[key]));
+    control.title = key + ' ' + lane.name;
+  }
+  function describePhrase(control, lane, slot) {
+    const active = slot === lane.activeSlot, queued = slot === lane.queuedSlot;
+    control.setAttribute('aria-pressed', String(active));
+    control.setAttribute('aria-label', 'Phrase ' + (slot + 1) + ' on ' + lane.name +
+      (queued ? ', queued for the next bar' : active ? ', active' : ', launch on next bar'));
+    control.classList.toggle('queued', queued);
+  }
   function renderRows({ laneIds = null } = {}) {
     if (!projection) return;
     queuedBeat = null; playheadSurface.invalidate();
@@ -1551,9 +1564,9 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
       const header = node('section', null, 'studio-lane-header'); header.dataset.laneId = lane.id; header.dataset.controlKey = 'lane:' + lane.id; header.style.setProperty('--lane-color', laneColor(lane.id)); header.classList.toggle('selected', state.laneId === lane.id);
       const label = button(`${laneIndex + 1} · ${lane.name}`, () => { state.laneId = lane.id; state.slot = lane.activeSlot; state.tab = 'Lane'; render(); }, lane.name); label.className = 'studio-lane-title'; label.setAttribute('aria-label', `Lane ${laneIndex + 1}: ${lane.name}`); label.setAttribute('aria-pressed', String(state.laneId === lane.id));
       const controls = node('div', null, 'studio-lane-mini');
-      for (const [key, text] of [['solo', 'S'], ['mute', 'M']]) { const el = button(text, () => dispatch({ type: 'procgen/lane', laneId: lane.id, patch: { [key]: !procgenLane(getProject().procgen.lanes, lane.id)?.[key] } }), `${key} ${lane.name}`); el.dataset.laneControl = key; el.setAttribute('aria-pressed', String(lane[key])); controls.append(el); }
+      for (const [key, text] of [['solo', 'S'], ['mute', 'M']]) { const el = button(text, () => dispatch({ type: 'procgen/lane', laneId: lane.id, patch: { [key]: !procgenLane(getProject().procgen.lanes, lane.id)?.[key] } }), `${key} ${lane.name}`); el.dataset.laneControl = key; describeLaneSwitch(el, lane, key); controls.append(el); }
       const slots = node('div', null, 'studio-slots');
-      if (pattern) for (let slot = 0; slot < 4; slot++) { const el = button(String(slot + 1), () => { state.laneId = lane.id; state.slot = slot; dispatch({ type: 'procgen/launch', laneId: lane.id, slot }); }, `Launch phrase ${slot + 1} on next bar`); el.setAttribute('aria-pressed', String(lane.activeSlot === slot)); el.classList.toggle('queued', lane.queuedSlot === slot); slots.append(el); }
+      if (pattern) for (let slot = 0; slot < 4; slot++) { const el = button(String(slot + 1), () => { state.laneId = lane.id; state.slot = slot; dispatch({ type: 'procgen/launch', laneId: lane.id, slot }); }, `Launch phrase ${slot + 1} on next bar`); describePhrase(el, lane, slot); slots.append(el); }
       else slots.hidden = true;
       const fader = laneMixControls.get(lane.id) || createLaneFader(lane.id, lane.gain, documentIdentity);
       fader.element.classList.add('studio-lane-fader'); fader.element.dataset.laneId = lane.id; fader.element.dataset.controlKey = 'fader:' + lane.id; fader.element.__ownedControl = true; laneMixControls.set(lane.id, fader);
@@ -1614,7 +1627,7 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
     for (const header of lanes.children) {
       const id = header.dataset.laneId; if (!affected.has(id)) continue; const lane = procgenLane(project.procgen.lanes, id); if (!lane) continue;
       for (const [slot, control] of [...header.querySelector('.studio-slots').children].entries()) {
-        control.setAttribute('aria-pressed', String(slot === lane.activeSlot)); control.classList.toggle('queued', slot === lane.queuedSlot);
+        describePhrase(control, lane, slot);
       }
       const row = [...grid.children].find(item => item.dataset.laneId === id), slot = state.laneId === id ? state.slot : lane.activeSlot;
       if (!row || Number(row.dataset.slot) === slot) continue; const pattern = lane.mode === 'pattern' ? lane.patterns[slot] : null;
@@ -1690,11 +1703,17 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
     else for (const id of change.laneIds) {
       const lane = procgenLane(getProject().procgen.lanes, id), header = [...lanes.children].find(item => item.dataset.laneId === id);
       if (!lane || !header) continue;
+      if (change.fields.includes('name')) {
+        const label = header.querySelector('.studio-lane-title'), ordinal = procgenLaneIndex(getProject().procgen.lanes).get(id) + 1;
+        label.textContent = ordinal + ' · ' + lane.name;
+        label.title = lane.name;
+        label.setAttribute('aria-label', 'Lane ' + ordinal + ': ' + lane.name);
+      }
       laneMixControls.get(id)?.setState({ value: lane.gain, effectiveValue: handlers.laneMixView?.(id)?.effectiveGain ?? null });
       lanePanControls.get(id)?.setState({ value: lane.pan });
-      for (const control of header.querySelectorAll('[data-lane-control]')) control.setAttribute('aria-pressed', String(lane[control.dataset.laneControl]));
+      for (const control of header.querySelectorAll('[data-lane-control]')) describeLaneSwitch(control, lane, control.dataset.laneControl);
       for (const [slot, control] of [...header.querySelector('.studio-slots').children].entries()) {
-        control.setAttribute('aria-pressed', String(slot === lane.activeSlot)); control.classList.toggle('queued', slot === lane.queuedSlot);
+        describePhrase(control, lane, slot);
       }
     }
     laneMixSurface.invalidate();
