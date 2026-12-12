@@ -46,6 +46,30 @@ describe('native connection and queued-work epochs (#1273)', () => {
     expect(error.message).to.equal('blocked loopback port'); expect(client.state).to.equal('disconnected');
     client.WebSocketImpl = Socket; const connected = client.connect({ pairingCode: 'retry' }), socket = Socket.all[0]; socket.authorize(); await turn(); socket.clock(); await connected; expect(client.state).to.equal('connected');
   });
+  it('keeps a slow initial timing request alive through heartbeat checks', async () => {
+    const timers = FakeTimers.install({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      client.now = () => 3000;
+      const connected = client.connect({ pairingCode: 'first' }), socket = Socket.all[0];
+      socket.authorize(); await turn();
+      const request = socket.sent.at(-1); timers.tick(2000);
+      expect(socket.sent.filter(message => message.action === 'clock')).to.have.length(1);
+      socket.reply({ event: 'receipt', requestId: request.requestId, session: 1, kind: 'clock', domain: 'companion-steady-microseconds', nativeMonoUs: 3000000 });
+      expect(await connected).to.equal(client);
+    } finally { client.disconnect(); timers.uninstall(); }
+  });
+  it('ignores a late earlier clock observation after a newer request has established the mapping', async () => {
+    let now = 1000; client = new NativeMidiBridgeClient({ WebSocketImpl: Socket, now: () => now });
+    const connected = client.connect({ pairingCode: 'first' }), socket = Socket.all[0];
+    socket.authorize(); await turn(); socket.clock(); await connected;
+    now += 100; const older = client.synchronizeClock().catch(error => error), request = socket.sent.at(-1);
+    now += 100; const latest = client.synchronizeClock(), current = socket.sent.at(-1);
+    const reply = (id, nativeMonoUs) => socket.reply({ event: 'receipt', requestId: id, session: 1, kind: 'clock', domain: 'companion-steady-microseconds', nativeMonoUs });
+    reply(current.requestId, 1200000); const mapping = await latest;
+    reply(request.requestId, 1100000);
+    expect((await older).message).to.include('superseded');
+    expect(client.clockStatus()).to.include({ status: 'synchronized', revision: mapping.revision, epoch: mapping.epoch });
+  });
   it('rechecks the connection after a native lookahead wait', async () => {
     const timers = FakeTimers.install({ toFake: ['setTimeout', 'clearTimeout'] }); let queue;
     try {

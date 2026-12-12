@@ -31,10 +31,19 @@ export function createNativeMidiBatchQueue({ client, maximumWords = 65536, maxim
     }));
     if (outcomes.some(allowed => !allowed)) { settle(group, { kind: 'cancelled', acceptedWords: 0, failedPacketUnconfirmed: false, reason: 'dependent-native-write-was-not-submitted' }); return false; }
     if (group.settled || closed || group.session !== client.session) { settle(group, { kind: 'cancelled', acceptedWords: 0, failedPacketUnconfirmed: false, reason: 'native-batch-owner-retired' }); return false; }
+    const currentClock = () => {
+      if (group.clockEpoch == null) return true;
+      const current = client.clockStatus();
+      if (current.epoch === group.clockEpoch && current.status === 'synchronized') return true;
+      settle(group, { kind: 'cancelled', acceptedWords: 0, failedPacketUnconfirmed: false, reason: 'native-clock-epoch-retired' });
+      return false;
+    };
+    if (!currentClock()) return false;
     const lookaheadMs = client.clockStatus?.().maximumLookaheadMs ?? 1950;
     const waitMs = group.targetTimeMs - (typeof client.now === 'function' ? client.now() : performance.now()) - lookaheadMs;
     if (waitMs > 0) await new Promise(resolve => { const timer = setTimeout(() => { group.cancelWait = null; resolve(); }, Math.min(waitMs + 1, 2000)); group.cancelWait = () => { clearTimeout(timer); group.cancelWait = null; resolve(); }; });
     if (group.settled || closed || group.session !== client.session) { settle(group, { kind: 'cancelled', acceptedWords: 0, failedPacketUnconfirmed: false, reason: 'native-batch-owner-retired' }); return false; }
+    if (!currentClock() || group.settled || closed) return false;
     group.started = true;
     const words = new Array(group.wordCount); let at = 0; for (const job of group.jobs) for (const word of job.words) words[at++] = word;
     const first = group.jobs[0].provenance;
@@ -51,13 +60,19 @@ export function createNativeMidiBatchQueue({ client, maximumWords = 65536, maxim
     for (const group of groups) {
       if (group.submitted || group.settled) continue; group.submitted = true; if (tails.get(group.key) === group) tails.delete(group.key);
       if (group.priority !== 1) { void startGroup(group); continue; }
-      const key = [group.session, group.grant, group.execution].join(':');
+      const key = [group.session, group.grant, group.execution, group.clockEpoch].join(':');
       const previous = performanceChains.get(key) || Promise.resolve(true);
       const completion = previous.then(allowed => {
         if (!allowed) { settle(group, { kind: 'rejected', acceptedWords: 0, failedPacketUnconfirmed: false, reason: 'preceding-native-performance-batch-failed' }); return false; }
         return startGroup(group);
       });
       performanceChains.set(key, completion);
+      // Failed chains remain fenced until their execution retires. A
+      // completed or rebased chain need not retain the captured job graph.
+      void completion.then(allowed => {
+        if (performanceChains.get(key) === completion && (allowed || closed || client.session !== group.session ||
+            group.clockEpoch != null && client.clockStatus().epoch !== group.clockEpoch)) performanceChains.delete(key);
+      });
     }
   };
   return Object.freeze({
@@ -72,11 +87,14 @@ export function createNativeMidiBatchQueue({ client, maximumWords = 65536, maxim
         let offset = 0; packetEnds = packets.map(packet => offset += packet.wordCount);
         const json = JSON.stringify(provenance); if (!json || json.length > 8192) throw failure('Native causal metadata capacity'); metadata = Object.freeze(JSON.parse(json)); bytes = 512 + owned.length * 8 + json.length * 2 + policies.length * 16 + dependencies.length * 64;
       } catch (error) { return { status: 'rejected', reason: error.message }; }
-      const key = JSON.stringify([client.session, grant, execution, targetTimeMs, priority, metadata.worldId, metadata.generation, metadata.batchId]);
+      const clock = client.clockStatus?.();
+      if (clock?.epoch != null && clock.status !== 'synchronized') return { status: 'rejected', reason: 'native-clock-unavailable' };
+      const clockEpoch = clock?.epoch ?? null;
+      const key = JSON.stringify([client.session, grant, execution, clockEpoch, targetTimeMs, priority, metadata.worldId, metadata.generation, metadata.batchId]);
       let group = tails.get(key); if (group && (group.wordCount + owned.length > 4096 || group.jobs.length >= 1024 || group.dependencies.length + dependencies.length > 64 || dependencies.some(row => group.completions.has(row.completion)) || new Set([...group.leasePolicyIds, ...policies]).size > 64)) group = null;
       if (queuedWords + owned.length > maximumWords - (priority === 0 ? 0 : 4096) || jobs >= maximumJobs || retainedBytes + bytes > maximumBytes ||
           !group && groups.size >= maximumBatches - (priority === 0 ? 0 : 8)) return { status: 'rejected', reason: 'native-batch-capacity' };
-      if (!group) { group = { key, session: client.session, grant, execution, targetTimeMs, priority, wordCount: 0, packetCount: 0, retainedBytes: 0, jobs: [], leasePolicyIds: new Set(), dependencies: [], completions: new Set(), submitted: false, started: false, settled: false }; groups.add(group); tails.set(key, group); }
+      if (!group) { group = { key, session: client.session, grant, execution, clockEpoch, targetTimeMs, priority, wordCount: 0, packetCount: 0, retainedBytes: 0, jobs: [], leasePolicyIds: new Set(), dependencies: [], completions: new Set(), submitted: false, started: false, settled: false }; groups.add(group); tails.set(key, group); }
       let resolve; const completion = new Promise(done => { resolve = done; });
       group.completions.add(completion); group.dependencies.push(...dependencies);
       group.jobs.push({ packetOffset: group.packetCount, offset: group.wordCount, words: owned, packetEnds, provenance: metadata, onReceipt, resolve }); group.packetCount += packetEnds.length; group.wordCount += owned.length; group.retainedBytes += bytes;
@@ -91,7 +109,8 @@ export function createNativeMidiBatchQueue({ client, maximumWords = 65536, maxim
         removedJobs += group.jobs.length; removedWords += group.wordCount;
         settle(group, { kind: 'cancelled', session: client.session, grant, execution, acceptedWords: 0, acceptedPackets: 0, failedPacketUnconfirmed: false, reason: 'cancelled-before-native-submission' });
       }
-      performanceChains.delete([client.session, grant, execution].join(':'));
+      const prefix = [client.session, grant, execution, ''].join(':');
+      for (const key of performanceChains.keys()) if (key.startsWith(prefix)) performanceChains.delete(key);
       return Object.freeze({ removedJobs, removedWords });
     },
     hasPendingGrant: grant => [...groups].some(group => group.grant === grant && !group.settled),

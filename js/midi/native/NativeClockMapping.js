@@ -12,7 +12,8 @@ export function createNativeClockMapping({ now, onRetire = () => {}, maximumUnce
   };
   policy({ maximumUncertaintyUs, maximumLookaheadMs });
   const status = (at = now()) => {
-    expire(at);
+    if (!Number.isFinite(at)) retire('invalid-browser-clock');
+    else expire(at);
     if (!mapping) return Object.freeze({ status: 'unavailable', epoch, revision, reason, maximumUncertaintyUs, maximumLookaheadMs, domain: 'companion-steady-microseconds' });
     const ageMs = Math.max(0, at - mapping.observedMs), uncertaintyUs = mapping.uncertaintyUs + (ageMs + maximumLookaheadMs) * mapping.rateUncertaintyPpm / 1000;
     return Object.freeze({ ...mapping, epoch, revision, status: uncertaintyUs <= maximumUncertaintyUs ? 'synchronized' : 'uncertain', uncertaintyUs, maximumUncertaintyUs, maximumLookaheadMs,
@@ -21,6 +22,10 @@ export function createNativeClockMapping({ now, onRetire = () => {}, maximumUnce
   return Object.freeze({
     observe({ beforeMs, afterMs, nativeMonoUs }) {
       if (![beforeMs, afterMs].every(Number.isFinite) || afterMs < beforeMs || !Number.isSafeInteger(nativeMonoUs) || nativeMonoUs < 0) { retire('invalid-clock-observation'); throw new Error('Native monotonic clock observation is invalid'); }
+      if (beforeMs < 0 || afterMs - beforeMs > validForMs) {
+        retire('invalid-clock-observation');
+        throw new Error('Native clock sample spans an invalid or suspended browser interval');
+      }
       expire(afterMs);
       const midpointMs = (beforeMs + afterMs) * 0.5, uncertaintyUs = (afterMs - beforeMs) * 500, previous = samples.at(-1);
       if (previous) {
@@ -52,7 +57,8 @@ export function createNativeClockMapping({ now, onRetire = () => {}, maximumUnce
     },
     status,
     project(targetMs) {
-      const state = status(); if (state.status !== 'synchronized' || !Number.isFinite(targetMs)) throw new Error('Native clock is stale or exceeds the selected uncertainty budget');
+      const at = now(), state = status(at); if (state.status !== 'synchronized' || !Number.isFinite(targetMs)) throw new Error('Native clock is stale or exceeds the selected uncertainty budget');
+      if (targetMs > at + maximumLookaheadMs) throw new Error('Native target exceeds the calibrated clock horizon');
       const deadlineUs = Math.round(state.nativeAnchorUs + (targetMs - state.hostAnchorMs) * state.rateUsPerMs);
       if (!Number.isSafeInteger(deadlineUs) || deadlineUs < 0) throw new Error('Native clock projection exceeds its integer time domain');
       return Object.freeze({ deadlineUs, mapping: state });

@@ -11,7 +11,7 @@ const bridgeUrl = value => {
 const beforeSubmission = reason => Object.assign(new Error(reason), { notSubmitted: true });
 export class NativeMidiBridgeClient {
   #socket = null; #requests = new Map(); #listeners = new Set(); #sequence = 0; #session = 0; #timer = null;
-  #clock; #grants = new Map(); #state = 'disconnected'; #capabilities = null; #connect = null; #lastClock = 0;
+  #clock; #grants = new Map(); #state = 'disconnected'; #capabilities = null; #connect = null; #lastClock = 0; #clockRequest = 0; #clockPending = 0;
   constructor({ url = (globalThis.location?.protocol === 'https:' ? 'wss:' : 'ws:') + '//127.0.0.1:8765/midi', WebSocketImpl = globalThis.WebSocket, now = () => performance.now() } = {}) {
     this.url = bridgeUrl(url); this.WebSocketImpl = WebSocketImpl; this.now = now;
     this.#clock = createNativeClockMapping({ now, onRetire: row => { if (this.#session) this.#emit({ event: 'clock-epoch-retired', session: this.#session, ...row }); } });
@@ -50,7 +50,7 @@ export class NativeMidiBridgeClient {
           this.#timer = setInterval(() => {
             if (this.#socket !== socket) return;
             this.#request('heartbeat', {}, { priority: true }).catch(error => this.#retire(error.message, socket));
-            if (this.now() - this.#lastClock >= 2000) this.synchronizeClock().catch(error => { if (this.#socket === socket) this.#emit({ event: 'clock-unavailable', reason: error.message }); });
+            if (!this.#clockPending && this.now() - this.#lastClock >= 2000) this.synchronizeClock().catch(error => { if (this.#socket === socket) this.#emit({ event: 'clock-unavailable', reason: error.message }); });
           }, 1000);
           this.#connect?.resolve(row); this.#connect = null; return;
         }
@@ -87,14 +87,20 @@ export class NativeMidiBridgeClient {
     });
   }
   async synchronizeClock() {
-    const socket = this.#socket, session = this.#session, before = this.now(), row = await this.#request('clock'), after = this.now();
+    const request = ++this.#clockRequest, socket = this.#socket, session = this.#session, before = this.now();
+    this.#clockPending = request;
+    let row;
+    try { row = await this.#request('clock'); }
+    finally { if (this.#clockPending === request) this.#clockPending = 0; }
+    const after = this.now();
     if (socket !== this.#socket || session !== this.#session) throw new Error('Clock session retired');
+    if (request !== this.#clockRequest) throw new Error('Clock request superseded');
     if (row.kind !== 'clock' || row.domain !== 'companion-steady-microseconds' || !Number.isSafeInteger(row.nativeMonoUs) || row.nativeMonoUs < 0 || after < before) { this.#clock.invalidate('invalid-native-clock-observation'); throw new Error('Native monotonic clock unavailable'); }
     const mapping = this.#clock.observe({ beforeMs: before, afterMs: after, nativeMonoUs: row.nativeMonoUs });
     this.#lastClock = after; this.#emit({ event: 'clock-updated', mapping }); return mapping;
   }
   clockStatus() { return this.#clock.status(); }
-  setTimingPolicy(policy) { return this.#clock.setPolicy(policy); }
+  setTimingPolicy(policy) { const state = this.#clock.setPolicy(policy); this.#clockRequest++; return state; }
   async enumerate() {
     const endpoints = []; let cursor = 0, inventoryEpoch = null;
     do {
@@ -137,7 +143,7 @@ export class NativeMidiBridgeClient {
   #retire(reason, socket = this.#socket) {
     if (socket !== this.#socket) return; if (!socket && !this.#connect) return; this.#socket = null; clearInterval(this.#timer); this.#timer = null;
     for (const request of this.#requests.values()) { clearTimeout(request.timeout); request.reject(new Error(reason)); } this.#requests.clear();
-    this.#connect?.reject(new Error(reason)); this.#connect = null; this.#session = 0; this.#clock.clear(); this.#grants.clear(); this.#capabilities = null;
+    this.#connect?.reject(new Error(reason)); this.#connect = null; this.#session = 0; this.#clockPending = 0; this.#lastClock = 0; this.#clock.clear(); this.#grants.clear(); this.#capabilities = null;
     if (socket && socket.readyState < 2) socket.close(1000, 'Application session retired'); this.#setState('disconnected', reason);
   }
   disconnect() { if (this.#session) this.#request('disconnect', {}, { priority: true }).catch(() => {}); this.#retire('explicit-disconnect'); }
