@@ -1,4 +1,4 @@
-import { normalizeActorEffectVisualProfile } from './ActorEffectVisualProfile.js';
+import { actorEffectStrength, normalizeActorEffectVisualProfile } from './ActorEffectVisualProfile.js';
 
 const MAX_ACTORS = 256, MAX_SOURCES = 12, MAX_TRAILS = 3, MAILBOX_BYTES = 65536;
 const TARGET_CHANNELS = Object.freeze(['x', 'y', 'scale', 'inner', 'outer']);
@@ -7,7 +7,6 @@ const string = value => typeof value === 'string' && value.length > 0 && value.l
 const natural = value => Number.isSafeInteger(value) && value >= 0;
 const epochId = value => natural(value) || string(value);
 const keyFor = sample => JSON.stringify([sample.effectId, sample.quantity, sample.voiceId, sample.onsetId, sample.tapId ?? null]);
-const shape = (value, curve) => Math.sign(value) * (curve === 'square' ? value * value : curve === 'sqrt' ? Math.sqrt(Math.abs(value)) : Math.abs(value));
 
 const qualifies = (binding, source) => binding.channel === 'scale' ? ['measured', 'admitted-onset'].includes(source.evidenceClass) && (['amplitude-envelope', 'onset-envelope'].includes(source.quantity) && source.units === 'normalized' && source.value >= 0 && source.value <= 1 || ['rms', 'peak'].includes(source.quantity) && source.units === 'linear-amplitude' && source.value >= 0) :
   ['x', 'y'].includes(binding.channel) ? ['measured', 'kernel-state'].includes(source.evidenceClass) && source.units === 'normalized-signed' : binding.channel === 'trail' ? source.evidenceClass === 'measured' && source.units === 'normalized' && source.tapId && source.sourcePosition : source.quantity === 'wet-tail-envelope' ? source.evidenceClass === 'measured' && source.units === 'normalized' : true;
@@ -57,6 +56,14 @@ class ProcgenActorEffectDisplay {
     else if (patchId != null) { if (!string(patchId) || this.patchProfiles.size >= 64 && !this.patchProfiles.has(patchId)) return false; try { this._reserveProfiles(this.actorProfiles.size, this.patchProfiles.size + (this.patchProfiles.has(patchId) ? 0 : 1)); } catch { this.skipped++; return false; } this.patchProfiles.set(patchId, normalized); }
     else { try { this._reserveProfiles(); } catch { this.skipped++; return false; } this.profile = normalized; }
     this._changed(); return true;
+  }
+  profileScope(actorId) {
+    if (this.actorProfiles.has(actorId)) return 'actor';
+    return this.patchProfiles.has(this.mailboxes.get(actorId)?.patchId) ? 'patch' : 'global';
+  }
+  resetActorProfile(actorId) {
+    if (this.retired || !this.actorProfiles.delete(actorId)) return false;
+    this._shrinkProfiles(); this._changed(); return true;
   }
   getProfile(actorId, patchId = null) { return this.actorProfiles.get(actorId) || this.patchProfiles.get(patchId ?? this.mailboxes.get(actorId)?.patchId) || this.profile; }
   getConfiguration() { return Object.freeze({ version: 1, global: this.profile, patches: Object.freeze([...this.patchProfiles].map(([patchId, profile]) => Object.freeze({ patchId, profile }))), actors: Object.freeze([...this.actorProfiles].map(([actorId, profile]) => Object.freeze({ actorId, generation: this.epoch?.generation ?? null, profile }))) }); }
@@ -177,14 +184,14 @@ class ProcgenActorEffectDisplay {
       sources.push(Object.freeze({ voiceId: source.voiceId, onsetId: source.onsetId, reduction: 'maximum-magnitude-qualified-voice', contributors, effectId: source.effectId, quantity: source.quantity, channel: binding.channel, value: source.value, units: source.units, evidenceClass: source.evidenceClass, routeMuted: source.muted, sequence: source.sequence, tapId: source.tapId, effectRevision: source.effectRevision, tap: source.tap, windowFirstFrame: source.windowFirstFrame, windowLastFrame: source.windowLastFrame, detectorDelayFrames: source.detectorDelayFrames, state: status }));
       if (blocked || !qualified || strength <= 0 || (configured || routeUnknown) && moving) { if (state === 'unknown') state = status; continue; }
       state = routeUnknown ? 'route-unknown' : configured ? 'configured' : source.tail ? 'tail' : 'applied';
-      const min = binding.inputMin, max = binding.inputMax > min ? binding.inputMax : min + 1;
-      const input = ['x', 'y'].includes(binding.channel) ? Math.max(-1, Math.min(1, (source.value - (max + min) / 2) * 2 / (max - min))) : Math.max(0, Math.min(1, (source.value - min) / (max - min))), value = shape(input, binding.curve) * binding.gain * (binding.invert ? -1 : 1), amount = value * strength * profile.intensity;
+      const amount = actorEffectStrength(binding, source.value) * strength * profile.intensity;
       if (binding.channel === 'x' || binding.channel === 'y') target[binding.channel] += Math.max(-binding.cap, Math.min(binding.cap, amount * 3));
       else if (binding.channel === 'scale') target.scale += Math.max(-0.04, Math.min(0.08, amount * binding.cap * 0.08));
       else if (binding.channel === 'inner' || binding.channel === 'outer') target[binding.channel] = Math.max(target[binding.channel], Math.min(binding.cap, Math.abs(amount)));
       else if (binding.channel === 'trail') for (const tap of box.trails) if (tap.effectId === binding.effectId && tap.muted === false && !tap.pending && !tap.rejected && tap.evidenceClass === 'measured' && tap.units === 'normalized' && (!tap.bypassed || tap.tail) && tap.coverage === 'complete' && now <= tap.validUntilMs) {
         const fade = Math.max(0, Math.min(1, 1 - Math.max(0, now - tap.presentationMs - profile.holdMs) / profile.decayMs));
-        if (fade && now >= tap.presentationMs - 50) trails.push(Object.freeze({ x: tap.sourcePosition.x, y: tap.sourcePosition.y, alpha: Math.max(0, Math.min(0.2, tap.value * fade * profile.intensity * 0.2)), tapId: tap.tapId }));
+        const alpha = Math.min(binding.cap, actorEffectStrength(binding, tap.value) * fade * profile.intensity) * 0.2;
+        if (alpha > 0 && now >= tap.presentationMs - 50) trails.push(Object.freeze({ x: tap.sourcePosition.x, y: tap.sourcePosition.y, alpha, tapId: tap.tapId }));
       }
     }
     if (this.motionPolicy) {

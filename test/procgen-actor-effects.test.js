@@ -122,6 +122,39 @@ describe('actor effect evidence and profiles', () => {
     expect(display.evaluate(2, 100, { reducedMotion: true })).to.include({ x: 0, y: 0, scale: 1, inner: 0.5 });
     expect(display.evaluate(2, 100, { dense: true }).x).to.equal(0); display.dispose();
   });
+  it('applies the exact authored response to each channel at one presentation instant', () => {
+    const display = managerFixture(), bindings = [];
+    const measured = [
+      ['x', 'pitch-modulation', -0.5], ['y', 'y-modulation', 0.5],
+      ['inner', 'drive-amount', 0.5], ['outer', 'filter-amount', 0.5],
+      ['scale', 'amplitude-envelope', 0.5], ['trail', 'delay-tap-envelope', 0.5]
+    ];
+    for (const [channel, quantity, value] of measured) {
+      bindings.push({ effectId: 'fx1', channel, quantity, curve: 'square', gain: 2, cap: 1, invert: true });
+      display.ingest(sample({ quantity, value, patchId: 'reed', units: ['x', 'y'].includes(channel) ? 'normalized-signed' : 'normalized',
+        ...(channel === 'trail' ? { tapId: 'echo', sourcePosition: { x: 2, y: 3 } } : {}) }), correlation);
+    }
+    const patch = { version: 1, bindings, enabled: true, intensity: 0.5, smoothingMs: 0 };
+    display.setProfile(patch, { patchId: 'reed' });
+    const state = display.evaluate(2, 100);
+    expect(state).to.include({ x: 0.75, y: -0.75, inner: 0.75, outer: 0.75, scale: 0.98 });
+    expect(state.trails[0].alpha).to.be.closeTo(0.15, 1e-9);
+    for (const binding of bindings) {
+      display.setProfile({ ...patch, bindings: [binding] }, { actorId: 2 });
+      const isolated = display.evaluate(2, 100);
+      expect(isolated.sources).to.have.length(1);
+      for (const key of ['x', 'y', 'inner', 'outer', 'scale', 'trails'])
+        expect(isolated[key], binding.channel + '/' + key).to.deep.equal(key === binding.channel || key === 'trails' && binding.channel === 'trail'
+          ? state[key] : key === 'scale' ? 1 : key === 'trails' ? [] : 0);
+    }
+    display.setProfile({ ...patch, bindings: [{ ...bindings.at(-1), cap: 0 }] }, { actorId: 2 });
+    expect(display.evaluate(2, 100).trails).to.be.empty;
+    expect(display.profileScope(2)).to.equal('actor');
+    expect(display.resetActorProfile(2)).to.equal(true); expect(display.profileScope(2)).to.equal('patch');
+    expect(display.evaluate(2, 100)).to.deep.equal(state);
+    display.dispose();
+  });
+
   it('retains only evidenced tap positions and clears only the removed actor', () => {
     const display = managerFixture(); display.setProfile({ ...createActorEffectVisualPreset('dub-wake', 'fx1'), intensity: 1, smoothingMs: 0 });
     for (let tap = 0; tap < 6; tap++) display.ingest(sample({ quantity: 'delay-tap-envelope', units: 'normalized', tapId: `tap${tap}`, sourcePosition: { x: tap * 10, y: 40 }, window: { firstFrame: 48000, lastFrame: 48000 + tap * 480 } }), correlation);
