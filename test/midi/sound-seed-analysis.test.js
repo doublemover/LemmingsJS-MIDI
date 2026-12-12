@@ -59,16 +59,35 @@ describe('immutable sound-seed source windows and waveform analysis (deferred ru
     expect(result.value.manifest.statistics).to.include({ peak: 2, clippedSamples: 2 }); expect(result.value.manifest.normalization).to.equal('none');
     await window.release().completion; await source.dispose().completion; await discard(f.artifact); expect(budget.diagnostics().accountedBytes).to.equal(0);
   });
+  it('keeps short stereo crossing suggestions ordered and silence free of invented markers', async () => {
+    const budget = createResourceBudget(), f = fixture(budget, { impulse: 128 }), source = createOwnedSoundSeedSource({ ...f, resourceBudget: budget });
+    const tiny = await source.readWindow({ firstFrame: 124, endFrame: 132 }), selected = await analyze(tiny);
+    const z = selected.value.waveform.zeroCrossings;
+    expect(z.inLocalFrame ?? 0).to.be.lessThan(z.outLocalFrame ?? 8);
+    expect(selected.value.waveform.levels[0].minMax.slice(16, 20)).to.deep.equal(new Float32Array([1, 1, -1, -1]));
+    await tiny.release().completion;
+    const tail = await source.readWindow({ firstFrame: 4080, endFrame: 4096 }), quiet = await analyze(tail);
+    expect(quiet.value.manifest.statistics.silence).to.equal(true);
+    expect(quiet.value.waveform.zeroCrossings).to.include({ inLocalFrame: null, outLocalFrame: null });
+    await tail.release().completion; await source.dispose().completion; await discard(f.artifact);
+    expect(budget.diagnostics().accountedBytes).to.equal(0);
+  });
   it('retains independent asset, analysis and durability readiness through nested owner preparation', async () => {
+    let afterHash = () => {};
     const budget = createResourceBudget(), f = fixture(budget), jobs = { async compute(spec) {
       const input = await spec.prepareInput(); let phase = 'computed';
       try { const result = await analyzeSoundSeedWindow(input, { estimatedPeakBytes: spec.estimatedPeakBytes, signal: spec.signal, current: spec.isCurrent, yieldControl: async () => {} });
-        await spec.releasePreparedInput(); return { value: result.value, receipt: { method: 'dedicated-worker', executionIdentity: { activeExecution: 'bound' } }, release() { phase = 'released'; }, retirementState: () => ({ phase }) };
+        await spec.releasePreparedInput(); afterHash(); return { value: result.value, receipt: { method: 'dedicated-worker', executionIdentity: { activeExecution: 'bound' } }, release() { phase = 'released'; }, retirementState: () => ({ phase }) };
       } catch (error) { await spec.releasePreparedInput(); error.backgroundRetirement = { phase: 'canceled' }; throw error; }
     } };
     const owner = createSoundSeedAnalysisOwner({ resourceBudget: budget, jobs }); await owner.selectSource(f);
     const a = await owner.prepare({ firstFrame: 100, endFrame: 600 }); expect(a.metadata()).to.include({ assetReady: true, compiledPatchReady: false, audibleAuditionReady: false, durable: false });
     let bins = 0; a.withWaveform(wave => { bins = wave.levels[0].bins; }); expect(bins).to.equal(500);
+    afterHash = () => owner.cancel();
+    const canceled = await owner.prepare({ firstFrame: 200, endFrame: 900 }).catch(error => error);
+    expect(canceled.name).to.equal('AbortError');
+    expect(owner.candidate()).to.equal(a); expect(a.metadata().assetReady).to.equal(true);
+    afterHash = () => {};
     await owner.selectSource({ artifact: a.artifact, manifest: a.manifest }); await discard(f.artifact);
     const b = await owner.prepare({ firstFrame: 10, endFrame: 200 }); expect(b.manifest.ancestry).to.have.length(2);
     expect(b.metadata()).to.include({ frames: 190, assetReady: true, durable: false });

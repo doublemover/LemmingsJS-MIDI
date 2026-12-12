@@ -2453,7 +2453,9 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
       if (disposed || !legacy.local.audio) return;
       prelistenMonitor ||= createPrelistenMonitor({ document, audio: legacy.local.audio, displayScheduler: view?.displayScheduler,
         home: document.getElementById('procgenStudioFooter') || document.body, onStatus: status });
-      prelistenMonitor.mountHome(); return prelistenMonitor;
+      if (stageSession?.active() && view?.stageMonitor) { view.stageMonitor.open = true; prelistenMonitor.mount(view.stageMonitor); }
+      else prelistenMonitor.mountHome();
+      return prelistenMonitor;
     },
     timbreTuningSource,
     timbreTuningBenchState: () => timbreTuningBench?.state() || null,

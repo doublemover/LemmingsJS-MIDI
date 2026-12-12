@@ -103,6 +103,16 @@ describe('separate cue workload and graph admission', () => {
     expect(await cue.enable()).to.equal(false); expect(await admitFixtureTone(cue, 60, { rawAttack: 100 })).to.equal(false);
     expect(preview._voices.has(live)).to.equal(true); expect(preview.getState().voiceSteals).to.equal(0); await preview.dispose();
   });
+  it('prevents Stop from being undone by late audio enablement during route preparation', async () => {
+    const preview = new BrowserNotePreview({ createAudioContext: () => new FakeContext(), cueVoices: 1 });
+    let finish;
+    preview.enable = () => new Promise(resolve => { finish = resolve; });
+    const pending = preview.prepareCueRoute({ mode: 'rehearsal' }).catch(error => error);
+    const stop = preview.stopCue(); finish(true); await stop.completion;
+    expect((await pending).message).to.include('canceled');
+    expect(preview.getMonitorRouteState()).to.include({ muted: true, mode: 'muted' });
+    await preview.dispose();
+  });
   it('partitions explicit cue capacity, preserves same-pitch live ownership and stops cue independently', async () => {
     const context = new FakeContext(), preview = new BrowserNotePreview({ createAudioContext: () => context, maxVoices: 1, cueVoices: 1 });
     await preview.enable(); await admitFixtureTone(preview, 60, { rawAttack: 100 }); const live = [...preview._voices][0];

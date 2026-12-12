@@ -88,7 +88,10 @@ export async function analyzeSoundSeedWindow(input, { signal, current = () => tr
     }
     return selected;
   };
-  const zeroCrossings = { method: 'minimum-stereo-edge-amplitude-candidate-v1', inLocalFrame: crossingSuggestion(1, 129), outLocalFrame: crossingSuggestion(frames - 128, frames), suggestionOnly: true, searchedFramesPerEdge: Math.min(128, frames - 1) };
+  // Keep both suggestions ordered even for very short selections where
+  // the ordinary 128-frame search windows would otherwise overlap.
+  const midpoint = Math.ceil(frames / 2);
+  const zeroCrossings = { method: 'minimum-stereo-edge-amplitude-candidate-v1', inLocalFrame: crossingSuggestion(1, Math.min(129, midpoint)), outLocalFrame: crossingSuggestion(Math.max(midpoint, frames - 128), frames), suggestionOnly: true, searchedFramesPerEdge: Math.min(128, Math.floor(frames / 2)) };
   check(); const rawPcmHash = await digest(pcm), pcmHash = await digest(output), parentManifestHash = await hashData(origin, { maxBytes: MAX_METADATA, maxNodes: 32768 }); check();
   const inherited = origin.schema === 'lemmings-sound-seed/v1' ? origin.ancestry : [];
   if (!Array.isArray(inherited) || inherited.length >= 16) fail('Nested sound-seed ancestry exceeds the admitted depth.');

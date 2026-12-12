@@ -22,7 +22,7 @@ export function createPrelistenMonitor({ document, audio, home, displayScheduler
   const enable = button('Enable prelisten audio', run(() => audio.enable()));
   const separate = button('Choose separate cue device', run(() => audio.prepareCueRoute({ mode: 'separate-device' })));
   const rehearsal = button('Rehearsal on live output', run(() => audio.prepareCueRoute({ mode: 'rehearsal' })));
-  const stop = button('Stop preview', () => { audio.stopCue(); render(); });
+  const stop = button('Stop preview', () => { operation++; audio.stopCue(); report('Prelisten stop requested.'); render(); });
   const reveal = button('Show source', () => audio.revealAuditionSource());
   const gain = node('input'); gain.type = 'range'; gain.min = '0'; gain.max = '100'; gain.step = '1'; gain.value = '50'; gain.setAttribute('aria-label', 'Prelisten gain');
   const onGain = () => audio.setCueGain(Number(gain.value) / 100); gain.addEventListener('input', onGain); listeners.push(() => gain.removeEventListener('input', onGain));
@@ -37,7 +37,7 @@ export function createPrelistenMonitor({ document, audio, home, displayScheduler
     enable.disabled = !!audioState.enabled || !!preparing;
     separate.disabled = !audioState.enabled || preparing > 1 || routing.capabilities?.separateDevice === false;
     rehearsal.disabled = preparing > 1 || audition.unresolvedOwnership;
-    stop.disabled = !audition.active && routing.muted; reveal.disabled = !audition.active || !current?.canRevealSource;
+    stop.disabled = !audition.active && routing.muted && !preparing && routing.state !== 'preparing'; reveal.disabled = !audition.active || !current?.canRevealSource;
     gain.disabled = routing.mode === 'muted'; gain.value = String(Math.round(routing.cueGain * 100));
   };
   const surface = scheduler.register({ id: 'prelisten-monitor', element: rail, intervalMs: 50, write: render, onError: report });

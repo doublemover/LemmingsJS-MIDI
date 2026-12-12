@@ -118,8 +118,19 @@ export function createSoundSeedAnalysisOwner({ resourceBudget, jobs = background
         if (!complete(cleanup)) { unknown.add({ operation, cleanup }); caught ||= Object.assign(fail('Sound-seed analysis ownership is unresolved.'), { retirement: cleanup }); }
       }
       if (!caught) { try {
-        check(); const previous = candidate, receipt = discardCandidate(previous); if (receipt) { await receipt.completion; if (!complete(receipt)) { unknown.add({ previous, receipt }); throw fail('The previous frozen candidate still has an active reader.'); } }
-        check(); candidate = operation.candidate; phase = 'asset-ready'; progress = null; report(); return outcome;
+        check();
+        // Publish only after the new reader, hash and worker handoff succeeded.
+        // Cancellation while joining the old asset cannot restore a discarded candidate.
+        const previous = candidate; candidate = operation.candidate;
+        const receipt = discardCandidate(previous);
+        if (receipt) {
+          await receipt.completion;
+          if (!complete(receipt)) {
+            unknown.add({ previous, receipt }); candidate = null;
+            throw fail('The previous frozen seed still has an active reader.');
+          }
+        }
+        phase = 'asset-ready'; progress = null; report(); return outcome;
       } catch (failure) { caught = failure; } }
       const discarded = discardCandidate(operation.candidate); if (discarded) { await discarded.completion; if (!complete(discarded)) unknown.add({ candidate: operation.candidate, receipt: discarded }); }
       error = String(caught?.message || 'Seed preparation failed.').slice(0, 512); errorCode = caught?.code || caught?.name || 'seed-analysis-failed'; phase = unknown.size ? 'ownership-unknown' : candidate ? 'previous-candidate-retained' : 'source-selected'; report(); throw caught;

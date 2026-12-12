@@ -31,6 +31,20 @@ describe('owned nondefault prelisten routing', () => {
     const retired = f.route.dispose(); await retired.completion; expect(retired.outcome).to.equal('complete');
     expect(f.tracks.every(track => track.stopped)).to.equal(true); expect(f.budget.diagnostics().accountedBytes).to.equal(0);
   });
+  for (const failure of ['devicechange', 'pause', 'sinkchange']) it('refuses ' + failure + ' during native playback preparation before a route is published', async () => {
+    let resume, begin;
+    const playing = new Promise(resolve => { begin = resolve; });
+    const f = fixture({ play() { begin(); return new Promise(resolve => { resume = resolve; }); } });
+    const outcome = f.route.prepare({ mode: 'separate-device' }).catch(error => error);
+    await playing;
+    if (failure === 'devicechange') f.deviceListeners.get('devicechange')(); else f.elements[0].emit(failure);
+    resume();
+    expect((await outcome).name).to.equal('CueRouteError');
+    expect(f.route.state().muted).to.equal(true); expect(() => f.route.activate()).to.throw();
+    expect(f.tracks.every(track => track.stopped)).to.equal(true);
+    expect(f.nodes.every(node => !node.connections.has(f.master))).to.equal(true);
+    await f.route.dispose().completion; expect(f.budget.diagnostics().accountedBytes).to.equal(0);
+  });
   it('rejects failed native playback without falling back to room output', async () => {
     const f = fixture({ play: async () => { throw new Error('permission denied for private-fixture-id'); } });
     try { await f.route.prepare({ mode: 'separate-device' }); expect.fail('native play must reject'); } catch (error) { expect(error.message).to.include('Selected cue output failed'); expect(String(error)).not.to.include('private-fixture-id'); }

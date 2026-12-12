@@ -189,7 +189,12 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
   const cueStrip = node('div', null, 'studio-scene-cue'); cueStrip.setAttribute('aria-label', 'Prepared physical scene transition'); cueStrip.hidden = true;
   const currentCue = node('span', 'CURRENT · Physical world'), nextCue = node('span', 'NEXT · No candidate'), cueState = node('output'); cueState.setAttribute('aria-live', 'polite');
   const cueGo = button('GO · stop and load', () => handlers.stageGo?.()); cueGo.disabled = true;
-  cueStrip.append(currentCue, nextCue, cueState, button('Choose NEXT', () => handlers.scenes?.()), cueGo, button('Play', () => handlers.stagePlay?.()), button('Pause', () => handlers.stagePause?.()), button('Stop', () => handlers.stopOutput?.()), button('Panic', () => handlers.panicOutput?.()), button('Exit stage', () => handlers.stageExit?.())); shell.before(cueStrip);
+  const stageMonitor = node('details', null, 'studio-stage-monitor');
+  stageMonitor.append(node('summary', 'PRELISTEN'));
+  stageMonitor.addEventListener('toggle', () => {
+    if (stageActive && stageMonitor.open && !disposed) handlers.openPrelistenMonitor?.()?.mount(stageMonitor);
+  });
+  cueStrip.append(currentCue, nextCue, cueState, stageMonitor, button('Choose NEXT', () => handlers.scenes?.()), cueGo, button('Play', () => handlers.stagePlay?.()), button('Pause', () => handlers.stagePause?.()), button('Stop', () => handlers.stopOutput?.()), button('Panic', () => handlers.panicOutput?.()), button('Exit stage', () => handlers.stageExit?.())); shell.before(cueStrip);
   let projection, stroke = null, layoutKey = null, queuedBeat = null, scoreAxisSelection = null;
   const currentLaneIndex = () => ({ get: id => procgenLane(getProject().procgen.lanes, id) });
   let attachedRenderer = null, disposed = false, superseded = false, stageActive = false;
@@ -1667,12 +1672,18 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
     stageModeButton.textContent = stageActive ? 'Exit stage' : 'Stage'; stageModeButton.setAttribute('aria-label', stageActive ? 'Exit stage' : 'Stage mode'); stageModeButton.setAttribute('aria-pressed', String(stageActive));
     if (stageActive) {
       cancelPresentationGestures('stage-mode');
+      const rail = footer.querySelector('.studio-prelisten');
+      if (rail) { stageMonitor.append(rail); stageMonitor.open = true; }
       stageFocus = document.activeElement;
       const roots = [inspector, footer, panel, grid, dock.toggle, dock.mode, root.parentElement, scale.parentElement, clock.parentElement, layoutMode.parentElement,
         ...topbar.querySelectorAll('.procgen-world-controls'), byId('procgenOutput')?.parentElement, byId('procgenMidiDevice')];
       for (const element of roots) if (element && !stageHidden.has(element)) { stageHidden.set(element, { hidden: element.hidden, inert: element.inert }); element.hidden = true; element.inert = true; }
       stopOutput.focus();
-    } else { for (const [element, previous] of stageHidden) { element.hidden = previous.hidden; element.inert = previous.inert; } stageHidden.clear(); stageFocus?.focus?.(); stageFocus = null; }
+    } else {
+      const rail = stageMonitor.querySelector('.studio-prelisten');
+      if (rail) footer.append(rail);
+      stageMonitor.open = false;
+      for (const [element, previous] of stageHidden) { element.hidden = previous.hidden; element.inert = previous.inert; } stageHidden.clear(); stageFocus?.focus?.(); stageFocus = null; }
     chrome.stage(stageActive); dock.update(); reflowGeometry();
   };
   const sceneCue = (value, current, active = stageActive) => {
@@ -1702,7 +1713,7 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
       }
       return handlers.openPhysicalScene?.();
     } });
-  const api = { render, patchStep, patchProject, layout, dock, revealLane, laneNavigator: () => navigator.summary(state.laneId, getArmedLaneIds()), refreshLaneNavigation: () => { if (!disposed) laneNavigator.update(getDocumentIdentity()); }, openInspector: () => { if (dock.visible()) render(); else dock.open(); }, revealGlobalControl: element => chrome.reveal(element), viewSession: viewLease, stageMode: setStageMode, sceneCue, renderInspector: render, requestProjectName: nameDialog.request, pendingDraftState, restoreReplacementFocus, canReviewReplacement: hostDialog => ![...document.querySelectorAll('dialog[open]')].some(dialog => dialog !== projectList && dialog !== hostDialog && !replacementDialog.owns(dialog)), requestReplacementReview: options => replacementDialog.request({ ...options, hostDialog: options.hostDialog?.open ? options.hostDialog : projectList.open ? projectList : null, parkHost: options.parkHost || (() => { if (pickerOwner && projectList.open) { parkedPickerOwner = pickerOwner; pendingPickerCloses++; projectList.close(); } }) }), retireProjectPicker: (cancel = false) => retirePicker(pickerOwner, { cancel, close: true }), showProjects, showProjectPage, macroState: () => macroSurface.invalidate(), displayScheduler, status: setStatus, noticeState: noticeView.snapshot, operationReceipt: noticeView.operation,
+  const api = { stageMonitor, render, patchStep, patchProject, layout, dock, revealLane, laneNavigator: () => navigator.summary(state.laneId, getArmedLaneIds()), refreshLaneNavigation: () => { if (!disposed) laneNavigator.update(getDocumentIdentity()); }, openInspector: () => { if (dock.visible()) render(); else dock.open(); }, revealGlobalControl: element => chrome.reveal(element), viewSession: viewLease, stageMode: setStageMode, sceneCue, renderInspector: render, requestProjectName: nameDialog.request, pendingDraftState, restoreReplacementFocus, canReviewReplacement: hostDialog => ![...document.querySelectorAll('dialog[open]')].some(dialog => dialog !== projectList && dialog !== hostDialog && !replacementDialog.owns(dialog)), requestReplacementReview: options => replacementDialog.request({ ...options, hostDialog: options.hostDialog?.open ? options.hostDialog : projectList.open ? projectList : null, parkHost: options.parkHost || (() => { if (pickerOwner && projectList.open) { parkedPickerOwner = pickerOwner; pendingPickerCloses++; projectList.close(); } }) }), retireProjectPicker: (cancel = false) => retirePicker(pickerOwner, { cancel, close: true }), showProjects, showProjectPage, macroState: () => macroSurface.invalidate(), displayScheduler, status: setStatus, noticeState: noticeView.snapshot, operationReceipt: noticeView.operation,
     navigationDiagnostics() { const organization = navigationMetadata.getState(); return { ...navigator.summary(state.laneId, getArmedLaneIds()), mountedHeads: laneMixControls.size, mountedPans: lanePanControls.size, mountedDisplays: laneDisplays.size,
       retainedDrafts: retainedLaneDrafts.size, navigation: navigator.diagnostics(), organization: { groups: organization.groups.length, pinned: organization.pinned.length, undo: organization.undoCount, redo: organization.redoCount, retainedBytes: organization.retainedBytes, dropped: organization.dropped, projection: navigationMetadata.diagnostics() } }; },
     offerLegacyConversion(report, convert) {

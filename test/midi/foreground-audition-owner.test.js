@@ -6,6 +6,21 @@ const source = name => ({ name, kind: 'fixed-take', revision: 'revision-2', sour
 const complete = () => createProcgenRetirementScope().retire();
 
 describe('single foreground prelisten ownership', () => {
+  it('supersedes a waiting scene with a physical branch without losing the retiring patch', async () => {
+    const owner = createForegroundAuditionOwner(), stopped = [];
+    const take = name => owner.acquire({ source: source(name), routeRevision: 3, onStop: () => { stopped.push(name); } });
+    const patch = await take('patch'); patch.markReady(); patch.markPlaying();
+    const scene = take('scene').catch(error => error);
+    const branch = take('physical branch');
+    expect((await scene).message).to.include('superseded');
+    expect(owner.state().acceptedSources).to.equal(2); expect(stopped).to.deep.equal(['patch', 'scene']);
+    expect(owner.state().foreground.source.name).to.equal('physical branch');
+    await patch.close(complete()); const current = await branch;
+    current.markReady(); current.markPlaying(); expect(current.isCurrent()).to.equal(true);
+    const end = owner.stop(); await current.close(complete()); await end;
+    expect(stopped).to.deep.equal(['patch', 'scene', 'physical branch']);
+    expect(owner.state()).to.include({ active: false, acceptedSources: 0, unresolvedOwnership: false });
+  });
   it('waits for the previous native source to retire before admitting its successor', async () => {
     const owner = createForegroundAuditionOwner(); let stopped = 0;
     const first = await owner.acquire({ source: source('A'), routeRevision: 3, onStop() { stopped++; } }); first.markReady(); first.markPlaying();

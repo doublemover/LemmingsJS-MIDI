@@ -97,8 +97,16 @@ export function createSoundSeedLabView({ document, window, audio, getPlayback = 
   const nudge = (input, amount) => () => { input.value = String(Math.max(Number(input.min), Math.min(Number(input.max), Number(input.value) + amount))); trimIn.value = first.value; trimOut.value = end.value; invalidateTrim(); };
   button('In −1 frame', nudge(first, -1)); button('In +1 frame', nudge(first, 1)); button('Out −1 frame', nudge(end, -1)); button('Out +1 frame', nudge(end, 1));
   const prepare = button('Freeze selected region', run(async () => {
-    const revision = draft; await instrument.clear(); await modal.clear(); await warp.clear(); warpDraft = -1; warpParentSelection = null; modalSelection = null; modalDraft = -1; await composition.clear(); compositionDraft = -1; await derived.clear(); derivedSelection = null; derivedDraft = -1;
-    const result = await analysis.prepare({ firstFrame: Number(first.value), endFrame: Number(end.value), fades: { inFrames: Number(fadeIn.value), outFrames: Number(fadeOut.value), law: law.value }, isCurrent: () => revision === draft });
+    const revision = draft, selection = sourceSelection;
+    const [firstFrame, endFrame, inFrames, outFrames] = [first, end, fadeIn, fadeOut].map(input => input.valueAsNumber);
+    if (![firstFrame, endFrame, inFrames, outFrames].every(Number.isSafeInteger) || firstFrame < 0 || endFrame <= firstFrame ||
+        endFrame > analysis.state().source.sourceFrames || Math.min(inFrames, outFrames) < 0 || Math.max(inFrames, outFrames) > Math.min(4096, (endFrame - firstFrame) / 2))
+      throw new Error('Choose a nonempty whole-frame region and fades no longer than half the selection.');
+    const current = () => !disposed && selection === sourceSelection && revision === draft;
+    await instrument.clear(); await modal.clear(); await warp.clear(); warpDraft = -1; warpParentSelection = null; modalSelection = null; modalDraft = -1; await composition.clear(); compositionDraft = -1; await derived.clear(); derivedSelection = null; derivedDraft = -1;
+    if (!current()) return;
+    const result = await analysis.prepare({ firstFrame, endFrame, fades: { inFrames, outFrames, law: law.value }, isCurrent: current });
+    if (!current()) return;
     editableModes = []; selectedModes.clear(); renderModes(); modalDrawn = null; bodySpectrum.getContext('2d')?.clearRect(0, 0, 960, 120);
     candidateDraft = revision; viewFirst.value = '0'; drawn = null; renderAncestry(result); say('Region frozen in memory. Inspect the original frame range, then compile its recipe.');
   }));
@@ -137,12 +145,16 @@ export function createSoundSeedLabView({ document, window, audio, getPlayback = 
   const stopStreaming = button('Stop streaming WarpVoice', () => { streamingMaterial.cancel(); streamingAudition.stop(); refresh(); });
   for (const input of [warpRate, warpPitch, warpOutputRate, pitch, rootPitch]) listen(input, 'change', () => { streamingMaterial?.cancel(); streamingAudition?.stop(); refresh(); });
   const useCrossings = button('Use suggested edge crossings', () => {
-    const candidate = chosenCandidate(); if (active || !candidate?.metadata().assetReady || candidateDraft !== draft) return;
+    const candidate = chosenCandidate(); if (active || !candidate?.metadata().assetReady || candidateDraft !== draft || derivedSelection || modalSelection) return;
+    let changed = false;
     candidate.withWaveform(wave => {
       const suggested = wave.zeroCrossings; if (suggested.inLocalFrame == null && suggested.outLocalFrame == null) return;
+      changed = true;
       if (suggested.inLocalFrame != null) first.value = String(wave.firstParentFrame + suggested.inLocalFrame);
       if (suggested.outLocalFrame != null) end.value = String(wave.firstParentFrame + suggested.outLocalFrame);
-    }); trimIn.value = first.value; trimOut.value = end.value; invalidateTrim();
+    });
+    if (!changed) return;
+    trimIn.value = first.value; trimOut.value = end.value; invalidateTrim();
   });
   button('Stop / cancel', () => { analysis.cancel(); derived.cancel(); composition.cancel(); modal.cancel(); warp.cancel(); rebuild.stop(); instrument.stop(); });
   const bakeWarp = button('Prepare finite time/pitch material', run(async () => {
@@ -258,13 +270,23 @@ export function createSoundSeedLabView({ document, window, audio, getPlayback = 
       for (let channel = 0; channel < 2; channel++) {
         const center = channel ? 120 : 40; context.strokeStyle = channel ? '#cda7f0' : '#69c8de'; context.beginPath();
         for (let x = 0; x < canvas.width; x++) {
-          const a = Math.min(level.bins - 1, Math.floor((from + x * span / canvas.width) / level.blockFrames)), b = Math.min(level.bins - 1, Math.floor((from + (x + 1) * span / canvas.width) / level.blockFrames));
+          const a = Math.min(level.bins - 1, Math.floor((from + x * span / canvas.width) / level.blockFrames)), b = Math.min(level.bins - 1, Math.max(a, Math.ceil((from + (x + 1) * span / canvas.width) / level.blockFrames) - 1));
           let low = Infinity, high = -Infinity; for (let bin = a; bin <= b; bin++) { low = Math.min(low, level.minMax[bin * 4 + channel * 2]); high = Math.max(high, level.minMax[bin * 4 + channel * 2 + 1]); }
           context.moveTo(x + 0.5, center - Math.max(-1, Math.min(1, high)) * 35); context.lineTo(x + 0.5, center - Math.max(-1, Math.min(1, low)) * 35);
         }
         context.stroke();
       }
       const parentFirst = wave.firstParentFrame + from, parentEnd = wave.firstParentFrame + to, rate = candidate.manifest.sampleRate;
+      canvas.dataset.firstParentFrame = String(parentFirst); canvas.dataset.endParentFrame = String(parentEnd);
+      canvas.dataset.blockFrames = String(level.blockFrames);
+      if (!derivedSelection && !modalSelection) {
+        for (const [input, color] of [[first, '#ffdd75'], [end, '#ff9979']]) {
+          const marker = input.valueAsNumber;
+          if (!Number.isSafeInteger(marker) || marker < parentFirst || marker > parentEnd) continue;
+          const x = Math.min(canvas.width - 1, Math.floor((marker - parentFirst) * canvas.width / span));
+          context.fillStyle = color; context.fillRect(x, 0, 1, canvas.height);
+        }
+      }
       const z = wave.zeroCrossings; crossing.textContent = 'Optional edge suggestions: in ' + (z.inLocalFrame == null ? 'none found' : '+' + z.inLocalFrame + ' frames') + ', out ' + (z.outLocalFrame == null ? 'none found' : String(z.outLocalFrame - frames) + ' frames') + '. A suggestion changes nothing until explicitly applied; freeze again after editing.';
       ruler.textContent = '[' + parentFirst + ', ' + parentEnd + ') parent frames · ' + (parentFirst / rate).toFixed(6) + '–' + (parentEnd / rate).toFixed(6) + ' s · ' + rate + ' Hz · ' + (wave.stage === 'derived-component-PCM' ? 'derived component PCM; parent is the frozen seed' : 'raw waveform before explicit fades') + (candidateDraft !== draft ? ' · STALE: edited range must be frozen again' : '');
     });
@@ -286,7 +308,7 @@ export function createSoundSeedLabView({ document, window, audio, getPlayback = 
       ' Hz · algorithm latency ' + stream.plan.algorithm.inputLatencyFrames + ' input + ' + stream.plan.algorithm.outputLatencyFrames + ' output frames; fixed onset preparation lead ' + stream.plan.algorithm.requiredPreparationLeadFrames + ' frames. ' + streamAudio.phase +
       '. Explicit hypothetical Prelisten; physical mapping, device cost and listening quality are not qualified.' : 'No streaming material prepared. Use the current output sample rate and explicit Prelisten; preparing sends no notes.');
     prepare.disabled = busy || !a.source; compile.disabled = busy || !validAsset; audition.disabled = busy || !validPatch; save.disabled = busy || !validPatch || !i.audibleAuditionReady;
-    apply.disabled = busy || !validPatch || !i.audibleAuditionReady || !i.durable || i.targetCurrent === false; download.disabled = !meta?.assetReady; nested.disabled = busy || !validAsset || !!derivedSelection || !!modalSelection; decompose.disabled = busy || !validAsset; recombined.disabled = busy || derivedDraft !== draft || !d.analysis; compare.disabled = busy || !validPatch || ['hammer-cloud', 'bowed-scrap', 'hollow-tool', 'modal-body', 'finite-fm-body-graft', 'texture-body-graft', 'sealed-wind-body-graft', 'sealed-friction-body-graft'].includes(transform.value); useCrossings.disabled = busy || !validAsset || !!derivedSelection; original.disabled = busy || !derivedSelection; rootPitch.disabled = pitch.value !== 'pitched';
+    apply.disabled = busy || !validPatch || !i.audibleAuditionReady || !i.durable || i.targetCurrent === false; download.disabled = !meta?.assetReady; nested.disabled = busy || !validAsset || !!derivedSelection || !!modalSelection; decompose.disabled = busy || !validAsset; recombined.disabled = busy || derivedDraft !== draft || !d.analysis; compare.disabled = busy || !validPatch || ['hammer-cloud', 'bowed-scrap', 'hollow-tool', 'modal-body', 'finite-fm-body-graft', 'texture-body-graft', 'sealed-wind-body-graft', 'sealed-friction-body-graft'].includes(transform.value); useCrossings.disabled = busy || !validAsset || !!derivedSelection || !!modalSelection; original.disabled = busy || !derivedSelection; rootPitch.disabled = pitch.value !== 'pitched';
     printComposition.disabled = busy || derivedDraft !== draft || !d.analysis; useComposition.disabled = busy || !compositionCurrent() || !c.analysis;
     for (const input of [...Object.values(compositionInputs), compositionSolo]) input.disabled = busy;
     compositionInfo.textContent = c.active ? c.phase : c.error || (c.analysis ? (compositionCurrent() ? '' : 'STALE EDIT · ') + c.analysis.recipe.mode + ' · neutral max error ' + c.analysis.reconstruction.maximumAbsoluteError.toExponential(3) + ' · printed creative RMS difference ' + c.analysis.recipe.creativeDifference.rmsDifference.toExponential(3) + ' · one asset; no new semantic onsets' : 'No printed composition prepared. Gain/filter edits require explicit Prepare.');
@@ -324,7 +346,7 @@ export function createSoundSeedLabView({ document, window, audio, getPlayback = 
     }
     draw(candidate);
   }
-  for (const input of [first, end, fadeIn, fadeOut, law]) listen(input, 'change', () => { trimIn.value = first.value; trimOut.value = end.value; invalidateTrim(); });
+  for (const input of [first, end, fadeIn, fadeOut, law]) listen(input, 'input', () => { trimIn.value = first.value; trimOut.value = end.value; invalidateTrim(); });
   for (const [input, target] of [[trimIn, first], [trimOut, end]]) listen(input, 'input', () => { target.value = input.value; invalidateTrim(); });
   for (const input of [observation, padding]) listen(input, 'change', invalidateModal);
   for (const input of [transform, pitch, rootPitch, graftBody, textureKind, travelMapping, travelScale]) listen(input, 'change', invalidateRecipe);

@@ -36,8 +36,13 @@ export function createOwnedCueRouting({ context, masterInput, resources, createE
   };
   const mute = reason => { active = false; setGain(); if (reason) message = reason; report(); };
   const invalidate = reason => { if (!current || disposed) return; current.invalid = true; revision++; mute(reason); };
-  const onContextState = () => { if (context.state !== 'running') invalidate('Audio context changed. Revalidate the prelisten route.'); };
-  const onDeviceChange = () => invalidate('Output device configuration changed. Prelisten is muted until revalidated.');
+  const onContextState = () => {
+    if (context.state === 'running') return;
+    generation++; invalidate('Audio context changed. Revalidate the prelisten route.');
+  };
+  const onDeviceChange = () => {
+    generation++; invalidate('Output device configuration changed. Prelisten is muted until revalidated.');
+  };
   const retireRoute = route => {
     if (!route) return null;
     if (route.retirement.getReceipt()) return route.retirement.getReceipt();
@@ -116,10 +121,14 @@ export function createOwnedCueRouting({ context, masterInput, resources, createE
           await candidate.element.setSinkId(selected.deviceId);
           if (candidate.element.sinkId !== selected.deviceId) throw failure('The selected cue sink was not acknowledged.');
           if (disposed || generation !== epoch || context.state !== 'running') throw failure('Cue selection changed before output readiness.');
-          await candidate.element.play();
           const acceptedRoute = candidate;
-          const invalid = () => { if (current === acceptedRoute) invalidate('Cue output changed or stopped. Revalidate before prelisten.'); };
+          const invalid = () => {
+            acceptedRoute.invalid = true;
+            if (current === acceptedRoute) invalidate('Cue output changed or stopped. Revalidate before prelisten.');
+          };
           for (const type of ['error', 'pause', 'ended', 'sinkchange']) candidate.listeners.add(candidate.element, type, invalid);
+          await candidate.element.play();
+          if (candidate.invalid || candidate.element.sinkId !== selected.deviceId) throw failure('The selected cue output changed before playback was ready.');
         } else candidate.destination = masterInput;
         if (disposed || generation !== epoch || context.state !== 'running') throw failure('Cue readiness belongs to a retired operation.');
         const previous = current; current = null;

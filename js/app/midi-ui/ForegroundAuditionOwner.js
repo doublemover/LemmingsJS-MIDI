@@ -42,7 +42,14 @@ export function createForegroundAuditionOwner({ onChange = () => {} } = {}) {
     if (disposed || ownershipFault || !source || !['name', 'kind', 'revision', 'sourceRef'].every(key => text(source[key])) ||
         Object.keys(source).some(key => !['name', 'kind', 'revision', 'sourceRef'].includes(key)) ||
         !Number.isSafeInteger(routeRevision) || routeRevision < 0 || typeof onStop !== 'function') throw failure('Invalid or unavailable foreground prelisten source.');
-    if (records.size >= 2) throw failure('Previous prelisten source still owns its preparation or stop frontier.');
+    // A handoff waiting for its predecessor has no native resources yet.
+    // Supersede that request, never the outstanding retirement receipt.
+    if (records.size >= 2 && current && !current.issued && !current.closed) {
+      const waiting = current;
+      void stopRecord(waiting, 'foreground-source-superseded');
+      close(waiting, createProcgenRetirementScope().retire());
+    }
+    if (disposed || ownershipFault || records.size >= 2) throw failure('Previous prelisten source still owns its preparation or stop frontier.');
     const prior = [...records].filter(record => !record.closed), previous = current;
     const record = { id: ++serial, source: Object.freeze({ ...source }), routeRevision, phase: 'preparing', onStop, onReveal,
       stopFrontier: null, controller: new AbortController(), externalSignal: signal, onExternalAbort: null, closed: false, stopping: false, issued: false,

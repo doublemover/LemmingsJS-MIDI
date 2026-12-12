@@ -64,8 +64,19 @@ test('a captured phrase durably branches a fitted body, preserves a shared froze
   await dialog.getByRole('button', { name: 'Harvest selected file as seed', exact: true }).click();
   const lab = page.getByRole('region', { name: 'Sound seed laboratory' }); await expect(lab).toBeVisible();
   await lab.getByLabel('Trim in · parent frame', { exact: true }).fill(String(first)); await lab.getByLabel('Trim out · exclusive parent frame', { exact: true }).fill(String(end));
-  await lab.getByRole('button', { name: 'Freeze selected region', exact: true }).click(); await expect.poll(async () => (await state(page)).analysis.candidate?.assetReady).toBe(true);
+  const leftHandle = lab.getByLabel('Trim in handle', { exact: true });
+  await leftHandle.press('ArrowRight'); await expect(lab.getByLabel('Trim in · parent frame', { exact: true })).toHaveValue(String(first + 1));
+  await leftHandle.press('ArrowLeft'); await expect(lab.getByLabel('Trim in · parent frame', { exact: true })).toHaveValue(String(first));
+  await lab.getByRole('button', { name: 'Freeze selected region', exact: true }).press('Enter'); await expect.poll(async () => (await state(page)).analysis.candidate?.assetReady).toBe(true);
   const frozen = (await state(page)).analysis.candidate;
+  const wave = lab.locator('.studio-seed-plot canvas');
+  await expect(wave).toHaveAttribute('data-first-parent-frame', String(first));
+  await expect(wave).toHaveAttribute('data-end-parent-frame', String(end));
+  expect(frozen).toMatchObject({ firstParentFrame: first, endParentFrame: end, frames: end - first });
+  expect(await wave.evaluate(canvas => {
+    const ctx = canvas.getContext('2d');
+    return [0, canvas.width - 1].map(x => Array.from(ctx.getImageData(x, 0, 1, 1).data));
+  })).toEqual([[255, 221, 117, 255], [255, 153, 121, 255]]);
   await lab.getByText('BODY FIT · editable damped-sinusoid approximation', { exact: true }).click(); await lab.getByRole('button', { name: 'Estimate body modes', exact: true }).click();
   await expect.poll(async () => (await state(page)).modal.analysis?.estimate?.modes.length, { timeout: 45000 }).toBeGreaterThan(0);
   await expect(lab.getByRole('button', { name: 'Refit edited mode selection', exact: true })).toBeEnabled({ timeout: 10000 });

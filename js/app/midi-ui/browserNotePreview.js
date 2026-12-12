@@ -93,6 +93,7 @@ class BrowserNotePreview {
     this._cueRouting = null; this._createMediaElement = createMediaElement; this._mediaDevices = mediaDevices;
     this._permissions = permissions; this._runtimeOutputWatch = null;
     this._intervalAdmission = null;
+    this._cueRequest = 0;
     this._foregroundAuditions = createForegroundAuditionOwner({ onChange: () => this._setStatus(this._status, this._message) });
     this._voiceSteals = 0;
     this._voiceDrops = 0;
@@ -214,8 +215,10 @@ class BrowserNotePreview {
   prepareCueRoute(options) {
     if (!this._maxCueVoices) return Promise.reject(new Error('The current workload has no reserved cue voices.'));
     if (options?.mode === 'separate-device' && !this._ready()) return Promise.reject(new Error('Enable browser audio before selecting a separate output.'));
+    const request = ++this._cueRequest;
     void this._foregroundAuditions.stop('cue-route-change');
     const prepare = () => {
+      if (this._disposed || request !== this._cueRequest) throw new Error('Prelisten routing was canceled.');
       if (!this._cueRouting) this._cueRouting = createOwnedCueRouting({ context: this._context, masterInput: this._master, resources: this._audioResources,
         createElement: this._createMediaElement, mediaDevices: this._mediaDevices, onChange: route => {
           if (route.state === 'requires-revalidation') void this._foregroundAuditions.stop('cue-route-requires-revalidation');
@@ -227,6 +230,7 @@ class BrowserNotePreview {
   }
 
   stopCue() {
+    this._cueRequest++;
     const receipt = createProcgenRetirementScope().retire([
       { name: 'foreground-source', run: () => this._foregroundAuditions.stop() },
       { name: 'cue-route-mute', run: () => this._cueRouting?.stop() },
@@ -1004,6 +1008,7 @@ class BrowserNotePreview {
   stop({ performanceStop = false, runtimeChange = false } = {}) {
     if (this._stopping) return this._stopScope.getReceipt();
     if (!runtimeChange && !this._runtimeCleanupDepth) this._runtimeTransition?.invalidate();
+    this._cueRequest++;
     this._stopping = true; this._stopScope = createProcgenRetirementScope();
     this._generation += 1;
     this._enabled = false; this._defaultEnabled = false;

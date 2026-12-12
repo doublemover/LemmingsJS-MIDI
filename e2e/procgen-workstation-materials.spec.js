@@ -50,6 +50,27 @@ test('quiet command menus preserve native controls, modal focus return, output w
   expect(await scope(page)).toEqual(before); await expect(page.locator('#procgenDeepDock')).toBeHidden();
 });
 
+test('Stage moves the same PRELISTEN monitor and returns it with the original route and gain', { tag: ['@boundary', '@workstation-local-audio'] }, async ({ page }) => {
+  await ready(page);
+  const enter = page.getByRole('button', { name: 'Stage mode', exact: true });
+  await enter.click();
+  await page.locator('.studio-stage-monitor > summary').click();
+  const rail = page.getByRole('region', { name: 'PRELISTEN monitor', exact: true });
+  await expect(rail).toBeVisible();
+  await rail.getByRole('button', { name: 'Enable prelisten audio' }).click();
+  await rail.getByRole('button', { name: 'Rehearsal on live output' }).click();
+  await expect(rail.getByLabel('Prelisten route')).toContainText('included');
+  const gain = rail.getByLabel('Prelisten gain');
+  await gain.press('Home'); await gain.press('ArrowRight'); await expect(gain).toHaveValue('1');
+  await rail.evaluate(element => { window.savedRail = element; });
+  await page.locator('.studio-scene-cue').getByRole('button', { name: 'Exit stage' }).click();
+  await expect(page.locator('#procgenStudioFooter .studio-prelisten')).toBeVisible();
+  await enter.click(); await expect(page.locator('.studio-stage-monitor .studio-prelisten')).toBeVisible();
+  await expect(page.locator('.studio-prelisten')).toHaveCount(1);
+  expect(await rail.evaluate(element => element === window.savedRail)).toBe(true); await expect(gain).toHaveValue('1');
+  await expect(page.locator('#procgenPanic')).toBeVisible();
+});
+
 test('lane Pan and Level exact values use canonical Undo without opening deep editors or changing physical ownership', { tag: ['@boundary', '@typed-controls'] }, async ({ page }) => {
   await ready(page); const before = await scope(page), row = page.locator('.studio-lane-header').first(), pan = row.locator('.studio-lane-pan');
   await expect(row.getByRole('slider')).toHaveCount(2); await pan.getByRole('button', { name: 'Edit Pan value' }).click(); const input = pan.getByLabel('Pan numeric value');
