@@ -39,7 +39,11 @@ export async function analyzeTimbreTuningSet(input, { signal, current = () => tr
       check(); const ratio = scan.minimumRatio * (scan.maximumRatio / scan.minimumRatio) ** (index / (scan.points - 1)); let total = 0;
       for (let snapshot = 0; snapshot < window.samples; snapshot++) total += mixture(root, ratio, window.samples === 1 ? (window.startSeconds + window.endSeconds) / 2 : window.startSeconds + (window.endSeconds - window.startSeconds) * snapshot / (window.samples - 1));
       points.push({ ratio, cents: 1200 * Math.log2(ratio), modeledRoughness: total / window.samples });
-      if (index % 8 === 0) { onProgress({ phase: 'bounded-declared-spectrum-roughness', registerHz: root, windowId: window.id, completed: index + 1, total: scan.points }); await yieldControl(); }
+      if (index % 8 === 0 || index + 1 === scan.points) {
+        onProgress({ phase: 'bounded-declared-spectrum-roughness', registerHz: root, windowId: window.id,
+          completedUnits: curves.length * scan.points + index + 1, totalUnits: registers.length * windows.length * scan.points });
+        await yieldControl(); check();
+      }
     }
     curves.push({ registerHz: root, window, points });
   }

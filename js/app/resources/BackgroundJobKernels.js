@@ -96,7 +96,7 @@ export async function runBackgroundJobKernel(kind, input, { signal, current, max
     if (execution.activeExecution !== 'bound' || input?.applicationBuildId !== execution.buildId || !input || Object.keys(input).some(key => !['wasmBytes', 'applicationBuildId', 'sampleRate', 'blockFrames', 'intervalFrames', 'randomSeed', 'maximumHeapBytes'].includes(key)) || !(input.wasmBytes instanceof Uint8Array) || input.wasmBytes.byteLength !== OWNED_STRETCH_CORE.wasmBytes || maxBytes < OWNED_STRETCH_CORE.wasmBytes + 4096 || estimatedPeakBytes < 192 * 1048576) throw problem('invalid-stretch-image-contract', 'Initial stretch images require their actual worker build, pinned bytes and complete preparation/transfer workspace.');
     let core;
     try {
-      onProgress({ phase: 'preparing-empty-stretch-image' });
+      onProgress({ phase: 'preparing-empty-stretch-image', completedUnits: 0 });
       const { prepareOwnedStretchCore } = await import('./OwnedStretchCore.js'); guard(signal, current);
       core = await prepareOwnedStretchCore(input.wasmBytes, { sampleRate: input.sampleRate, blockFrames: input.blockFrames, intervalFrames: input.intervalFrames, randomSeed: input.randomSeed, maximumHeapBytes: input.maximumHeapBytes, captureInitialImage: true, estimatedPeakBytes, signal, current, yieldControl }); guard(signal, current);
       const image = core.getInitialImage(), metadataBytes = canonicalDataText(image.metadata, { maxBytes: 65536, maxNodes: 4096 }).bytes.length;

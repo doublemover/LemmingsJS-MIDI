@@ -21,7 +21,7 @@ export async function prepareStreamingWarpPatchMaterial(input, { applicationBuil
     sample: (frame, channel) => pcm.planes[Math.min(channel, d.channels - 1)][firstFrame + frame] };
   let core = null;
   try {
-    onProgress({ phase: 'preparing-saved-warp-instrument-image' }); const blockFrames = plan.outputRate === 96000 ? 4096 : 2048;
+    onProgress({ phase: 'preparing-saved-warp-instrument-image', completedUnits: 0 }); const blockFrames = plan.outputRate === 96000 ? 4096 : 2048;
     core = await prepareOwnedStretchCore(input.wasmBytes, { sampleRate: plan.outputRate, blockFrames, intervalFrames: blockFrames / 4, randomSeed: 1, captureInitialImage: true, estimatedPeakBytes, signal, current, yieldControl }); check();
     const image = core.getInitialImage(), c = core.configuration;
     if (plan.algorithm.id !== 'owned-signalsmith-streaming-buffered' || plan.algorithm.revision !== 'streaming-worker-pcm-v1' || plan.algorithm.configurationHash !== core.configurationHash || plan.algorithm.inputLatencyFrames !== c.inputLatencyFrames || plan.algorithm.outputLatencyFrames !== c.outputLatencyFrames || plan.algorithm.requiredPreparationLeadFrames !== Math.ceil((c.inputLatencyFrames + c.outputLatencyFrames + 2048) / 128) * 128 || plan.algorithm.artifactHashes.length !== 2 || plan.algorithm.artifactHashes[0] !== OWNED_STRETCH_CORE.wasmSha256 || plan.algorithm.artifactHashes[1] !== image.metadata.moduleArtifactHash)

@@ -23,11 +23,36 @@ export function validateHarmonicField(value) {
 }
 export const compareHarmonicPriority = (a, b) => b.priority - a.priority || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 const depth = (actor, b) => Math.min(actor.x - b.x1, b.x2 - actor.x, actor.y - b.y1, b.y2 - actor.y);
+// A lane-wide tuning band can span the entire generated world. Store it
+// once under its lane instead of expanding millions of empty spatial cells.
+function planFields(fields) {
+  const local = [], bands = new Map(), ids = new Set();
+  for (const field of fields) {
+    if (ids.has(field.id)) throw new Error('Duplicate harmonic field ID.');
+    ids.add(field.id);
+    const { x1, x2 } = field.geometry.bounds;
+    if (field.laneScope?.length !== 1 || x2 - x1 < 128 * 1024) { local.push(field); continue; }
+    const lane = field.laneScope[0];
+    if (!bands.has(lane)) bands.set(lane, []);
+    bands.get(lane).push(field);
+  }
+  const plan = createPickupQueryPlan(local);
+  if (!bands.size) return plan;
+  return { query(before, after, laneId) {
+    const result = plan.query(before, after, laneId);
+    if (result.status !== 'complete') return result;
+    for (const field of bands.get(laneId) || []) {
+      if (!field.bypass && depth(after, field.geometry.bounds) >= -field.hysteresis) result.gates.push(field);
+    }
+    return result;
+  } };
+}
+
 export function createHarmonicFieldResolver({ maxActors = 32768, maxQueries = 262144, getMaterialTag = () => ({ status: 'unknown' }) } = {}) {
   let fields = [], plan = createPickupQueryPlan([]), states = new Map(), views = new Map(), boundary = null, pendingEdit = null, lastRevision = null;
   const configure = (next, graphRevision, editCommandId = null) => {
     for (const field of next) { const prior = fields.find(value => value.id === field.id); if (prior && JSON.stringify(prior) !== JSON.stringify(field) && field.revision <= prior.revision) throw new Error('Changed harmonic fields require a newer revision.'); }
-    const nextPlan = createPickupQueryPlan(next), changed = lastRevision !== null && JSON.stringify(next) !== JSON.stringify(fields);
+    const nextPlan = planFields(next), changed = lastRevision !== null && JSON.stringify(next) !== JSON.stringify(fields);
     if (changed && next.some(field => field.heldPolicy === 'release-retrigger') && !identity(editCommandId)) throw new Error('Field retrigger edits need an applied mapping-edit command identity.');
     if (changed) pendingEdit = { graphRevision, commandId: editCommandId };
     for (const [id, state] of states) if (!next.some(field => field.id === state.fieldId && field.revision === state.fieldRevision)) states.delete(id);

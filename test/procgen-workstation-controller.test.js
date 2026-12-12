@@ -1694,6 +1694,19 @@ describe('ProcGen workstation orchestration', () => {
     f.studio.transport.pause(); expect(await f.studio.recover()).to.equal(true); await f.studio.dispose().completion;
   });
 
+  it('only disarms the prior local monitor after a replacement document is admitted', async () => {
+    const f = setup(); f.studio.bindRuntime(); const saved = f.studio.capture();
+    let stops = 0;
+    f.legacy.local.stop = () => { stops++; };
+    try {
+      let rejected;
+      try { await f.studio.loadSession({ ...saved, world: { ...saved.world, laneCount: 0 } }); } catch (error) { rejected = error; }
+      expect(rejected).to.be.instanceOf(Error); expect(stops).to.equal(0);
+      expect(await f.studio.loadSession(saved)).to.equal(true); expect(stops).to.equal(1);
+      expect(f.studio.transport.getState().playing).to.equal(false);
+    } finally { await f.studio.dispose().completion; }
+  });
+
   it('keeps the live world and project on a failed transactional session load', async () => {
     const f = setup(); f.studio.bindRuntime(); const saved = f.studio.capture(); f.studio.play();
     const original = f.runtime, project = f.studio.getProject(); f.failRestart();

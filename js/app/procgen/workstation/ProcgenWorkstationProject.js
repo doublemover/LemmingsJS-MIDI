@@ -139,6 +139,13 @@ const createProcgenLane = (index = 0, overrides = {}, trusted = null) => {
     launchSerial: integer(overrides.launchSerial, 0, 0, Number.MAX_SAFE_INTEGER),
     patterns: trusted && mode === trusted.mode && overrides.patterns === trusted.patterns ? trusted.patterns : mode === 'pattern' ? Array.from({ length: 4 }, (_, slot) => sanitizePattern(overrides.patterns?.[slot], family, role, slot)) : [] };
 };
+function checkPairedField(lane, index, graph) {
+  if (!lane.timbreTuningSet) return;
+  const field = graph.harmonicFields?.find(candidate => candidate.id === lane.timbreTuningFieldId);
+  if (!field || field.heldPolicy !== 'retain-onset' || !sameValue(field.laneScope, [index]) ||
+      !sameValue(field.tuning, physicalTuningForTimbreSet(lane.timbreTuningSet)))
+    throw new Error('The lane spectrum and tuning must refer to one exact onset-only field. Edit both in Spectrum.');
+}
 const sanitizeProcgenWorkstation = (value = {}) => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid procgen project.');
   if (value?.version !== PROCGEN_PROJECT_VERSION && Object.keys(value || {}).length) {
@@ -154,6 +161,7 @@ const sanitizeProcgenWorkstation = (value = {}) => {
   const junctions = validateProjectJunctions(value.junctions), fragments = validateFragmentLibrary(value.fragments), fragmentInstances = validateFragmentInstances(value.fragmentInstances);
   return { version: PROCGEN_PROJECT_VERSION, ...(actorTimbreLocks.length ? { actorTimbreLocks } : {}), ...(value.releaseGesture ? { releaseGesture: validateReleaseGesture(value.releaseGesture, lanes.length) } : {}), ...(junctions.length ? { junctions } : {}), ...(fragments.length ? { fragments } : {}), ...(fragmentInstances.length ? { fragmentInstances } : {}), ...(value.sceneOrigin == null ? {} : { sceneOrigin: validatePerformanceSceneOrigin(value.sceneOrigin) }), playModel: PROCGEN_PLAY_MODEL, revision: integer(value.revision, 0, 0, Number.MAX_SAFE_INTEGER), seed, physicalGraph, ...(value.effectRack == null ? {} : { effectRack: validateOwnerEffectRack(value.effectRack) }), lanes: lanes.map((lane, index) => {
     const clean = createProcgenLane(index, lane || {});
+    checkPairedField(clean, index, physicalGraph);
     while (ids.has(clean.id)) clean.id += '-copy';
     ids.add(clean.id); return clean;
   }) };
@@ -372,6 +380,13 @@ const releaseGestureAfterLaneRemoval = (gesture, index, laneCount) => gesture &&
 const reduceCanonicalProcgenProject = (project, action) => {
   const next = reduceCanonicalProcgenProjectValue(project, action);
   if (next === project) return project;
+  const updated = next.procgen;
+  if (updated.physicalGraph !== project.procgen.physicalGraph || updated.lanes.length !== project.procgen.lanes.length) {
+    updated.lanes.forEach((lane, index) => checkPairedField(lane, index, updated.physicalGraph));
+  } else if (action.type === 'procgen/lane' && (action.patch?.timbreTuningSet || action.patch?.timbreTuningFieldId)) {
+    const index = updated.lanes.findIndex(lane => lane.id === action.laneId);
+    if (index >= 0) checkPairedField(updated.lanes[index], index, updated.physicalGraph);
+  }
   if (!Number.isSafeInteger((project.procgen.revision || 0) + 1)) throw new Error('Project revision exhausted.');
   return { ...next, procgen: { ...next.procgen, revision: (project.procgen.revision || 0) + 1 } };
 };

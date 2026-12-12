@@ -19,12 +19,12 @@ export async function prepareStreamingWarpMaterial(input, { applicationBuildId, 
       ![44100, 48000, 96000].includes(options.outputRate) || !(input.wasmBytes instanceof Uint8Array)) fail('Select explicit prepared-rate, traversal, pitch, region-loop and seed controls.');
   let core = null;
   try {
-    onProgress({ phase: 'preparing-shared-streaming-image' });
+    onProgress({ phase: 'preparing-shared-streaming-image', completedUnits: 0 });
     const blockFrames = options.outputRate === 96000 ? 4096 : 2048;
     core = await prepareOwnedStretchCore(input.wasmBytes, { sampleRate: options.outputRate, blockFrames, intervalFrames: blockFrames / 4,
       randomSeed: options.randomSeed ?? 1, captureInitialImage: true, estimatedPeakBytes, signal, current, yieldControl }); check();
     const configuration = core.configuration, image = core.getInitialImage(), bank = source.sampleRate === options.outputRate ? null : await computeOwnedSourceBank('sample-read-v1', { signal, current, yieldControl }); check();
-    onProgress({ phase: 'preparing-selected-streaming-pcm' }); const pcm = await prepareWarpSourcePcm(source, { outputRate: options.outputRate, bank, signal, current, yieldControl }); check();
+    onProgress({ phase: 'preparing-selected-streaming-pcm', completedUnits: 0 }); const pcm = await prepareWarpSourcePcm(source, { outputRate: options.outputRate, bank, signal, current, yieldControl }); check();
     const plan = validateBufferedWarpPlan({ schema: 'lemmings-buffered-warp-plan/v1', assetHash: source.source.immutableSourceRef,
       sourceRate: source.sampleRate, sourceFrames: source.source.sourceFrames, sourceFrameRegion: [source.firstFrame, source.endFrame], outputRate: options.outputRate,
       rootPitch: options.rootPitch, rateRatio: options.rateRatio, pitchRatio: options.pitchRatio, formantPolicy: 'shift-with-pitch', loop: options.loop ?? null,

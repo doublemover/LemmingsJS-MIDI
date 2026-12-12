@@ -1556,7 +1556,9 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
       attachRouter(next.view?.midiPreviewRouter);
       if (session) {
         ports.configure({ recording: false, thru: false, schedulerConfig: projectToMidiConfig(project) });
-        if (legacy.local.getState().selectedBackend === 'midi') legacy.local.stop?.();
+        // Imported projects must not inherit a previously armed browser
+        // output. History moves within this document retain local monitoring.
+        if (!historyRestore || legacy.local.getState().selectedBackend === 'midi') legacy.local.stop?.();
         cancelInputEdits('project loaded');
         if (!historyRestore) { documentId = null; documentRevision = 0; savedRevision = -1; lastSavedAt = null; }
         suppressPersistence = true;
@@ -1628,7 +1630,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
         publishPair: (source, compiled) => {
           if (!timbreTuningSource().available || timbreTuningSource().identity !== source.identity) throw new Error('The selected voice changed before atomic pair publication.');
           const world = runtime().world, laneIndex = project.procgen.lanes.findIndex(lane => lane.id === source.lane.id), old = source.field, id = old?.id || 'timbre-field-' + laneIndex,
-            field = { ...(old || { id, priority: 10000, geometry: { kind: 'band', bounds: { x1: world.leftEdgeX, x2: world.width, y1: laneIndex * world.laneHeight, y2: (laneIndex + 1) * world.laneHeight } }, boundary: 'step', width: 0, coordinateMap: { mode: 'nearest' }, laneScope: [laneIndex] }),
+            field = { ...(old || { id, priority: 10000, geometry: { kind: 'band', bounds: { x1: world.leftEdgeX, x2: Math.min(world.width, 1e9), y1: laneIndex * world.laneHeight, y2: (laneIndex + 1) * world.laneHeight } }, boundary: 'step', width: 0, coordinateMap: { mode: 'nearest' }, laneScope: [laneIndex] }),
               revision: (old?.revision || 0) + 1, heldPolicy: 'retain-onset', deletionPolicy: 'retain', tuning: compiled.physicalTuning };
           if (project.procgen.physicalGraph.harmonicFields?.some(other => other.id !== id && (other.laneScope == null || other.laneScope.includes(laneIndex)) && other.priority >= field.priority && !other.bypass)) throw new Error('Another equally prioritized field owns this lane. Review its scope before replacing the paired tuning.');
           return dispatch({ type: 'procgen/timbreTuning', laneId: source.lane.id, set: compiled.set, reference: compiled.reference, fieldId: id, field });
