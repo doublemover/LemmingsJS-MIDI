@@ -106,7 +106,7 @@ try {
     return snapshot.has(url.pathname) ? route.continue() : route.abort();
   });
   await page.goto(origin+'/');
-  const report = await page.evaluate(async ({ source, traces, artifacts, applicationBuildId, options }) => {
+  const reportText = await page.evaluate(async ({ source, traces, artifacts, applicationBuildId, options }) => {
     const { describeNativeInstrumentEngines } = await import('/js/app/midi-ui/NativeInstrumentSchema.js');
     const { compileSoundContent } = await import('/js/midi/content/SoundContentCompiler.js');
     const { createSoundQualificationPlan } = await import('/js/midi/qualification/SoundQualificationPlan.js');
@@ -149,11 +149,12 @@ try {
       ...(options['maximum-output-bytes'] ? { maximumOutputBytes: Number(options['maximum-output-bytes']) } : {}) });
       const { createGestureSoundDescriptors } = await import('/js/midi/content/GestureSoundDescriptor.js'), descriptors = await createGestureSoundDescriptors(plan, report),
         bytes = canonicalDataText(descriptors, { maxBytes: 16 * 1048576, maxNodes: 1000000 }).bytes;
-      await write({ name: 'gesture-descriptors.json', bytes, sha256: await digest(bytes) }); return report; }
+      await write({ name: 'gesture-descriptors.json', bytes, sha256: await digest(bytes) }); return canonicalDataText(report,{maxBytes:16*1048576,maxNodes:1000000}).text; }
     finally { if (!renderer.diagnostics().blocked && !renderer.diagnostics().active) { const receipt = renderer.dispose(); await receipt.completion; const release = material.dispose(); await release.completion;
       if (receipt.outcome !== 'complete' || release.outcome !== 'complete') throw new Error('Qualification renderer retirement unresolved.'); } }
   }, { source, traces, artifacts, applicationBuildId, options });
-  await fs.writeFile(path.join(output, 'report.json'), JSON.stringify({ report, environment, browserErrors: errors }, null, 2), { flag: 'wx' });
+  const report=JSON.parse(reportText);
+  await fs.writeFile(path.join(output, 'report.json'), canonicalDataText({ report, environment, browserErrors: errors }, {maxBytes:20*1048576,maxNodes:1100000}).text, { flag: 'wx' });
   console.log(JSON.stringify({ reportHash: report.reportHash, state: report.state, coverage: report.coverage, acceptance: report.acceptance, directory: path.relative(root, output) }, null, 2));
   const incomplete = options['case-ids'] || options['engine-stack-only'] || options['control-profile'] ? report.coverage.completedCases !== report.coverage.expectedCases : !report.coverage.complete;
   if (errors.length || incomplete || report.acceptance.technicalFailures) process.exitCode = 1;
