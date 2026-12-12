@@ -65,3 +65,5 @@ if(LEMMINGS_INGRESS_SANITIZERS)
   target_compile_options(lemmings-ingress-probe PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all)
   target_link_options(lemmings-ingress-probe PRIVATE -fsanitize=address,undefined)
 endif()
+
+add_executable(lemmings-queue-probe queue-probe.cpp)

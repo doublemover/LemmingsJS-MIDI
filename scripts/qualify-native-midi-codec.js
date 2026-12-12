@@ -9,7 +9,7 @@ import { createNativeMidiCodecCorpus } from './NativeMidiCodecCorpus.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const sourceFiles = ['native/midi-codec/dependencies.json', 'native/midi-codec/CMakeLists.txt', 'native/midi-codec/UmpBatchGuard.hpp', 'native/midi-companion/NativeBatch.hpp',
-  'native/midi-companion/IngressHandoff.hpp', 'native/midi-companion/RawIngress.hpp', 'native/midi-codec/peer.cpp', 'native/midi-codec/ingress-probe.cpp',
+  'native/midi-companion/IngressHandoff.hpp', 'native/midi-companion/RawIngress.hpp', 'native/midi-codec/peer.cpp', 'native/midi-codec/ingress-probe.cpp', 'native/midi-codec/queue-probe.cpp',
   'scripts/NativeMidiCodecCorpus.js', 'scripts/qualify-native-midi-codec.js', 'js/midi/protocol/UmpPacketCodec.js', 'js/midi/protocol/MidiProtocolLowering.js'];
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const inventory = () => Promise.all(sourceFiles.map(async name => { const bytes = await fs.readFile(path.join(root, name)); return { path: name, bytes: bytes.length, sha256: sha256(bytes) }; }));
@@ -33,7 +33,18 @@ export async function qualifyNativeMidiCodec() {
     const sanitizers = process.platform === 'linux';
     execute('cmake', ['-S', path.join(root, 'native/midi-codec'), '-B', build, '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_CXX_COMPILER=' + compiler, '-DLEMMINGS_INGRESS_SANITIZERS=' + (sanitizers ? 'ON' : 'OFF')]);
     console.log('Building the application-owned peer and ni-midi2; native device transports remain disabled.');
-    execute('cmake', ['--build', build, '--target', 'lemmings-midi-codec', 'lemmings-ingress-probe', '--parallel', '2']);
+    execute('cmake', ['--build', build, '--target', 'lemmings-midi-codec', 'lemmings-ingress-probe', 'lemmings-queue-probe', '--parallel', '2']);
+    const queueProbe = path.join(build, 'lemmings-queue-probe' + (process.platform === 'win32' ? '.exe' : ''));
+    const queue = JSON.parse(execute(queueProbe, [], { timeout: 30000 }).stdout);
+    assert.equal(queue.rounds, 512); assert.equal(queue.actors, 1024);
+    assert.equal(queue.baseline.peakWords, 6145); assert.equal(queue.bulk.peakWords, 7169);
+    assert.equal(queue.bulk.peakBatches, 32); assert.ok(queue.bulk.bulkChecksum > 0);
+    for (const scenario of [queue.baseline, queue.bulk]) for (const distribution of [scenario.lastRelease, scenario.drained]) {
+      const values = ['p50Ns', 'p95Ns', 'p99Ns', 'maximumNs'].map(key => distribution[key]);
+      assert.ok(values.every((value, index) => Number.isSafeInteger(value) && value > 0 && (!index || value >= values[index - 1])));
+    }
+    receipt.dispatch = { ...queue, executableSha256: sha256(await fs.readFile(queueProbe)),
+      scope: 'Prequeued equal deadlines through native guarded dispatch to a synchronous in-memory receiver. No OS driver, USB, network, acoustics or hard real-time conclusion.' };
     const probe = path.join(build, 'lemmings-ingress-probe' + (process.platform === 'win32' ? '.exe' : ''));
     const observed = JSON.parse(execute(probe, [], { timeout: 30000 }).stdout);
     assert.equal(observed.attempts, 16384); assert.equal(observed.accepted, 8192); assert.equal(observed.overflow, 8192);
