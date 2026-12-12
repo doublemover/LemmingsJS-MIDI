@@ -133,7 +133,7 @@ export function createCausalNativeMidiSink({ routes, getLanes, now, onReceipt = 
     entry.uncertain = true;
     void routes.invalidateDeviceGroups(entry.route.grant, entry.wireOwner?.groupMask || 1 << entry.route.group, reason || 'native-source-release-unconfirmed').catch(error => routes.quarantineDeviceState(entry.route.grant, error.message));
   };
-  const send = (entry, intent, admission, words, targetMicroseconds, priority = 1, terminal = false, onset = false) => {
+  const send = (entry, intent, admission, words, targetMicroseconds, priority = 1, terminal = false, onset = false, expression = false) => {
     const contextEvents = entry.contextEvents; entry.contextEvents = null;
     const deviceUpdate = entry.deviceUpdate; entry.deviceUpdate = null;
     const pianoUpdate = entry.pianoUpdate; entry.pianoUpdate = null; const organUpdate = entry.organUpdate; entry.organUpdate = null;
@@ -142,7 +142,7 @@ export function createCausalNativeMidiSink({ routes, getLanes, now, onReceipt = 
     if (terminal && entry.onsetCompletion) dependencies.push({ completion: entry.onsetCompletion, requireSubmitted: true });
     if (terminal && entry.lastBendCompletion) dependencies.push({ completion: entry.lastBendCompletion, requireSubmitted: false });
     if (pianoUpdate && entry.pianoPart.lastControlCompletion) dependencies.push({ completion: entry.pianoPart.lastControlCompletion, requireSubmitted: false });
-    const submission = batches.enqueue({ dependencies, leasePolicyIds: deviceUpdate?.leasePolicyIds || [], grant: entry.route.grant, execution: entry.wireExecution, targetTimeMs: targetMicroseconds / 1000, priority, words, provenance,
+    const submission = batches.enqueue({ dependencies, expression: expression && !deviceUpdate && !pianoUpdate && !organUpdate && !entry.controlProvenance && !contextEvents?.length, leasePolicyIds: deviceUpdate?.leasePolicyIds || [], grant: entry.route.grant, execution: entry.wireExecution, targetTimeMs: targetMicroseconds / 1000, priority, words, provenance,
       onReceipt: receipt => { if (receipt.kind === 'queued') report(entry, intent, admission, receipt, words); } });
     if (submission.status !== 'accepted') { report(entry, intent, admission, { kind: 'rejected', reason: submission.reason, acceptedWords: 0, acceptedPackets: 0, failedPacketUnconfirmed: false }, words); if (terminal || pianoUpdate || deviceUpdate?.words.length) retireFailedRelease(entry, submission.reason); return reject(submission.reason); }
     deviceUpdate?.commit(submission.completion);
@@ -380,7 +380,7 @@ export function createCausalNativeMidiSink({ routes, getLanes, now, onReceipt = 
             else losses.push(Object.freeze({ kind: 'ci-mpe-expression-unavailable', field: name, requested: value }));
           }
         } catch (error) { return reject(error.message); }
-        if (words.length) { const queued = send(entry, causeIntent || entry.intent, admission, words, targetMicroseconds); if (queued.status !== 'accepted') return queued; }
+        if (words.length) { const queued = send(entry, causeIntent || entry.intent, admission, words, targetMicroseconds, 1, false, false, true); if (queued.status !== 'accepted') return queued; }
         return Object.freeze({ status: losses.length ? 'degraded' : 'accepted', stage: words.length ? 'accepted' : 'semantic-observation', outputRequested: !!words.length, losses: Object.freeze(losses) });
       }
       for (const [name, value] of Object.entries(expression || {})) {
@@ -399,7 +399,7 @@ export function createCausalNativeMidiSink({ routes, getLanes, now, onReceipt = 
         } else if (name === 'pitchOffsetCents' && value === entry.baseOffset) continue;
         else losses.push(Object.freeze({ kind: 'native-expression-unavailable', field: name, requested: value }));
       }
-      if (words.length) { const queued = send(entry, causeIntent || entry.intent, admission, words, targetMicroseconds); if (queued.status !== 'accepted') return queued; }
+      if (words.length) { const queued = send(entry, causeIntent || entry.intent, admission, words, targetMicroseconds, 1, false, false, true); if (queued.status !== 'accepted') return queued; }
       return Object.freeze({ status: losses.length ? 'degraded' : 'accepted', stage: words.length ? 'accepted' : 'semantic-observation', outputRequested: !!words.length, losses: Object.freeze(losses) });
     },
     updatePhysical(voiceId, cause, targetMicroseconds, execution, causeIntent, admission) {

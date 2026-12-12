@@ -3,6 +3,16 @@ import { validateControllerPolicyIds } from './NativeMidiBridgeProtocol.js';
 
 const failure = reason => Object.assign(new Error(reason), { notSubmitted: true });
 export function createNativeMidiBatchQueue({ client, maximumWords = 65536, maximumBatches = 128, maximumJobs = 4096, maximumBytes = 8 * 1048576 } = {}) {
+  for (const value of [maximumWords,maximumBatches,maximumJobs,maximumBytes]) if (!Number.isSafeInteger(value) || value<1) throw new RangeError('Invalid native queue capacity.');
+  const limits = (words,batches,jobs,bytes) => ({
+    words:maximumWords-Math.min(words,Math.floor(maximumWords/4)),
+    batches:maximumBatches-Math.min(batches,Math.floor(maximumBatches/4)),
+    jobs:maximumJobs-Math.min(jobs,Math.floor(maximumJobs/4)),
+    bytes:maximumBytes-Math.min(bytes,Math.floor(maximumBytes/4))
+  });
+  const releaseLimits=limits(0,0,0,0),performanceLimits=limits(4096,8,1024,2097152);
+  const expressionLimits=Object.fromEntries(Object.entries(performanceLimits).map(([key,value])=>[key,Math.max(1,Math.floor(value*2/3))]));
+  const pressure={acceptedJobs:0,acceptedWords:0,refusedJobs:0,thinnedExpression:0,lastRefusal:null};
   const groups = new Set(), tails = new Map(), performanceChains = new Map();
   let queuedWords = 0, jobs = 0, retainedBytes = 0, flushPending = false, closed = false;
   const release = group => {
@@ -76,13 +86,14 @@ export function createNativeMidiBatchQueue({ client, maximumWords = 65536, maxim
     }
   };
   return Object.freeze({
-    enqueue({ grant, execution, targetTimeMs, priority = 1, words, provenance, leasePolicyIds = [], dependencies = [], onReceipt }) {
+    enqueue({ grant, execution, targetTimeMs, priority = 1, expression = false, words, provenance, leasePolicyIds = [], dependencies = [], onReceipt }) {
       if (closed || !Number.isSafeInteger(grant) || grant < 1 || !Number.isSafeInteger(execution) || execution < 1 || !Number.isFinite(targetTimeMs) || !Number.isInteger(priority) || priority < 0 || priority > 2) return { status: 'rejected', reason: 'native-batch-owner-unavailable' };
       let owned, metadata, packetEnds, bytes, policies;
       try {
         if (typeof SharedArrayBuffer === 'function' && words?.buffer instanceof SharedArrayBuffer) throw failure('Shared native batch words');
         if (!Array.isArray(dependencies) || dependencies.length > 16 || dependencies.some(row => !row || typeof row.completion?.then !== 'function' || typeof row.requireSubmitted !== 'boolean')) throw failure('Invalid native write dependencies');
         policies = validateControllerPolicyIds(leasePolicyIds);
+        if (!Array.isArray(words) && !(words instanceof Uint32Array) || words.length>4096) throw failure('Native batch word capacity');
         owned = Array.from(words); const packets = parseWords(owned, { maximumWords: 4096, preserveUnknown: false }); if (!packets.length) throw failure('Empty native batch');
         let offset = 0; packetEnds = packets.map(packet => offset += packet.wordCount);
         const json = JSON.stringify(provenance); if (!json || json.length > 8192) throw failure('Native causal metadata capacity'); metadata = Object.freeze(JSON.parse(json)); bytes = 512 + owned.length * 8 + json.length * 2 + policies.length * 16 + dependencies.length * 64;
@@ -90,16 +101,25 @@ export function createNativeMidiBatchQueue({ client, maximumWords = 65536, maxim
       const clock = client.clockStatus?.();
       if (clock?.epoch != null && clock.status !== 'synchronized') return { status: 'rejected', reason: 'native-clock-unavailable' };
       const clockEpoch = clock?.epoch ?? null;
+      const advertised=client.capabilities?.maximumWordsPerBatch??4096;
+      const maxWords=Number.isSafeInteger(advertised) && advertised>0 ? Math.min(4096,advertised) : 0;
+      const refuse=reason=>{
+        pressure.refusedJobs++; pressure.lastRefusal=reason;
+        if (reason==='native-expression-thinned') pressure.thinnedExpression++;
+        return {status:'rejected',reason};
+      };
+      if (owned.length>maxWords) return refuse('native-word-batch-limit');
       const key = JSON.stringify([client.session, grant, execution, clockEpoch, targetTimeMs, priority, metadata.worldId, metadata.generation, metadata.batchId]);
-      let group = tails.get(key); if (group && (group.wordCount + owned.length > 4096 || group.jobs.length >= 1024 || group.dependencies.length + dependencies.length > 64 || dependencies.some(row => group.completions.has(row.completion)) || new Set([...group.leasePolicyIds, ...policies]).size > 64)) group = null;
-      if (queuedWords + owned.length > maximumWords - (priority === 0 ? 0 : 4096) || jobs >= maximumJobs || retainedBytes + bytes > maximumBytes ||
-          !group && groups.size >= maximumBatches - (priority === 0 ? 0 : 8)) return { status: 'rejected', reason: 'native-batch-capacity' };
+      let group = tails.get(key); if (group && (group.wordCount + owned.length > maxWords || group.jobs.length >= 1024 || group.dependencies.length + dependencies.length > 64 || dependencies.some(row => group.completions.has(row.completion)) || new Set([...group.leasePolicyIds, ...policies]).size > 64)) group = null;
+      const capacity=priority===0?releaseLimits:expression?expressionLimits:performanceLimits;
+      if (queuedWords+owned.length>capacity.words || jobs>=capacity.jobs || retainedBytes+bytes>capacity.bytes ||
+          !group && groups.size>=capacity.batches) return refuse(priority!==0 && expression?'native-expression-thinned':'native-batch-capacity');
       if (!group) { group = { key, session: client.session, grant, execution, clockEpoch, targetTimeMs, priority, wordCount: 0, packetCount: 0, retainedBytes: 0, jobs: [], leasePolicyIds: new Set(), dependencies: [], completions: new Set(), submitted: false, started: false, settled: false }; groups.add(group); tails.set(key, group); }
       let resolve; const completion = new Promise(done => { resolve = done; });
       group.completions.add(completion); group.dependencies.push(...dependencies);
       group.jobs.push({ packetOffset: group.packetCount, offset: group.wordCount, words: owned, packetEnds, provenance: metadata, onReceipt, resolve }); group.packetCount += packetEnds.length; group.wordCount += owned.length; group.retainedBytes += bytes;
       for (const id of policies) group.leasePolicyIds.add(id);
-      queuedWords += owned.length; jobs++; retainedBytes += bytes;
+      queuedWords += owned.length; jobs++; retainedBytes += bytes; pressure.acceptedJobs++; pressure.acceptedWords+=owned.length;
       if (!flushPending) { flushPending = true; queueMicrotask(flush); }
       return Object.freeze({ status: 'accepted', stage: 'browser-owned-batch', completion });
     },
@@ -114,7 +134,11 @@ export function createNativeMidiBatchQueue({ client, maximumWords = 65536, maxim
       return Object.freeze({ removedJobs, removedWords });
     },
     hasPendingGrant: grant => [...groups].some(group => group.grant === grant && !group.settled),
-    state: () => Object.freeze({ closed, pendingBatches: groups.size, pendingWords: queuedWords, pendingJobs: jobs, retainedEstimateBytes: retainedBytes }),
+    state: () => {
+      let oldestTargetMs=null;
+      for (const group of groups) if (oldestTargetMs==null || group.targetTimeMs<oldestTargetMs) oldestTargetMs=group.targetTimeMs;
+      return Object.freeze({ ...pressure, oldestTargetMs, closed, pendingBatches: groups.size, pendingWords: queuedWords, pendingJobs: jobs, retainedEstimateBytes: retainedBytes });
+    },
     dispose() { if (closed) return; closed = true; performanceChains.clear(); for (const group of [...groups]) if (!group.started) settle(group, { kind: 'cancelled', acceptedWords: 0, acceptedPackets: 0, failedPacketUnconfirmed: false, reason: 'native-batch-owner-retired' }); }
   });
 }

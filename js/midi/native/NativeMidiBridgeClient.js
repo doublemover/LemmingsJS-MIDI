@@ -1,5 +1,5 @@
 import { createNativeClockMapping } from './NativeClockMapping.js';
-import { NATIVE_MIDI_BRIDGE_PROTOCOL, encodeNativeMidiBatch } from './NativeMidiBridgeProtocol.js';
+import { NATIVE_MIDI_BRIDGE_PROTOCOL, NATIVE_MIDI_MAX_WORDS, encodeNativeMidiBatch } from './NativeMidiBridgeProtocol.js';
 
 const bridgeUrl = value => {
   const address = new URL(value);
@@ -10,6 +10,7 @@ const bridgeUrl = value => {
 
 const beforeSubmission = reason => Object.assign(new Error(reason), { notSubmitted: true });
 export class NativeMidiBridgeClient {
+  #traffic = new Map();
   #socket = null; #requests = new Map(); #listeners = new Set(); #sequence = 0; #session = 0; #timer = null;
   #clock; #grants = new Map(); #state = 'disconnected'; #capabilities = null; #connect = null; #lastClock = 0; #clockRequest = 0; #clockPending = 0;
   constructor({ url = (globalThis.location?.protocol === 'https:' ? 'wss:' : 'ws:') + '//127.0.0.1:8765/midi', WebSocketImpl = globalThis.WebSocket, now = () => performance.now() } = {}) {
@@ -20,6 +21,19 @@ export class NativeMidiBridgeClient {
   get state() { return this.#state; }
   get session() { return this.#session; }
   get capabilities() { return this.#capabilities; }
+  transportPressure(grant) {
+    if (!this.#grants.has(grant) || this.#grants.get(grant).direction !== 'output') return null;
+    const totals = this.#traffic.get(grant);
+    let pendingBatches=0,pendingWords=0,oldestTargetMs=null;
+    for (const {batch} of this.#requests.values()) if (batch?.grant === grant) {
+      pendingBatches++; pendingWords+=batch.words;
+      if (oldestTargetMs == null || batch.targetTimeMs < oldestTargetMs) oldestTargetMs=batch.targetTimeMs;
+    }
+    return Object.freeze({grant,session:this.#session,protocol:'ump',pendingBatches,pendingWords,oldestTargetMs,
+      acceptedBatches:totals?.acceptedBatches??0,acceptedWords:totals?.acceptedWords??0,refusedBatches:totals?.refusedBatches??0,
+      lastRefusal:totals?.lastRefusal??null,maximumWordsPerBatch:Math.min(NATIVE_MIDI_MAX_WORDS,this.#capabilities.maximumWordsPerBatch??NATIVE_MIDI_MAX_WORDS),
+      maximumPendingBatches:Math.min(32,this.#capabilities.maximumPendingBatches??128),evidence:'browser-bridge-admission'});
+  }
   subscribe(listener) { this.#listeners.add(listener); return () => this.#listeners.delete(listener); }
   #emit(row) { for (const listener of this.#listeners) { try { listener(Object.freeze(row)); } catch { /* Observers cannot alter transport ownership. */ } } }
   #setState(state, reason = null) { this.#state = state; this.#emit({ event: 'state', state, reason }); }
@@ -57,15 +71,15 @@ export class NativeMidiBridgeClient {
         if (row.session != null && row.session !== this.#session) throw new Error('Stale native MIDI session');
         if (row.event === 'receipt') {
           const pending = this.#requests.get(row.requestId); if (!pending) return;
-          if (row.kind === 'queued') { pending.onReceipt?.(Object.freeze(row)); this.#emit(row); return; }
+          if (row.kind === 'queued') { try { pending.onReceipt?.(Object.freeze(row)); } catch { /* Admission observers cannot retire a grant. */ } this.#emit(row); return; }
           this.#requests.delete(row.requestId); clearTimeout(pending.timeout);
           if (row.kind === 'opened') this.#grants.set(row.grant, Object.freeze({ ...row, connectionEpoch: this.#session }));
-          if (row.kind === 'closed') this.#grants.delete(row.grant);
+          if (row.kind === 'closed') { this.#grants.delete(row.grant); this.#traffic.delete(row.grant); }
           if (row.kind === 'revalidated-groups' && this.#grants.has(row.grant)) this.#grants.set(row.grant, Object.freeze({ ...this.#grants.get(row.grant), groupMask: row.groupMask, endpointMetadata: row.endpointMetadata }));
           if (row.kind === 'backend') { this.#capabilities = Object.freeze({ ...this.#capabilities, backendReady: row.ready, selectedApi: row.api }); this.#setState(row.ready ? 'connected' : 'native-backend-unavailable'); }
-          pending.onReceipt?.(Object.freeze(row));
+          try { pending.onReceipt?.(Object.freeze(row)); } catch { /* Terminal receipts must settle the removed request. */ }
           if (row.kind === 'error') pending.reject(Object.assign(new Error(row.reason), { receipt: row })); else pending.resolve(Object.freeze(row));
-        } else if (row.event === 'grant-retired') this.#grants.delete(row.grant);
+        } else if (row.event === 'grant-retired') { this.#grants.delete(row.grant); this.#traffic.delete(row.grant); }
         else if (row.event === 'grant-groups-retired' && this.#grants.has(row.grant)) this.#grants.set(row.grant, Object.freeze({ ...this.#grants.get(row.grant), groupMask: row.groupMask, endpointMetadata: row.endpointMetadata }));
         else if (row.event === 'unavailable' || row.event === 'session-retired' || row.event === 'fatal') { this.#emit(row); this.#retire(row.reason || row.state || row.event, socket); return; }
         this.#emit(row);
@@ -77,12 +91,40 @@ export class NativeMidiBridgeClient {
   #request(action, fields = {}, { pairing = false, priority = false, binary = null, onReceipt } = {}) {
     if (!this.#socket || this.#socket.readyState !== 1 || !pairing && !this.#session || this.#sequence >= 0xffffffff || this.#requests.size >= (priority ? 64 : 56) || this.#socket.bufferedAmount > (priority ? 1048576 : 983040)) return Promise.reject(beforeSubmission('Native bridge unavailable or at capacity'));
     const socket = this.#socket, requestId = ++this.#sequence;
+    const session=this.#session, owner=binary && this.#grants.get(binary.grant);
     let payload;
     try { payload = binary ? encodeNativeMidiBatch({ ...binary, session: this.#session, requestId }) : JSON.stringify({ protocol: NATIVE_MIDI_BRIDGE_PROTOCOL, session: this.#session, requestId, action, ...fields }); }
     catch (error) { error.notSubmitted = true; return Promise.reject(error); }
+    let batch;
+    if (binary) {
+      if (!owner || this.#grants.get(binary.grant)!==owner || socket!==this.#socket || session!==this.#session || requestId!==this.#sequence)
+        return Promise.reject(beforeSubmission('Native output changed while encoding'));
+      const { grant,priority:rank,targetTimeMs }=binary;
+      const words=new DataView(payload).getUint32(32,true);
+      const totals=this.#traffic.get(grant) || {acceptedBatches:0,acceptedWords:0,refusedBatches:0,lastRefusal:null};
+      this.#traffic.set(grant,totals);
+      let allWords=0,batches=0,endpoint=0,control=0;
+      for (const request of this.#requests.values()) if (request.batch) {
+        allWords+=request.batch.words; batches++;
+        if (request.batch.grant===grant) { endpoint++; if (request.batch.rank===2) control++; }
+      }
+      const maxWords=this.#capabilities.maximumWordsPerBatch??NATIVE_MIDI_MAX_WORDS;
+      const maxBatches=this.#capabilities.maximumPendingBatches??128;
+      const normalLimit=maxBatches-Math.min(8,Math.floor(maxBatches/4));
+      const reason=!Number.isSafeInteger(maxWords) || !Number.isSafeInteger(maxBatches) || maxWords<1 || maxBatches<1 ? 'invalid-native-capacity'
+        : words>maxWords ? 'native-word-batch-limit'
+          : allWords+words>(rank===0?65536:61440) || batches>=(rank===0?Math.min(maxBatches,64):Math.min(normalLimit,56)) ? 'native-session-queue-capacity'
+            : endpoint>=(rank===0?32:28) || rank===2 && control>=8 ? 'native-endpoint-queue-capacity' : null;
+      if (reason) {
+        totals.refusedBatches++; totals.lastRefusal=reason;
+        return Promise.reject(beforeSubmission(reason));
+      }
+      batch={ grant,words,rank,targetTimeMs };
+      totals.acceptedBatches++; totals.acceptedWords+=words;
+    }
     return new Promise((resolve, reject) => {
       const timeout = setTimeout(() => this.#retire('native-receipt-timeout', socket), 10000);
-      this.#requests.set(requestId, { resolve, reject, timeout, onReceipt, action });
+      this.#requests.set(requestId, { resolve, reject, timeout, onReceipt, action, batch });
       try { socket.send(payload); } catch (error) { clearTimeout(timeout); this.#requests.delete(requestId); reject(error); this.#retire('native-send-failed', socket); }
     });
   }
@@ -138,12 +180,12 @@ export class NativeMidiBridgeClient {
     const now = this.now(); if (!Number.isFinite(targetTimeMs) || targetTimeMs > now + clock.maximumLookaheadMs || priority !== 0 && targetTimeMs < now - 50) return Promise.reject(beforeSubmission('Native target outside scheduling horizon'));
     let projected; try { projected = this.#clock.project(targetTimeMs); } catch (error) { return Promise.reject(beforeSubmission(error.message)); }
     const deadlineUs = projected.deadlineUs; provenance = { ...provenance, timestampMapping: { sourceDomain: 'performance-ms', destinationDomain: clock.domain, epoch: clock.epoch, revision: clock.revision, rate: clock.rate, offsetUs: clock.offsetUs, uncertaintyUs: clock.uncertaintyUs, validUntilMs: clock.validUntilMs, sourceTargetMs: targetTimeMs, deadlineUs, policy: 'native-owned-deadline-queue;SDK-call-receipt-is-not-acoustic-timing' } };
-    return this.#request('send', {}, { priority: priority === 0, binary: { grant, execution, deadlineUs, priority, words, provenance, leasePolicyIds }, onReceipt });
+    return this.#request('send', {}, { priority: priority === 0, binary: { grant, execution, deadlineUs, targetTimeMs, priority, words, provenance, leasePolicyIds }, onReceipt });
   }
   #retire(reason, socket = this.#socket) {
     if (socket !== this.#socket) return; if (!socket && !this.#connect) return; this.#socket = null; clearInterval(this.#timer); this.#timer = null;
     for (const request of this.#requests.values()) { clearTimeout(request.timeout); request.reject(new Error(reason)); } this.#requests.clear();
-    this.#connect?.reject(new Error(reason)); this.#connect = null; this.#session = 0; this.#clockPending = 0; this.#lastClock = 0; this.#clock.clear(); this.#grants.clear(); this.#capabilities = null;
+    this.#connect?.reject(new Error(reason)); this.#connect = null; this.#session = 0; this.#clockPending = 0; this.#lastClock = 0; this.#clock.clear(); this.#grants.clear(); this.#traffic.clear(); this.#capabilities = null;
     if (socket && socket.readyState < 2) socket.close(1000, 'Application session retired'); this.#setState('disconnected', reason);
   }
   disconnect() { if (this.#session) this.#request('disconnect', {}, { priority: true }).catch(() => {}); this.#retire('explicit-disconnect'); }

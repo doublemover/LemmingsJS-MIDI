@@ -54,6 +54,17 @@ export function createNativeMidiConnectionView({ document, container, disclosure
   const publish = button('Publish Lemmings Performance', async () => { const grant = await routes.publish({ name: publicationName.value, direction: 'output', groupMask: groupMask(), permissions: permissions() }); selectedGrant = grant.grant; message.textContent = 'Performance source published. Select it in your DAW and assign lanes below. DAW recording compatibility is unverified.'; });
   const publishInput = button('Publish control input', async () => { const grant = await routes.publish({ name: publicationName.value + ' Control', direction: 'input', groupMask: groupMask(), permissions: permissions() }); selectedGrant = grant.grant; message.textContent = 'Separate control input published under its own grant.'; });
   const active = select('Owned connection', routeControls);
+  const pressure = element(document,'p','','midi-help');
+  pressure.setAttribute('aria-label','Selected native output pressure');
+  const showPressure = () => {
+    const row = active.value && routes.client.transportPressure?.(Number(active.value));
+    pressure.hidden = !row;
+    if (!row) { pressure.textContent = ''; return; }
+    const target = row.oldestTargetMs === null ? '' : ' · earliest target ' + (row.oldestTargetMs - routes.client.now()).toFixed(1) + ' ms from now';
+    pressure.textContent = 'Connection #' + row.grant + ' · ' + row.pendingBatches + '/' + row.maximumPendingBatches + ' pending batches · ' +
+      row.pendingWords + ' UMP words' + target + ' · ' + row.acceptedWords + ' words admitted by browser · ' + row.refusedBatches +
+      ' capacity refusals' + (row.lastRefusal ? ' · ' + row.lastRefusal : '') + '. Driver timing unverified.';
+  };
   const revoke = button('Revoke connection / unpublish', async () => { if (!active.value) throw new Error('Select an owned connection'); await routes.closeGrant(Number(active.value)); message.textContent = 'Connection revoked; owned notes cleaned up by the companion.'; }, routeControls, true);
   const revalidate = button('Revalidate the requested groups on this owned connection', async () => { const id = Number(active.value); await routes.enumerate(); const receipt = await routes.revalidateGroups(id, groupMask()); message.textContent = 'Owned groups revalidated against current metadata. Explicitly rebind affected lanes and discover any retired CI scope again.'; selectedGrant = receipt.grant; }, routeControls);
   const lane = select('Lane', routeControls), group = select('Group', routeControls), channel = select('Channel', routeControls), protocol = select('Requested channel protocol', routeControls), sharing = select('Channel ownership', routeControls);
@@ -229,7 +240,7 @@ export function createNativeMidiConnectionView({ document, container, disclosure
   const ciStatus = element(document, 'output', '', 'midi-status'); ciStatus.setAttribute('role', 'status'); ciStatus.setAttribute('aria-live', 'polite');
   const reportStatus = element(document, 'output', '', 'midi-status'), reportValues = element(document, 'div'); reportStatus.setAttribute('role', 'status'); reportStatus.setAttribute('aria-live', 'polite');
   const profileStatus = element(document, 'output', '', 'midi-status'); profileStatus.setAttribute('role', 'status'); profileStatus.setAttribute('aria-live', 'polite');
-  root.append(controls, networkStatus, routeControls, status, inputStatus, ciStatus, profileStatus, reportStatus, reportValues, message, details); if (!disclosure) container.append(root);
+  root.append(controls, networkStatus, routeControls, pressure, status, inputStatus, ciStatus, profileStatus, reportStatus, reportValues, message, details); if (!disclosure) container.append(root);
   const endpointView = createNativeMidiEndpointView({ document, container: root, routes, getOutputGrant: () => Number(active.value) || null, onStatus });
   const propertyView = createNativeMidiPropertyView({ document, container: root, routes, getCiSession: ensureCi, getPeerMuid: () => ciPeer.value ? Number(ciPeer.value) : null, onStatus });
   const patchView = createNativeMidiPatchView({ document, container: root, routes, getCiSession: ensureCi, getPeerMuid: () => ciPeer.value ? Number(ciPeer.value) : null, getLaneId: () => lane.value,
@@ -304,6 +315,7 @@ export function createNativeMidiConnectionView({ document, container, disclosure
     open.disabled ||= network && !networkReview.checked;
     options(active, state.grants.map(row => [row.grant, (row.endpoint?.name || 'Published ' + row.direction) + ' · connection #' + row.grant + ' · ' + row.direction]), 'Choose an owned connection');
     if (selectedGrant && state.grants.some(row => row.grant === selectedGrant)) active.value = String(selectedGrant);
+    showPressure();
     const lanes = getLanes(), signature = lanes.map(value => value.id + ':' + value.name).join('|');
     if (signature !== laneSignature) { laneSignature = signature; options(lane, lanes.map(value => [value.id, value.name || value.id]), 'Choose a lane'); if (!lane.value) lane.value = getSelectedLaneId(); }
     const nextPitchScope = JSON.stringify([state.connectionEpoch, active.value, lane.value, group.value, channel.value, protocol.value, sharing.value]);
@@ -315,6 +327,11 @@ export function createNativeMidiConnectionView({ document, container, disclosure
   bindEvent(endpoint, 'change', render); bindEvent(networkReview, 'change', render);
   bindEvent(active, 'change', () => { selectedGrant = Number(active.value) || null; reconnectPlan = null; reconnectPage = 0; render(); });
   for (const picker of [lane, group, channel, protocol, ciInput, ciPeer]) bindEvent(picker, 'change', render);
+  let pressureTimer=null;
+  const removePressure=routes.client.subscribe?.(event=>{
+    if (disposed || !root.open || event.event!=='receipt' || pressureTimer!=null) return;
+    pressureTimer=setTimeout(()=>{ pressureTimer=null; if (!disposed && root.open) showPressure(); },100);
+  });
   const unsubscribe = routes.subscribe(event => { if (!root.open) return; if (!event) render(); else if (inputTimer == null) inputTimer = setTimeout(() => { inputTimer = null; if (root.open) { renderInput(); scoreContextView.render(); exportInput.disabled = busy || !routes.input.state().receivedPackets; } }, 50); }); render();
-  return { render, dispose() { if (disposed) return; disposed = true; operationSerial++; unsubscribe(); endpointView.dispose(); propertyView.dispose(); patchView.dispose(); parameterView.dispose(); percussionView.dispose(); articulationView.dispose(); pianoView.dispose(); organView.dispose(); scoreContextView.dispose(); captureView.dispose(); profileUnsubscribe?.(); profileUnsubscribe = null; ciUnsubscribe?.(); ciUnsubscribe = null; reportUnsubscribe?.(); reportUnsubscribe = null; clearTimeout(inputTimer); inputTimer = null; for (const remove of removers) remove(); root.remove(); } };
+  return { render, dispose() { if (disposed) return; disposed = true; operationSerial++; unsubscribe(); removePressure?.(); clearTimeout(pressureTimer); endpointView.dispose(); propertyView.dispose(); patchView.dispose(); parameterView.dispose(); percussionView.dispose(); articulationView.dispose(); pianoView.dispose(); organView.dispose(); scoreContextView.dispose(); captureView.dispose(); profileUnsubscribe?.(); profileUnsubscribe = null; ciUnsubscribe?.(); ciUnsubscribe = null; reportUnsubscribe?.(); reportUnsubscribe = null; clearTimeout(inputTimer); inputTimer = null; for (const remove of removers) remove(); root.remove(); } };
 }

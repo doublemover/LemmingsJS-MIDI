@@ -22,6 +22,43 @@ describe('MIDI endpoint and declared shared-link capacity', function() {
     expect(local.maxMessagesPerSecond).to.equal(Number.MAX_SAFE_INTEGER); expect(local.transport).to.equal('local-audio');
   });
 
+  it('saturates two independent virtual DIN serializers for ten windows with 1024 actors and reserved releases', () => {
+    const scheduler = new MidiScheduler(config());
+    scheduler.setOutputs(['left','right'].map(id=>output(id,{transport:'din',maxPending:4096})));
+    try {
+      for (let second=0;second<10;second++) for (const outputId of ['left','right']) {
+        const now=second*1001, reserveAt=plan=>{
+          const result=scheduler.reserve(plan,{outputId},now);
+          if (result.ok) for (const [phase,entry] of Object.entries(plan)) {
+            if (!scheduler._commitReservationCost(result.reservationId,phase,entry.count,entry.bytes,{outputId},now))
+              throw new Error('Serializer lost a reserved phase');
+          }
+          return result;
+        };
+        // One 24 PPQN clock at 120 BPM, then complete 14-bit CC pairs, attacks and releases.
+        const wire=Array(48).fill(0xf8);
+        expect(reserveAt({on:{timeMs:now,count:48,bytes:48}}).ok).to.equal(true);
+        let rejected=0;
+        const cohort=16;
+        for (let first=0;first<1024;first+=cohort) {
+          const messages=[],release=[];
+          for (let actor=first;actor<first+cohort;actor++) {
+            const note=actor%128,channel=actor>>>7;
+            messages.push(0xb0|channel,1,actor>>>7,0xb0|channel,33,actor&127,0x90|channel,note,100);
+            release.push(0x80|channel,note,0);
+          }
+          const result=reserveAt({on:{timeMs:now,count:3*cohort,bytes:messages.length},off:{timeMs:now,count:cohort,bytes:release.length}});
+          if (result.ok) wire.push(...messages,...release);
+          else { rejected+=cohort; if (result.reason!=='byte-limit') throw new Error('Unexpected refusal: '+result.reason); }
+        }
+        expect(reserveAt({on:{timeMs:now,count:3,bytes:9},off:{timeMs:now,count:1,bytes:3}}).reason).to.equal('byte-limit');
+        expect(rejected).to.equal(768);
+        expect(wire.length).to.equal(3120);
+        expect(wire.length*10).to.be.at.most(31250);
+        expect(scheduler.getRateSnapshot(now,false,outputId).past.bytes).to.equal(wire.length);
+      }
+    } finally { scheduler.dispose(); }
+  });
   it('keeps two ordinary endpoints independent and enforces a declared shared link across both', function() {
     const independent = new MidiScheduler(config({ maxEventsPerSecond: 4 }));
     independent.setOutputs([output('a'), output('b')]);
