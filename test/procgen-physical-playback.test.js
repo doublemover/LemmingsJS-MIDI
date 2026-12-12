@@ -129,6 +129,29 @@ describe('physical clock rearm without transport changes', () => {
       expect(playback.diagnostics().leaseFailures).to.equal(0);
     } finally { await playback.dispose().completion; }
   });
+  it('starts uncaptured local audio at the first sounding batch and still rejects subsequent late attacks', async () => {
+    const project=createProcgenWorkstationProject(createMidiProject()),timeline=createProcgenPhysicalScoreClock(),calls=[];
+    let host=1000;
+    const context={state:'running',currentTime:1,sampleRate:48000};
+    const backend={prepare:async()=>({status:'ready'}),begin:(_intent,frame)=>{calls.push(frame);return {status:'accepted',stage:'scheduled'};},
+      end:()=>({status:'accepted',stage:'scheduled'}),cancelGeneration(){},dispose(){}};
+    const session={getState:()=>({enabled:true}),enable:async()=>true,stop(){},dispose(){},createInstrumentBackend:()=>backend};
+    const audio={createSession:()=>session,getAudioContext:()=>context,getState:()=>({enabled:true})};
+    const playback=createProcgenPhysicalPlayback({audio,getGraph:()=>project.procgen.physicalGraph,scoreTimeline:timeline,now:()=>host,isEffectCaptureEnabled:()=>false});
+    const step=(tick,sound)=>{
+      const batch={version:1,batchId:'b'+tick,worldId:'world',generation:1,tick,sourceTimeMs:tick*60,tickDurationMs:60,
+        completeness:{status:'complete',dropped:0},facts:sound?[{kind:'TerrainWorkCommitted',eventId:'e'+tick,causalSequence:tick,actorId:1,laneId:0,operationKind:'build'}]:[]};
+      playback.processBatch(batch,{bpm:120,position:timeline.observe(batch,{bpm:120})});
+    };
+    try {
+      await playback.ready();step(1,false);expect(playback.diagnostics().clock.rebases).to.equal(0);
+      host+=200;context.currentTime+=0.2;step(2,true);
+      expect(calls).to.deep.equal([Math.round(1.224*48000)]);
+      host+=200;context.currentTime+=0.2;step(3,true);
+      expect(calls).to.have.length(1);expect(playback.diagnostics().clock.rebases).to.equal(1);
+      expect(playback.diagnostics().rejected).to.be.greaterThan(0);
+    } finally {await playback.dispose().completion;}
+  });
   it('reanchors after disable and same-rate context replacement at the next committed batch', async () => {
     const project = createProcgenWorkstationProject(createMidiProject()), timeline = createProcgenPhysicalScoreClock(), calls = [];
     let context = { state: 'running', currentTime: 1, sampleRate: 48000 }, enabled = true, notify, host = 1000;

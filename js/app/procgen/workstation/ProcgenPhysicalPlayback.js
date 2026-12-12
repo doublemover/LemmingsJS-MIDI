@@ -94,6 +94,8 @@ function createPhysicalPlayback({ audio, getGraph, scoreTimeline, now, getScoreC
   /** @type {import('./AudioClockContracts.js').ExecutionEpoch | null} */
   let executionEpoch = null;
   let commandCapture = false, disposed = false, prepared = false, armEnabled = true, enableLease = null, previousGeneration = null, previousWorldId = null, previousTerrainRevision = null, executionSerial = 0;
+  /** @type {import('./PhysicalPlaybackContracts.js').PhysicalScorePosition | null} */
+  let pendingStartPosition = null;
   let sourceTempoBpm = null, qualitySampledAt = null, qualityContextEpoch = null, qualitySeries = null;
   let anchoredEpoch = null, anchoredBpm = null, rejected = 0, accepted = 0, degraded = 0, pendingAdmissions = 0, leaseFailures = 0;
   let surfaceBodies = null, sceneMorph = null, sceneSurface = null, sceneNetwork = null, sceneAcoustics = null, spatialPlayback = null;
@@ -341,7 +343,21 @@ function createPhysicalPlayback({ audio, getGraph, scoreTimeline, now, getScoreC
       getOrchestralPolicy: laneId => (typeof laneId === 'number' ? getLanes()[laneId] : getLanes().find(lane => lane.id === laneId))?.orchestral || null,
       getPercussionPolicy: laneId => (typeof laneId === 'number' ? getLanes()[laneId] : getLanes().find(lane => lane.id === laneId))?.percussion || null,
       getPhysicalControlKinds: laneId => causalLanePhysicalControlKinds(typeof laneId === 'number' ? getLanes()[laneId] : getLanes().find(lane => lane.id === laneId)),
-      deliver: (intents, batch, bodyCommands = []) => { let spatialIntents = intents, spatialObserved = false;
+      deliver: (intents, batch, bodyCommands = []) => {
+        // A silent startup has no committed local audio timeline. Correlate
+        // the first sounding batch after observation, before mapping any
+        // targets. Once published, never move that epoch to rescue late notes.
+        if (pendingStartPosition && executionEpoch && (intents.length || bodyCommands.length) && prepared && permitted() && session?.getState().enabled) {
+          const position = pendingStartPosition;
+          pendingStartPosition = null;
+          try {
+            clock.rebase({ executionEpoch, scoreEpoch: position.epoch, beat: position.beat, hostMs: now(),
+              bpm: /** @type {import('./AudioClockContracts.js').TempoBpm} */ (sourceTempoBpm), reason: 'first-physical-batch' });
+            anchoredEpoch = position.epoch; anchoredBpm = sourceTempoBpm;
+            session.setCaptureContext?.({ worldId: batch.worldId, graphRevision: getGraph()?.revision ?? null, routeRevision: routed?.routeRevision() ?? 0, scoreMapping: clock.getAnchor() });
+          } catch { clock.invalidate(); anchoredEpoch = null; }
+        }
+        let spatialIntents = intents, spatialObserved = false;
         try { spatialIntents = spatialPlayback.before(intents, batch); spatialObserved = true; } catch { spatialIntents = intents.map(intent => intent.kind === 'begin' && getGraph().instruments.some(instrument => instrument.id === intent.mappingId && instrument.spatialAttachment) ? { ...intent, spatialUnavailable: 'spatial-observer-unavailable' } : intent); onReceipt({ status: 'rejected', stage: 'world-spatial-observation', reason: 'spatial-observer-unavailable', batchId: batch.batchId, acousticReceipt: false }); }
         const receipts = dispatcher.dispatch(spatialIntents, batch); if (spatialObserved) try { spatialPlayback.after(); } catch { onReceipt({ status: 'rejected', stage: 'world-spatial-observation', reason: 'spatial-source-update-unavailable', batchId: batch.batchId, acousticReceipt: false }); } for (const output of additionalOutputs) output.flushSourceControls?.(batch); const admissions = new Map(), audioAdmissions = new Map();
         for (const receipt of receipts) {
@@ -418,7 +434,10 @@ function createPhysicalPlayback({ audio, getGraph, scoreTimeline, now, getScoreC
     for (const output of additionalOutputs) {
       try { output.observe(score, { bpm, executionEpoch, generation: batch.generation, worldId: batch.worldId, batchId: batch.batchId, scoreContext: getScoreContext() }); } catch { try { onInstrumentState({ laneId: 'external', state: 'unavailable', code: 'external-clock-unavailable' }); } catch {} }
     }
-    if (prepared && permitted() && session?.getState().enabled &&
+    const waitForFirstSource = anchoredEpoch === null && !continuationStaging && !commandCapture && !isEffectCaptureEnabled() &&
+      !externalEnabled() && !sceneMorph && !sceneSurface && !sceneNetwork && !cavityBody;
+    pendingStartPosition = waitForFirstSource ? score : null;
+    if (!waitForFirstSource && prepared && permitted() && session?.getState().enabled &&
         (!clock.isAnchored(executionEpoch, score.epoch, tempo) || anchoredEpoch !== score.epoch || anchoredBpm !== bpm)) {
       try {
         effectClockAnchor = null; clock.rebase({ executionEpoch, scoreEpoch: score.epoch, beat: score.beat, hostMs: now(), bpm: tempo,
@@ -445,6 +464,7 @@ function createPhysicalPlayback({ audio, getGraph, scoreTimeline, now, getScoreC
         underrunEvents: statistics.metrics.underrunEvents, deadlineUtilization01: null }); }
     try { refreshDisplay(batch); } catch { displayErrors++; }
     try { return engine.processBatch(batch); } catch (error) { error.playbackRetirement = stop(); throw error; }
+    finally { pendingStartPosition = null; }
   };
   const stop = () => {
     captureEffect('bypass', session?.getEffectPerformanceState?.(), { mode: 'owner-stop' }); effectCapture.invalidate(); effectClockAnchor = null;
