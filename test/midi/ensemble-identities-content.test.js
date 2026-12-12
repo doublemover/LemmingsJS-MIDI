@@ -8,7 +8,14 @@ import { nativeSoundCollection } from '../../js/app/procgen/workstation/NativeSo
 
 describe('separate ensemble identity source', () => {
   it('preserves the published subtle source and supplies bounded, repeatable identities with fixed pitch', async () => {
-    const original = await readFile(new URL('../../content/sounds/plucked-garden.json', import.meta.url));
+    // The 0.2 pack adds compact siblings. Reconstruct the published 0.1
+    // inventory so changes to any original recipe still fail this digest.
+    const pack = JSON.parse(await readFile(new URL('../../content/sounds/plucked-garden.json', import.meta.url), 'utf8'));
+    expect(pack.pack.version).to.equal('0.2.0');
+    delete pack.realizationGroups;
+    pack.pack.version = '0.1.0';
+    pack.recipes = pack.recipes.filter(recipe => !recipe.id.endsWith('-compact'));
+    const original = JSON.stringify(pack, null, 2) + '\n';
     expect(createHash('sha256').update(original).digest('hex')).to.equal('4fd59a5b2fd34a345edef182eb31d63c426ff6d617939ff78eb36863a89010ec');
     const source = JSON.parse(await readFile(new URL('../../content/sounds/ensemble-identities.json', import.meta.url), 'utf8'));
     const targets = (await describeNativeInstrumentEngines([{ engineId: 'worklet-pluck', engineVersion: 1, artifactHash: 'a'.repeat(64) }])).map(descriptor => ({ descriptor }));

@@ -5,8 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { buildBrowserRuntime } from '../scripts/BrowserRuntimeBuild.js';
 import { readFile } from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
-import { promisify } from 'node:util';
-import { execFile } from 'node:child_process';
+import { qualifySoundContent } from '../scripts/QualifySoundContent.js';
 import { pauseWorkstationWhenReady } from './helpers/workstationReady.js';
 
 test.use({ permissions: [], video: 'off', trace: { mode: 'retain-on-failure', screenshots: false, snapshots: true } });
@@ -331,14 +330,15 @@ test('master recording uses the real capture worklet and keeps PCM after a cance
   await dialog.getByRole('button', { name: 'Discard captured PCM', exact: true }).click(); await expect(dialog.getByRole('button', { name: 'Save captured WAV', exact: true })).toBeDisabled();
 });
 
-test('gesture search accepts a measured short trigger only for its current browser build and sample rate @boundary', async ({ page }) => {
+test('gesture search accepts a measured short trigger only for its current browser build and sample rate @boundary', async ({ page, browser }) => {
   await page.goto('/dist/browser/procgen.html?e2e=1&workstation=1&seed=42&lanes=1');
   await pauseWorkstationWhenReady(page, { retryLoading: true });
   const build = new URL(page.url()).pathname.split('/').at(-2), directory = 'temp/gesture-search-' + randomUUID();
   const original = await page.evaluate(() => JSON.stringify(window.__PROCGEN_STUDIO__.getProject()));
-  await promisify(execFile)(process.execPath, ['scripts/qualify-sound-content.mjs', '--browser-build=' + build,
+  const qualification = await qualifySoundContent(['--browser-build=' + build,
     '--input=content/sounds/native.json','--patch=foundation.short-sine','--sample-rates=48000','--case-ids=0',
-    '--include-macro-grid=false','--out-dir=' + directory], { windowsHide: true, timeout: 60000 });
+    '--include-macro-grid=false','--out-dir=' + directory], { browser });
+  expect(qualification.passed, JSON.stringify(qualification)).toBe(true);
   await inspectLane(page, 'Lane');
   await page.getByRole('button', { name: 'Sound library…', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Sound library', exact: true });
