@@ -1,5 +1,7 @@
 import { physicalMusicStudyPeakBytes } from '../js/app/procgen/workstation/PhysicalMusicStudyWorkbench.js';
 import { expect } from 'chai';
+import { validatePhysicalJunction } from '../js/app/procgen/PhysicalJunctions.js';
+import { prepareProjectJunctions } from '../js/app/procgen/workstation/PhysicalJunctionProject.js';
 import { summarizePhysicalCounterfactual } from '../js/app/procgen/workstation/PhysicalCounterfactual.js';
 import { createResourceBudget } from '../js/app/resources/ResourceBudget.js';
 import { createBranchPrefixCache, createBranchPrefixSource } from '../js/app/procgen/workstation/BranchPrefixCache.js';
@@ -26,20 +28,25 @@ describe('real physical musical-goal composition', function() {
   this.timeout(180000);
   let masks;
   before(async () => { masks = await loadProcgenMasks(); });
-  const setup = async () => {
-    const layout = routeCircuitLayout(), factory = await createActualScoredWorldFactory({ masks }), owner = await factory(layout), world = owner.world, clock = createProcgenPhysicalScoreClock();
+  const setup = async ({ cohorts = false } = {}) => {
+    const layout = routeCircuitLayout(), factory = await createActualScoredWorldFactory({ masks });
+    const settings = cohorts ? { recipe: { settings: { speed: 3, populationPolicy: {}, workerLimits: {} },
+      initialReleaseGesture: { version: 1, id: 'study-spray', revision: 1, nominalGapTicks: 64, spreadTicks: 0, grouping: 'free',
+        finiteBurstCount: 2, clockMode: 'locked', liveChangeBoundary: 'next-cohort', seed: 42 } } } : {};
+    const owner = await factory(layout, settings), world = owner.world, clock = createProcgenPhysicalScoreClock();
     const graph = routeCircuitGraph(); delete graph.routes; world.configurePhysicalAuthoring(graph);
     const engine = createCausalMusicEngine({ world, getGraph: () => world.physicalAuthoring.graph, scoreTimeline: clock, traceLimit: 0 });
     const observe = batch => { clock.observe(batch, { bpm: 120 }); engine.processBatch(batch); }; world.soundEvents.onBatch.on(observe);
     // Let the ordinary initial actors land through real shared actions; never pose their coordinates/action frames.
     for (let tick = 0; tick < 32; tick++) world.step(0);
     world.timer.speedFactor = 0;
-    const source = { world: captureProcgenCheckpoint(world), engine: engine.snapshot(), timeline: clock.snapshot(), performance: captureCausalPerformanceState([{ id: 'lane0' }, { id: 'lane1' }]),
-      authoring: { graph: world.physicalAuthoring.graph, instances: world.physicalAuthoring.instances, junctions: world.physicalJunctions.definitions }, replay: { version: 2, playing: true, bpm: 120, scoreTimeline: true, nominalSpeed: 3 } };
+    const capture = () => ({ world: captureProcgenCheckpoint(world), engine: engine.snapshot(), timeline: clock.snapshot(), performance: captureCausalPerformanceState([{ id: 'lane0' }, { id: 'lane1' }]),
+      authoring: { graph: world.physicalAuthoring.graph, instances: world.physicalAuthoring.instances, junctions: world.physicalJunctions.definitions }, replay: { version: 2, playing: true, bpm: 120, scoreTimeline: true, nominalSpeed: 3 } });
+    const source = capture();
     let liveWorlds = 0, peakWorlds = 0;
-    const createWorld = async () => { const isolated = await factory(layout), scope = createProcgenRetirementScope(); liveWorlds++; peakWorlds = Math.max(peakWorlds, liveWorlds);
+    const createWorld = async () => { const isolated = await factory(layout, settings), scope = createProcgenRetirementScope(); liveWorlds++; peakWorlds = Math.max(peakWorlds, liveWorlds);
       return { world: isolated.world, dispose: () => scope.retire([{ name: 'actual-fixture-world', run: async () => { await isolated.dispose(); liveWorlds--; } }]) }; };
-    return { world, source, createWorld, worldOwnership: () => ({ liveWorlds, peakWorlds }), input: { source, projectRevision: 1, applicationBuildId: build, sourceVersions: { physical: 2, musical: 1, applicationBuildId: build }, rootPath: '/' },
+    return { world, source, capture, createWorld, worldOwnership: () => ({ liveWorlds, peakWorlds }), input: { source, projectRevision: 1, applicationBuildId: build, sourceVersions: { physical: 2, musical: 1, applicationBuildId: build }, rootPath: '/' },
       async dispose() { world.soundEvents.onBatch.off(observe); engine.dispose(); await owner.dispose(); } };
   };
   it('keeps independent readers and exact input order even when lookup digests collide', async () => {
@@ -179,6 +186,175 @@ describe('real physical musical-goal composition', function() {
       expect(traceRows(recovered)).to.deep.equal(traceRows(baseline));
       expect(recovered.work.computedTicks).to.equal(baseline.work.computedTicks);
       expect(fixture.worldOwnership()).to.deep.equal({ liveWorlds: 0, peakWorlds: 1 });
+    } finally { await fixture.dispose(); }
+  });
+  it('releases the isolated world on cancellation during a real prefix restore or replay', async () => {
+    const fixture = await setup(), goal = mutable(createPhysicalMusicStarterGoal());
+    const before = await hashProcgenContinuationCheckpoint(fixture.source.world);
+    goal.allowedEdits = [{ id: 'late', kind: 'worker-tick', actorId: fixture.world.actors[0].id, skillType: 'builder', values: [33, 36] }];
+    goal.skillInventory.builder = 1;
+    try { for (const phase of ['restore', 'replay']) {
+      const controller = new AbortController(); let entered = false;
+      const result = await runPhysicalMusicStudy({ ...fixture.input, mode: 'sensitivity', goal }, { executionIdentity, signal: controller.signal,
+        createWorld: async options => {
+          const owner = await fixture.createWorld(options);
+          if (phase === 'restore' && options.checkpoint.graph.owners.find(o => o.name === 'world').props.tickIndex > fixture.world.tickIndex) {
+            entered = true; controller.abort();
+          }
+          return owner;
+        },
+        yieldControl: async () => { if (phase === 'replay') { entered = true; controller.abort(); } }
+      }).catch(error => error);
+      expect(entered).to.equal(true); expect(result.name).to.equal('AbortError');
+      expect(fixture.worldOwnership()).to.deep.equal({ liveWorlds: 0, peakWorlds: 1 });
+      expect(await hashProcgenContinuationCheckpoint(captureProcgenCheckpoint(fixture.world))).to.equal(before);
+    } } finally { await fixture.dispose(); }
+  });
+  it('invalidates changed semantic and physical state and refuses corrupted restore projections', async () => {
+    const fixture = await setup(), cache = createBranchPrefixCache({ lookupDigest: async () => 'collision' });
+    let reader;
+    try {
+      const base = fixture.source, throughTick = fixture.world.tickIndex;
+      const bind = continuation => createBranchPrefixSource({ continuation, graph: continuation.authoring.graph, performance: continuation.performance,
+        executionIdentity, sourceVersions: fixture.input.sourceVersions, projectRevision: 1, policy: { mode: 'search' } });
+      const source = await bind(base);
+      await cache.remember({ source, continuation: base });
+      for (const change of [value => { value.world.seed++; }, value => { value.engine.active.push({ voiceId: 'changed-contact' }); },
+        value => { value.world.graph.owners.find(owner => owner.name === 'world').props.workerClaims = { ref: 0 }; }]) {
+        const copy = structuredClone(base); change(copy);
+        expect(await cache.borrow({ source: await bind(copy), throughTick })).to.equal(null);
+      }
+      reader = await cache.borrow({ source, throughTick });
+      const damaged = reader.read(); damaged.world.graph.nodes.length = 0;
+      expect(await reader.verify(damaged)).to.equal(false);
+      expect(cache.state()).to.include({ entries: 0, integrityFailures: 1 });
+    } finally { reader?.release(); await cache.dispose().completion; await fixture.dispose(); }
+  });
+  it('keeps late skill search ranking and independent verification identical through cache hits', async () => {
+    const fixture = await setup(), goal = mutable(createPhysicalMusicStarterGoal());
+    goal.allowedEdits = [{ id: 'late', kind: 'worker-tick', actorId: fixture.world.actors[0].id, skillType: 'builder', values: [461, 462] }];
+    goal.skillInventory.builder = 1;
+    try {
+      const run = cacheEnabled => runPhysicalMusicStudy({ ...fixture.input, goal, cacheEnabled }, { createWorld: fixture.createWorld, executionIdentity });
+      const cached = await run(true), baseline = await run(false);
+      expect(cached.work.cache.restoredCheckpoints).to.equal(1);
+      expect(cached.work.logicalTicks).to.equal(baseline.work.logicalTicks);
+      expect(cached.work.verificationTicks).to.equal(goal.horizon);
+      expect(cached.selected?.verification.matched, JSON.stringify(cached.rows.map(r => [r.status, r.reason, r.verification]))).to.equal(true);
+      expect(traceRows(cached)).to.deep.equal(traceRows(baseline));
+      expect(cached.selected.candidateId).to.equal(baseline.selected.candidateId);
+    } finally { await fixture.dispose(); }
+  });
+  it('keeps failed edits and exhausted budgets outside the verified search result', async () => {
+    const fixture = await setup(), before = await hashProcgenContinuationCheckpoint(fixture.source.world);
+    try {
+      const goal = mutable(createPhysicalMusicStarterGoal());
+      goal.crewConstraints.protectedRegions.push({ x1: 80, x2: 82, y1: 68, y2: 71 });
+      const run = goal => runWorkbenchProfileStudy({ ...fixture.input, goal }, { createWorld: fixture.createWorld, executionIdentity });
+      const refused = await run(goal);
+      expect(refused.selected).to.equal(null);
+      expect(refused.rows.every(row => row.reason.includes('protected terrain'))).to.equal(true);
+      goal.crewConstraints.protectedRegions.pop(); goal.budgets.logicalTicks = 1;
+      const limited = await run(goal);
+      expect(limited.coverage).to.include({ logicalLimit: true, untestedCandidates: 3, completeDomain: false });
+      expect(limited.selected).to.equal(null);
+      goal.budgets.logicalTicks = 480; goal.allowedEdits = [{ id: 'skill', kind: 'worker-tick', skillType: 'miner', actorId: 999, values: [5] }];
+      const unavailable = await run(goal);
+      expect(unavailable.rows[0].reason).to.include('absent source actor'); expect(unavailable.selected).to.equal(null);
+      expect(await hashProcgenContinuationCheckpoint(captureProcgenCheckpoint(fixture.world))).to.equal(before);
+      expect(fixture.worldOwnership().liveWorlds).to.equal(0);
+    } finally { await fixture.dispose(); }
+  });
+  it('distinguishes signed zero and rejects nonfinite source fields without republishing an invalidated reader', async () => {
+    const fixture = await setup(), cache = createBranchPrefixCache({ maximumEntries: 1 }), continuation = fixture.source;
+    let lease;
+    try {
+      const options = { continuation, graph: continuation.authoring.graph, performance: continuation.performance,
+        executionIdentity, sourceVersions: fixture.input.sourceVersions, projectRevision: 1, policy: { mode: 'search' } };
+      const source = await createBranchPrefixSource(options), throughTick = fixture.world.tickIndex;
+      const input = offset => [{ tick: throughTick, offset }];
+      expect((await cache.remember({ source, inputs: input(-0), continuation })).status).to.equal('stored');
+      expect(await cache.borrow({ source, inputs: input(0), throughTick })).to.equal(null);
+      for (const v of [NaN, Infinity, -Infinity]) {
+        const rejected = await cache.remember({ source, inputs: input(v), continuation });
+        expect(rejected.status).to.equal('not-cacheable');
+      }
+      lease = await cache.borrow({ source, inputs: input(-0), throughTick });
+      expect(lease.receipt.boundary.tick).to.equal(throughTick);
+      cache.invalidate(); expect(() => lease.read()).to.throw('retired');
+      expect(await cache.borrow({ source, inputs: input(-0), throughTick })).to.equal(null);
+    } finally { lease?.release(); await cache.dispose().completion; await fixture.dispose(); }
+  });
+  it('separates requested spread and adaptive clock changes from realized cohort boundaries', async () => {
+    const fixture = await setup({ cohorts: true });
+    const goal = mutable(createPhysicalMusicStarterGoal());
+    goal.allowedEdits = [{ id: 'spread', kind: 'release-spread-ticks', values: [0, 12] }, { id: 'clock', kind: 'release-clock-mode', values: [0, 1] }];
+    goal.crewConstraints.maximumActors = 8;
+    goal.periodGoals = []; goal.periodRatios = []; goal.requiredCauseKinds = []; goal.targetOnsets = [{ time: 1, tolerance: 0 }];
+    const run = horizon => runPhysicalMusicStudy({ ...fixture.input, goal: { ...goal, horizon }, mode: 'sensitivity' }, { createWorld: fixture.createWorld, executionIdentity });
+    try {
+      const waiting = await run(2), applied = await run(180);
+      expect(waiting.rows.every(row => row.status === 'unknown' && row.metrics?.pendingControls[0]?.reason === 'release-boundary-not-observed'),
+        JSON.stringify(waiting.rows.map(row => [row.status, row.reason, row.metrics?.pendingControls]))).to.equal(true);
+      expect(summarizePhysicalMusicSensitivity(waiting).edges.every(edge => edge.status === 'control-not-realized')).to.equal(true);
+      for (const row of applied.rows) {
+        expect(row.metrics, row.reason).to.be.an('object');
+        expect(row.metrics.pendingControls).to.be.empty;
+        const policy = row.metrics.semanticMetrics.realizedReleasePolicy;
+        expect(policy.releaseGesture.spreadTicks).to.equal(row.values.spread);
+        expect(policy.adaptive).to.equal(row.values.clock === 1);
+        expect(row.trace.causeKinds).to.include('ReleaseScheduleCommitted');
+        expect(row.trace.births).to.be.greaterThan(0);
+      }
+      expect(applied.rows[0].traceHash).not.to.equal(applied.rows[1].traceHash);
+      expect(fixture.world.population.releaseGesture.revision).to.equal(1);
+    } finally { await fixture.dispose(); }
+  });
+  it('records a real junction application separately from waiting on an occupied route', async () => {
+    for (const occupied of [false, true]) {
+      const fixture = await setup(), world = fixture.world;
+      try {
+        const x = occupied ? world.actors[0].x : 150;
+        const definition = validatePhysicalJunction({ id: 'selector', revision: 1, safetyVersion: 1,
+          control: { x1: x, x2: x + 2, y1: 60, y2: 62 }, influence: { x1: x - 12, x2: x + 12, y1: 40, y2: 90 },
+          ports: [{ id: 'in', role: 'inlet', position: { x: x - 8, y: 71 }, direction: 'right' },
+            { id: 'out', role: 'outlet', position: { x: x + 8, y: 71 }, direction: 'right' }],
+          configurations: [false, true].map(solid => ({ id: solid ? 'closed' : 'open', outletIds: ['out'], spans: [60, 61].map(y => ({ y, x1: x, x2: x + 2, solid })) })) });
+        prepareProjectJunctions(world, [definition]).commit(); world.step(0);
+        const source = fixture.capture(), goal = mutable(createPhysicalMusicStarterGoal());
+        goal.allowedEdits = [{ id: 'switch', kind: 'junction-configuration', junctionId: 'selector', values: [0, 1], eligibilityTicks: 60 }];
+        goal.periodGoals = []; goal.periodRatios = []; goal.horizon = 2;
+        goal.requiredCauseKinds = []; goal.targetOnsets = [{ time: 1, tolerance: 0 }];
+        const result = await runPhysicalMusicStudy({ ...fixture.input, source, mode: 'sensitivity', goal }, { createWorld: fixture.createWorld, executionIdentity });
+        const summary = summarizePhysicalMusicSensitivity(result);
+        for (const row of result.rows) {
+          expect(row.metrics, row.reason).to.be.an('object');
+          if (occupied) {
+            expect(row.status).to.equal('unknown');
+            expect(row.metrics.pendingControls[0].status).to.equal('waiting');
+            expect(row.metrics.requestedMetricsMet).to.equal(false);
+          } else {
+            expect(row.metrics.pendingControls).to.be.empty;
+            expect(row.metrics.semanticMetrics.realizedJunctions[0].actual.configurationId).to.equal(row.values.switch ? 'closed' : 'open');
+          }
+        }
+        expect(summary.edges[0].status).to.equal(occupied ? 'control-not-realized' : 'categorical-physical-control-comparison;no-derivative');
+        expect(world.queryJunction('selector').actual).to.equal(null);
+      } finally { await fixture.dispose(); }
+    }
+  });
+  it('keeps absent junctions outside musical success', async () => {
+    const fixture = await setup(), goal = mutable(createPhysicalMusicStarterGoal());
+    const options = { createWorld: fixture.createWorld, executionIdentity };
+    try {
+      goal.allowedEdits = [{ id: 'junction', kind: 'junction-configuration', junctionId: 'removed-junction', values: [0, 1] }];
+      const study = await runPhysicalMusicStudy({ ...fixture.input, goal, mode: 'sensitivity' }, options);
+      expect(study.coverage.completeDomain).to.equal(false);
+      expect(study.rows.every(row => row.status === 'unknown' && row.reason.includes('junction'))).to.equal(true);
+      const summary = summarizePhysicalMusicSensitivity(study);
+      expect(summary.requestedInvariantCoverage.unknownPoints).to.have.length(2);
+      expect(summary.requestedInvariantCoverage.allDeclaredSamplesMet).to.equal(false);
+      expect(summary.edges[0].scorePerIntegerUnit).to.equal(null);
     } finally { await fixture.dispose(); }
   });
   it('reports121 as unmatched only in its fully enumerated seven-value wall domain', async () => {

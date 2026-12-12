@@ -210,17 +210,28 @@ export async function runPhysicalMusicStudy(input, { signal, current = () => tru
         if (world.generation !== constraints.generation || mode !== 'sensitivity' && trace.safetyFailures.length) break;
         if ((world.tickIndex - start.tickIndex) % 16 === 0) { await yieldControl(); check(); }
       }
+      const pendingControls = [];
+      for (const input of inputs) {
+        const command = input.command;
+        if (command?.kind === 'junction-request') {
+          const request = command.parameters.request, result = world.queryJunction(request.junctionId, { includeDefinition: false });
+          const waiting = result?.pending.find(row => row.requestId === command.id);
+          if (waiting || result?.actual?.commandId !== command.id || result.actual.configurationId !== request.configurationId || result.actual.status !== 'observed-at-application')
+            pendingControls.push({ kind: command.kind, commandId: command.id, status: waiting?.state || 'not-realized', reason: waiting?.reason || null });
+        } else if (command?.kind === 'set-release-gesture' && world.population.releaseGestureCommandId !== command.id)
+          pendingControls.push({ kind: command.kind, commandId: command.id, status: 'not-realized', reason: 'release-boundary-not-observed' });
+      }
       const continuation = await realm.host.checkpoint({ signal, maxGraphBytes: 2 * MiB, maxSemanticBytes: MiB, semanticPeakBytes: 16 * MiB }), completed = world.tickIndex === endTick,
         semanticMetrics = summarizePhysicalMusicStudyMetrics(trace, { throughTicks: world.tickIndex - start.tickIndex, sourceTimeMs, finalTimeMs: world.simulationTimeMs, finalPopulation: copy(world.population.snapshot()),
           finalJunctions: world.physicalJunctions.definitions.map(definition => copy(world.queryJunction(definition.id, { includeDefinition: false }))),
           finalLayers: { mode: world.physicalFeedback.mode, epoch: world.physicalFeedback.epoch, muted: [...world.physicalFeedback.muted], totalProposals: world.physicalFeedback.total,
             rules: world.physicalFeedback.rules.map(rule => ({ key: rule.key, status: rule.status || 'unknown', fuel: rule.fuel, occurrences: rule.occurrences })), pendingCommandIds: world.interventionState.pending.filter(command => command.causality).map(command => command.id) } }),
         musical = evaluatePhysicalMusicGoal(goal, trace.onsets, { causeKinds: trace.causeKinds, editCost }), invariantResults = evaluatePhysicalMusicInvariants(goal, semanticMetrics),
-        metrics = { ...musical, semanticMetrics, invariantResults, requestedMetricsMet: musical.requestedMetricsMet === true && invariantResults.allMet },
+        metrics = { ...musical, semanticMetrics, invariantResults, pendingControls, requestedMetricsMet: musical.requestedMetricsMet === true && invariantResults.allMet && !pendingControls.length },
         causalTrace = Object.fromEntries(Object.entries(trace).filter(([key]) => !['frames', 'projectionFailures'].includes(key))), traceHash = await hashDataText(encoded(causalTrace)),
         physicalContinuationHash = await hashProcgenContinuationCheckpoint(continuation.world), continuationHash = await hashDataText(encoded({ physicalContinuationHash, engine: continuation.engine, timeline: continuation.timeline, replay: continuation.replay, executionPolicy: continuation.executionPolicy }));
       return { id: candidate.id, reference: candidate.reference === true, values: candidate.values, edits: candidate.edits, patchHash, baseContinuationHash: sourceIdentity.baseContinuationHash, mappingRevision: source.authoring.graph.revision, constraintRevision: goal.revision,
-        status: completed && !trace.censoredObservations.length && !trace.safetyFailures.length && !trace.rejectedInputs.length ? 'sample-safe' : trace.safetyFailures.length || trace.rejectedInputs.length ? 'sample-failed' : 'unknown', completed,
+        status: completed && !pendingControls.length && !trace.censoredObservations.length && !trace.safetyFailures.length && !trace.rejectedInputs.length ? 'sample-safe' : trace.safetyFailures.length || trace.rejectedInputs.length ? 'sample-failed' : 'unknown', completed,
         metrics, trace, traceHash, physicalContinuationHash, continuationHash, throughTick: world.tickIndex, appliedInitial, auditionInitial, inputs };
     } finally { reader?.release(); await retire(realm?.host); }
   };
@@ -271,7 +282,7 @@ export async function runPhysicalMusicStudy(input, { signal, current = () => tru
       const finalists = rows.filter(row => row.status === 'sample-safe' && row.metrics?.status === 'evaluated' && (mode !== 'comparison' || !row.reference)).sort((a, b) => Number(b.metrics.requestedMetricsMet) - Number(a.metrics.requestedMetricsMet) || a.metrics.score - b.metrics.score || candidateOrder.get(a.id) - candidateOrder.get(b.id)).slice(0, goal.budgets.finalists ?? 1);
       for (const finalist of finalists) {
         check(); const verifyStarted = now(), candidate = domain.candidates.find(candidate => candidate.id === finalist.id), verified = await run(candidate, { fresh: true, allUpfront: true });
-        work.verificationMs += Math.max(0, now() - verifyStarted);
+        check(); work.verificationMs += Math.max(0, now() - verifyStarted);
         const matches = verified.status === 'sample-safe' && verified.completed && verified.traceHash === finalist.traceHash && verified.continuationHash === finalist.continuationHash;
         finalist.verification = { mode: 'independent-fresh-world-no-prefix-cache;all-inputs-admitted-upfront', matched: matches, traceHash: verified.traceHash, continuationHash: verified.continuationHash, computedTicks: verified.throughTick - start.tickIndex };
         if (matches) { selected = { candidateId: finalist.id, applyContinuation: verified.appliedInitial, auditionContinuation: verified.auditionInitial, reviewedInputs: verified.inputs, verification: finalist.verification, requestedMetricsMet: verified.metrics.requestedMetricsMet }; break; }
@@ -283,13 +294,14 @@ export async function runPhysicalMusicStudy(input, { signal, current = () => tru
         if (original.verification.matched) reference = { candidateId: original.id, auditionContinuation: verified.auditionInitial, verification: original.verification };
       }
     }
+    check();
     const complete = rows.length === domain.totalCombinations && rows.every(row => row.status === 'sample-failed' || row.status === 'sample-safe' && row.metrics?.status === 'evaluated'), metricsMet = selected?.requestedMetricsMet === true;
     return freezeData({ schema: 'lemmings-physical-music-study/v1', mode, operationEpoch: Number.isSafeInteger(input.operationEpoch) ? input.operationEpoch : 0, goal, sourceIdentity, sourceBytes, base: { worldId: start.worldId, generation: start.generation, tick: start.tickIndex, seed: source.world.seed, physicalHash: basePhysicalHash, projectRevision: input.projectRevision },
       status: mode === 'comparison' ? selected && reference && complete ? 'compared-fresh' : timeout ? 'timeout' : 'partial-comparison' : mode === 'sensitivity' ? complete ? 'sampled' : timeout ? 'timeout' : 'partial' : metricsMet ? 'qualified' : timeout ? 'timeout' : selected ? complete ? 'no-match-in-finite-domain' : 'partial' : 'unknown',
       rows, selected, reference, comparisonPolicy, domain: { ...domain, candidates: domain.candidates.map(candidate => ({ id: candidate.id, values: candidate.values })) }, constraints,
       work: { ...work, cache: cache ? { ...cache.state(), enabled: true } : { enabled: false }, peakAccountedBytes: budget.diagnostics().peakAccountedBytes, elapsedMs: Math.max(0, now() - started) },
       coverage: { completeDomain: complete, allCandidatesVisited: rows.length === domain.totalCombinations, unresolvedCandidates: rows.filter(row => row.status === 'unknown' || row.metrics?.status === 'unsupported').length, logicalLimit, wallTimeBestEffort: goal.budgets.wallTimeMs != null, timeout, untestedCandidates: domain.totalCombinations - rows.length,
-        claim: 'only-the-declared-finite-grid;no-continuum-or-universal-satisfiability-claim', sourceUnchanged: true, outputs: 'none', validation: 'development-implementation;runtime-campaign-pending' } });
+        claim: 'only-the-declared-finite-grid;no-continuum-or-universal-satisfiability-claim', sourceUnchanged: true, outputs: 'none', validation: 'sampled-boundaries-with-separate-fresh-finalist-verification' } });
   } catch (error) {
     check(); if (error.code !== 'physical-study-domain') throw error;
     return freezeData({ schema: 'lemmings-physical-music-study/v1', mode, status: 'unsupported', reason: error.message, goal, sourceIdentity, sourceBytes,

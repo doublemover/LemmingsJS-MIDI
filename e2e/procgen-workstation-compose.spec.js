@@ -37,12 +37,17 @@ test('desktop Compose searches an authored finite crew, keeps selection private 
       history: studio.handlers.historyState(), originalHistory: window.composeSource.history, midiRequests: window.composeMidiRequests };
   });
   expect(evidence.periods).toEqual([120, 160]); expect(evidence.verified.matched).toBe(true); expect(evidence.unchanged).toBe(true); expect(evidence.history).toEqual(evidence.originalHistory); expect(evidence.midiRequests).toBe(0);
+  await expect(compose(page).getByText(/Verified match · 1 edit/)).toBeVisible();
+  await expect(compose(page).getByText(/requested 120 ticks · observed 120.00 ticks/)).toBeVisible();
   const picker = compose(page).getByRole('combobox', { name: 'Candidate ghost · selection does not edit the world', exact: true }), apply = compose(page).getByRole('button', { name: 'Apply verified candidate · one undo step', exact: true });
   await picker.focus(); await picker.selectOption(evidence.candidateIds.find(id => id !== evidence.selected)); await expect(apply).toBeDisabled(); await expect(picker).toBeFocused();
   expect(await page.evaluate(() => window.composeSource.world === window.__PROCGEN_LANES__.world)).toBe(true);
   await picker.selectOption(evidence.selected); await expect(apply).toBeEnabled();
   await page.evaluate(() => { document.documentElement.style.zoom = '2'; });
   await draft.focus(); await expect(draft).toBeFocused(); expect(await draft.inputValue()).toBe(originalDraft);
+  await picker.focus(); await picker.press('Home'); await expect(picker).toBeFocused(); await expect(apply).toBeDisabled();
+  await picker.press('ArrowDown'); await expect(picker).toHaveValue(evidence.selected); await expect(apply).toBeEnabled();
+  await expect(picker).toBeFocused();
   await page.evaluate(() => { document.documentElement.style.zoom = ''; });
   await apply.click(); await expect.poll(() => page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.physicalMusicStudyState()?.applied), { timeout: 90000 }).toBe(true);
   const applied = await page.evaluate(() => ({ history: window.__PROCGEN_STUDIO__.handlers.historyState(), paused: !window.__PROCGEN_STUDIO__.transport.getState().playing, preserved: window.composeSource.world === window.__PROCGEN_LANES__.world && window.composeSource.actors.every((actor, index) => actor === window.__PROCGEN_LANES__.world.actors[index]), queued: window.__PROCGEN_LANES__.world.interventionState.pending.length, tick: window.__PROCGEN_LANES__.world.tickIndex }));

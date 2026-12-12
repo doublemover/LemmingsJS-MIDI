@@ -130,7 +130,7 @@ export function createPhysicalMusicComposeView({ document, readSource, readState
       ghost.append(node('h3', 'GOAL ◯ · RESULT ●'), plot(state.study, row), node('h3', 'Selected candidate ghost · proposed changes'));
       const metrics = row.metrics;
       const outcome = row.verification?.matched ? metrics?.requestedMetricsMet ? 'Verified match' : 'Replayed with unmet goals' : 'Unverified';
-      ghost.append(node('p', outcome + ' · ' + row.edits.length + ' edits · ' + (row.trace?.safetyFailures?.length ?? 'unknown') + ' safety failures'));
+      ghost.append(node('p', outcome + ' · ' + row.edits.length + (row.edits.length === 1 ? ' edit · ' : ' edits · ') + (row.trace?.safetyFailures?.length ?? 'unknown') + ' safety failures'));
       if (metrics?.status === 'evaluated') {
         const budget = state.study.work;
         ghost.append(node('p', metrics.missedTargets.length + ' missed · ' + metrics.extraActualOnsets.length + ' extra · ' +
@@ -141,6 +141,21 @@ export function createPhysicalMusicComposeView({ document, readSource, readState
           ' · ' + period.observations + ' onsets'));
         if (observed.children.length) ghost.append(observed);
       }
+      if (state.sensitivity) {
+        const coverage = state.sensitivity.requestedInvariantCoverage;
+        ghost.append(node('p', 'Sampled points · ' + state.sensitivity.samples.length + ' observed · ' + coverage.failingPoints.length +
+          ' failed · ' + coverage.unknownPoints.length + ' unknown · ' + coverage.untestedCandidates + ' untested'));
+        const issues = node('ul');
+        for (const control of metrics?.pendingControls || []) issues.append(node('li', control.kind + ' · ' + control.status + (control.reason ? ' · ' + control.reason : '')));
+        for (const edge of state.sensitivity.edges.filter(item => item.from === row.id || item.to === row.id)) {
+          issues.append(node('li', edge.handleId + ' · ' + edge.fromValue + ' → ' + edge.toValue + ' · ' +
+            (edge.status === 'matching-sampled-finite-difference' ? 'matching observed causes' : edge.status === 'control-not-realized' ?
+              'control not applied' : edge.status.startsWith('categorical') ? 'distinct control settings' : 'discontinuity or unknown') +
+            (edge.interveningIntegers === 'untested-gap' ? ' · intermediate values untested' : '')));
+        }
+        if (issues.children.length) ghost.append(issues);
+      }
+      if (row.reason) ghost.append(node('p', row.reason));
       const changes = node('ul'); for (const edit of row.edits) changes.append(node('li', edit.id + ': ' + edit.kind + ' → ' + edit.value + (edit.bounds ? ` inside [${edit.bounds.x1},${edit.bounds.x2}) × [${edit.bounds.y1},${edit.bounds.y2})` : ''))); ghost.append(changes);
       const proposed = spatialGhost(current, row); if (proposed) ghost.append(proposed);
       ghost.append(node('p', 'Reference audition replays the frozen physical candidate through the existing independent owned sine output. Prepare is silent; Run is explicit. It uses the reference realization, not the selected patch/rack. Close stops audio and returns to the untouched live source. Qualification covers only the declared study horizon.'));
