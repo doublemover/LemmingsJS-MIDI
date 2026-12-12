@@ -28,9 +28,11 @@ export function validateAcousticMap(raw) {
   if (!keys(value.occlusion, ['enabled', 'maximumSamples', 'cellPixels', 'minimumGain01', 'closedLowpassHz']) || typeof value.occlusion.enabled !== 'boolean' || !Number.isSafeInteger(value.occlusion.maximumSamples) || value.occlusion.maximumSamples < 1 || value.occlusion.maximumSamples > 32 || !number(value.occlusion.cellPixels, 1, 256) || !number(value.occlusion.minimumGain01, 0, 1) || !number(value.occlusion.closedLowpassHz, 80, 16000)) fail('Coarse occlusion needs a bounded control-thread sampling profile.');
   const result = freezeData(value); validated.add(result); return result;
 }
+const compiledPlans = new WeakSet();
+export const isCompiledAcousticPlan = plan => compiledPlans.has(plan);
 export function compileAcousticMap(raw) {
   const map = validateAcousticMap(raw), responses = new Map(map.materialResponses.map(response => [response.id, response])), zones = map.zones.filter(zone => zone.enabled).sort((a, b) => b.priority - a.priority || (a.zoneId < b.zoneId ? -1 : a.zoneId > b.zoneId ? 1 : 0));
-  return Object.freeze({ map, responses, evaluate(position) {
+  const plan = Object.freeze({ map, responses, evaluate(position) {
     const members = [], sends = new Map(); let remaining = 1, selected = null;
     for (let i = 0; i < zones.length && remaining > 0;) {
       const priority = zones[i].priority, tier = []; let total = 0;
@@ -49,4 +51,5 @@ export function compileAcousticMap(raw) {
     }
     return freezeData({ memberships: members, dryRemainder01: remaining, materialResponseId: selected?.materialResponseId || null, zoneSends: [...sends].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([returnId, amount01]) => ({ returnId, amount01: Math.min(1, amount01) })) });
   } });
+  compiledPlans.add(plan); return plan;
 }

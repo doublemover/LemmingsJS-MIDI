@@ -1,5 +1,4 @@
 import { pickupWorldPoint } from '../../../midi/content/PickupWorldPoint.js';
-import { validateSpatialState } from '../../../midi/content/SpatialState.js';
 import { validateSpatialPerformance } from '../../../midi/content/SpatialPerformance.js';
 import { createAcousticMaterialSelection } from '../../../midi/content/AcousticMaterialSelection.js';
 import { materialArticulationControls } from '../../../midi/content/MaterialPalette.js';
@@ -40,13 +39,14 @@ export function createCausalSpatialPlayback({ getGraph, world, session, getSourc
       if (ready && map !== rawMap) configureMap(map);
       mapper.observe(source); const owner = ready ? session.acousticMapState() : null;
       if (owner?.mapHash && mapHash !== owner.mapHash) { mapHash = owner.mapHash; report(envelope({ kind: 'map', status: 'prepared', mapHash, definition: activeMap })); }
-      const facts = new Map(source.facts.map(fact => [fact.eventId, fact])), instruments = new Map(getGraph().instruments.map(instrument => [instrument.id, instrument])); const capacity = Math.max(0, mapper.maximumVoices() - getSources().length); let onsets = 0;
+      const facts = new Map();
+      for (const fact of source.facts) facts.set(fact.eventId, fact);
+      const instruments = new Map(getGraph().instruments.map(instrument => [instrument.id, instrument])); const capacity = Math.max(0, mapper.maximumVoices() - getSources().length); let onsets = 0;
       return intents.map(intent => {
         const attachment = instruments.get(intent.mappingId)?.spatialAttachment; if (intent.kind !== 'begin' || !attachment) return intent;
         if (!ready || onsets++ >= capacity) { report(envelope({ kind: 'onset', status: 'rejected', intentId: intent.intentId, voiceId: intent.voiceId, reason: !ready ? 'acoustic-map-not-prepared' : 'spatial-onset-capacity' })); return { ...intent, spatialUnavailable: !ready ? 'acoustic-map-not-prepared' : 'spatial-onset-capacity' }; }
-        const fact = intent.sourceEventIds.map(id => facts.get(id)).find(Boolean), observation = mapper.state({ voiceId: intent.voiceId, actorId: intent.actorId, attachment, sourcePosition: spatialSourcePoint(fact, intent, getGraph()) });
+        const fact = intent.sourceEventIds.map(id => facts.get(id)).find(Boolean), observation = mapper.state({ mapHash, voiceId: intent.voiceId, actorId: intent.actorId, attachment, sourcePosition: spatialSourcePoint(fact, intent, getGraph()) });
         if (observation.status !== 'complete') { report(envelope({ kind: 'onset', status: 'rejected', intentId: intent.intentId, voiceId: intent.voiceId, reason: observation.reason })); return { ...intent, spatialUnavailable: observation.reason }; }
-        observation.state = validateSpatialState({ ...observation.state, mapHash });
         let acousticMaterialState = null;
         if (attachment.materialMode === 'zone-response') try { acousticMaterialState = createAcousticMaterialSelection({ map: activeMap, state: observation.state, mapHash, intent, sourceEventId: fact?.eventId || intent.sourceEventIds[0], articulation: attachment.articulation || intent.materialState?.articulation || 'hard', site01: attachment.site01 ?? intent.materialState?.site01 ?? 0.5 }); } catch (error) { report(envelope({ kind: 'onset', status: 'rejected', intentId: intent.intentId, voiceId: intent.voiceId, reason: error.message })); return { ...intent, spatialUnavailable: 'acoustic-material-response-unavailable' }; }
         const performanceControls = acousticMaterialState ? { ...intent.performanceControls, macros: { ...materialArticulationControls(acousticMaterialState), ...intent.performanceControls?.macros } } : intent.performanceControls;
@@ -62,8 +62,8 @@ export function createCausalSpatialPlayback({ getGraph, world, session, getSourc
       const states = [];
       for (const source of sources) {
         if (source.worldId !== batch.worldId || source.generation !== batch.generation) continue;
-        const observation = mapper.state({ voiceId: source.voiceId, actorId: source.actorId, attachment: source.spatialState.sourceAttachment, sourcePosition: source.spatialState.sourceWorldPosition });
-        if (observation.status === 'complete') states.push(validateSpatialState({ ...observation.state, mapHash }));
+        const observation = mapper.state({ mapHash, voiceId: source.voiceId, actorId: source.actorId, attachment: source.spatialState.sourceAttachment, sourcePosition: source.spatialState.sourceWorldPosition });
+        if (observation.status === 'complete') states.push(observation.state);
         else report(envelope({ kind: 'update', status: 'rejected', voiceId: source.voiceId, reason: observation.reason }));
       }
       for (const receipt of updateSources(states, frame)) { const { executionEpoch: rendererExecutionEpoch, ...controls } = receipt; report(envelope({ kind: 'update', ...controls, ...(rendererExecutionEpoch ? { rendererExecutionEpoch } : {}), mapHash })); }

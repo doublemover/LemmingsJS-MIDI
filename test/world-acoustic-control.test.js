@@ -18,6 +18,24 @@ describe('committed world acoustic controls (deferred grouped qualification)', (
     expect(validateSpatialAttachment(Object.assign(Object.create(null), { kind: 'persistent-body', bodyId: 'room', position: Object.assign(Object.create(null), { x: 10, y: 20 }) }))).to.deep.equal({ kind: 'persistent-body', bodyId: 'room', position: { x: 10, y: 20 } });
     expect(() => validateSpatialAttachment(Object.create({ kind: 'actor' }))).to.throw('explicitly');
   });
+  it('rejects stale ticks and generation replay and honors actor removal without inheriting a reused actor ID', () => {
+    for (const removedPolicy of ['hold-last','return-fixed']) {
+      const base = createOriginalAcousticMap(), control = createWorldSpatialControl();
+      control.configure({ ...base, listener: { ...base.listener, mode: 'selected-actor', actorId: 7, removedPolicy } });
+      const fixed = { voiceId: 'strike', actorId: 7, attachment: { kind: 'struck-point' }, sourcePosition: { x: 40, y: 70 } };
+      const first = batch(2);
+      expect(control.observe(first)).to.equal(true);
+      expect(control.state(fixed).state.listenerWorldPosition).to.deep.equal({ x: 80, y: 70 });
+      expect(control.observe(batch(1))).to.equal(false);
+      expect(control.state(fixed).status).to.equal('unavailable');
+      const empty = batch(3); empty.snapshot.actors = [];
+      expect(control.observe(empty)).to.equal(true);
+      expect(control.state(fixed).state.listenerWorldPosition).to.deep.equal(removedPolicy === 'hold-last' ? { x: 80, y: 70 } : base.listener.position);
+      expect(control.observe({ ...empty, generation: 2 })).to.equal(true);
+      expect(control.state(fixed).state.listenerWorldPosition).to.deep.equal(base.listener.position);
+      expect(control.observe(first)).to.equal(false);
+    }
+  });
   it('keeps camera changes out of fixed-listener controls and separates actor from fixed strike attachment', () => {
     let camera = { x: 10, y: 10 }; const control = createWorldSpatialControl({ getCameraPosition: () => camera }), map = createOriginalAcousticMap({ listener: { x: 64, y: 70 }, zones: zones() }); control.configure(map); control.observe(batch());
     const fixed = { voiceId: 'strike', actorId: 7, attachment: { kind: 'struck-point' }, sourcePosition: { x: 40, y: 70 } }, first = control.state(fixed).state; camera = { x: 4000, y: -2000 }; control.observe(batch()); expect(control.state(fixed).state).to.deep.equal(first);
