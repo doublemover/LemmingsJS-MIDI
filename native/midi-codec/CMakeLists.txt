@@ -70,3 +70,15 @@ add_executable(lemmings-queue-probe queue-probe.cpp)
 target_link_libraries(lemmings-queue-probe PRIVATE ni::midi2)
 target_include_directories(lemmings-queue-probe SYSTEM PRIVATE "${ni_midi2_SOURCE_DIR}/inc")
 target_compile_definitions(lemmings-queue-probe PRIVATE NI_MIDI2_REVISION="${ni_midi2_REVISION}")
+
+# Use the real command reader, session owner, scheduler and receipt writer.
+# This target never links an OS transport and is never installed.
+add_executable(lemmings-bridge-probe ../midi-companion/companion.cpp)
+target_link_libraries(lemmings-bridge-probe PRIVATE ni::midi2 Threads::Threads)
+target_include_directories(lemmings-bridge-probe SYSTEM PRIVATE
+  "${libremidi_SOURCE_DIR}/include" "${ni_midi2_SOURCE_DIR}/inc")
+target_compile_definitions(lemmings-bridge-probe PRIVATE
+  LEMMINGS_BRIDGE_PROBE=1 LIBREMIDI_HEADER_ONLY=1
+  LIBREMIDI_NO_BOOST=1 LIBREMIDI_NO_BOOST_VARIANT2=1
+  NOMINMAX=1 WIN32_LEAN_AND_MEAN=1
+  LIBREMIDI_REVISION="${libremidi_REVISION}" NI_MIDI2_REVISION="${ni_midi2_REVISION}")

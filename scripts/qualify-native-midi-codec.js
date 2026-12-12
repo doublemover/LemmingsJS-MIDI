@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import { qualifyBridge } from './native-midi/qualifyBridge.js';
 import path from 'node:path';
 import os from 'node:os';
 import assert from 'node:assert/strict';
@@ -10,6 +11,20 @@ import { createNativeMidiCodecCorpus } from './NativeMidiCodecCorpus.js';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const sourceFiles = ['native/midi-codec/dependencies.json', 'native/midi-codec/CMakeLists.txt', 'native/midi-codec/UmpBatchGuard.hpp', 'native/midi-companion/NativeBatch.hpp',
   'native/midi-companion/IngressHandoff.hpp', 'native/midi-companion/RawIngress.hpp', 'native/midi-codec/peer.cpp', 'native/midi-codec/ingress-probe.cpp', 'native/midi-codec/queue-probe.cpp', 'native/midi-companion/Protocol.hpp', 'native/midi-companion/MidiCiCodec.hpp',
+  'scripts/native-midi/NativeMidiBridgeServer.js',
+  'scripts/native-midi/NativeMidiProcess.js',
+  'js/midi/native/NativeMidiBridgeClient.js',
+  'scripts/native-midi/qualifyBridge.js',
+  'native/midi-companion/companion.cpp',
+  'native/midi-companion/NativeIo.hpp',
+  'js/midi/native/NativeMidiBridgeProtocol.js',
+  'js/midi/native/NativeClockMapping.js',
+  'native/midi-companion/CommandReader.hpp',
+  'native/midi-companion/NativeControllerRelease.hpp',
+  'native/midi-companion/NativeJrTiming.hpp',
+  'native/midi-companion/NativePedalOwnership.hpp',
+  'native/midi-companion/UmpStreamCodec.hpp',
+  'native/midi-companion/WindowsUmpEndpoint.hpp',
   'scripts/NativeMidiCodecCorpus.js', 'scripts/qualify-native-midi-codec.js', 'js/midi/protocol/UmpPacketCodec.js', 'js/midi/protocol/MidiProtocolLowering.js'];
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const inventory = () => Promise.all(sourceFiles.map(async name => { const bytes = await fs.readFile(path.join(root, name)); return { path: name, bytes: bytes.length, sha256: sha256(bytes) }; }));
@@ -33,7 +48,9 @@ export async function qualifyNativeMidiCodec() {
     const sanitizers = process.platform === 'linux';
     execute('cmake', ['-S', path.join(root, 'native/midi-codec'), '-B', build, '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_CXX_COMPILER=' + compiler, '-DLEMMINGS_INGRESS_SANITIZERS=' + (sanitizers ? 'ON' : 'OFF')]);
     console.log('Building the application-owned peer and ni-midi2; native device transports remain disabled.');
-    execute('cmake', ['--build', build, '--target', 'lemmings-midi-codec', 'lemmings-ingress-probe', 'lemmings-queue-probe', '--parallel', '2']);
+    execute('cmake', ['--build', build, '--target', 'lemmings-midi-codec', 'lemmings-ingress-probe', 'lemmings-queue-probe', 'lemmings-bridge-probe', '--parallel', '2']);
+    const bridgeProbe = path.join(build, 'lemmings-bridge-probe' + (process.platform === 'win32' ? '.exe' : ''));
+    receipt.bridge = { ...await qualifyBridge(bridgeProbe), executableSha256: sha256(await fs.readFile(bridgeProbe)) };
     const queueProbe = path.join(build, 'lemmings-queue-probe' + (process.platform === 'win32' ? '.exe' : ''));
     const queue = JSON.parse(execute(queueProbe, [], { timeout: 30000 }).stdout);
     assert.equal(queue.rounds, 512); assert.equal(queue.actors, 1024);

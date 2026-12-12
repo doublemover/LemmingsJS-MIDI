@@ -50,3 +50,15 @@ a device latency or scheduling benchmark. A successful receipt qualifies this
 codec and controlled callback boundary only. OS/device I/O, native ingress
 filtering, timestamp scheduling, MIDI-CI/Property Exchange and hardware behavior
 remain separate qualification requirements in `docs/roadmap.md`.
+
+## Bridge process
+
+The codec job also builds a separate, uninstalled lemmings-bridge-probe
+executable from the companion source. The probe has a fixed in-memory writer
+and no platform backend. It runs the production pipe reader, grant owner,
+scheduler and receipt code. The local WebSocket integration pairs concurrent
+clients, exercises controller and group requests, dispatches two-group UMP,
+SysEx7 discovery and SysEx8, cancels a queued onset and checks exact releases.
+A failed second write and an unconfirmed note cleanup must both reach the
+caller. The bridge receipt measures call start minus the native deadline,
+in microseconds. This excludes physical transport and acoustic latency.

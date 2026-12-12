@@ -113,7 +113,17 @@ struct Grant {
   std::array<std::uint32_t, 1536> owned_pedals{};
   std::uint16_t owned_pedal_count{};
   bool has_owned_controls() const { return owned_pedal_count != 0 || !controller_leases.empty(); }
+#ifdef LEMMINGS_BRIDGE_PROBE
+  unsigned writes{};
+#endif
   stdx::error write(const std::uint32_t *words, std::size_t count) {
+#ifdef LEMMINGS_BRIDGE_PROBE
+    if (name == "Fail second packet" && ++writes == 2)
+      return std::errc::io_error;
+    if (name == "Fail note cleanup" && ((words[0] >> 20) & 15) == 8)
+      return std::errc::io_error;
+    return {};
+#endif
 #if defined(LIBREMIDI_WINMIDI)
     if (windows)
       return windows->send_ump(words, count);
@@ -305,6 +315,9 @@ class Companion {
     // A late callback from the old observer cannot fault a new backend.
     backend_fault_ = std::make_shared<std::atomic<bool>>(false);
     inventory_dirty_ = std::make_shared<std::atomic<bool>>(true);
+#ifdef LEMMINGS_BRIDGE_PROBE
+    backend_ready_ = api == libremidi::API::DUMMY;
+#else
     libremidi::observer_configuration configuration;
     configuration.track_hardware = true;
     configuration.track_virtual = true;
@@ -324,6 +337,7 @@ class Companion {
     } catch (...) {
       observer_.reset();
     }
+#endif
     inventory_dirty_->store(false);
     refresh_inventory();
     if (announced_) report_backend();
@@ -357,6 +371,13 @@ class Companion {
   void refresh_inventory() {
     std::vector<Endpoint> next;
     if (backend_ready_) {
+#ifdef LEMMINGS_BRIDGE_PROBE
+      Endpoint port;
+      port.identity = port.name = "In-memory UMP";
+      port.groups_known = true;
+      port.groups = 0x8001;
+      next.push_back(std::move(port));
+#else
 #if defined(LIBREMIDI_WINMIDI)
       if (api_ == libremidi::API::WINDOWS_MIDI_SERVICES) {
         for (const auto &device : windows_endpoints())
@@ -392,6 +413,7 @@ class Companion {
           next.push_back(endpoint(port, false));
         }
       }
+#endif
     }
     for (auto &row : next) {
       const auto old = std::find_if(
@@ -650,6 +672,7 @@ class Companion {
     const auto id = value.id;
     auto &owner = grants_.emplace(id, std::move(value)).first->second;
     try {
+#ifndef LEMMINGS_BRIDGE_PROBE
 #if defined(LIBREMIDI_WINMIDI)
       if (api_ == libremidi::API::WINDOWS_MIDI_SERVICES) {
         owner.windows =
@@ -684,6 +707,7 @@ class Companion {
         if (result.is_set() || !owner.out->is_port_open())
           throw std::runtime_error("native-output-open-refused");
       }
+#endif
       if (owner.fence->fault.load())
         throw std::runtime_error("native-open-warning-or-error");
       reply(request, session, "opened",
@@ -1268,9 +1292,13 @@ public:
             std::shared_ptr<FenceRegistry> fences)
       : input_{input}, output_{output}, handoff_{std::move(handoff)},
         fences_{std::move(fences)} {
+#ifdef LEMMINGS_BRIDGE_PROBE
+    apis_ = {libremidi::API::DUMMY};
+#else
     for (const auto api : libremidi::available_ump_apis())
       if (native_api(api))
         apis_.push_back(api);
+#endif
     const auto sequencer = std::find(apis_.begin(), apis_.end(), libremidi::API::ALSA_SEQ_UMP);
     if (sequencer != apis_.end())
       initialize(*sequencer);
@@ -1302,7 +1330,11 @@ public:
          ",\"endpointDiscoveryOwner\":\"" + std::string(api_ == libremidi::API::WINDOWS_MIDI_SERVICES ? "os" : "companion") + "\"," +
          "\"maximumWordsPerBatch\":4096,\"maximumPendingBatches\":128,"
          "\"queueHorizonUs\":2000000,\"transportBytesPerSecond\":null,"
+#ifdef LEMMINGS_BRIDGE_PROBE
+         "\"qualification\":\"controlled-bridge-probe\"}");
+#else
          "\"qualification\":\"awaiting-consolidated-validation\"}");
+#endif
     announced_ = true;
     auto next_inventory = now_us();
     std::mutex sleep_mutex;
@@ -1320,7 +1352,8 @@ public:
         std::vector<std::uint32_t> failed;
         for (const auto &[id, owner] : grants_)
           if (!owner.retiring &&
-              (!owner.fence->live.load() || owner.fence->fault.load() || (owner.timing && owner.timing->failed)))
+              (!owner.fence->live.load() || owner.fence->fault.load() || (owner.timing && owner.timing->failed)) &&
+              !owner.fence->closing.load())
             failed.push_back(id);
         for (const auto id : failed)
           retire_grant(id, "native-port-fault");

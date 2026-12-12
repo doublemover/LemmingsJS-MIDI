@@ -6,7 +6,9 @@ import { createNativeMidiBridgeServer } from './native-midi/NativeMidiBridgeServ
 const option = name => process.argv.find(value => value.startsWith('--' + name + '='))?.slice(name.length + 3);
 const cert = option('cert'), key = option('key');
 if (!!cert !== !!key) throw new Error('Supply both --cert and --key for WSS');
-const bridge = await createNativeMidiBridgeServer({ executable: option('executable') || nativeMidiExecutable, port: Number(option('port') || 8765),
+const port = Number(option('port') || 8765);
+if (!port) throw new Error('Choose an explicit loopback bridge port');
+const bridge = await createNativeMidiBridgeServer({ executable: option('executable') || nativeMidiExecutable, port,
   origins: option('origins')?.split(',') || ['http://127.0.0.1:8080', 'http://localhost:8080'],
   tls: cert ? { cert: await fs.readFile(cert), key: await fs.readFile(key) } : null });
 console.log('Native MIDI bridge: ' + bridge.url);

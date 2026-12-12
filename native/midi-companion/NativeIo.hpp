@@ -79,7 +79,12 @@ public:
   bool push(std::string_view line) {
     Tokens input{line};
     const auto operation = input.take();
-    const bool priority = operation == "C" || operation == "X" ||
+    bool retirement = false;
+    if (operation == "F") {
+      input.take(); input.take(); input.take(); // request, session, grant
+      retirement = input.take() == "retire";
+    }
+    const bool priority = retirement || operation == "C" || operation == "X" ||
                           operation == "D" || operation == "H" ||
                           operation == "Q";
     std::lock_guard lock(mutex_);

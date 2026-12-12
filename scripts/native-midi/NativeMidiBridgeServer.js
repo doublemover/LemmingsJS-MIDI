@@ -11,7 +11,7 @@ const uint = (value, maximum = 0xffffffff) => {
 const digest = value => createHash('sha256').update(value).digest();
 const originValue = value => { const url = new URL(value); if (!['http:', 'https:'].includes(url.protocol) || url.origin !== value) throw new Error('An exact HTTP(S) application Origin is required'); return value; };
 export async function createNativeMidiBridgeServer({ executable, port = 8765, origins = ['http://127.0.0.1:8080', 'http://localhost:8080'], tls = null } = {}) {
-  uint(port, 65535); if (!port) throw new Error('Choose an explicit loopback bridge port');
+  uint(port, 65535);
   const permittedOrigins = new Set(origins.map(originValue)); if (!permittedOrigins.size || permittedOrigins.size > 8) throw new Error('Invalid bridge Origin grants');
   const peer = new NativeMidiProcess({ executable }), clients = new Set(), sessions = new Map();
   let sessionSequence = 0, pairing = null, closing = false, unavailable = 'starting';
@@ -142,9 +142,12 @@ export async function createNativeMidiBridgeServer({ executable, port = 8765, or
     }
   });
   const watchdog = setInterval(() => { for (const client of [...clients]) if (client.authorized && performance.now() - client.lastHeartbeat >= 5000) revoke(client, 'application-heartbeat-expired'); }, 500); watchdog.unref?.();
-  await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', resolve); }); peer.start();
+  await new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', resolve); });
+  port = server.address().port;
+  peer.start();
   return Object.freeze({
     url: (tls ? 'wss' : 'ws') + '://127.0.0.1:' + port + '/midi',
+    get state() { return unavailable ?? 'ready'; },
     issuePairingCode() { if (closing) throw new Error('Bridge closed'); const code = randomBytes(32).toString('base64url'); pairing = { hash: digest(code), expires: performance.now() + 120000, attempts: 0 }; return code; },
     revokeAll() { pairing = null; for (const client of [...clients]) revoke(client, 'local-revoke'); },
     async close() { if (closing) return; closing = true; pairing = null; clearInterval(watchdog); for (const client of [...clients]) revoke(client, 'bridge-stopping'); await peer.close(); for (const ws of sockets.clients) ws.terminate(); sockets.close(); await new Promise(resolve => server.close(resolve)); }

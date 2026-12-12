@@ -12,7 +12,7 @@ namespace lemmings::companion {
 inline constexpr std::size_t maximum_ingress_words = 4096,
                              ingress_capacity = 64;
 struct IngressFence {
-  std::atomic<bool> live{true}, fault{false};
+  std::atomic<bool> live{true}, fault{false}, closing{false};
   std::atomic<std::uint64_t> expires_us{0}, loss_generation{0};
   std::array<std::atomic<std::uint32_t>, 16> cancelling{};
   bool cancellation_requested(std::uint32_t execution) const {
@@ -62,8 +62,12 @@ public:
     for (auto &entry : entries_) {
       auto fence = entry.load();
       if (fence && fence->session == session &&
-          (!grant || fence->grant == grant))
+          (!grant || fence->grant == grant)) {
+        // Fence writes immediately. The owner thread must still process X/D
+        // and return the actual cleanup outcome to its caller.
+        fence->closing = true;
         fence->live = false;
+      }
     }
   }
   void cancel(std::uint32_t session, std::uint32_t grant,
