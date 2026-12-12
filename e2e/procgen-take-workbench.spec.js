@@ -1,14 +1,15 @@
+import { withNativeDesktopZoom } from './helpers/nativeDesktopZoom.js';
 import { inspectLane } from './helpers/workstationDock.js';
 import { expect, test } from '@playwright/test';
 
 test.setTimeout(120000);
-test('stored-take comparison and explicit branch stepping use real detached worlds without enabling output', { tag: ['@boundary'] }, async ({ page }) => {
+async function reviewStoredTake(page, baseURL, setZoom) {
   await page.addInitScript(() => {
     window.takeAudioOpens = 0; window.takeMidiRequests = 0; const NativeContext = window.AudioContext;
     window.AudioContext = class extends NativeContext { constructor(options) { window.takeAudioOpens++; super(options); } };
     Object.defineProperty(navigator, 'requestMIDIAccess', { configurable: true, value: async () => { window.takeMidiRequests++; throw new Error('Unexpected hardware request'); } });
   });
-  await page.goto('/procgen.html?e2e=1&workstation=1&seed=42&lanes=1');
+  await page.goto(new URL('/procgen.html?e2e=1&workstation=1&seed=42&lanes=1', baseURL).href);
   await page.waitForFunction(() => window.__PROCGEN_STUDIO__ && window.__PROCGEN_LANES__?.renderer?.getDisplayState().state === 'ready');
   await page.evaluate(() => { window.__PROCGEN_STUDIO__.transport.pause(); window.__PROCGEN_LANES__.pause(); });
   await inspectLane(page, 'Physical');
@@ -28,6 +29,7 @@ test('stored-take comparison and explicit branch stepping use real detached worl
   const before = await page.evaluate(() => ({ project: JSON.stringify(window.__PROCGEN_STUDIO__.getProject()), tick: window.__PROCGEN_LANES__.world.tickIndex,
     takeId: window.__PROCGEN_STUDIO__.handlers.causalTakeState().last.takeId }));
   await page.getByRole('button', { name: 'Inspect take', exact: true }).click();
+  if (setZoom) await setZoom(2);
   const review = page.locator('.studio-history-review');
   await review.locator('summary').press('Enter');
   await expect(review).toContainText('Sound-only revoice · intent coverage direct');
@@ -41,6 +43,11 @@ test('stored-take comparison and explicit branch stepping use real detached worl
   await expect(change).toHaveCount(1);
   await choices.selectOption(await change.getAttribute('value'));
   await expect(page.locator('.studio-command-diff')).toContainText(/gain 0\.75.*→.*gain 0\.25/);
+  if (setZoom) {
+    await choices.scrollIntoViewIfNeeded();
+    await expect(choices).toBeInViewport({ ratio: 0.99 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  }
   await choices.focus(); await choices.press('End');
   await expect(page.locator('.studio-command-detail')).toContainText('Second cut');
   await page.getByRole('button', { name: 'Inspect selected change', exact: true }).click();
@@ -76,6 +83,17 @@ test('stored-take comparison and explicit branch stepping use real detached worl
     project: JSON.stringify(window.__PROCGEN_STUDIO__.getProject()), tick: window.__PROCGEN_LANES__.world.tickIndex, audio: window.takeAudioOpens, midi: window.takeMidiRequests }));
   expect(after.saved.takeId).not.toBe(before.takeId); expect(after.project).toBe(edited); expect(after.tick).toBe(before.tick);
   expect(after.audio).toBe(0); expect(after.midi).toBe(0);
+}
+
+test('stored-take comparison and explicit branch stepping use real detached worlds without enabling output', { tag: ['@boundary'] }, async ({ page, baseURL }) => {
+  await reviewStoredTake(page, baseURL);
+});
+
+test('history, command diffs and isolated branch stepping remain operable at native 200% desktop zoom @boundary', async ({ baseURL }) => {
+  await withNativeDesktopZoom(baseURL, async ({ page, setZoom, read }) => {
+    await reviewStoredTake(page, baseURL, setZoom);
+    expect((await read()).zoom).toBe(2);
+  });
 });
 
 test('a reviewed branch publishes once, with a paused reversible world and no output resurrection @boundary', async ({ page }) => {
