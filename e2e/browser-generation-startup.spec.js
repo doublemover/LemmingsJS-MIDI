@@ -66,6 +66,17 @@ for (const isolated of [true, false]) test('installed ProcGen generation complet
     expect(offline.lanes).toBe(2); expect(offline.paused).toBe(true);
     await expect(page.locator('#procgenStudio')).toBeVisible();
     expect(offline.transport).toEqual(online.transport); expect(offline.shared).toEqual(online.shared);
+    const panel = page.locator('#midiNativeConnection');
+    await expect(panel.locator('button')).toHaveCount(0);
+    const endpointModule = new URL('js/app/midi-ui/NativeMidiConnectionView.js', page.url());
+    const stale = await page.evaluate(url => fetch(url + '?rev=stale').then(response => response.status), endpointModule.href);
+    expect(stale).toBe(503);
+    await panel.evaluate(node => { node.open = true; });
+    await expect.poll(() => panel.locator('button').count(), { timeout: 15000 }).toBeGreaterThan(0);
+    const afterPanel = await observe();
+    expect(afterPanel.identity.buildId).toEqual(offline.identity.buildId);
+    expect(afterPanel.lanes).toBe(offline.lanes); expect(afterPanel.paused).toBe(true);
+    await panel.evaluate(node => { node.open = false; });
     const worklet = await page.evaluate(async () => {
       const audio = new window.OfflineAudioContext(2, 8192, 48000);
       const url = new URL('js/app/midi-ui/worklet/OwnedPcmCaptureProcessor.js', location.href);

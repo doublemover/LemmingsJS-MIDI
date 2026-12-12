@@ -95,3 +95,23 @@ test('desktop startup defers optional editors and a canceled native view cannot 
   await expect(disclosure.locator('summary').first()).toHaveText('Native MIDI / DAW');
   expect(await page.evaluate(() => window.__PROCGEN_STUDIO__.getPlaybackState().enabled)).toBe(false);
 });
+
+for (const failures of [1, 2]) test('a missing optional native panel stays scoped to its original build after ' + failures + ' failed fetches @boundary', async ({ page }) => {
+  test.setTimeout(120000);
+  let requests = 0;
+  await page.route('**/NativeMidiConnectionView.js*', route => ++requests <= failures ? route.abort('failed') : route.continue());
+  await page.goto('/procgen.html?e2e=1&recipe=1&seed=42&lanes=1');
+  await pauseWorkstationWhenReady(page, { timeout: 90000, retryLoading: true });
+  expect(requests).toBe(0);
+  const panel = page.locator('#midiNativeConnection'), toggle = open => panel.evaluate((element, value) => { element.open = value; }, open);
+  await page.evaluate(() => { window.originalPanelWorld = window.__PROCGEN_LANES__.world; });
+  await toggle(true); await expect(panel).toContainText('Close and reopen to retry.');
+  await expect(panel.locator('button')).toHaveCount(0);
+  await toggle(false); await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await toggle(true);
+  if (failures === 1) await expect.poll(() => panel.locator('button').count()).toBeGreaterThan(0);
+  else { await expect(panel).toContainText('reload this build'); await expect(panel.locator('button')).toHaveCount(0); }
+  expect(requests).toBe(2);
+  expect(await page.evaluate(() => [window.originalPanelWorld === window.__PROCGEN_LANES__.world,
+    window.__PROCGEN_STUDIO__.getPlaybackState().enabled, window.__PROCGEN_STUDIO__.transport.getState().playing])).toEqual([true, false, false]);
+});
