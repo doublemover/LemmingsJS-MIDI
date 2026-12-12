@@ -65,6 +65,33 @@ describe('finite sample excitation into an owned modal body (runtime qualificati
     for (let frame = 2; frame < 100; frame++) { body.sample(0, frame, 0, 0, true); amplitude += Math.abs(body.left) + Math.abs(body.right); } expect(amplitude).to.be.greaterThan(0); expect(body.inspect(0, 100).maximumObservedInputPeak).to.be.at.most(1);
     body.validate(0, index => state[index]);
   });
+  for (const rate of [44100,48000,96000]) it('rejects DC buildup and preserves dry, body and full transfer at ' + rate, () => {
+    const profile = prepareSampleBodyProfile({ graftModeCount: 4, graftEnergyBudget: 128 }, rate);
+    const bodies = [0,1,.25].map(mix => {
+      const body = new OwnedSampleBody(profile, new Float64Array(OWNED_SAMPLE_STATE_WIDTH), OWNED_SAMPLE_STATE_WIDTH, 1);
+      body.begin(0,440,packet(BEGIN,0,1,{ 34: mix }),0);
+      return body;
+    });
+    const [dry, wet, full] = bodies;
+    const first = Math.ceil(rate * .1), last = Math.ceil(rate * .2);
+    let energy = 0, peak = 0;
+    for (let frame = 0; frame < last; frame++) {
+      for (const body of bodies) body.sample(0,frame,.25,-.125);
+      if (frame === first) energy = wet.inspect(0,frame).injectedEnergy;
+      peak = Math.max(peak, Math.abs(wet.left));
+      if (dry.left !== .25 || dry.right !== -.125 || Math.abs(full.left - (.75 * dry.left + .25 * wet.left)) > 1e-12 ||
+          Math.abs(full.right - (.75 * dry.right + .25 * wet.right)) > 1e-12) throw new Error('Dry/body calibration changed at frame ' + frame);
+    }
+    const expected = (.25 ** 2 + .125 ** 2) / (1 - Math.exp(-4 * Math.PI * 20 / rate));
+    expect(energy).to.be.closeTo(expected,1e-7);
+    expect(peak).to.be.greaterThan(0);
+    for (const body of bodies) {
+      const actual = body.inspect(0,last);
+      expect(actual.injectedEnergy).to.be.closeTo(expected,1e-7);
+      expect(actual.calibrationExceeded).to.equal(false);
+      body.validate(0,index => body.state[index]);
+    }
+  });
   it('retains a canonical release frontier after a finite body has expired and accepts the exact damping endpoint', () => {
     const profile = prepareSampleBodyProfile({ graftModeCount: 4 }, 48000), state = new Float64Array(OWNED_SAMPLE_STATE_WIDTH), body = new OwnedSampleBody(profile, state, OWNED_SAMPLE_STATE_WIDTH, 1);
     body.begin(0, 440, packet(BEGIN, 0, 1, { 35: 0.02, 36: 1 }), 0); expect(() => body.validate(0, index => state[index])).not.to.throw();
