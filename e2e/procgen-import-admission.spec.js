@@ -5,8 +5,12 @@ test('production project imports reject malformed graphs without changing the li
   test.setTimeout(180000);
   await page.goto('/procgen.html?e2e=1&seed=42&lanes=2');
   await page.waitForFunction(() => window.__PROCGEN_STUDIO__ && window.__PROCGEN_LANES__?.world?.terrain, null, { timeout: 60000 });
-  await page.evaluate(() => window.__PROCGEN_STUDIO__.play());
-  await page.waitForFunction(() => window.__PROCGEN_LANES__.world.actors.length > 0);
+  await page.evaluate(() => {
+    const runtime = window.__PROCGEN_LANES__, studio = window.__PROCGEN_STUDIO__;
+    studio.transport.pause(); runtime.pause();
+    for (let step = 0; step < 64 && !runtime.world.actors.length; step++) runtime.step();
+    if (!runtime.world.actors.length) throw new Error('The authored import fixture needs a real born actor.');
+  });
   const result = await page.evaluate(async ({ corpus, seed }) => {
     const studio = window.__PROCGEN_STUDIO__; studio.transport.pause();
     const controlAccepted = await studio.handlers.import(new File([JSON.stringify(studio.capture())], 'valid-control.json', { type: 'application/json' }));

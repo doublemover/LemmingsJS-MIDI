@@ -392,6 +392,12 @@ body.procgen-workstation {
 .procgen-presentation-root[data-stage-mode=true] { grid-template-rows:auto auto minmax(0,1fr); }
 .procgen-studio[data-stage-mode=true] { grid-template-columns:176px minmax(0,1fr); }
 .studio-scene-cue { display:flex; flex-wrap:wrap; gap:5px 9px; align-items:center; padding:5px 8px; background:#e8eef1; border:1px solid #a8bac6; border-radius:6px; }
+.studio-rule-editor { max-width: 100%; padding: 12px; border: 1px solid currentColor; }
+.studio-rule-editor > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.studio-rule-editor label { display: grid; flex: 1 1 11rem; gap: 4px; }
+.studio-rule-editor :is(select, input, button) { min-width: 0; min-height: 32px; }
+.studio-rule-editor pre { max-height: 28vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.studio-rule-editor output { display: block; min-height: 1.5em; }
 .studio-stage-monitor > summary { cursor: pointer; padding: 6px; }
 .studio-stage-monitor[open] { flex: 1 1 100%; max-height: 23vh; overflow: auto; }
 .studio-scene-cue[hidden] { display:none; }

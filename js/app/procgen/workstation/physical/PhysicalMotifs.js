@@ -46,7 +46,7 @@ export function createPhysicalMotifObserver({ maximumPartials = 1024, maximumWor
   if (!integer(maximumStateBytes, 128 * 1048576) || maximumStateBytes < 131072) throw new Error('Invalid motif state byte budget.');
   const stateCapacity = Math.min(maximumPartials, Math.floor(maximumStateBytes / 131072));
   let definitions = [], compiled = new Map(), signatures = new Map(), partials = new Map(), boundary = null, serial = 0, lastTick = -1, terrainRevision = null, trace = [], last = null;
-  const report = value => { trace.push(freeze(value)); if (trace.length > 256) trace.shift(); };
+  const report = value => { trace.push(freeze({ ...value, motifRevision: definitions.find(item => item.id === value.motifId)?.revision ?? null })); if (trace.length > 256) trace.shift(); };
   const configure = (values, graph = {}) => {
     const next = new Map(values.map(value => [value.id, JSON.stringify([value, value.roles.map(role => graph.ensembles?.find(ensemble => ensemble.id === role.ensembleId))])]));
     for (const [id, states] of partials) if (next.get(id) !== signatures.get(id)) { report({ motifId: id, status: 'invalidated', count: states.length, reason: 'rule-or-role-edit' }); partials.delete(id); }
@@ -54,7 +54,7 @@ export function createPhysicalMotifObserver({ maximumPartials = 1024, maximumWor
   };
   const observe = (batch, facts, domain, coverage = {}) => {
     const currentBoundary = `${batch.worldId}/${batch.generation}`;
-    if (boundary !== currentBoundary) { partials.clear(); boundary = currentBoundary; serial = 0; lastTick = -1; terrainRevision = null; }
+    if (boundary !== currentBoundary) { trace.length = 0; partials.clear(); boundary = currentBoundary; serial = 0; lastTick = -1; terrainRevision = null; }
     if (!definitions.length) return { facts: [], responses: [], completeness: { status: 'complete' } };
     if (!Array.isArray(facts) || facts.length > 24576 || !Array.isArray(batch.snapshot?.actors) || batch.snapshot.actors.length > 32768) throw new Error('Motif observation source exceeds capacity.');
     const actors = new Map(batch.snapshot.actors.filter(actor => !actor.terminalReason).map(actor => [actor.actorId, actor])), output = [], responses = []; let work = 0, censored = false, total = [...partials.values()].reduce((sum, list) => sum + list.length, 0);
@@ -65,7 +65,7 @@ export function createPhysicalMotifObserver({ maximumPartials = 1024, maximumWor
       if (output.length >= 256 || !state.roots.length) { censored = true; report({ motifId: definition.id, status: 'censored', reason: 'completion-capacity-or-missing-roots' }); return; }
       const bindings = Object.values(state.bindings), primary = bindings[0], observationId = `${batch.batchId}:motif:${definition.id}:${state.serial}`;
       const fact = freeze({ kind: 'MotifCompleted', motifId: definition.id, motifRevision: definition.revision, observationId, eventId: state.roots.at(-1), sourceEventIds: [...state.roots], actorId: primary.actorId, laneId: actors.get(primary.actorId)?.laneId ?? primary.laneId, participants: [...new Set(bindings.map(binding => binding.actorId))], roleBindings: copy(state.bindings), matchedObservationIds: [...state.used], recognitionTick: batch.tick, simTick: batch.tick, fraction: 1, subTick: 1, derivedObservation: true, observationPrecision: 'recognition-boundary', causalSequence: state.lastSequence, matchedStartTick: state.start, matchedEndTick: state.lastTime, absenceIntervals: state.absences.map(value => ({ ...value })), completionMapping: definition.completionMapping });
-      output.push(fact); report({ motifId: definition.id, status: 'completed', observationId, roots: state.roots.length, recognitionTick: batch.tick });
+      output.push(fact); report({ motifId: definition.id, status: 'completed', observationId, roots: state.roots.length, sourceEventIds: [...state.roots], recognitionTick: batch.tick, matchedStartTick: state.start });
       for (const [index, offset] of definition.completionMapping.intervals.entries()) responses.push(freeze({ ...fact, kind: 'MotifResponse', observationId: `${observationId}:response:${index}`, pitchOffsetCents: offset, velocityScale: definition.completionMapping.velocityScale, gateTicks: definition.completionMapping.gateTicks, derivedResponse: true, responseDescriptor: { kind: 'physical-motif', mapping: definition.completionMapping.kind, motifId: definition.id, completionId: observationId, recognitionTick: batch.tick } }));
     };
     const match = (definition, clause, state, fact) => {
@@ -96,7 +96,7 @@ export function createPhysicalMotifObserver({ maximumPartials = 1024, maximumWor
           state.done[index] = true; state.absences.push({ firstTick: state.lastTime, lastTick: deadline, predicate: slots[index].predicate.kind, coverage: 'complete' }); state.lastTime = deadline; index = state.done.findIndex(value => !value);
         }
       };
-      const retain = []; for (const state of states) { if (batch.tick - state.start > definition.expiryTicks || Object.entries(state.bindings).some(([id, binding]) => definition.roles.find(role => role.id === id).kind === 'actor' && !actors.has(binding.actorId) && !ordered.some(fact => fact.actorId === binding.actorId))) { total--; report({ motifId: definition.id, status: 'expired', partialId: state.serial, reason: 'deadline-or-actor-removed' }); } else retain.push(state); } states = retain;
+      const retain = []; for (const state of states) { if (batch.tick - state.start > definition.expiryTicks || Object.entries(state.bindings).some(([id, binding]) => definition.roles.find(role => role.id === id).kind === 'actor' && !actors.has(binding.actorId) && !ordered.some(fact => fact.actorId === binding.actorId))) { total--; report({ motifId: definition.id, status: 'expired', tick: batch.tick, partialId: state.serial, sourceEventIds: [...state.roots], reason: 'deadline-or-actor-removed' }); } else retain.push(state); } states = retain;
       const consume = (state, fact) => {
         if (state.used.includes(factKey(fact))) return false;
         advance(state, eventTime(fact), false); if (state.done.every(Boolean)) return true;
@@ -125,11 +125,11 @@ export function createPhysicalMotifObserver({ maximumPartials = 1024, maximumWor
       if (work > maximumWork) { total -= states.length; states = []; censored = true; report({ motifId: definition.id, status: 'censored', reason: 'work-capacity' }); }
       states = states.filter(state => { advance(state, batch.tick, true); if (state.done.every(Boolean)) { emit(definition, state); total--; return false; } return true; });
       if (work > maximumWork) { total -= states.length; states = []; censored = true; report({ motifId: definition.id, status: 'censored', reason: 'work-capacity' }); }
-      if (states.length) { partials.set(definition.id, states); report({ motifId: definition.id, status: 'partial', count: states.length }); } else partials.delete(definition.id);
+      if (states.length) { partials.set(definition.id, states); report({ motifId: definition.id, status: 'partial', tick: batch.tick, count: states.length, matched: states[0].done.filter(Boolean).length, total: slots.length, sourceEventIds: [...states[0].roots] }); } else partials.delete(definition.id);
     }
     lastTick = batch.tick; terrainRevision = batch.terrainRevisionAfter ?? null; last = freeze({ facts: output, responses, completeness: { status: censored ? 'censored' : 'complete', work, partials: total } }); return last;
   };
-  return { configure, observe, reset() { partials.clear(); boundary = null; lastTick = -1; terrainRevision = null; last = null; },
+  return { configure, observe, reset() { trace.length = 0; partials.clear(); boundary = null; lastTick = -1; terrainRevision = null; last = null; },
     snapshot: () => freeze(copy({ version: 1, boundary, serial, lastTick, terrainRevision, partials: [...partials] })),
     snapshotCooperative: options => captureContinuationRecord({ version: 1, boundary, serial, lastTick, terrainRevision }, { partials: partials.entries() }, options),
     restore(value) {
@@ -145,6 +145,6 @@ export function createPhysicalMotifObserver({ maximumPartials = 1024, maximumWor
           serials.add(state.serial); if (++count > stateCapacity) throw new Error('Motif checkpoint partial budget exceeded.');
         } next.set(id, copy(states));
       }
-      partials = next; boundary = value.boundary; serial = value.serial; lastTick = value.lastTick; terrainRevision = value.terrainRevision; last = null;
+      trace.length = 0; partials = next; boundary = value.boundary; serial = value.serial; lastTick = value.lastTick; terrainRevision = value.terrainRevision; last = null;
     }, diagnostics: () => freeze({ definitions: definitions.length, stateCapacity, maximumStateBytes, reservedBytesPerPartialEstimate: 131072, partials: [...partials.values()].reduce((sum, values) => sum + values.length, 0), trace: [...trace], last }) };
 }

@@ -206,3 +206,43 @@ test('keyboard Compose locks geometry and keeps timed-out searches separate from
       studio.handlers.historyState().undo === source.history.undo && !world.interventionState.pending.length && !window.composeMidiRequests;
   })).toBe(true);
 });
+
+test('keyboard rule review uses a real recorded take without changing live state or arming the conductor', { tag: ['@boundary', '@workstation-physical-music'] }, async ({ page }) => {
+  await loadTwoWalls(page);
+  const original = await page.evaluate(async () => {
+    const studio = window.__PROCGEN_STUDIO__, runtime = window.__PROCGEN_LANES__;
+    const take = await studio.handlers.startCausalTake({ takeName: 'Rule rehearsal' });
+    if (!take) throw new Error('Could not arm rehearsal recording.');
+    studio.transport.play(); for (let tick = 0; tick < 24; tick++) runtime.world.step(0);
+    studio.transport.pause(); runtime.pause();
+    const stopped = await studio.handlers.stopCausalTake();
+    if (!stopped.complete) throw new Error('The rehearsal take did not finalize.');
+    window.ruleWorld = runtime.world;
+    const before = { tick: runtime.world.tickIndex, undo: studio.handlers.historyState().undo,
+      graph: JSON.stringify(studio.getProject().procgen.physicalGraph), queued: runtime.world.interventionState.pending.length };
+    studio.handlers.openPhysicalScene(); return before;
+  });
+  const dialog = page.getByRole('dialog', { name: 'Physical scene and cargo authoring' });
+  const rules = dialog.getByRole('region', { name: 'Physical rules' });
+  const press = name => dialog.getByRole('button', { name, exact: true }).press('Enter');
+  await rules.getByLabel('First event count').fill('9'); await press('Stage rule');
+  await expect(rules.getByRole('status')).toContainText('1–8');
+  await rules.getByLabel('First event count').fill('2');
+  await rules.getByLabel('When matched').press('End');
+  await press('Stage rule'); await expect(rules.getByRole('status')).toContainText('Staged');
+  await press('Test on selected take'); await expect(rules.getByRole('status')).toContainText('no commands or sound sent', { timeout: 30000 });
+  const result = JSON.parse(await rules.getByLabel('Rule evidence').textContent());
+  expect(result.matches).toBeGreaterThan(0); expect(result.examples[0].causeIds.length).toBe(3); expect(result.proposedOnly).toBeGreaterThan(0);
+  const after = await page.evaluate(() => {
+    const studio = window.__PROCGEN_STUDIO__, world = window.__PROCGEN_LANES__.world;
+    return { tick: world.tickIndex, undo: studio.handlers.historyState().undo,
+      graph: JSON.stringify(studio.getProject().procgen.physicalGraph), queued: world.interventionState.pending.length,
+      sameWorld: world === window.ruleWorld, midi: window.composeMidiRequests };
+  });
+  expect(after).toEqual({ ...original, sameWorld: true, midi: 0 });
+  await press('Save scene revision');
+  await expect.poll(() => page.evaluate(() => window.__PROCGEN_STUDIO__.getProject().procgen.physicalGraph.motifs?.at(-1)?.id)).toBe('phrase');
+  expect(await page.evaluate(() => window.__PROCGEN_LANES__.world.physicalFeedback.mode)).not.toBe('live');
+  await press('Inspect live rule evidence'); await expect(rules.getByRole('status')).toContainText('separate receipts');
+  await press('Close'); await expect(dialog).toHaveCount(0);
+});
