@@ -94,6 +94,7 @@ export async function replayProcgenRecoveryJournal(world, value, { signal, now =
       } else if (record.kind === 'population-policy') { world.setPopulationPolicy(record.settings);
       } else if (record.kind === 'authoring') { world.configurePhysicalAuthoring(record.state.graph, record.state.instances);
       } else if (record.kind === 'command') {
+        world.restoreInterventionTerrain?.(record.command);
         if (world.enqueueIntervention(record.command).status !== 'queued') throw new Error('Recovery command was not admitted.');
       } else if (!world.cancelIntervention(record.commandId, record.reason)) throw new Error('Recovery cancellation target is missing.');
       if (now() - started >= sliceMs) { await yieldTask(); started = now(); }

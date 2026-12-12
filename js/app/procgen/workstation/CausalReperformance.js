@@ -289,6 +289,7 @@ const createCausalReperformance = ({ journal, createWorld, sourceVersions, asset
               } else if (record.kind === 'intervention') {
                 if (record.tick !== world.tickIndex || record.generation !== world.generation) throw journalError('input-boundary-mismatch', 'Intervention was not captured at the current replay boundary.', { firstSequence: record.sequence, tick: record.tick });
                 if (!record.payload || Object.keys(record.payload).some(key => !['command', 'outcome'].includes(key))) throw journalError('unsupported-recorded-input', 'Unsupported recorded intervention envelope.');
+                world.restoreInterventionTerrain?.(record.payload.command);
                 const outcome = world.enqueueIntervention(record.payload.command);
                 if (!equal(outcome, record.payload.outcome)) { divergence = { sequence: record.sequence, tick: record.tick,
                   causeId: record.payload.command?.id || null, kind: 'intervention-admission' }; break; }

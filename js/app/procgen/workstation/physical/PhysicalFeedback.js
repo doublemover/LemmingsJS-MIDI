@@ -33,7 +33,11 @@ function prepareInput(world, input) {
   if (proposal && (proposal.status !== 'prepared' || JSON.stringify(proposal.outcomes) !== JSON.stringify(input.outcomes))) throw new Error('Recorded feedback command admission differs.');
   return () => { proposal?.commit(); for (const id of input.cancelIds) world.cancelIntervention(id, 'physical-feedback-disarmed'); world.physicalFeedback = state; getProcgenRecoveryJournal(world)?.feedback(state); };
 }
-export function applyRecordedPhysicalFeedback(world, input) { prepareInput(world, input)(); }
+export function applyRecordedPhysicalFeedback(world, input) {
+  if (Array.isArray(input?.commands) && input.commands.length <= 16)
+    for (const command of input.commands) world.restoreInterventionTerrain?.(command);
+  prepareInput(world, input)();
+}
 const trace = (state, value) => { state.trace.push(value); if (state.trace.length > 256) state.trace.shift(); };
 const occurrence = fact => fact.observationId || fact.eventId;
 const sourceRoots = fact => [...new Set(fact.sourceEventIds || (fact.eventId ? [fact.eventId] : []))];

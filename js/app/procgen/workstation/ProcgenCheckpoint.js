@@ -408,6 +408,7 @@ function restoreProcgenCheckpoint(world, saved) {
   for (const key of ['_laneChunk', '_laneEdits', '_editCache', '_collisionSlots', '_edgeWallCache']) world[key]?.fill(null);
   for (const key of ['_laneChunkIndex', '_laneEditIndex', '_editIndices', '_collisionIndices']) world[key]?.fill(-1);
   world.challengeCache?.clear(); world.characterParticles?.clear();
+  for (const command of world.interventionState?.pending || []) world.restoreInterventionTerrain?.(command);
   return world;
 }
 

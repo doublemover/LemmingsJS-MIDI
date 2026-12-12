@@ -86,7 +86,7 @@ test('world levers distinguish pending, applied and observed routes without chan
   expect(inspected.selection).toMatchObject({ actorId: inspected.actorId, kind: 'actor' });
 });
 
-test('desktop switchyard cancels mouse and definition gestures', async ({ page }) => {
+test('desktop switchyard cancels mouse and definition gestures', { tag: '@boundary' }, async ({ page }) => {
   test.setTimeout(90000); await page.setViewportSize(MIN_DESKTOP_VIEWPORT); const dock = await setup(page, 2);
   await dock.getByLabel('Dock junction destination').selectOption('stepped');
   await expect(page.getByRole('region', { name: 'World junction lever' })).toBeVisible();
@@ -96,9 +96,48 @@ test('desktop switchyard cancels mouse and definition gestures', async ({ page }
   await anchor.dispatchEvent('pointerdown', { pointerId: 9, pointerType: 'mouse', isPrimary: true }); await anchor.dispatchEvent('pointercancel', { pointerId: 9, pointerType: 'mouse', isPrimary: true });
   expect(await page.evaluate(() => window.__PROCGEN_LANES__.world.interventionState.sequence)).toBe(before);
   await dock.getByRole('button', { name: 'Edit definitions…', exact: true }).click(); const editor = page.getByRole('dialog', { name: 'Physical junction definitions', exact: true });
+  for (const count of [2,3]) await editor.getByRole('button', { name: 'Stage ' + count + ' return paths', exact: true }).click();
+  const draft = JSON.parse(await editor.getByLabel('Physical junction definitions JSON').inputValue());
+  expect(draft.slice(1).map(item => item.configurations.map(config => config.id))).toEqual([['short','long'],['short','middle','long']]);
   await editor.getByRole('button', { name: 'Cancel', exact: true }).click(); expect(await page.evaluate(() => window.__PROCGEN_LANES__.world.interventionState.sequence)).toBe(before);
   await page.screenshot({ path: test.info().outputPath('switchyard-desktop-controls.png') });
   await dock.getByLabel('Dock junction destination').focus(); await page.keyboard.press('Escape'); await expect(dock).toBeVisible();
   await dock.getByRole('button', { name: 'Close switchyard', exact: true }).focus(); await page.keyboard.press('Escape'); await expect(dock).toBeHidden();
   expect(await page.evaluate(() => !!window.__PROCGEN_LANES__.renderer.junctionInspectionOwner)).toBe(false);
+});
+
+test('Stage keeps a waiting switch pending and the recorded cancellation survives isolated replay', { tag: ['@boundary','@workstation-physical-music'] }, async ({ page }) => {
+  test.setTimeout(120000); const dock = await setup(page, 2);
+  await page.evaluate(async () => {
+    const studio = window.__PROCGEN_STUDIO__, world = window.__PROCGEN_LANES__.world;
+    const actor = world.actors.find(value => value.laneIndex === window.junctionFixture.lane);
+    actor.x = 60; actor.y = window.junctionFixture.floorY - 1;
+    await studio.handlers.startCausalTake({ takeName: 'Switch while occupied' });
+  });
+  await expect.poll(() => page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.causalTakeState().recording)).toBe(true);
+  await dock.getByLabel('Dock junction destination').selectOption('stepped');
+  await dock.getByRole('button', { name: 'Switch request', exact: true }).click();
+  await page.locator('#procgenStep').click(); await expect(dock).toContainText('waiting');
+  const observed = await page.evaluate(async () => {
+    const studio = window.__PROCGEN_STUDIO__, world = window.__PROCGEN_LANES__.world;
+    const read = () => world.queryJunction('browser-switch', { includeDefinition: false });
+    const before = read(), stage = await studio.handlers.stage();
+    const waiting = read();
+    const canceled = studio.handlers.cancelJunctionRequest(before.pending[0].requestId);
+    const duplicate = studio.handlers.cancelJunctionRequest(before.pending[0].requestId);
+    const after = read();
+    await studio.handlers.stageExit();
+    await studio.handlers.stopCausalTake();
+    return { stage, before, waiting, canceled, duplicate, after };
+  });
+  expect(observed.stage.active).toBe(true); expect(observed.waiting.pending).toEqual(observed.before.pending);
+  expect(observed.canceled).toBe(true); expect(observed.duplicate).toBe(false);
+  expect(observed.after.pending).toHaveLength(0); expect(observed.after.actual).toEqual(observed.before.actual);
+  const result = await page.evaluate(async () => {
+    const studio = window.__PROCGEN_STUDIO__;
+    await studio.handlers.compareCausalTake();
+    return studio.handlers.causalTakeState().workbench;
+  });
+  expect(result.phase, JSON.stringify(result.failure || result.receipt?.firstDivergence || result.receipt?.reasons || result.receipt?.status)).toBe('compared');
+  expect(result.receipt.compatibilityMatch).toBe(true);
 });

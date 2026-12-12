@@ -61,6 +61,76 @@ describe('queued physical junction requests', () => {
     expect(left).to.deep.equal(right); expect(captureProcgenCheckpoint(a)).to.deep.equal(captureProcgenCheckpoint(b));
     a.enqueueIntervention(request(a, 'pending')); restoreProcgenCheckpoint(b, JSON.parse(JSON.stringify(captureProcgenCheckpoint(a)))); expect(b.queryJunction('switch').pending[0].requestId).to.equal('pending'); a.dispose(); b.dispose();
   });
+  it('measures real two- and three-way returns, waiting across an occupied approach before switching the next traversal', async () => {
+    const { createReturnJunction } = await import('../js/app/procgen/workstation/ScoreRouteJunction.js');
+    const { createPhysicalJunctionPresentation } = await import('../js/app/procgen/workstation/PhysicalJunctionPresentation.js');
+    const { createCausalMusicEngine } = await import('../js/app/procgen/workstation/CausalMusicEngine.js');
+    const { LemmingStateType } = await import('../js/lemmings/LemmingStateType.js');
+    const graph = { version: 1, revision: 1, instruments: [{ id: 'return', sourceKind: 'MotionCommitted', gateX: 40,
+      crossingDirection: 'positive', pitchCents: 6900, velocity01: 0.7, role: 'arrival', route: 'local' }] };
+    for (const branches of [2,3]) {
+      const world = new ProcgenLaneWorld({ masks, assists: false, laneCount: 1 });
+      const engine = createCausalMusicEngine({ getGraph: () => graph }), arrivals = [], applied = [];
+      const observer = createPhysicalJunctionPresentation({ world });
+      try {
+        world.baseGroundAt = (x,y) => y >= 72 || x === 20 && y >= 50 ? 1 : 0;
+        const walker = world.actors[0]; Object.assign(walker, { x: 38, y: 72, lookRight: true });
+        walker.setAction(world.actions[LemmingStateType.WALKING]);
+        const definition = createReturnJunction({ id: 'switch', branches });
+        world.soundEvents.onBatch.on(batch => {
+          for (const item of engine.processBatch(batch)) if (item.kind === 'begin') arrivals.push(batch.tick);
+          for (const fact of batch.facts) if (fact.kind === 'CommandApplied' && fact.terrain?.junction) applied.push(fact.commandId);
+        });
+        prepareProjectJunctions(world, [definition]).commit(); world.step(); observer.select('switch');
+        const choose = id => {
+          expect(world.enqueueIntervention(request(world, 'choose-' + id, id, { expiryTick: world.tickIndex + 300 })).status).to.equal('queued');
+          world.step();
+        };
+        choose('short');
+        expect(world.queryJunction('switch').actual?.configurationId, JSON.stringify(world.queryJunction('switch').receipts)).to.equal('short');
+        while (world.tickIndex < 40) world.step();
+        const revision = world.terrainRevision;
+        choose('long');
+        expect(world.queryJunction('switch').pending[0].state).to.equal('waiting');
+        expect(world.terrainRevision).to.equal(revision);
+        while (world.tickIndex < 128) world.step();
+        expect(world.queryJunction('switch').actual.configurationId).to.equal('long');
+        while (world.tickIndex < 200) world.step();
+        if (branches === 3) choose('middle');
+        while (world.tickIndex < 490) world.step();
+        const observed = observer.read().observed;
+        expect(observed.slice(0,branches).map(value => value.outletId)).to.deep.equal(branches === 2 ? ['short','long'] : ['short','long','middle']);
+        expect(arrivals.slice(1,branches + 1).map((tick,i) => tick - arrivals[i])).to.deep.equal(branches === 2 ? [120,160] : [120,200,160]);
+        expect(applied).to.deep.equal(branches === 2 ? ['choose-short','choose-long'] : ['choose-short','choose-long','choose-middle']);
+      } finally { observer.dispose(); engine.dispose(); world.dispose(); }
+    }
+  });
+  it('records twenty actor-free switches with identical observations and no selector-triggered attacks', async () => {
+    const { createCausalMusicEngine } = await import('../js/app/procgen/workstation/CausalMusicEngine.js');
+    const { createPhysicalJunctionPresentation } = await import('../js/app/procgen/workstation/PhysicalJunctionPresentation.js');
+    const graph = { version: 1, revision: 1, instruments: [{ id: 'contact', sourceKind: 'ContactResolved', pitchCents: 6000, velocity01: 0.5, role: 'arrival', route: 'local' }] };
+    const run = cadence => {
+      const world = new ProcgenLaneWorld({ masks, assists: false, cohorts: true, initialReleaseGesture: {
+        version: 1, id: 'rest', revision: 1, nominalGapTicks: 64, spreadTicks: 0, grouping: 'free', clockMode: 'locked', liveChangeBoundary: 'next-cohort', paused: true } });
+      const engine = createCausalMusicEngine({ getGraph: () => graph }), observer = createPhysicalJunctionPresentation({ world });
+      const rows = [];
+      try {
+        prepareProjectJunctions(world, [definition()]).commit(); world.step(); observer.select('switch');
+        world.soundEvents.onBatch.on(batch => {
+          const { state, gap, observed } = observer.read();
+          rows.push({ facts: batch.facts, intents: engine.processBatch(batch), gap, observed, actual: state.actual?.configurationId });
+        });
+        for (let i = 0; i < 20; i++) {
+          world.enqueueIntervention(request(world, 'empty-' + i, i % 2 ? 'open' : 'closed'));
+          world.step(i * cadence);
+        }
+        expect(world.activeCount).to.equal(0); expect(rows).to.have.length(20);
+        expect(rows.every((row,i) => !row.intents.length && !row.observed.length && row.actual === (i % 2 ? 'open' : 'closed'))).to.equal(true);
+        return rows;
+      } finally { observer.dispose(); engine.dispose(); world.dispose(); }
+    };
+    expect(run(1000 / 15)).to.deep.equal(run(1000 / 120));
+  });
   it('rejects incompatible ports and conflicting finite patch declarations', () => {
     const [inlet, outlet] = definition().ports; expect(alignPhysicalPorts(outlet, inlet).reasons).to.include('position-mismatch');
     const world = ready(); expect(() => planTerrainCommand({ operation: 'replaceSolid', generation: 1, transactionId: 'bad', spans: [{ x1: 100, x2: 102, y: 10, solid: true }, { x1: 101, x2: 103, y: 10, solid: false }] }, world)).to.throw('Conflicting'); world.dispose();

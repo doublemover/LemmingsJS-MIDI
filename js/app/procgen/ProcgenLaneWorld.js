@@ -436,13 +436,36 @@ class ProcgenLaneWorld {
     this.challengeCache.set(key, challenge);
     return challenge;
   }
+  // Collision cache slots are deliberately absent from physical checkpoints.
+  // Recreate only already-revealed chunks needed by a recorded junction.
+  restoreInterventionTerrain(command) {
+    if (command?.kind !== 'junction-request' || !this.terrain || command.target?.generation !== this.generation) return;
+    const request = command.parameters?.request;
+    const definition = this.physicalJunctions.definitions.find(value => value.id === request?.junctionId);
+    if (!definition || definition.revision !== request.authoringRevision) return;
+    const bounds = definition.influence, width = this.terrain.chunkWidth;
+    if (![bounds.x1,bounds.x2,bounds.y1,bounds.y2,width].every(Number.isSafeInteger) || width <= 0 ||
+        bounds.x1 < this.leftEdgeX || bounds.y1 < 0 || bounds.x2 > this.width || bounds.y2 > this.height ||
+        bounds.x2 <= bounds.x1 || bounds.y2 <= bounds.y1 || (bounds.x2 - bounds.x1) * (bounds.y2 - bounds.y1) > 65536)
+      throw new Error('Invalid recorded junction extent.');
+    const first = Math.floor(bounds.x1 / width), last = Math.floor((bounds.x2 - 1) / width);
+    const startLane = Math.floor(bounds.y1 / this.laneHeight), endLane = Math.floor((bounds.y2 - 1) / this.laneHeight);
+    if (last - first >= this._chunkSlots || (endLane - startLane + 1) * (last - first + 1) > 128)
+      throw new Error('Recorded junction exceeds collision cache capacity.');
+    for (let lane = startLane; lane <= endLane; lane++) for (let chunk = first; chunk <= last; chunk++) {
+      const x = Math.min(bounds.x2, (chunk + 1) * width) - 1;
+      if (this.terrainGrowth && (x >= this.generatedThrough[lane] || !this.terrainGrowth.columnReady(lane, x) || this.terrainGrowth.stateFor(lane, chunk))) continue;
+      if (this.terrain.authored?.(this.laneSeeds[lane], chunk)) continue;
+      this._terrainChunk(lane, x);
+    }
+  }
   _terrainChunk(lane, x) {
     const width = this.terrain.chunkWidth, index = Math.floor(x / width);
     if (this._laneChunkIndex[lane] !== index) {
       const slot = lane * this._chunkSlots + (index & (this._chunkSlots - 1));
       if (this._collisionIndices[slot] !== index) {
-        this._collisionIndices[slot] = index;
-        this._collisionSlots[slot] = this.terrain.getChunk(this.laneSeeds[lane], index);
+        const prepared = this.terrain.getChunk(this.laneSeeds[lane], index);
+        this._collisionSlots[slot] = prepared; this._collisionIndices[slot] = index;
         if (this.terrainTopology.profiles.length) invalidateTerrainTopology(this, { x1: index * width, x2: (index + 1) * width, y1: lane * this.laneHeight, y2: (lane + 1) * this.laneHeight }, this.terrainRevision, { coverageOnly: true });
       }
       this._laneChunkIndex[lane] = index;

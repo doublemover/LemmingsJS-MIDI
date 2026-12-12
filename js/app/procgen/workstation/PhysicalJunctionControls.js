@@ -1,3 +1,4 @@
+import { createReturnJunction } from './ScoreRouteJunction.js';
 import { createPhysicalJunctionPresentation } from './PhysicalJunctionPresentation.js';
 import { procgenWorldToScreen, overlapsProcgenPresentation } from '../ProcgenPresentationSnapshot.js';
 let controlSequence = 0;
@@ -100,7 +101,28 @@ export function createPhysicalJunctionControls({ document, window, displaySchedu
     const commit = node('button', 'Save definitions'), exit = node('button', 'Cancel'); commit.type = exit.type = 'button';
     commit.addEventListener('click', () => { if (disposed || !opened || editor !== dialog) return; try { if (!canAuthor()) throw new Error('Junction authoring is currently protected.'); if (input.value.length > 1048576) throw new Error('Junction definitions exceed the editor bound.'); save(JSON.parse(input.value)); closeEditor(); say('Definitions saved; their physical command boundary is pending.'); refresh(); } catch (failure) { error.textContent = failure.message; } });
     exit.addEventListener('click', () => { if (editor === dialog) closeEditor(); }); editor.addEventListener('cancel', event => { event.preventDefault(); if (editor === dialog) closeEditor(); });
-    editor.append(node('h2', 'Junction definitions'), input, error, commit, exit); document.body.append(editor); editor.showModal(); input.focus();
+    const templates = node('fieldset'); templates.append(node('legend', 'Return wall templates · world pixels'));
+    const number = (text, initial) => {
+      const label = node('label', text), field = node('input'); field.type = 'number'; field.value = String(initial); field.step = '1';
+      field.setAttribute('aria-label', text); label.append(field); templates.append(label); return field;
+    };
+    const x = number('First return wall X', 81), y = number('Existing floor Y', 72);
+    templates.append(node('p', 'Review an existing level floor and a left turnaround. Each position moves the return wall by 20 pixels. Traversal time remains unverified until actors cross.'));
+    for (const branches of [2, 3]) {
+      const stage = node('button', 'Stage ' + branches + ' return paths'); stage.type = 'button';
+      stage.addEventListener('click', () => {
+        if (disposed || !opened || editor !== dialog) return;
+        try {
+          const current = JSON.parse(input.value); if (!Array.isArray(current) || current.length >= 64) throw new Error('Choose an available junction slot.');
+          let n = 1; while (current.some(value => value.id === 'returns-' + n)) n++;
+          const definition = createReturnJunction({ id: 'returns-' + n, firstX: x.valueAsNumber, floorY: y.valueAsNumber, branches });
+          input.value = JSON.stringify([...current, definition], null, 2);
+          error.textContent = 'Draft added. Review the influence region before saving. No route has been applied.';
+        } catch (failure) { error.textContent = failure.message; }
+      });
+      templates.append(stage);
+    }
+    editor.append(node('h2', 'Junction definitions'), templates, input, error, commit, exit); document.body.append(editor); editor.showModal(); input.focus();
   };
   const author = button('Edit definitions…', editDefinitions), close = button('Close switchyard', () => suspend());
   dock.append(title, select, summary); makeChoice(dock, 'Dock'); makeChoice(floating, 'World', true);
