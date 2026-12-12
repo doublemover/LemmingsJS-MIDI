@@ -17,7 +17,7 @@ const options = {};
 for (const arg of process.argv.slice(2)) { const match = /^--(out-dir|profile|name)=(.+)$/.exec(arg); if (!match || Object.hasOwn(options, match[1])) throw new Error('Unknown or repeated fixture option.'); options[match[1]] = match[2]; }
 const profile = options.profile || 'standard', agent = options.name || null;
 const motion = ['travel','action','route','walls','single-strike'].includes(profile);
-if (!options['out-dir'] || !motion && !['standard', 'identity64', 'tactile', 'controls'].includes(profile) || agent != null && !/^[a-z][a-z0-9-]{0,31}$/.test(agent)) throw new Error('Explicit new --out-dir=temp/... and supported standard/identity64/tactile/controls profile required; this captures authored initial poses and real committed world steps, not acoustic validation.');
+if (!options['out-dir'] || !motion && !['standard', 'identity64', 'tactile', 'controls', 'contacts64'].includes(profile) || agent != null && !/^[a-z][a-z0-9-]{0,31}$/.test(agent)) throw new Error('Explicit new --out-dir=temp/... and supported standard/identity64/tactile/controls/contacts64 profile required; this captures authored initial poses and real committed world steps, not acoustic validation.');
 function physicalControlGraph(mode) {
   const base = {id:'journey',pitchCents:6000,velocity01:0.7,role:'motion',route:'local'};
   const graph = {version:1,revision:1};
@@ -36,7 +36,7 @@ const out = path.resolve(root, options['out-dir']); if (!out.startsWith(path.joi
 await fs.mkdir(path.dirname(out), { recursive: true }); const realParent = await fs.realpath(path.dirname(out)); if (!(realParent + path.sep).startsWith(path.join(await fs.realpath(root), 'temp') + path.sep)) throw new Error('Fixture output ancestor escapes temp.'); await fs.mkdir(out);
 const source = await collectRuntimeSourceClosure({ rootDir: root, entries: ['js/app/procgen/ProcgenLaneWorld.js', 'js/app/procgen/workstation/CausalMusicEngine.js'], maxBytes: 32 * 1048576 });
 const masks = await loadProcgenMasks(), fixtures = [], sourceHash = await hashData(source), captureBounds = { maxBytes: 32 * 1048576, maxNodes: 2000000 };
-for (const [density, count] of motion ? [['medium',2]] : [['sparse', 1], ['medium', 4], ['dense', profile === 'identity64' ? 64 : 12]]) {
+for (const [density, count] of profile === 'contacts64' ? [['dense',16]] : motion ? [['medium',2]] : [['sparse', 1], ['medium', 4], ['dense', profile === 'identity64' ? 64 : 12]]) {
   const chunks = new Map(), terrain = { chunkWidth: 256, surface: () => 72, configure() {}, reset() { chunks.clear(); }, getChunk(_seed, index) {
     if (!chunks.has(index)) { const solid = new Uint32Array(768), steel = new Uint32Array(768);
       for (let y = 0; y < 96; y++) for (let x = 0; x < 256; x++) { const wx = index * 256 + x, bit = y * 256 + x; if (y >= 72 || (wx === 20 || wx === 81) && y >= 48) solid[bit >>> 5] |= 1 << (bit & 31); }
@@ -45,7 +45,7 @@ for (const [density, count] of motion ? [['medium',2]] : [['sparse', 1], ['mediu
   } };
   const population = profile === 'controls' ? count + 2 : count;
   const world = new ProcgenLaneWorld({ masks, terrain, worldId: 'sound-qualification-' + (profile === 'standard' ? '' : profile + '-') + density, seed: 701, assists: false, cohorts: true, laneCount: 1, maxActors: population }),
-    graph = motion ? physicalControlGraph(profile) : profile === 'controls' ? { version: 1, revision: 1, instruments: [
+    graph = profile === 'contacts64' ? physicalControlGraph('walls') : motion ? physicalControlGraph(profile) : profile === 'controls' ? { version: 1, revision: 1, instruments: [
       { id: 'crossing', sourceKind: 'MotionCommitted', gateX: 40, crossingDirection: 'positive', pitchCents: 6000, velocity01: .5, role: 'gate', route: 'local' },
       { id: 'wall', sourceKind: 'ContactResolved', pitchCents: 6200, velocity01: .55, role: 'contact', route: 'local' },
       { id: 'brick', sourceKind: 'TerrainWorkCommitted', operationKind: 'build', pitchCents: 6400, velocity01: .6, role: 'builder', route: 'local' },
@@ -56,7 +56,7 @@ for (const [density, count] of motion ? [['medium',2]] : [['sparse', 1], ['mediu
   let selectedGraph = graph;
   const engine = createCausalMusicEngine({ getGraph: () => selectedGraph, scoreTimeline: clock }), batches = [], intents = []; let captureError = null;
   try {
-    for (let i = 0; i < count; i++) { const lane = 0, x = profile === 'identity64' ? 351 - i * 2 : profile === 'walls' ? 79 - i * 4 : 39 - i * (motion ? 6 : 1), actor = world._spawn(lane, false); if (!actor) throw new Error('Real actor admission rejected the fixture population.'); Object.assign(actor, { x, y: world.surfaceAt(lane, x), lookRight: true, furthestX: x, scout: false }); actor.setAction(world.actions[State.WALKING]); }
+    for (let i = 0; i < count; i++) { const lane = 0, x = profile === 'contacts64' ? 79 - i * 3 : profile === 'identity64' ? 351 - i * 2 : profile === 'walls' ? 79 - i * 4 : 39 - i * (motion ? 6 : 1), actor = world._spawn(lane, false); if (!actor) throw new Error('Real actor admission rejected the fixture population.'); Object.assign(actor, { x, y: world.surfaceAt(lane, x), lookRight: true, furthestX: x, scout: false }); actor.setAction(world.actions[State.WALKING]); }
     if (profile === 'controls') {
       const builder = world._spawn(0, false), falling = world._spawn(0, false);
       if (!builder || !falling) throw new Error('Missing physical control actors.');
@@ -71,6 +71,14 @@ for (const [density, count] of motion ? [['medium',2]] : [['sparse', 1], ['mediu
     for (let tick = 0; tick < (motion ? 64 : 240); tick++) {
       if (tick === stopTick) selectedGraph = { version: 1, revision: 2, instruments: [] };
       world.step(); if (captureError) throw captureError;
+    }
+    if (profile === 'contacts64') {
+      const contacts = batches.flatMap(batch => batch.facts.filter(fact => fact.kind === 'ContactResolved' && fact.causeKind === 'wall'));
+      const begins = intents.filter(intent => intent.kind === 'begin'), ends = intents.filter(intent => intent.kind === 'end');
+      if (contacts.length !== 64 || begins.length !== 64 || ends.length !== 64 ||
+          new Set(begins.map(intent => intent.actorId)).size !== count ||
+          contacts.some(fact => begins.filter(intent => intent.sourceEventIds.includes(fact.eventId) && intent.actorId === fact.actorId).length !== 1))
+        throw new Error('Expected 64 real wall contacts with one source and release each: ' + JSON.stringify([contacts.length, begins.length, ends.length, batches.flatMap(b => b.facts).find(fact => fact.kind === 'ContactResolved')]));
     }
     if (motion && (intents.filter(row=>row.kind==='begin').length !== count || intents.filter(row=>row.kind==='end').length !== count))
       throw new Error('Expected one completed physical voice per actor, observed '+intents.map(x=>x.kind).join(','));
