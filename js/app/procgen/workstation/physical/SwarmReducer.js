@@ -28,6 +28,14 @@ const validIntent = value => plain(value) && value.version === 1 && ['begin', 'u
 const setReference = (kind, values) => { const all = [...new Set(values.filter(value => value != null))].sort((a, b) => compare(String(a), String(b))); return { kind, count: all.length, fingerprint: `fnv1a32:${hash(all)}`, sample: all.slice(0, LIMITS.setSample), coverage: all.length <= LIMITS.setSample ? 'complete' : 'sampled-raw-journal-required' }; };
 const stamp = (batch, source) => ({ ...source, simTick: batch.tick, subTick: 0, sourceTimeMs: batch.sourceTimeMs ?? null, precision: 'tick' });
 
+// World disposal publishes a second, release-only boundary at the last
+// committed tick. Generation changes have their own ordinary tick boundary.
+export const isWorldDisposalBatch = batch => batch.snapshot?.status === 'terminal' &&
+  batch.snapshot.generation === batch.generation && batch.snapshot.tick === batch.tick &&
+  batch.snapshot.revision === `${batch.generation}:${batch.tick}:dispose` &&
+  batch.batchId === `${batch.worldId}:${batch.generation}:${batch.tick}:1` &&
+  Array.isArray(batch.snapshot.actors) && !batch.snapshot.actors.length;
+
 export const createSwarmReducer = () => {
   let config = null, applied = 'null', serial = 0, cursor = { worldId: null, generation: null, tick: -1, batchId: null }, summary = null;
   let held = new Map(), audible = new Map(), groups = new Map(), heldBytes = 0;
@@ -44,12 +52,25 @@ export const createSwarmReducer = () => {
   const reduce = (batch, intents) => {
     if (!Array.isArray(intents) || intents.length > 16384 || !named(batch?.batchId) || !integer(batch.tick) || !integer(batch.generation) || !named(batch.worldId) || (batch.snapshot?.actors?.length || 0) > 16384) throw new Error('Invalid swarm source boundary.');
     if (cursor.batchId === batch.batchId && cursor.worldId === batch.worldId && cursor.generation === batch.generation) return freeze({ intents: [], summary });
-    if (cursor.worldId === batch.worldId && cursor.generation === batch.generation && batch.tick <= cursor.tick) throw new Error('Stale swarm boundary.');
+    const terminal = isWorldDisposalBatch(batch);
+    if (cursor.worldId === batch.worldId && cursor.generation === batch.generation &&
+        (batch.tick < cursor.tick || batch.tick === cursor.tick && !terminal || cursor.disposed)) throw new Error('Stale swarm boundary.');
     for (const intent of intents) if (!validIntent(intent)) throw new Error('Malformed semantic swarm intent.');
     const output = [], ended = new Map(), updates = new Map(), fresh = new Set(), temporary = [], reasons = new Set();
     let requested = 0, lifecycleEnds = 0, unretained = 0, temporaryBytes = 0;
     const changed = applied !== JSON.stringify(config), epochChanged = cursor.worldId != null && (cursor.worldId !== batch.worldId || cursor.generation !== batch.generation);
     const end = (record, reason, raw = null) => output.push(freeze({ ...record.intent, ...(raw || {}), voiceId: record.intent.voiceId, onsetId: record.intent.voiceId, intentId: `${batch.batchId}:swarm:${record.intent.voiceId}:end`, batchId: batch.batchId, kind: 'end', scoreTime: raw?.scoreTime || stamp(batch, record.intent.scoreTime), terminationReason: reason, swarm: record.intent.swarm }));
+    if (terminal) {
+      if (intents.some(intent => intent.kind !== 'end')) throw new Error('Only releases may cross a world disposal boundary.');
+      const releases = new Map(intents.map(intent => [intent.voiceId, intent]));
+      for (const record of audible.values()) end(record, 'world-disposed', releases.get(record.intent.voiceId));
+      held.clear(); audible.clear(); groups.clear(); heldBytes = 0;
+      cursor = { worldId: batch.worldId, generation: batch.generation, tick: batch.tick, batchId: batch.batchId, disposed: true };
+      summary = freeze({ mode: config?.representation || 'disabled', requestedEventCount: 0, representedEventCount: 0,
+        heldSources: 0, audibleVoices: 0, retainedGroups: 0, ownedSourceBytes: 0, lifecycleEnds: output.length,
+        rawSourceCoverage: batch.completeness?.status || 'unknown', rawFactsModified: false });
+      return freeze({ intents: output, summary });
+    }
     if (epochChanged) { for (const record of audible.values()) end(record, 'generation-change'); held.clear(); audible.clear(); groups.clear(); heldBytes = 0; }
     for (const intent of intents) {
       if (intent.kind === 'end') { ended.set(intent.voiceId, intent); lifecycleEnds++; }

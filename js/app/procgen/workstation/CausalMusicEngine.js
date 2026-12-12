@@ -13,7 +13,7 @@ import { captureCircularContactCoordinate, captureCircularPickupCoordinate } fro
 import { registerPhysicalGraphAdmission } from '../PhysicalGraphAdmission.js';
 import { createCausalObserverResources } from './CausalObserverResources.js';
 import { estimateJournalBytes, cloneJournalData } from './CausalJournalCanonical.js';
-import { validateSwarmReducer, createSwarmReducer } from './physical/SwarmReducer.js';
+import { validateSwarmReducer, createSwarmReducer, isWorldDisposalBatch } from './physical/SwarmReducer.js';
 import { validatePhraseCargoStations, createPhraseCargoObserver } from './physical/PhraseCargo.js';
 import { validatePhysicalFeedback } from './physical/PhysicalFeedbackSchema.js';
 import { validateActivityWindows, createActivityWindowObserver } from './physical/ActivityWindows.js';
@@ -233,7 +233,7 @@ const createCausalMusicEngine = ({ getGraph, deliver = () => {}, scoreTimeline =
     intentPlans?.finish();
     const reduction = swarm.reduce(batch, intents), sealed = reduction.intents;
     if (latestPhysicalAnalysis?.batchId === batch.batchId) latestPhysicalAnalysis = freezePhysical({ ...latestPhysicalAnalysis, swarm: reduction.summary, probability: probabilityAnalysis });
-    latestBodyPreparations = Object.freeze({ batchId: batch.batchId, ...bodyPreparations.consume(batch, { allowNew: !recoveryRequired, scoreTimeFor: (source, fact) => Object.freeze({ ...(scoreTimeline?.map(timeFor(source, fact)) || timeFor(source, fact)), sourceTimeMs: source.sourceTimeMs ?? null, sourceTickDurationMs: source.tickDurationMs ?? null }) }) });
+    latestBodyPreparations = Object.freeze({ batchId: batch.batchId, ...bodyPreparations.consume(batch, { allowNew: !recoveryRequired && !cursor.disposed, scoreTimeFor: (source, fact) => Object.freeze({ ...(scoreTimeline?.map(timeFor(source, fact)) || timeFor(source, fact)), sourceTimeMs: source.sourceTimeMs ?? null, sourceTickDurationMs: source.tickDurationMs ?? null }) }) });
     for (const intent of sealed) remember(intent);
     try { deliver(sealed, batch, latestBodyPreparations.commands); } catch { errors++; }
     return sealed;
@@ -293,6 +293,9 @@ const createCausalMusicEngine = ({ getGraph, deliver = () => {}, scoreTimeline =
       previousSequence = fact.causalSequence;
     }
     if (seen.has(batch.batchId)) return Object.freeze([]);
+    const terminalDisposal = isWorldDisposalBatch(batch);
+    if (cursor.worldId === batch.worldId && batch.generation === cursor.generation &&
+        (cursor.disposed || batch.tick === cursor.tick && !terminalDisposal)) throw new Error('Stale physical batch requires an explicit checkpoint restore.');
     if (cursor.worldId === batch.worldId && (batch.tick < cursor.tick || batch.generation < cursor.generation ||
         batch.facts.length && batch.facts[0].causalSequence <= cursor.lastSequence)) throw new Error('Stale physical batch requires an explicit checkpoint restore.');
     // Reject an uncovered source batch before touching active voices or the
@@ -311,6 +314,11 @@ const createCausalMusicEngine = ({ getGraph, deliver = () => {}, scoreTimeline =
     cursor = { worldId: batch.worldId, generation: batch.generation, tick: batch.tick,
       lastSequence: batch.facts.at(-1)?.causalSequence ?? (cursor.worldId === batch.worldId ? cursor.lastSequence : -1), batchId: batch.batchId };
     generation = batch.generation;
+    if (terminalDisposal) {
+      cursor.disposed = true;
+      endMatching(batch, () => true, null, 'world-disposed', output);
+      return publish(batch, output);
+    }
     endMatching(batch, record => !liveIds.has(record.instrument.id) || record.graphRevision !== current.revision,
       null, 'mapping-changed', output);
     travel.release(record => record.graphRevision !== current.revision || !liveIds.has(record.instrumentId));
@@ -657,7 +665,7 @@ const createCausalMusicEngine = ({ getGraph, deliver = () => {}, scoreTimeline =
       if (value?.version !== 1 || value.graphRevision !== current.revision || !Array.isArray(value.active) || !Array.isArray(value.suppressed ?? []) || value.active.length + (value.suppressed?.length || 0) > Math.max(4096, maxVoices)) throw new Error('Incompatible causal engine checkpoint.');
       if (current.topologyRegions?.length && JSON.stringify(value.topologyDefinitions) !== JSON.stringify(current.topologyRegions.map(region => [region.id, topologyDefinitionSignature(region)]))) throw new Error('Unbound causal topology definition history.');
       const nextCursor = value.physicalCursor ?? { worldId: null, generation: value.generation, tick: -1, lastSequence: -1, batchId: null };
-      if (!plain(nextCursor) || (nextCursor.worldId != null && !nonempty(nextCursor.worldId)) ||
+      if (!plain(nextCursor) || nextCursor.disposed != null && typeof nextCursor.disposed !== 'boolean' || (nextCursor.worldId != null && !nonempty(nextCursor.worldId)) ||
         !Number.isSafeInteger(nextCursor.tick) || nextCursor.tick < -1 || !Number.isSafeInteger(nextCursor.lastSequence) || nextCursor.lastSequence < -1 ||
         nextCursor.generation !== value.generation || (nextCursor.batchId != null && !nonempty(nextCursor.batchId))) throw new Error('Invalid causal source cursor checkpoint.');
       const seenVoices = new Set(), readVoices = records => {
@@ -689,7 +697,7 @@ const createCausalMusicEngine = ({ getGraph, deliver = () => {}, scoreTimeline =
       if (value.preparedSurfaces) { nextBodyPreparations.restore(value.preparedSurfaces); const frontier = value.preparedSurfaces.cursor; if (frontier.worldId !== nextCursor.worldId || frontier.generation !== nextCursor.generation || frontier.tick !== nextCursor.tick || frontier.sequence !== nextCursor.lastSequence) throw new Error('Prepared surface continuation differs from the physical boundary.'); }
       else if (current.preparedSurfaces?.length) throw new Error('Prepared surface continuation is missing.');
       const nextSwarm = createSwarmReducer(); nextSwarm.configure(current.swarm); if (value.swarm) nextSwarm.restore(value.swarm); else if (current.swarm || value.active.length) throw new Error('Swarm continuation state missing.');
-      if (value.swarm && (value.swarm.held.some(([id]) => !next.has(id)) || value.swarm.cursor.worldId !== nextCursor.worldId || value.swarm.cursor.generation !== nextCursor.generation || value.swarm.cursor.tick !== nextCursor.tick || value.swarm.cursor.batchId !== nextCursor.batchId)) throw new Error('Swarm ownership differs from the physical engine boundary.');
+      if (value.swarm && (value.swarm.held.some(([id]) => !next.has(id)) || !!value.swarm.cursor.disposed !== !!nextCursor.disposed || value.swarm.cursor.worldId !== nextCursor.worldId || value.swarm.cursor.generation !== nextCursor.generation || value.swarm.cursor.tick !== nextCursor.tick || value.swarm.cursor.batchId !== nextCursor.batchId)) throw new Error('Swarm ownership differs from the physical engine boundary.');
       const nextCargo = createPhraseCargoObserver(); nextCargo.configure(current.cargoStations || []); if (value.cargo) nextCargo.restore(value.cargo); else if (current.cargoStations?.length) throw new Error('Physical cargo boundary missing.');
       const nextActivity = createActivityWindowObserver(); nextActivity.configure(current.activityWindows || [], current); if (value.activity) nextActivity.restore(value.activity); else if (current.activityWindows?.length) throw new Error('Physical activity boundary missing.');
       const nextMotifs = createPhysicalMotifObserver(); nextMotifs.configure(current.motifs || [], current); if (value.motifs) nextMotifs.restore(value.motifs); else if (current.motifs?.length) throw new Error('Motif interpretation boundary missing.');

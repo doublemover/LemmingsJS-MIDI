@@ -9,6 +9,22 @@ const strikes = tick => actors.flatMap(actor => [intent(actor.actorId, tick), in
 const make = config => { const reducer = createSwarmReducer(); reducer.configure(config); return reducer; };
 const auditOwnership = (live, output) => { for (const item of output) { if (item.kind === 'begin') { expect(live.has(item.voiceId)).to.equal(false); live.add(item.voiceId); } else if (item.kind === 'end') { expect(live.has(item.voiceId)).to.equal(true); live.delete(item.voiceId); } else expect(live.has(item.voiceId)).to.equal(true); } };
 describe('semantic swarm reduction before backend capacity', () => {
+  it('releases individual and collective voices once at same-tick world disposal without accepting a second ordinary batch', () => {
+    for (const config of [null, policy('individual'), policy('densityCloud')]) {
+      const reducer = make(config), live = new Set(), start = batch(5, actors.slice(0, 2));
+      auditOwnership(live, reducer.reduce(start, [intent(0, 5), intent(1, 5)]).intents);
+      expect(live.size).to.be.greaterThan(0);
+      const terminal = { ...start, batchId: 'world:1:5:1', snapshot: { status: 'terminal', actors: [], tick: 5, generation: 1, revision: '1:5:dispose' } };
+      expect(() => reducer.reduce({ ...start, batchId: terminal.batchId }, [])).to.throw('Stale');
+      expect(() => reducer.reduce(terminal, [intent(0, 5)])).to.throw('Only releases');
+      const ended = reducer.reduce(terminal, [intent(0, 5, 'end'), intent(1, 5, 'end')]);
+      auditOwnership(live, ended.intents); expect(live.size).to.equal(0);
+      expect(ended.summary).to.include({ audibleVoices: 0, heldSources: 0, ownedSourceBytes: 0 });
+      expect(reducer.reduce(terminal, []).intents).to.be.empty;
+      expect(() => reducer.reduce(batch(6, []), [])).to.throw('Stale');
+    }
+  });
+
   it('rejects unbounded windows, nondeterministic choices and executable salience', () => {
     for (const value of [policy('unknown'), policy('individual', { maxVoices: 0 }), policy('densityCloud', { windowInSimTime: 601 }), policy('densityCloud', { groupBy: ['callback'] }), policy('densityCloud', { priorityRules: [{ match: { code: 'eval' }, priority: 1 }] })]) expect(() => validateSwarmReducer(value)).to.throw();
   });
