@@ -27,6 +27,14 @@ test('stored-take comparison and explicit branch stepping use real detached worl
   await expect.poll(() => page.evaluate(() => !!window.__PROCGEN_STUDIO__.handlers.causalTakeState().last?.takeId)).toBe(true);
   const before = await page.evaluate(() => ({ project: JSON.stringify(window.__PROCGEN_STUDIO__.getProject()), tick: window.__PROCGEN_LANES__.world.tickIndex,
     takeId: window.__PROCGEN_STUDIO__.handlers.causalTakeState().last.takeId }));
+  await page.getByRole('button', { name: 'Inspect take', exact: true }).click();
+  const review = page.locator('.studio-history-review');
+  await review.locator('summary').press('Enter');
+  await expect(review).toContainText('Sound-only revoice · intent coverage direct');
+  await expect(review).toContainText('Causal reinterpretation');
+  await expect(review).toContainText('Physical resimulation');
+  await expect(review).toContainText('Opening · 0 held voices');
+  await expect(review).toContainText(before.takeId);
   await page.getByRole('button', { name: 'Browse recorded changes', exact: true }).click();
   const choices = page.getByLabel('Recorded command or marker', { exact: true });
   const change = choices.locator('option').filter({ hasText: 'gain 0.25' });

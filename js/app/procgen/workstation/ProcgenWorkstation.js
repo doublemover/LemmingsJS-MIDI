@@ -1345,7 +1345,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     if (!takeId) { inspectionAbort = null; throw new Error('Select a causal take before inspecting it.'); }
     const journal = causalJournal ||= createProcgenCausalJournal({ storage, resourceBudget, jobs: backgroundJobs });
     const current = () => !disposed && request === causalInspectionRevision && documentGeneration === ownerGeneration && takeId === (selectedCausalTakeId || lastCausalTake?.takeId);
-    let verification, manifest;
+    let verification, manifest, operations;
     const superseded = Object.freeze({ status: 'superseded', takeId });
     try {
       verification = await journal.verify(takeId, { signal: controller.signal });
@@ -1355,13 +1355,16 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
       if (manifest.revision !== verification.revision || manifest.durableSequence !== verification.verifiedThroughSequence ||
           manifest.canonicalHash !== verification.canonicalHash)
         throw new Error('The selected take changed during verification. Inspect its current revision again.');
+      const { describeHistoryOperations } = await import('./CausalHistoryPage.js');
+      if (!current()) return superseded;
+      operations = describeHistoryOperations(manifest, project.procgen.physicalGraph);
     } catch (error) {
       if (!current()) return superseded;
       throw error;
     } finally {
       if (inspectionAbort === controller) inspectionAbort = null;
     }
-    lastCausalInspection = Object.freeze({ takeId, takeName: manifest.takeName, revision: manifest.revision,
+    lastCausalInspection = Object.freeze({ takeId, operations, takeName: manifest.takeName, revision: manifest.revision,
       hash: manifest.canonicalHash, assets: manifest.assetRefs?.length || 0, complete: manifest.complete, status: verification.status, durableSequence: manifest.durableSequence,
       firstTick: manifest.coverage?.sourceRange?.firstTick ?? null,
       lastTick: manifest.coverage?.sourceRange?.lastTick ?? null,

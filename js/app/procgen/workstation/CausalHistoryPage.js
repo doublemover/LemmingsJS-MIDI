@@ -1,3 +1,6 @@
+import { planCausalReinterpretation } from './CausalTake.js';
+import { inspectCausalRuntimeExecution } from './CausalRuntimeIdentity.js';
+import { queryCausalCoverage } from './CausalCoverage.js';
 import { borrowCausalPage, borrowCausalTake, retireCausalRead } from './CausalReadLeases.js';
 
 const PAGE = 48;
@@ -124,4 +127,32 @@ export async function readCausalHistoryPage({ journal, takeId, cursor = null, si
       return result(page.value.nextSequence == null ? null : more(page.value.nextSequence));
     } finally { retireCausalRead(page); }
   } finally { retireCausalRead(source); }
+}
+
+export function describeHistoryOperations(manifest, graph) {
+  const range = manifest.coverage?.sourceRange, execution = inspectCausalRuntimeExecution(manifest.sourceVersions);
+  const inventory = boundary => {
+    if (!Array.isArray(boundary?.voices)) return null;
+    const references = boundary.voices.slice(0, 4).map(voice => {
+      const id = short(voice?.voiceId) || 'unidentified voice';
+      const cause = short(voice?.rootedSourceEventIds?.[0]) || short(voice?.sourceEventIds?.[0]) || short(voice?.rootVoiceId);
+      return id + (cause ? ' · original cause ' + cause : ' · onset ancestry unavailable');
+    });
+    return Object.freeze({ voices: boundary.voices.length, references: Object.freeze(references) });
+  };
+  const opening = inventory(manifest.boundaryState), closing = inventory(manifest.stopBoundaryState);
+  let sound = 'unknown', interpretation = 'unknown', requirements = [], missing = 0;
+  if (range && Number.isSafeInteger(range.firstTick) && Number.isSafeInteger(range.lastTick) && range.firstTick <= range.lastTick) {
+    const coverage = queryCausalCoverage({ coverage: manifest.coverage, range, kind: 'musical-intents' });
+    sound = coverage.status === 'known-covered' ? 'direct' : coverage.status === 'known-missing' ? 'unavailable' : 'unknown';
+    try {
+      const plan = planCausalReinterpretation({ manifest, graph, range });
+      const gaps = plan.requirements.filter(row => !row.status.startsWith('supported-'));
+      missing = gaps.length;
+      interpretation = plan.supported ? 'direct' : gaps.some(row => row.status === 'unavailable') ? 'unavailable' : 'unknown';
+      requirements = (gaps.length ? gaps : plan.requirements).slice(0, 6).map(row => short(row.kind) + (row.reason ? ' · ' + short(row.reason) : ''));
+    } catch { requirements = ['Mapping or capture profile cannot be verified']; }
+  }
+  return Object.freeze({ sound, interpretation, requirements: Object.freeze(requirements), missing, opening, closing, mappingRevision: graph.revision,
+    build: short(execution.required?.buildId) || 'unbound', execution: execution.status, checkpoint: !!manifest.initialCheckpoint });
 }

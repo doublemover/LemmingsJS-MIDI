@@ -966,6 +966,24 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
           controls.append(page);
         }
         if (take.inspection) controls.append(node('p', `${take.inspection.takeName} · revision ${take.inspection.revision} · ${take.inspection.status} · ticks ${take.inspection.firstTick ?? 'unknown'}–${take.inspection.lastTick ?? 'unknown'} · ${take.inspection.gaps} coverage gaps · opens paused`, 'studio-hint'));
+        if (take.inspection?.operations) {
+          const plan = take.inspection.operations, review = node('details', null, 'studio-history-review');
+          const current = plan.mappingRevision === getProject().procgen.physicalGraph.revision;
+          review.append(node('summary', 'Compare changes to this take'), node('p', 'Source ' + take.inspection.takeId + ' · revision ' + take.inspection.revision +
+            ' · ticks ' + (take.inspection.firstTick ?? '?') + '–' + (take.inspection.lastTick ?? '?') + ' · build ' + plan.build + ' · runtime ' + plan.execution));
+          for (const [label, inventory] of [['Opening', plan.opening], ['Closing', plan.closing]]) {
+            review.append(node('p', label + ' · ' + (inventory ? inventory.voices + ' held voices' : 'voice inventory unknown')));
+            for (const reference of inventory?.references || []) review.append(node('p', reference));
+          }
+          review.append(node('p', 'Sound-only revoice · intent coverage ' + plan.sound + '. Retains onset order and timing. Held voices require ancestry. MIDI crop pickups are derived only by explicit choice.'),
+            node('p', current ? 'Causal reinterpretation · mapping revision ' + plan.mappingRevision + ' · ' + plan.interpretation +
+              '. Uses captured facts to derive new musical events. ' + (plan.missing ? plan.missing + ' unmet requirements. ' : '') + plan.requirements.join(', ') :
+              'Mapping changed. Inspect the take again before comparing its coverage.'),
+            node('p', 'Physical resimulation · ' + (plan.checkpoint ? 'checkpoint indexed' : 'checkpoint unavailable') +
+              '. Verify the source and assets in an isolated world before branching. New actions can change physics and music. No verified reconstruction is attached.'),
+            node('p', 'A published branch restores terrain, actors, mapping and clock while paused. Current mix and hardware routes are separate. Recording, thru and live feedback stay disarmed.'));
+          controls.append(review);
+        }
         if (take.branchAvailable && !take.recording && !take.recovering && (take.selectedTakeId || take.last)) {
           const branch = take.workbench, branchControls = node('fieldset', null, 'studio-causal-branch'); branchControls.append(node('legend', 'Take comparison and branch'));
           if (!branch?.active) {

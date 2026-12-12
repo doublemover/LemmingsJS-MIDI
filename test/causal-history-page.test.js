@@ -1,5 +1,6 @@
 import { expect } from 'chai';
-import { readCausalHistoryPage } from '../js/app/procgen/workstation/CausalHistoryPage.js';
+import { PHYSICAL_CAPTURE_PROFILE } from '../js/app/procgen/workstation/CausalTake.js';
+import { describeHistoryOperations, readCausalHistoryPage } from '../js/app/procgen/workstation/CausalHistoryPage.js';
 
 describe('Recorded command history', () => {
   function fixture(records) {
@@ -30,6 +31,19 @@ describe('Recorded command history', () => {
     expect(page.rows.every(r => !r.payload && Object.isFrozen(r))).to.equal(true);
     expect(releases).to.eql(['page', 'source']);
   });
+  it('separates coverage for sound and physical interpretation and does not infer missing onset ancestry', () => {
+    const graph = { version: 1, revision: 7, instruments: [{ id: 'brick', sourceKind: 'TerrainWorkCommitted', pitchCents: 6000, velocity01: 1, role: 'builder', route: 'local' }] };
+    const manifest = { schema: 'lemmings-causal-take', version: 1, takeId: 'a', revision: 1, captureProfile: PHYSICAL_CAPTURE_PROFILE,
+      sourceVersions: {}, boundaryState: { voices: [{ voiceId: 'held' }, { voiceId: 'known', rootedSourceEventIds: ['gate'] }] },
+      coverage: { status: 'partial', sourceRange: { firstTick: 4, lastTick: 8 }, available: PHYSICAL_CAPTURE_PROFILE,
+        gaps: [{ firstTick: 6, lastTick: 6, kind: 'TerrainWorkCommitted', reason: 'omitted' }] } };
+    const plan = describeHistoryOperations(manifest, graph);
+    expect(plan).to.include({ sound: 'direct', interpretation: 'unavailable', closing: null, checkpoint: false });
+    expect(plan.opening.references).to.eql(['held · onset ancestry unavailable','known · original cause gate']);
+    expect(plan.requirements.join()).to.include('TerrainWorkCommitted');
+    expect(describeHistoryOperations({ ...manifest, coverage: {} },graph)).to.include({ sound: 'unknown', interpretation: 'unknown' });
+  });
+
   it('carries bounded prior values across pages and does not advance a shared cursor twice', async () => {
     const mix = gain => ({ kind: 'instrument-performance', change: { upserts: [{ id: 'drums', mix: { gain } }] } });
     const rows = Array.from({ length: 47 }, (_, index) => ({ sequence: index + 1, kind: 'marker', payload: { label: 'Cut' } }));
