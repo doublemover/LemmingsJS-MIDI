@@ -38,11 +38,12 @@ export function createRoutedInstrumentBackend({ defaultBackend, getContext, getG
     try { const result = child.backend.inspectExecution(execution, voiceId); return result?.status === 'accepted' ? result : null; } catch { return null; }
   };
   const collectVoices = (limit = 16) => {
-    for (let index = 0; index < limit && voices.size; index++) {
+    const count = Math.min(limit, voices.size);
+    for (let index = 0; index < count && voices.size; index++) {
       let item = voiceCursor.next(); if (item.done) { voiceCursor = voices.entries(); item = voiceCursor.next(); if (item.done) break; }
       const [key, voice] = item.value;
-      voice.prior = (voice.prior || []).filter(part => stateFor(part.child, part.execution, voice.voiceId)?.voiceSettled !== true);
-      if (!voice.prior.length && stateFor(voice.child, voice.execution, voice.voiceId)?.voiceSettled === true) { voices.delete(key); collected++; }
+      if (voice.prior?.length) voice.prior = voice.prior.filter(part => stateFor(part.child, part.execution, voice.voiceId)?.voiceSettled !== true);
+      if (!voice.prior?.length && stateFor(voice.child, voice.execution, voice.voiceId)?.voiceSettled === true) { voices.delete(key); collected++; }
     }
   };
   const childSettled = child => {
@@ -81,9 +82,14 @@ export function createRoutedInstrumentBackend({ defaultBackend, getContext, getG
     if (execution.generation !== generation || child.retirementScope) return null;
     if (!execution.children.has(child)) {
       const registered = child.backend.registerExecution({ executionEpoch: epoch, generation }); if (registered?.status !== 'accepted') return null;
+      if (execution.leaseUntil != null) {
+        let accepted = false;
+        try { accepted = child.backend.renewExecutionLease(generation, registered.execution, execution.leaseUntil)?.status === 'accepted'; }
+        finally { if (!accepted) child.backend.retireExecution(registered.execution); }
+        if (!accepted) return null;
+      }
       execution.children.set(child, registered.execution);
       for (const observer of displayObservers) if (observer.active && observer.epoch === epoch) attachDisplay(observer, child, registered.execution);
-      if (execution.leaseUntil != null && child.backend.renewExecutionLease(generation, registered.execution, execution.leaseUntil)?.status !== 'accepted') return null;
     }
     return execution.children.get(child);
   };
@@ -175,11 +181,29 @@ export function createRoutedInstrumentBackend({ defaultBackend, getContext, getG
     if (voice.mixFault) return reject('lane-mix-owner-ended');
     if (!transferred && mix && ['gain', 'pan'].every(key => voice.mix?.[key] === mix[key])) { voice.mix = mix; voice.sourceLaneId = sourceLaneId; return { status: 'accepted', stage: 'unchanged' }; }
     frame = Math.max(frame, voice.mixFrame ?? 0);
-    let outcome; try { outcome = mix && voice.child.backend.updateLaneMix?.(voice.voiceId, mix, frame, voice.execution, laneId); } catch { outcome = null; }
-    if (outcome?.status === 'accepted') { voice.mix = mix; voice.laneId = laneId; voice.sourceLaneId = sourceLaneId; voice.mixFrame = outcome.targetFrame ?? frame; return outcome; }
+    const parts = voice.prior?.length ? [voice,...voice.prior] : [voice];
+    let outcome = null, failed = !mix;
+    for (const part of parts) {
+      if (stateFor(part.child,part.execution,voice.voiceId)?.voiceSettled === true) continue;
+      const target = Math.max(frame,part.startFrame);
+      let result;
+      try { result = mix && part.child.backend.updateLaneMix?.(voice.voiceId, mix, target, part.execution, laneId); }
+      catch { result = null; }
+      if (part===voice) outcome=result;
+      if (result?.status !== 'accepted') failed=true;
+    }
+    if (!failed) {
+      voice.mix=mix; voice.laneId=laneId; voice.sourceLaneId=sourceLaneId; voice.mixFrame=frame;
+      return outcome || {status:'accepted',stage:'tail-only'};
+    }
     voice.mixFault = true;
-    const termination = voice.child.backend.end(voice.voiceId, { seconds: 0.005, force: true }, frame, voice.execution);
-    return { status: 'degraded', reason: mix ? 'lane-mix-failed-owner-ended' : 'lane-removed-owner-ended', termination };
+    const terminations = parts.map(part=>{
+      if (stateFor(part.child,part.execution,voice.voiceId)?.voiceSettled===true) return null;
+      try { return part.child.backend.end(voice.voiceId, { seconds: 0.005, force: true }, frame, part.execution); }
+      catch { return reject('lane-mix-cleanup-failed'); }
+    });
+    return { status: 'degraded', reason: mix ? 'lane-mix-failed-owner-ended' : 'lane-removed-owner-ended',
+      termination:terminations[0], outgoing:Object.freeze(terminations.slice(1)) };
   };
   const synchronizeLaneMix = frame => {
     if (continuation.pending()) return reject('routing-restoration-pending');
@@ -314,13 +338,19 @@ export function createRoutedInstrumentBackend({ defaultBackend, getContext, getG
       collectVoices(maxVoices);
       if (policy.mode !== 'new-notes-only') for (const voice of voices.values()) if (voice.laneId === lane && !voice.ended && voice.startFrame < frame &&
           stateFor(voice.child, voice.execution, voice.voiceId)?.voiceSettled !== true) selected.push(voice);
-      const plan = { frame, policy, child, previous, previousPin: null, accepted: false, canceled: false, retirement: null };
+      const plan = { frame, policy, child, previous, previousPin: null, scheduled:false, accepted: false, canceled: false, retirement: null };
       const cancel = () => {
         if (plan.accepted || plan.canceled) return plan.retirement?.getReceipt();
         plan.canceled = true; switches.delete(lane);
         plan.retirement = createProcgenRetirementScope();
-        return plan.retirement.retire([...new Map(staged.map(row => [row.execution, row])).values()].map((row, index) => ({ name: 'silent-incoming-' + index,
-          run: () => child.backend.cancelGenerationWithReceipt(row.voice.intent.generation, row.execution)?.retirement })));
+        return plan.retirement.retire([
+          ...(plan.scheduled ? [{ name:'revoke-incoming-publication', run:()=>{
+            const now=Math.ceil(context.currentTime*context.sampleRate);
+            const result=child.backend.setRendererPublication(0,Math.max(now,frame));
+            if (result?.status!=='accepted') throw new Error('Incoming publication cancellation was not acknowledged.');
+          }}] : []),
+          ...[...new Map(staged.map(row => [row.execution, row])).values()].map((row, index) => ({ name: 'silent-incoming-' + index,
+            run: () => child.backend.cancelGenerationWithReceipt(row.voice.intent.generation, row.execution)?.retirement }))]);
       };
       switches.set(lane, plan);
       try {
@@ -336,10 +366,20 @@ export function createRoutedInstrumentBackend({ defaultBackend, getContext, getG
         if (disposed || plan.canceled || plan.accepted || getContext() !== context || context.state !== 'running' || switches.get(lane) !== plan ||
             assignments.get(lane) !== child || assignmentVersions.get(lane) !== receipt.revision || Math.ceil(context.currentTime * context.sampleRate) > frame) throw new Error('The staged patch boundary expired or its owner changed.');
       };
-      return Object.freeze({ policy, targetFrame: frame, fidelity: instrumentSwitchFidelity(policy), validate, cancel,
+      const schedule = () => {
+        validate();
+        if (plan.scheduled) return;
+        const publication=child.backend.setRendererPublication(1,frame);
+        if (publication?.status!=='accepted') throw new Error('Incoming renderer publication was not accepted.');
+        plan.scheduled=true;
+        validate();
+      };
+      return Object.freeze({ policy, targetFrame: frame, fidelity: instrumentSwitchFidelity(policy), validate, schedule, cancel,
         accept() {
-          validate();
-          child.backend.setRendererPublication(1, frame);
+          if (!plan.scheduled) schedule();
+          if (disposed || plan.canceled || plan.accepted || switches.get(lane)!==plan ||
+              assignments.get(lane)!==child || assignmentVersions.get(lane)!==receipt.revision)
+            throw new Error('The scheduled renderer no longer owns this lane.');
           plan.accepted = true;
           if (previous && !previous.retirementScope) { previous.pins = (previous.pins || 0) + 1; let released = false;
             plan.previousPin = { release() { if (!released) { released = true; previous.pins--; } } }; }

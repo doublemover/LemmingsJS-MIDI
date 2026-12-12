@@ -9,12 +9,12 @@ describe('transactional incoming-event lane audition', () => {
   let candidate;
   before(async () => { const fixture = await soundFixture(), patch = fixture.prepared.patches[0]; candidate = { reference: { schema: 'lemmings-sound-reference/v1', packHash: fixture.prepared.contentHash,
     patchId: patch.archivedDefinition.id, revision: patch.archivedDefinition.revision, definitionHash: patch.definitionHash, engineRequirement: patch.engineRequirement, assetHashes: patch.dependencies }, definition: patch.archivedDefinition }; });
-  const setup = ({ prepareGate, publishFailure = false, displayFailure = false, cleanupFailure = false } = {}) => {
+  const setup = ({ prepareGate, gateFailure=false, publishFailure = false, displayFailure = false, cleanupFailure = false } = {}) => {
     const budget = createResourceBudget(), calls = [], route = { key: 'old' }, source = { available: true, owner: {}, documentGeneration: 1, worldGeneration: 1, selectedLaneId: 'lane',
       lane: { id: 'lane', family: 'crystal', role: 'lead', patch: 'crystal-lead', worldThemeId: 'snow', soundChangePolicy: 'new-notes-only', gain: 1, instrumentControls: { macros: {} } } }; let history = 0;
     const owner = createLaneSoundTransaction({ resourceBudget: budget, getSource: () => source, prepare: async (laneId, reference, { signal }) => {
       if (prepareGate) await prepareGate.promise; signal.throwIfAborted(); let accepted = false, committed = false; const previous = route.key, scope = createProcgenRetirementScope();
-      return { commit() { committed = true; route.key = reference.definitionHash; calls.push('commit'); }, accept() { accepted = true; calls.push('accept'); },
+      return { schedulePublication() { if (gateFailure) throw new Error('Gate unavailable'); }, commit() { committed = true; route.key = reference.definitionHash; calls.push('commit'); }, accept() { accepted = true; calls.push('accept'); },
         release() { return scope.retire([{ name: 'renderer', run() { if (cleanupFailure) throw new Error('unknown'); if (committed && !accepted) route.key = previous; calls.push('release'); } }]); } };
     }, publish: (laneId, reference, patch) => { if (publishFailure) return false; history++; source.lane = { ...source.lane, ...patch, instrumentRef: reference }; owner.reconcile(); owner.lanes([source.lane]); if (displayFailure) throw new Error('view failed'); return source.lane; } });
     return { owner, source, calls, route, budget, get history() { return history; } };
@@ -29,6 +29,29 @@ describe('transactional incoming-event lane audition', () => {
     const f = setup(), lease = await f.owner.select(candidate, { laneId: 'lane', hold: true }); f.source.lane = { ...f.source.lane, gain: 0.23, channel: 7, externalProgram: 63 }; f.owner.reconcile();
     lease.commit(); expect(f.history).to.equal(1); expect(f.route.key).to.equal(candidate.reference.definitionHash);
     expect(f.source.lane).to.include({ gain: 0.23, channel: 7, externalProgram: 63, worldThemeId: 'snow' }); await f.owner.dispose().completion;
+  });
+  it('never publishes a label for a refused gate and remains retryable',async()=>{
+    const f=setup({gateFailure:true});
+    expect((await reject(f.owner.select(candidate,{laneId:'lane'}))).message).to.equal('Gate unavailable');
+    expect(f.history).to.equal(0); expect(f.route.key).to.equal('old');
+    await f.owner.dispose().completion; expect(f.budget.diagnostics().accountedBytes).to.equal(0);
+  });
+  it('settles 200 interleaved slow, superseded, canceled and published selections with bounded ownership',async function(){
+    this.timeout(15000);
+    const f=setup();
+    for (let round=0;round<100;round++) {
+      const slow=gate(), request=new AbortController();
+      const late=reject(f.owner.select(async signal=>{await slow.promise;signal.throwIfAborted();return candidate;},
+        {laneId:'lane',signal:request.signal}));
+      if (round%2===0) request.abort();
+      await f.owner.select(candidate,{laneId:'lane'});
+      slow.resolve(); await late; await new Promise(resolve=>setImmediate(resolve));
+      expect(f.history).to.equal(round+1);
+      expect(f.owner.diagnostics()).to.include({active:false,preview:false,pendingOwners:0,unknownRetirement:false});
+      expect(f.budget.diagnostics().accountedBytes).to.equal(0);
+    }
+    expect(f.calls.filter(s=>s==='commit')).to.have.length(100);
+    await f.owner.dispose().completion;
   });
   it('cancels slow preparation before it can overwrite a newer winning sound', async () => {
     const slow = gate(), f = setup(), source = new AbortController(); const pending = f.owner.select(async signal => { await slow.promise; signal.throwIfAborted(); return candidate; }, { laneId: 'lane', signal: source.signal });

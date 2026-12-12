@@ -47,6 +47,8 @@ export function createLaneSoundTransaction({ getSource, prepare, publish, resour
     publishing = true; let acceptAttempted = false;
     try {
       operation.prepared.validateCommit?.();
+      operation.prepared.schedulePublication?.();
+      check(operation);
       const result = publish(operation.laneId, operation.reference, operation.patch);
       if (result === false) throw failure('sound-publication-rejected', 'The sound edit was not admitted.');
       const selected = getSource(operation.laneId).lane?.instrumentRef;

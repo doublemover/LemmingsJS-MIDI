@@ -6,23 +6,24 @@ import { createResourceBudget } from '../../js/app/resources/ResourceBudget.js';
 
 describe('voice-owned lane instrument replacement', () => {
   const context = {};
-  const renderer = () => {
-    const voices = new Map(), calls = [], routeCalls = [], observers = new Set(); let disposed = false;
+  const renderer = ({renew=()=>({status:'accepted'})}={}) => {
+    const voices = new Map(), calls = [], events = [], routeCalls = [], observers = new Set(); let disposed = false;
     const key = (epoch, voiceId) => JSON.stringify([epoch, voiceId]);
     const backend = createInstrumentExecutionLifecycle({ capabilities: {},
       setDisplayContext() {},
+      setRendererPublication(gain,frame) { events.push({kind:'publish',gain,frame}); return {status:'accepted'}; },
       observeDisplaySamples(listener, options) { const observer = { listener, options }; observers.add(observer); return () => observers.delete(observer); },
-      begin(intent, frame, epoch) { calls.push(['begin', intent.voiceId]); voices.set(key(epoch, intent.voiceId), { voiceId: intent.voiceId, epoch }); return { status: 'accepted' }; },
+      begin(intent, frame, epoch) { events.push({kind:'begin',intent,frame}); calls.push(['begin', intent.voiceId]); voices.set(key(epoch, intent.voiceId), { voiceId: intent.voiceId, epoch }); return { status: 'accepted' }; },
       updateLaneMix(voiceId, mix, frame, epoch, laneId) { calls.push(['mix', voiceId, mix.gain, mix.pan]); routeCalls.push({ voiceId, frame, laneId }); return { status: 'accepted', targetFrame: frame }; },
       update(voiceId) { calls.push(['update', voiceId]); return { status: 'accepted' }; },
-      end(voiceId) { calls.push(['end', voiceId]); return { status: 'accepted' }; },
-      renewExecutionLease: () => ({ status: 'accepted' }),
+      end(voiceId,release,frame) { events.push({kind:'end',voiceId,release,frame}); calls.push(['end', voiceId]); return { status: 'accepted' }; },
+      renewExecutionLease: renew,
       cancelGenerationWithReceipt(generation, epoch) { for (const [id, voice] of voices) if (voice.epoch === epoch) voices.delete(id); return { status: 'accepted', count: 0 }; },
       renderDiagnostics: () => ({ voices: voices.size }),
       dispose() { return createProcgenRetirementScope().retire([{ name: 'native', run: () => { disposed = true; voices.clear(); } }]); }
     }, { getContext: () => context, getGeneration: () => 0, isSettled: epoch => ![...voices.values()].some(voice => voice.epoch === epoch),
       isVoiceSettled: (voiceId, epoch) => !voices.has(key(epoch, voiceId)), forget: () => {} }).api;
-    return { backend, calls, routeCalls, get disposed() { return disposed; }, emitDisplay() { for (const observer of observers) observer.listener({ ...observer.options.identity, actorId: 7 }); },
+    return { backend, calls, events, routeCalls, get disposed() { return disposed; }, emitDisplay() { for (const observer of observers) observer.listener({ ...observer.options.identity, actorId: 7 }); },
       finish(voiceId) { for (const [id, voice] of voices) if (voice.voiceId === voiceId) voices.delete(id); } };
   };
   const root = (backend, options = {}) => createRoutedInstrumentBackend({ defaultBackend: backend, getContext: () => context, getGeneration: () => 0, ...options });
@@ -136,6 +137,44 @@ describe('voice-owned lane instrument replacement', () => {
     router.assign('lane-1', 'child', child.backend); router.backend.begin(onset('voice'), 100, execution); child.emitDisplay();
     expect(received).to.have.length(1); expect(received[0]).to.include({ executionEpoch: 'public-route', actorId: 7 });
     stop(); child.emitDisplay(); expect(received).to.have.length(1); router.dispose();
+  });
+  it('does not reuse a rejected child lease on a second attack',async()=>{
+    let leaseAttempts=0;
+    const child=renderer({renew:()=>({status:++leaseAttempts===1?'rejected':'accepted'})}), router=root(renderer().backend);
+    const execution=router.backend.registerExecution({generation:1,executionEpoch:'lease-retry'}).execution;
+    router.backend.renewExecutionLease(1,execution,96000); router.assign('lane-1','new',child.backend);
+    expect(router.backend.begin(onset('held'),200,execution).status).to.equal('rejected');
+    expect(router.backend.begin(onset('held'),201,execution).status).to.equal('accepted');
+    expect(leaseAttempts).to.equal(2); expect(child.calls).to.eql([['begin','held']]); await router.dispose().completion;
+  });
+  for (const mode of ['crossfade-held','rearticulate-held']) it('preserves independent unison controls and both mix paths across '+mode,async()=>{
+    const clock={state:'running',sampleRate:48000,currentTime:0},budget=createResourceBudget(),old=renderer(),next=renderer();
+    let gain=1;
+    const router=root(renderer().backend,{getContext:()=>clock,getLaneMix:()=>({gain,pan:0}),resourceBudget:budget});
+    const execution=router.backend.registerExecution({generation:1,executionEpoch:'same-pitch'}).execution;
+    router.assign('lane-1','outgoing',old.backend);
+    for (const id of ['one','two']) router.backend.begin({...onset(id),pitch:{cents:6000},sourceEventIds:['contact-'+id]},100,execution);
+    router.backend.update('one',{pressure01:.2},300,execution);
+    const pin=router.retainAssignment('lane-1'), receipt=router.assign('lane-1','incoming',next.backend);
+    const plan=router.stageSwitch('lane-1',receipt,{version:1,mode,boundary:'next-beat',fadeSeconds:.12},24000,pin);
+    plan.schedule(); expect(plan.accept()).to.include({heldVoices:2,status:'accepted',targetFrame:24000}); pin.release();
+    expect(next.events.filter(e=>e.kind==='publish')).to.eql([{kind:'publish',gain:1,frame:24000}]);
+    expect(next.events[0].intent.expression.pressure01).to.equal(.2);
+    expect(next.events[1].intent.expression.pressure01).to.equal(undefined);
+    expect(next.events[0].intent.voiceTransition?.seconds).to.equal(mode==='crossfade-held'?.12:undefined);
+    expect(old.events.filter(e=>e.kind==='end').map(e=>[e.frame,e.release.seconds])).to.eql([[24000,.12],[24000,.12]]);
+    gain=0; router.synchronizeLaneMix(12000);
+    expect(old.routeCalls.map(r=>r.frame)).to.eql([12000,12000]);
+    expect(next.routeCalls.map(r=>r.frame)).to.eql([24000,24000]);
+    gain=.8; router.synchronizeLaneMix(16000);
+    expect(old.routeCalls.slice(-2).map(r=>r.frame)).to.eql([16000,16000]);
+    clock.currentTime=.5; router.collect(); expect(old.disposed).to.equal(false);
+    router.backend.end('one',{seconds:2},25000,execution);
+    clock.currentTime=2.6; old.finish('one'); old.finish('two'); next.finish('one'); router.collect();
+    expect(old.disposed).to.equal(true);
+    expect(router.backend.renderDiagnostics()).to.include({retainedVoices:1,pendingSwitches:0});
+    router.backend.cancelGenerationWithReceipt(1,execution);
+    await router.dispose().completion; expect(budget.diagnostics().accountedBytes).to.equal(0);
   });
   it('keeps held updates, releases and actual tails on the old renderer while routing future attacks to the new one', () => {
     const fallback = renderer(), old = renderer(), next = renderer(), router = root(fallback.backend);

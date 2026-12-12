@@ -108,6 +108,7 @@ export function createLaneInstrumentPreparation({ session, routed, getCatalog = 
       };
       return Object.freeze({ reference, policy,
         validateCommit() { check(); operation.switchPlan?.validate(); },
+        schedulePublication() { check(); operation.switchPlan?.schedule(); check(); },
         commit() {
           check(); if (operation.retired || operation.committed) throw failure('candidate-retired', 'Lane instrument candidate was retired or already committed.');
           operation.assignmentReceipt = routed.assign(laneId, runtimeKey, operation.backend, { instrumentKey: key, realization: realizationDecision, releaseSeconds, oneShotTailSeconds, bodyId: resolution.patch.id, macroIds: (resolution.patch.macros || []).map(macro => macro.id) }); operation.committed = true;
