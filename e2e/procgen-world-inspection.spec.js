@@ -149,3 +149,52 @@ for (const deviceScaleFactor of [1, 2]) test.describe('Gate drafting at DPR ' + 
     expect(await source()).toEqual(applied);
   });
 });
+
+test('keyboard group editing spans pages without moving objects until one physical apply', { tag: ['@boundary','@workstation-world-undo'] }, async ({ page }) => {
+  test.setTimeout(90000); await ready(page);
+  await page.evaluate(() => {
+    const studio = window.__PROCGEN_STUDIO__, api = window.__PROCGEN_LANES__;
+    studio.transport.pause(); api.pause();
+    const graph = studio.getProject().procgen.physicalGraph;
+    const pickups = Array.from({ length: 17 }, (_, i) => ({ id: 'wire-' + i, revision: 1, laneScope: [i % 8],
+      pitchMap: { mode: 'fixed', baseCents: 6000 + i }, geometry: { kind: 'segment', points: [12, 45].map(offset =>
+        ({ x: 100 + i * 4, y: (i % 8) * api.world.laneHeight + offset })) } }));
+    const harmonicFields = [0,1].map(i => ({ id: 'garden-' + i, revision: 1, priority: i, boundary: 'morph', width: 8,
+      geometry: { kind: 'band', bounds: { x1: 100 + i * 15, y1: 10, x2: 180, y2: 65 } },
+      tuning: { id: 'field-' + i, version: 1, kind: 'ratios', referenceCents: 6000 + i * 200, values: [[1,1],[5,4],[3,2]] } }));
+    studio.dispatch({ type: 'procgen/physicalGraph', graph: { ...graph, revision: graph.revision + 1, pickups, harmonicFields } }); api.renderer.render(true);
+  });
+  await inspectLane(page, 'Selection');
+  const panel = page.locator('.studio-gate-controls');
+  const snapshot = () => page.evaluate(() => {
+    const studio = window.__PROCGEN_STUDIO__, graph = studio.getProject().procgen.physicalGraph;
+    return { tick: window.__PROCGEN_LANES__.world.tickIndex, history: studio.handlers.historyState().undo,
+      coordinates: graph.pickups.map(gate => gate.geometry.points[0].x), pitches: graph.pickups.map(gate => gate.pitchMap.baseCents),
+      roots: graph.harmonicFields.map(field => field.tuning.referenceCents) };
+  });
+  const initial = await snapshot();
+  await panel.locator('summary').click();
+  await panel.getByRole('checkbox', { name: /gate wire-14\b/ }).check();
+  await panel.getByRole('button', { name: 'Next objects' }).click();
+  await panel.getByRole('checkbox', { name: /gate wire-16\b/ }).focus();
+  await page.keyboard.press('Shift+Space');
+  await expect(panel).toContainText('3 gates · 0 fields · mixed pitch');
+  await panel.getByLabel('Gate X (px)').fill('4');
+  await panel.getByRole('button', { name: 'Preview gates' }).click();
+  await expect(panel).toContainText('3 objects · all or none');
+  expect(await snapshot()).toEqual(initial);
+  await panel.getByRole('button', { name: 'Apply gates · one undo step' }).click();
+  await expect.poll(async () => (await snapshot()).history, { timeout: 20000 }).toBe(initial.history + 1);
+  const changed = await snapshot();
+  expect(changed.coordinates).toEqual(initial.coordinates.map((x, index) => index >= 14 ? x + 4 : x));
+  expect(changed.pitches).toEqual(initial.pitches); expect(changed.roots).toEqual(initial.roots);
+  await panel.getByRole('button', { name: 'Next objects' }).click();
+  for (const id of [0,1]) await panel.getByRole('checkbox', { name: new RegExp('field garden-' + id) }).check();
+  await expect(panel).toContainText('2 fields · mixed root');
+  await panel.getByLabel('Field boundary (px)').fill('12');
+  await panel.getByRole('button', { name: 'Preview gates' }).click();
+  await expect(panel).toContainText('Priority order garden-1 (1), garden-0 (0)');
+  await expect(panel).toContainText('Independent samples');
+  await panel.getByRole('button', { name: 'Cancel gate draft' }).click();
+  expect(await snapshot()).toEqual(changed);
+});

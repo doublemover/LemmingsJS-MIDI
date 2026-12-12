@@ -119,7 +119,7 @@ export function createProcgenWorldInspector({ renderer, document, window, parent
     nearestButton.hidden = !nearestId; nearestButton.disabled = !nearestId;
     if (!current) { revealButton.disabled = true; setText(capability, `${reason || 'World inspection is waiting for a presented frame.'} Inspection only; editing is unavailable.`); }
     else if (selection?.kind === 'gate') setText(capability, paused() ? 'Use Add selected gate to preview and apply a physical edit.' : 'Pause to edit this gate.');
-    else if (selection?.kind === 'zone') setText(capability, 'Edit the harmonic field in Harmony. Selection never changes held notes.');
+    else if (selection?.kind === 'zone') setText(capability, 'Add this harmonic field to preview its root, boundary, priority and position.');
     else if (selection?.kind === 'acoustic') setText(capability, 'Use the acoustic field editor for send and boundary settings.');
     else setText(capability, 'Inspection only for actors and contacts. Use the physical authoring tools for terrain.');
     if (observed && (selection?.entityId !== observed.id || selection?.objectRevision !== observed.revision)) { observed = null; crossing.hidden = true; crossing.textContent = ''; }
