@@ -33,6 +33,12 @@ export function createBackgroundJobWorkerEndpoint({ postMessage, close, kernel =
         const pending = outputAcknowledgment; outputAcknowledgment = null; pending.resolve(); return;
       }
       if (phase !== 'receiving') throw new Error('Background worker received input after computation began.');
+      if (request.type==='recovery-window' && source.kind==='encode-recovery-page') {
+        if (!Array.isArray(request.pages) || !request.pages.length || request.pages.length>8 ||
+            request.pages.at(-1)?.sequence!==request.sequence) throw new Error('Invalid recovery transfer window.');
+        for (const packet of request.pages) receiver.push(packet);
+        respond({type:'input-ack',sequence:request.sequence}); return;
+      }
       if (request.type === 'input-page') { const receipt = receiver.push(request.packet); respond({ type: 'input-ack', sequence: receipt.sequence }); return; }
       if (request.type !== 'input-end') throw new Error('Invalid background snapshot message.');
       let input = receiver.finish(request.sequence); receiver = null; phase = 'computing';
@@ -62,7 +68,14 @@ export function createBackgroundJobWorkerEndpoint({ postMessage, close, kernel =
       const ownedTransferBuffers = new Set(transfers);
       if (ownedTransferBuffers.size !== transfers.length || ownedTransferBuffers.size > 32) ownedTransferBuffers.clear();
       const resultLimits = { allowOwnedWasmModule: ['prepare-stretch-core-image', 'prepare-streaming-warp-material'].includes(source.kind), maxBytes: Math.min(256 * 1048576, Math.floor(source.limits.estimatedPeakBytes / 2)), maxNodes: 4000000, estimatedPeakBytes: source.limits.estimatedPeakBytes };
-      phase = 'sending'; await sendOutput({ type: 'output-start', sequence: 0, metadata: { inputBytes: result.inputBytes, nodes: result.nodes, retainedBytes: result.retainedBytes ?? null }, executionIdentity: identity() });
+      const header={ sequence:0,metadata:{inputBytes:result.inputBytes,nodes:result.nodes,retainedBytes:result.retainedBytes??null},executionIdentity:identity() };
+      if (source.kind==='encode-recovery-page' && result.value?.bytes instanceof Uint8Array && ownedTransferBuffers.size===1) {
+        const page=result.value;
+        if (page.bytes.byteOffset || page.bytes.byteLength!==page.bytes.buffer.byteLength) throw new Error('Recovery result requires exclusive bytes.');
+        respond({type:'recovery-result',...header,encoding:page.encoding,rawBytes:page.rawBytes,sha256:page.sha256,buffer:page.bytes.buffer},[page.bytes.buffer]);
+        phase='closed'; close(); return;
+      }
+      phase = 'sending'; await sendOutput({ type: 'output-start', ...header });
       let sequence = 0;
       for await (const packet of encodeBackgroundSnapshotPages(result.value, { ...resultLimits, ownedTransferBuffers, isCurrent: () => phase === 'sending', yieldTask: () => Promise.resolve() })) { sequence = packet.sequence; await sendOutput({ type: 'output-page', sequence, packet }, backgroundSnapshotTransfers(packet)); }
       respond({ type: 'computed', sequence }); phase = 'closed'; close();

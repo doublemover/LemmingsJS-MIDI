@@ -18,6 +18,9 @@ describe('owned pure background computations', () => {
       expect(page.receipt.retainedBytes).to.be.at.least(page.value.bytes.byteLength + 4096);
       expect(page.receipt.retainedBytes).to.be.below(page.receipt.nodes * 64);
       expect(page.receipt.inputTransport.packets).to.be.greaterThan(1);
+      expect(page.receipt.outputTransport).to.include({mode:'exclusive-recovery-result',packets:1,ownedTransferredBytes:page.value.bytes.byteLength});
+      const {decodeProcgenRecoveryPage}=await import('../js/app/procgen/workstation/ProcgenRecoveryPageCodec.js');
+      expect(await decodeProcgenRecoveryPage(page.value)).to.eql(input);
     } finally { page.release(); jobs.dispose(); }
     const broken = createTestBackgroundJobs({ kernel: async () => ({ value: { bytes: new Uint8Array(512) }, inputBytes: 100, nodes: 1, retainedBytes: 10 }) });
     try { await rejects(broken.compute(request), 'retained byte inventory'); }

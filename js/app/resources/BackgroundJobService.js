@@ -102,9 +102,9 @@ export function createBackgroundJobService({ admission = backgroundWorkerAdmissi
           const send = (payload, transfers = []) => new Promise((resolveAck, rejectAck) => {
             check(); if (terminal || acknowledgments.length >= windowSize) throw failure('input-backpressure', 'The snapshot transfer window is full or closed.');
             acknowledgments.push({ sequence: payload.sequence, resolve: resolveAck, reject: rejectAck });
-            inputTransport.peakInFlight = Math.max(inputTransport.peakInFlight, acknowledgments.length);
+            inputTransport.peakInFlight = Math.max(inputTransport.peakInFlight, payload.pages?.length ?? acknowledgments.length);
             try { const started = now(); worker.postMessage({ ...envelope, ...payload }, transfers); const duration = Math.max(0, now() - started);
-              inputTransport.maximumPostMessageMs = Math.max(inputTransport.maximumPostMessageMs, duration); inputTransport.maximumSliceMs = Math.max(inputTransport.maximumSliceMs, (payload.type === 'input-page' ? packetSliceMs : 0) + duration);
+              inputTransport.maximumPostMessageMs = Math.max(inputTransport.maximumPostMessageMs, duration); inputTransport.maximumSliceMs = Math.max(inputTransport.maximumSliceMs, (payload.type === 'input-page' || payload.type==='recovery-window' ? packetSliceMs : 0) + duration);
             } catch (error) { failed(error); rejectAck(error); }
           });
           rejectWorker = failed;
@@ -126,12 +126,27 @@ export function createBackgroundJobService({ admission = backgroundWorkerAdmissi
                 failed(error); return;
               }
               if (!inputReady) throw failure('early-result', 'Worker result preceded its completed input snapshot.');
-              if (message.type === 'output-start') {
+              if (message.type === 'output-start' || message.type==='recovery-result') {
                 const metadata = message.metadata;
                 if (outputReceiver || message.sequence !== 0 || !metadata || Object.hasOwn(message, 'result') || !Number.isSafeInteger(metadata.inputBytes) || metadata.inputBytes < 0 || metadata.inputBytes > maxBytes ||
                     !Number.isSafeInteger(metadata.nodes) || metadata.nodes < 1 || metadata.nodes > 4000000 || metadata.retainedBytes != null && (!Number.isSafeInteger(metadata.retainedBytes) || metadata.retainedBytes < 0 || metadata.retainedBytes > estimatedPeakBytes)) throw failure('invalid-result', 'Background worker result exceeds its admitted protocol.');
                 if (identity.activeExecution === 'bound' && !compareActiveExecutionIdentity(message.executionIdentity, 'browser-background-jobs').matched) throw failure('worker-build-mismatch', 'Background worker executes a different application build.');
                 executionIdentity = message.executionIdentity; outputMetadata = { inputBytes: metadata.inputBytes, nodes: metadata.nodes, retainedBytes: metadata.retainedBytes };
+                if (message.type==='recovery-result') {
+                  const {buffer,sha256,rawBytes,encoding}=message;
+                  if (buffer instanceof ArrayBuffer && metadata.retainedBytes!==buffer.byteLength*2+4096)
+                    throw failure('invalid-result','Recovery encoding omitted its retained byte inventory.');
+                  if (kind!=='encode-recovery-page' || !(buffer instanceof ArrayBuffer) || !buffer.byteLength ||
+                      !Number.isSafeInteger(rawBytes) || rawBytes<buffer.byteLength || rawBytes>maxBytes ||
+                      encoding!=='gzip-json-v1' && (encoding!=='json-utf8-v1' || rawBytes!==buffer.byteLength) ||
+                      typeof sha256!=='string' || !/^[a-f0-9]{64}$/.test(sha256))
+                    throw failure('invalid-result','Invalid transferred recovery page.');
+                  const started=now(), bytes=new Uint8Array(buffer);
+                  const duration=Math.max(0,now()-started);
+                  Object.assign(outputTransport,{mode:'exclusive-recovery-result',packets:1,operations:1,bytes:bytes.byteLength,
+                    ownedTransferredBytes:bytes.byteLength,retainedEstimateBytes:metadata.retainedBytes,maximumSliceMs:duration,elapsedMs:duration});
+                  terminal=true; resolve({...outputMetadata,value:{bytes,sha256,rawBytes,encoding}}); return;
+                }
                 outputReceiver = createBackgroundSnapshotReceiver({ maxBytes: Math.min(256 * 1048576, Math.floor(estimatedPeakBytes / 2)), maxNodes: 4000000, estimatedPeakBytes, allowOwnedBinary: true, allowOwnedWasmModule: ['prepare-stretch-core-image', 'prepare-streaming-warp-material'].includes(kind) && identity.activeExecution === 'bound' });
                 outputTransport.mode = 'acknowledged-snapshot-pages'; outputStarted = now(); worker.postMessage({ ...envelope, type: 'output-ack', sequence: 0 }); return;
               }
@@ -156,21 +171,33 @@ export function createBackgroundJobService({ admission = backgroundWorkerAdmissi
           ownedWorkPending = true;
           ownedWork = Promise.resolve().then(async () => {
             const started = now(); await send({ type: 'input-start', sequence: 0, kind, limits, requiredIdentity: identity });
-            // Every packet is still individually acknowledged in order. Stop
-            // producing after one bounded turn or one full transfer window.
-            let pending = [], turnStart = now();
+            // Acknowledging a window commits its entire checked sequence prefix.
+            const windowed=kind==='encode-recovery-page';
+            let pages=[], pending = [], turnStart = now();
+            const transmit=async()=>{
+              if (pages.length) {
+                const sequence=pages.at(-1).sequence;
+                await send({type:'recovery-window',sequence,pages},pages.flatMap(backgroundSnapshotTransfers));
+                pages=[];
+              } else await Promise.all(pending);
+              pending=[]; turnStart=now();
+            };
             for await (const packet of encodeBackgroundSnapshotPages(input, { ...limits, recoverySteps:kind==='encode-recovery-page', signal: controller.signal, isCurrent, yieldTask: afterWorkerAcknowledgment, now, sliceMs: windowSize > 1 ? 1 : 3,
               onSlice: slice => { packetSliceMs = slice.durationMs; } })) {
               check(); const sequence = packet.sequence; inputTransport.packets++; inputTransport.operations += packet.operations.length; inputTransport.bytes += packet.bytes;
-              const ack = send({ type: 'input-page', sequence, packet }, backgroundSnapshotTransfers(packet));
-              ack.catch(() => {}); pending.push(ack);
+              if (windowed) pages.push(packet);
+              else {
+                const ack = send({ type: 'input-page', sequence, packet }, backgroundSnapshotTransfers(packet));
+                ack.catch(() => {}); pending.push(ack);
+              }
               const duration = Math.max(0, now() - turnStart);
               inputTransport.maximumSliceMs = Math.max(inputTransport.maximumSliceMs, duration);
-              if (pending.length >= windowSize || duration >= 1) {
-                await Promise.all(pending); pending = []; turnStart = now();
+              if (pending.length+pages.length>=windowSize || duration>=1) {
+                packetSliceMs=duration;
+                await transmit();
               }
             }
-            if (pending.length) await Promise.all(pending);
+            if (pending.length || pages.length) { packetSliceMs=Math.max(0,now()-turnStart); await transmit(); }
             check(); inputTransport.elapsedMs = Math.max(0, now() - started); inputReady = true;
             worker.postMessage({ ...envelope, type: 'input-end', sequence: inputTransport.packets });
           }).catch(failed).finally(() => { ownedWorkPending = false; });

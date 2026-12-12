@@ -47,7 +47,7 @@ describe('background snapshot stream owner lifecycle', () => {
       postMessage(message) {
         if (message.type === 'input-start') queueMicrotask(() => this.onmessage({ data: { ...message, type: 'input-ack' } }));
         else {
-          this.pages.push(message);
+          this.window=message; this.pages.push(...message.pages);
           if (this.pages.length === 8) full();
         }
       }
@@ -58,12 +58,23 @@ describe('background snapshot stream owner lifecycle', () => {
       estimatedPeakBytes: 16 * 1048576, maxBytes: 1048576, prepareInput: () => Array(20000).fill(1), releasePreparedInput: () => { released++; } });
     await gate; await new Promise(resolve => setTimeout(resolve, 0));
     expect(worker.pages.map(page => page.sequence)).to.eql([1, 2, 3, 4, 5, 6, 7, 8]);
-    if (outcome === 'reverse') worker.onmessage({ data: { ...worker.pages[7], type: 'input-ack' } });
+    expect(worker.window.type).to.equal('recovery-window'); expect(worker.window.sequence).to.equal(8);
+    if (outcome === 'reverse') worker.onmessage({ data: { ...worker.window,sequence:7,type:'input-ack' } });
     else controller.abort(new Error('recovery retired'));
     const error = await pending.catch(value => value);
     expect(error.message).to.include(outcome === 'reverse' ? 'acknowledgment is stale' : 'recovery retired');
     await error.backgroundRetirementCompletion; expect(stopped).to.equal(1); expect(released).to.equal(1);
     expect(admission.diagnostics().memory.accountedBytes).to.equal(0); jobs.dispose(); admission.dispose();
+  });
+  it('refuses duplicate packets inside a recovery window before publishing its acknowledgment',async()=>{
+    const messages=[];
+    const endpoint=createBackgroundJobWorkerEndpoint({postMessage:value=>messages.push(value),close(){}});
+    await endpoint.receive({...envelope,type:'input-start',sequence:0,kind:'encode-recovery-page',limits});
+    const pages=[];
+    for await (const packet of encodeBackgroundSnapshotPages([1,2],limits)) pages.push(packet);
+    await endpoint.receive({...envelope,type:'recovery-window',sequence:1,pages:[pages[0],pages[0]]});
+    expect(messages.map(m=>m.type)).to.eql(['input-ack','failed']);
+    expect(endpoint.diagnostics().phase).to.equal('closed');
   });
   it('streams a real parse through bounded worker messages and never includes a whole input object', async () => {
     let messages = 0, terminated = 0;
