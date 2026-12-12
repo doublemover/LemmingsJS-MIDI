@@ -4,7 +4,10 @@ import { inspectLane } from './helpers/workstationDock.js';
 import { fileURLToPath } from 'node:url';
 import { buildBrowserRuntime } from '../scripts/BrowserRuntimeBuild.js';
 import { readFile } from 'node:fs/promises';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { promisify } from 'node:util';
+import { execFile } from 'node:child_process';
+import { pauseWorkstationWhenReady } from './helpers/workstationReady.js';
 
 test.use({ permissions: [], video: 'off', trace: { mode: 'retain-on-failure', screenshots: false, snapshots: true } });
 test.setTimeout(120000);
@@ -318,4 +321,37 @@ test('master recording uses the real capture worklet and keeps PCM after a cance
   expect(nonfinite).toBe(0); if (manifest.state === 'Ready') expect(peak).toBeGreaterThan(0);
   console.log('Master capture receipt ' + JSON.stringify({ state: manifest.state, frames: manifest.timelineFrames, captured: manifest.capturedFrames, stopReason: manifest.stopReason, clockDiscontinuity: manifest.clockDiscontinuity, peak, nonfinite }));
   await dialog.getByRole('button', { name: 'Discard captured PCM', exact: true }).click(); await expect(dialog.getByRole('button', { name: 'Save captured WAV', exact: true })).toBeDisabled();
+});
+
+test('gesture search accepts a measured short trigger only for its current browser build and sample rate @boundary', async ({ page }) => {
+  await page.goto('/dist/browser/procgen.html?e2e=1&workstation=1&seed=42&lanes=1');
+  await pauseWorkstationWhenReady(page, { retryLoading: true });
+  const build = new URL(page.url()).pathname.split('/').at(-2), directory = 'temp/gesture-search-' + randomUUID();
+  const original = await page.evaluate(() => JSON.stringify(window.__PROCGEN_STUDIO__.getProject()));
+  await promisify(execFile)(process.execPath, ['scripts/qualify-sound-content.mjs', '--browser-build=' + build,
+    '--input=content/sounds/native.json','--patch=foundation.short-sine','--sample-rates=48000','--case-ids=0',
+    '--include-macro-grid=false','--out-dir=' + directory], { windowsHide: true, timeout: 60000 });
+  await inspectLane(page, 'Lane');
+  await page.getByRole('button', { name: 'Sound library…', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Sound library', exact: true });
+  await dialog.getByRole('button', { name: 'Prepare factory instruments', exact: true }).click();
+  const selection = dialog.getByLabel('Saved instrument revision');
+  await expect(selection.locator('option')).toHaveCount(4, { timeout: 30000 });
+  const search = dialog.locator('.studio-gesture-sound-query');
+  await search.locator('summary').click();
+  await search.getByLabel('Intersect selected saved physical take').uncheck();
+  await search.getByLabel('Requested gesture').selectOption('short-trigger');
+  const rate = search.getByLabel('Measured sample rate');
+  await rate.selectOption('48000');
+  await search.locator('input[type=file]').setInputFiles(directory + '/gesture-descriptors.json');
+  await expect(search.locator('output')).toContainText('Local receipts imported', { timeout: 15000 });
+  const query = search.getByRole('button', { name: 'Search staged exact revisions' });
+  await query.click();
+  const first = search.locator('ol li').first();
+  await expect(first).toContainText('measured-compatible', { timeout: 15000 });
+  await first.getByRole('button').click(); await expect(selection).toHaveValue('foundation.short-sine@3');
+  await rate.selectOption('96000'); await expect(first.getByRole('button')).toBeDisabled();
+  await query.click(); await expect(first).not.toContainText('STALE');
+  await expect(search.locator('ol')).not.toContainText('measured-compatible');
+  expect(await page.evaluate(() => JSON.stringify(window.__PROCGEN_STUDIO__.getProject()))).toBe(original);
 });

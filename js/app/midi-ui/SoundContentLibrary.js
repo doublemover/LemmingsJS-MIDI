@@ -138,6 +138,7 @@ export function createSoundContentLibrary({ document, window, audio, resourceBud
   });
   const audition = button('Audition controls', () => {
     if (current || factoryFaults.size || !stage || !selection) return;
+    if (selectedGestureReceipt?.take && selectedGestureTakeIdentity !== getGestureTakeIdentity()) { setStatus('The selected take changed. Search again before audition.'); return; }
     const operation = { controller: new AbortController(), sequence: ++sequence }; current = operation; render();
     // Invoke before yielding so the explicit click reaches AudioContext creation/resume.
     setStatus('Preparing the selected instrument and local source for control audition…');
@@ -168,7 +169,7 @@ export function createSoundContentLibrary({ document, window, audio, resourceBud
       return;
     }
     return run(async operation => { let candidate = installation.applyCandidate(stage, selection); check(operation); const drumKit = await readStagedDrumKit(stage, selection, { signal: operation.controller.signal, resourceBudget }); check(operation); if (drumKit) candidate = Object.freeze({ ...candidate, reference: Object.freeze({ ...candidate.reference, drumKit }) });
-      if (selectedGestureReceipt && selectedGestureTakeIdentity !== getGestureTakeIdentity()) throw new Error('Search the changed take again before keeping its compatibility receipt.');
+      if (selectedGestureReceipt?.take && selectedGestureTakeIdentity !== getGestureTakeIdentity()) throw new Error('Search the changed take again before keeping its compatibility receipt.');
       await onApply(candidate, { signal: operation.controller.signal, compatibilityReceipt: selectedGestureReceipt }); check(operation); setStatus('Instrument applied to the ' + targetLabel + '.'); });
   });
   const materialControls = node('fieldset'), materialLegend = node('legend', 'Prepared material bodies'), materialArticulation = node('select'), materialSite = node('input');
@@ -198,7 +199,7 @@ export function createSoundContentLibrary({ document, window, audio, resourceBud
     const operation = { mode: 'lane-preview', controller: new AbortController(), sequence: ++sequence, previewLease: null }; current = operation;
     const released = new Promise(resolve => operation.controller.signal.addEventListener('abort', resolve, { once: true }));
     hold.setAttribute('aria-pressed', 'true'); render();
-    operation.promise = Promise.resolve().then(async () => { const drumKit = await readStagedDrumKit(stage, selection, { signal: operation.controller.signal, resourceBudget }); check(operation); if (drumKit) candidate = Object.freeze({ ...candidate, reference: Object.freeze({ ...candidate.reference, drumKit }) }); if (selectedGestureReceipt && selectedGestureTakeIdentity !== getGestureTakeIdentity()) throw new Error('Search the changed take again before its incoming-event preview.'); return onApply(candidate, { signal: operation.controller.signal, hold: true, compatibilityReceipt: selectedGestureReceipt }); }).then(async lease => {
+    operation.promise = Promise.resolve().then(async () => { const drumKit = await readStagedDrumKit(stage, selection, { signal: operation.controller.signal, resourceBudget }); check(operation); if (drumKit) candidate = Object.freeze({ ...candidate, reference: Object.freeze({ ...candidate.reference, drumKit }) }); if (selectedGestureReceipt?.take && selectedGestureTakeIdentity !== getGestureTakeIdentity()) throw new Error('Search the changed take again before its incoming-event preview.'); return onApply(candidate, { signal: operation.controller.signal, hold: true, compatibilityReceipt: selectedGestureReceipt }); }).then(async lease => {
       operation.previewLease = lease; check(operation); render(); setStatus('Previewing current incoming events. Release restores the prior sound. Apply commits once; held voices retain their onset renderer.'); await released;
     }).catch(error => { if (!operation.controller.signal.aborted) setStatus(error.message); }).finally(async () => {
       const receipt = operation.previewLease?.cancel(); if (receipt?.completion) await receipt.completion;
@@ -300,7 +301,7 @@ export function createSoundContentLibrary({ document, window, audio, resourceBud
           plan = planSoundContentSelection(lease.prepared, [patch.identity], { availableHashes: lease.metadata.assetHashes, reviewRights }),
           definition = patch.archivedDefinition, required = (definition.causalBindings || []).filter(binding => binding.enabled !== false).map(binding => binding.sourceKind);
         if (['worklet-friction', 'worklet-texture'].includes(definition.engineId) || definition.parameters.motionRequired === 1) required.push('MotionCommitted');
-        return { identity: patch.identity, name: definition.name, packHash: lease.prepared.contentHash, definitionHash: patch.definitionHash, engineRequirement: patch.engineRequirement,
+        return { identity: patch.identity, applicationBuildId: catalog.executionIdentity?.buildId ?? null, name: definition.name, packHash: lease.prepared.contentHash, definitionHash: patch.definitionHash, engineRequirement: patch.engineRequirement,
           capabilities: engine?.capabilities || {}, qualityRevision: engine ? engine.engineId + '@' + engine.engineVersion : 'unavailable',
           preparation: !engine || plan.missingReferences.length || plan.missingAssetBytes.length && !installed ? 'requirements-unavailable' : 'unknown',
           assetBytes: plan.missingReferences.length ? null : plan.requiredBytes, requiredControls: (definition.causalBindings || []).filter(binding => binding.enabled !== false).map(({ sourceKind, payloadField, mode }) => ({ sourceKind, payloadField, mode })),

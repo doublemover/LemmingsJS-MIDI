@@ -6,7 +6,7 @@ export function validateGestureCompatibilityReceipt(raw, reference = null) {
   if (value.schema !== 'lemmings-gesture-compatibility-receipt/v1' || !hash(value.requestHash) || value.descriptorHash !== null && !hash(value.descriptorHash) ||
       !['immutable-intent-compatible', 'measured-compatible', 'requires-reinterpretation', 'requires-reconstruction', 'unknown', 'measured-failure', 'unsupported'].includes(value.state) ||
       ['immutable-intent-compatible', 'measured-compatible'].includes(value.state) && !hash(value.descriptorHash) ||
-      !patch || !['packHash', 'definitionHash'].every(key => hash(patch[key])) || !patch.engineRequirement || !['artifactHash', 'parameterSchemaHash'].every(key => hash(patch.engineRequirement[key])) ||
+      !patch || patch.applicationBuildId != null && !hash(patch.applicationBuildId) || !['packHash', 'definitionHash'].every(key => hash(patch[key])) || !patch.engineRequirement || !['artifactHash', 'parameterSchemaHash'].every(key => hash(patch.engineRequirement[key])) ||
       typeof patch.patchIdentity !== 'string' || patch.patchIdentity.length > 256 || !Array.isArray(value.explanations) || value.explanations.length > 8 || value.explanations.some(item => typeof item !== 'string' || item.length > 512) ||
       value.take != null && (!hash(value.take.canonicalHash) || typeof value.take.takeId !== 'string' || value.take.takeId.length > 256 || !Number.isSafeInteger(value.take.revision) || value.take.revision < 1) ||
       value.scope !== 'exact-query-source-and-local-report-reference;not-new-render-or-listening-acceptance') throw new Error('Keep the exact bounded compatibility request/descriptor/patch/take reference.');

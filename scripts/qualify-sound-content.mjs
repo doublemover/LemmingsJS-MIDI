@@ -10,7 +10,7 @@ import { computeInstrumentArtifacts } from '../js/runtime/InstrumentArtifactMani
 import { canonicalDataText } from '../js/core/CanonicalData.js';
 import { launchAudioEvidenceBrowser } from './audio-evidence-browser.js';
 const root = fileURLToPath(new URL('../', import.meta.url)), args = process.argv.slice(2), options = {};
-for (const arg of args) { const match = /^--(input|patch|traces|out-dir|sample-rates|case-ids|include-macro-grid|include-engine-stack|maximum-cases|maximum-render-seconds|maximum-output-bytes|browser|channel|executable)=(.+)$/.exec(arg); if (!match || options[match[1]]) throw new Error('Unknown or repeated sound qualification option.'); options[match[1]] = match[2]; }
+for (const arg of args) { const match = /^--(input|patch|traces|out-dir|sample-rates|case-ids|browser-build|include-macro-grid|include-engine-stack|maximum-cases|maximum-render-seconds|maximum-output-bytes|browser|channel|executable)=(.+)$/.exec(arg); if (!match || options[match[1]]) throw new Error('Unknown or repeated sound qualification option.'); options[match[1]] = match[2]; }
 if (options['case-ids'] && (!/^\d{1,4}(?:,\d{1,4}){0,127}$/.test(options['case-ids']) ||
     new Set(options['case-ids'].split(',').map(Number)).size !== options['case-ids'].split(',').length)) throw new Error('Choose up to 128 distinct case ordinals.');
 if (options['include-macro-grid'] != null && !['true', 'false'].includes(options['include-macro-grid'])) throw new Error('Macro grid must be explicit true or false.');
@@ -43,7 +43,33 @@ for (const file of source.files || []) {
   material.set(file.sha256, { bytes, contentType: file.mediaType });
 }
 const manifest = { schema: 'lemmings-qualification-source-snapshot/v1', files: [...inventory.values()].sort((a, b) => a.path.localeCompare(b.path)), recipeHash: createHash('sha256').update(sourceBytes).digest('hex'), artifacts };
-const applicationBuildId = createHash('sha256').update(canonicalDataText(manifest).bytes).digest('hex');
+let applicationBuildId = createHash('sha256').update(canonicalDataText(manifest).bytes).digest('hex');
+if (options['browser-build']) {
+  const requested = options['browser-build'];
+  if (!/^[a-f0-9]{64}$/.test(requested)) throw new Error('Choose a built immutable browser generation.');
+  const { verifyBrowserBuildManifest, BUILD_IDENTITY_PATH } = await import('../js/runtime/BrowserBuildManifest.js');
+  const directory = path.join(root,'dist','browser',requested);
+  const build = JSON.parse(await fs.readFile(path.join(directory,'runtime-build.json'),'utf8'));
+  const template = await fs.readFile(path.join(root,BUILD_IDENTITY_PATH),'utf8');
+  const { identity, files } = await verifyBrowserBuildManifest(build,{ expectedBuildId: requested, template });
+  const indexed = new Map(files.map(file => [file.path,file]));
+  for (const file of inventory.values()) {
+    const built = indexed.get(file.path);
+    if (!built) continue;
+    if (file.path === BUILD_IDENTITY_PATH) {
+      const bytes = await fs.readFile(path.join(directory,file.path));
+      if (createHash('sha256').update(bytes).digest('hex') !== built.sha256) throw new Error('Built identity carrier changed.');
+      snapshot.set('/' + file.path,bytes);
+    } else if (file.sha256 !== built.sha256) throw new Error('Measured source differs from the requested browser generation: ' + file.path);
+  }
+  const sourcePath = path.relative(root,input).split(path.sep).join('/');
+  if (indexed.get(sourcePath)?.sha256 !== manifest.recipeHash ||
+      artifacts.some(item => !identity.instrumentArtifacts?.some(row => row.engineId === item.engineId && row.engineVersion === item.engineVersion && row.artifactHash === item.artifactHash)))
+    throw new Error('Recipe or instrument profiles do not match this browser generation.');
+  manifest.qualificationClosureHash = applicationBuildId;
+  manifest.browserGeneration = requested;
+  applicationBuildId = requested;
+}
 await fs.writeFile(path.join(output, 'source-snapshot.json'), JSON.stringify({ ...manifest, applicationBuildId }, null, 2), { flag: 'wx' });
 const { browser, environment } = await launchAudioEvidenceBrowser(); let context;
 try {

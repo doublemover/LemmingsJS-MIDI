@@ -3,7 +3,7 @@ import { queryCausalCoverage } from '../../app/procgen/workstation/CausalCoverag
 import { freezeData } from '../../core/CanonicalData.js';
 
 export async function summarizeGestureTakeCoverage({ manifest, revoice }, { signal, current = () => true, yieldControl = () => Promise.resolve(), maximumVoices = 256 } = {}) {
-  if (!manifest || manifest.canonicalHash !== revoice?.sourceCanonicalHash || manifest.revision !== revoice.takeRevision || !Array.isArray(revoice.intents) || revoice.intents.length > 32768 || !Number.isSafeInteger(maximumVoices) || maximumVoices < 1 || maximumVoices > 256) throw new Error('Inspect one exact bounded immutable take revision for gesture compatibility.');
+  if (!manifest || typeof manifest.takeId !== 'string' || !manifest.takeId || manifest.takeId !== revoice?.takeId || manifest.canonicalHash !== revoice?.sourceCanonicalHash || manifest.revision !== revoice.takeRevision || !Array.isArray(revoice.intents) || revoice.intents.length > 32768 || !Number.isSafeInteger(maximumVoices) || maximumVoices < 1 || maximumVoices > 256) throw new Error('Inspect one exact bounded immutable take revision for gesture compatibility.');
   const voices = new Map(), sourceKinds = new Set(), evidence = new Set(); let omittedVoices = 0;
   const key = intent => JSON.stringify([intent.worldId, intent.generation, intent.voiceId]);
   for (const [index, intent] of revoice.intents.entries()) {
@@ -24,6 +24,7 @@ export async function summarizeGestureTakeCoverage({ manifest, revoice }, { sign
     if (travel?.schema === 'lemmings-canonical-travel-observation/v1' && travel.precision === 'committed-coordinate-write' && Number.isInteger(travel.segmentCount) && travel.segmentCount > 0 && travel.timing === 'completed-tick-equal-segments-v1') observed('retained-motion-segments');
     if (index % 512 === 0) await yieldControl();
   }
+  signal?.throwIfAborted(); if (!current()) throw new Error('The selected take changed during control coverage inspection.');
   const coverage = manifest.coverage, factsCovered = coverage?.sourceRange ? queryCausalCoverage({ coverage, kind: 'physical-facts', range: coverage.sourceRange }).status === 'known-covered' : false;
   return freezeData({ takeId: manifest.takeId, revision: manifest.revision, canonicalHash: manifest.canonicalHash, coverage: revoice.coverage?.status === 'known-covered' ? 'known-covered' : 'unknown',
     initialVoices: Array.isArray(manifest.boundaryState?.voices) ? manifest.boundaryState.voices.length ? 'held' : 'empty' : 'unknown', retainedSourceKinds: [...sourceKinds].sort(),

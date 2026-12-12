@@ -38,6 +38,11 @@ export function validateGestureSoundDescriptor(raw) {
       !['measured-technical-pass', 'measured-failure-or-review', 'admission-failed', 'unmeasured'].includes(value.qualificationState) || !Array.isArray(value.sourceDomain.observedSourceKinds) || value.sourceDomain.observedSourceKinds.length > 128 ||
       !Array.isArray(value.subjectiveTags) || value.subjectiveTags.length > 16 || !Array.isArray(value.findings) || value.findings.length > 64) throw new Error('Use one bounded exact gesture descriptor with separate measured/unknown state.');
   const domain = value.sourceDomain, response = value.attackMeasurements;
+  if (typeof value.patchReceipt.patchIdentity !== 'string' || !value.patchReceipt.patchIdentity || value.patchReceipt.patchIdentity.length > 256 ||
+      typeof value.patchReceipt.qualityRevision !== 'string' || !value.patchReceipt.qualityRevision ||
+      value.qualificationState === 'measured-technical-pass' && (value.failure != null || value.findings.length || response?.status === 'measured-silent') ||
+      domain.observedSourceKinds.some(kind => typeof kind !== 'string' || !kind || kind.length > 128))
+    throw new Error('Contradictory or incomplete gesture evidence.');
   if (![44100, 48000, 96000].includes(domain.sampleRate) || !Number.isFinite(domain.durationSeconds) || domain.durationSeconds <= 0 || domain.durationSeconds > 120 ||
       domain.gateSeconds != null && (!Number.isFinite(domain.gateSeconds) || domain.gateSeconds <= 0 || domain.gateSeconds > 120) ||
       domain.pitchHz != null && (!Number.isFinite(domain.pitchHz) || domain.pitchHz <= 0 || domain.pitchHz > 20000) ||
