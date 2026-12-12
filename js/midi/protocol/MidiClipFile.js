@@ -45,8 +45,12 @@ const packetAt = (columns, index) => {
   if (last <= first || last - first > 4 || last > columns.words.length) throw fail('packet-length', 'MIDI Clip packet offsets are not complete ordered UMP frames.');
   return decodeUmpPacket(columns.words.subarray(first, last));
 };
-const payloadValidator = () => {
-  const collector = createUmpPayloadCollector({ maximumStreams: 256, maximumMessageBytes: 1048576, maximumTotalBytes: 8 * 1048576, maximumPackets: 65536, now: () => 0 });
+const payloadValidator = (controls,baseBytes) => {
+  let collector=null;
+  const prepare=()=>{
+    memory(baseBytes+PAYLOAD_WORKSPACE,controls);
+    return createUmpPayloadCollector({ maximumStreams: 256, maximumMessageBytes: 1048576, maximumTotalBytes: 8 * 1048576, maximumPackets: 65536, now: () => 0 });
+  };
   let headerMessages = 0, tempo = false, meter = false, pendingPackets = 0;
   return {
     accept(packet, section, at) {
@@ -62,6 +66,7 @@ const payloadValidator = () => {
       }
       if (['sysex7', 'sysex8', 'mixed-data-set-header', 'mixed-data-set-payload'].includes(packet.kind) || packet.kind === 'flex-data' && [1, 2].includes(packet.bank) || packet.kind === 'stream' && [3, 4, 18].includes(packet.status)) {
         if (++pendingPackets > 65536) throw fail('payload-capacity', 'Multipart Clip data exceeds its total packet workspace.');
+        collector ||= prepare();
         const result = collector.accept(packet);
         if (result.status !== 'partial') pendingPackets -= result.packets;
         if (result.status === 'complete' && result.kind === 'sysex7' && result.payload[0] === 0x7e && result.payload[2] === 0x0d) {
@@ -70,7 +75,8 @@ const payloadValidator = () => {
         }
       }
     },
-    boundary() { if (collector.diagnostics().streams) throw fail('unfinished-payload', 'A multipart UMP message crosses a Clip section boundary or ends unfinished.'); }
+    workspace:()=>collector?PAYLOAD_WORKSPACE:0,
+    boundary() { if (collector?.diagnostics().streams) throw fail('unfinished-payload', 'A multipart UMP message crosses a Clip section boundary or ends unfinished.'); }
   };
 };
 const report = fields => Object.freeze({ schema: MIDI_CLIP_FILE_SCHEMA, protocol: 'ump', byteOrder: 'big-endian',
@@ -85,10 +91,10 @@ export async function encodeMidiClipFile(input, options = {}) {
   const inputBytes = inspectColumns(configuration, controls) + inspectColumns(sequence, controls);
   const eventCount = configuration.ticks.length + sequence.ticks.length;
   if (eventCount > controls.maximumEvents || inputBytes > controls.maxBytes) throw fail('input-capacity', 'MIDI Clip input exceeds its declared capacity.');
-  memory(inputBytes * 2 + PAYLOAD_WORKSPACE + 65536, controls);
+  memory(inputBytes * 2 + 65536, controls);
   const snapshot = { ppq: input.ppq, configurationEndTick: input.configurationEndTick, endTick: input.endTick,
     configuration: copyColumns(configuration), sequence: copyColumns(sequence) };
-  const validator = payloadValidator(); let bytes = 56, fillerNoops = 0, unknownPackets = 0, units = 0;
+  const validator = payloadValidator(controls,inputBytes*2+65536); let bytes = 56, fillerNoops = 0, unknownPackets = 0, units = 0;
   const measureGap = gap => {
     const fillers = gap > 0 ? Math.floor((gap - 1) / MIDI_CLIP_MAX_DELTA) : 0;
     if (!Number.isSafeInteger(fillers) || fillers > controls.maxBytes / 8) throw fail('output-capacity', 'The MIDI Clip silent gap exceeds its file bound.');
@@ -108,7 +114,7 @@ export async function encodeMidiClipFile(input, options = {}) {
     if (end < previous) throw fail('invalid-timeline', 'A Clip section cannot end before its last event.');
     measureGap(end - previous); validator.boundary();
   }
-  memory(inputBytes * 2 + bytes + PAYLOAD_WORKSPACE + 65536, controls); check(controls);
+  memory(inputBytes * 2 + bytes + validator.workspace() + 65536, controls); check(controls);
   const output = new Uint8Array(bytes), view = new DataView(output.buffer); output.set(HEADER); let offset = 8;
   const write = word => { view.setUint32(offset, word, false); offset += 4; };
   const longGap = async delta => {
@@ -138,8 +144,8 @@ export async function encodeMidiClipFile(input, options = {}) {
     fillerNoops, unknownPackets, inputBytes, bytes }) });
 }
 
-async function scan(bytes, controls, emit = null) {
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), validator = payloadValidator();
+async function scan(bytes, controls, emit = null, decodedBytes = 0) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), validator = payloadValidator(controls,bytes.byteLength*2+decodedBytes+65536);
   let offset = 8, phase = 'resolution', at = 0, ppq = null, lastWasDelta = false, hasDelta = false, configurationEndTick = null, endTick = null;
   let configurationEvents = 0, sequenceEvents = 0, configurationWords = 0, sequenceWords = 0, unknownPackets = 0, noops = 0, packets = 0;
   while (offset < bytes.length) {
@@ -174,7 +180,7 @@ async function scan(bytes, controls, emit = null) {
     if (++packets % 1024 === 0) await pulse(controls, emit ? 'decoding-midi-clip' : 'inspecting-midi-clip', packets);
   }
   if (phase !== 'ended') throw fail('unfinished-clip', 'The Clip must contain its resolution, Start and final End markers.');
-  check(controls); return { ppq, configurationEndTick, endTick, configurationEvents, sequenceEvents, configurationWords, sequenceWords, unknownPackets, noops, packets };
+  check(controls); return { ppq, configurationEndTick, endTick, configurationEvents, sequenceEvents, configurationWords, sequenceWords, unknownPackets, noops, packets, payloadWorkspaceBytes:validator.workspace() };
 }
 
 /** @param {Uint8Array} input @param {ClipControls} [options] */
@@ -182,10 +188,10 @@ export async function decodeMidiClipFile(input, options = {}) {
   const controls = controlsFor(options);
   if (!(input instanceof Uint8Array) || !stable(input) || input.byteLength < 56 || input.byteLength > controls.maxBytes || input.byteLength % 4) throw fail('file-length', 'A Clip requires bounded complete wire words and its full structure.');
   if (!HEADER.every((byte, index) => input[index] === byte)) throw fail('file-header', 'The MIDI Clip file header is not SMF2CLIP.');
-  memory(input.byteLength * 2 + PAYLOAD_WORKSPACE + 65536, controls);
+  memory(input.byteLength * 2 + 65536, controls);
   const bytes = input.slice(), measured = await scan(bytes, controls);
   const decodedBytes = (measured.configurationEvents + measured.sequenceEvents) * 12 + 8 + (measured.configurationWords + measured.sequenceWords) * 4;
-  memory(input.byteLength * 2 + decodedBytes + PAYLOAD_WORKSPACE + 65536, controls);
+  memory(input.byteLength * 2 + decodedBytes + measured.payloadWorkspaceBytes + 65536, controls);
   const allocate = (events, words) => Object.freeze({ ticks: new Float64Array(events), offsets: new Uint32Array(events + 1), words: new Uint32Array(words) });
   const configuration = allocate(measured.configurationEvents, measured.configurationWords), sequence = allocate(measured.sequenceEvents, measured.sequenceWords);
   const cursors = { configuration: { events: 0, words: 0 }, sequence: { events: 0, words: 0 } };
@@ -193,7 +199,7 @@ export async function decodeMidiClipFile(input, options = {}) {
     const columns = section === 'configuration' ? configuration : sequence, cursor = cursors[section];
     columns.ticks[cursor.events] = at; columns.words.set(words, cursor.words); cursor.words += words.length;
     columns.offsets[++cursor.events] = cursor.words;
-  });
+  },decodedBytes);
   return Object.freeze({ ppq: measured.ppq, configurationEndTick: measured.configurationEndTick, endTick: measured.endTick,
     configuration, sequence, report: report({ ...measured, bytes: bytes.length, decodedBytes,
       unknownDisposition: 'preserved-as-data', profilePreface: 'unsupported-explicit-refusal' }) });

@@ -27,6 +27,18 @@ const tempo = [0xd0100000, 50000000, 0, 0], meter = [0xd0100001, 0x04021800, 0, 
 const on = [0x41923c00, 0x12340000], off = [0x41823c00, 0xabcd0000];
 
 describe('bounded standards MIDI Clip files with independent jzz-midi-smf 1.9.9 qualification', () => {
+  it('admits short channel clips without charging a multipart collector and refuses payload staging before allocation',async()=>{
+    const budget={...fast,estimatedPeakBytes:131072};
+    const clip=await encodeMidiClipFile(source([[0,on],[10,off]]),budget);
+    const decoded=await decodeMidiClipFile(clip.bytes,budget);
+    expect(decoded.report.payloadWorkspaceBytes).to.equal(0);
+    expect(eventsOf(decoded.sequence)).to.eql([[0,on],[10,off]]);
+    const mixed=source([[0,[0x50830013,0x00010001,0x007d0001,0x00010001]],[1,[0x5093ff00,0,0,0]]]);
+    await rejecting(()=>encodeMidiClipFile(mixed,budget),'memory-capacity');
+    const payload=await encodeMidiClipFile(mixed,fast);
+    await rejecting(()=>decodeMidiClipFile(payload.bytes,budget),'memory-capacity');
+    expect((await decodeMidiClipFile(payload.bytes,fast)).report.payloadWorkspaceBytes).to.equal(32*1048576);
+  });
   it('writes the exact minimal big-endian structure with no invented metadata', async () => {
     const { bytes, report } = await encodeMidiClipFile(source(), fast);
     expect(Array.from(bytes)).to.deep.equal(Array.from(wire([0x00400000, 0x003003c0, 0x00400000, 0xf0200000, 0, 0, 0, 0x00400000, 0xf0210000, 0, 0, 0])));
