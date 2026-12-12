@@ -712,21 +712,22 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     },
     onRecord: event => { if (event.source === 'input' && !inputLease) inputStep(event); }
   });
-  const localEnabled = () => legacy.local.getState().enabled && legacy.local.getState().selectedBackend !== 'midi';
+  const routingState = () => legacy.local.getOperationalState?.() || legacy.local.getState();
+  const localEnabled = () => { const output = routingState(); return output.enabled && output.selectedBackend !== 'midi'; };
   let outputEpoch = 0;
   const admission = (status, sinkId, spec, meta, reason = null) => Object.freeze({ schema: 'lemmings-sink-admission/v1', ...meta?.admissionIdentity, status, reason, sinkId,
     eventId: meta?.eventId ?? meta?.automationEventId ?? meta?.admissionIdentity?.eventId ?? null, voiceId: meta?.voiceId ?? meta?.admissionIdentity?.voiceId ?? null,
     connectionEpoch: meta?.admissionIdentity?.connectionEpoch ?? outputEpoch, targetTime: spec?.timeMs ?? null, timeDomain: 'performance-ms',
     ackState: status === 'accepted' ? 'scheduled' : 'none' });
-  const sinkIdentity = lane => {
-    const output = legacy.local.getState(), local = output.selectedBackend !== 'midi';
+  const sinkIdentity = (lane, output = routingState()) => {
+    const local = output.selectedBackend !== 'midi';
     const route = local ? router()?.scheduler?.getOutputAdmissionIdentity?.(null) : ports.getOutputAdmissionIdentity(lane?.outputId);
     return { sinkId: local ? 'local-preview' : route?.sinkId || 'midi-default', connectionEpoch: route?.connectionEpoch ?? outputEpoch,
       routeRevision: route?.routeRevision ?? outputEpoch };
   };
   const targetSink = (meta, sinkId) => (!meta.targetSinkId || meta.targetSinkId === sinkId) && (!meta.targetSinkIds || meta.targetSinkIds.includes(sinkId));
   engine = createProcgenPatternEngine({ getProject: () => project, now,
-    getSinkKey: lane => { const output = legacy.local.getState(), route = sinkIdentity(lane); return JSON.stringify([output.selectedBackend, output.outputId, output.enabled, outputEpoch, lane?.outputId, lane?.channel, route.connectionEpoch, route.routeRevision]); },
+    getSinkKey: lane => { const output = routingState(), route = sinkIdentity(lane, output); return JSON.stringify([output.selectedBackend, output.outputId, output.enabled, outputEpoch, lane?.outputId, lane?.channel, route.connectionEpoch, route.routeRevision]); },
     getAdmissionIdentity: lane => { const world = runtime()?.world; return { worldId: world?.worldId ?? null, generation: world?.generation ?? null, ...sinkIdentity(lane) }; },
     getLaneDistance: index => runtime()?.world?.frontiers?.[index] || 0,
     getLaneObservation: index => laneObserver?.(index),
@@ -738,7 +739,8 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
       const sinkId = meta.admissionIdentity?.sinkId;
       if (!targetSink(meta, sinkId)) return admission('rejected', sinkId, spec, meta, 'sink-not-targeted');
       if (!transport.getState().playing) return admission('rejected', null, spec, meta, 'transport-stopped');
-      if (localEnabled()) {
+      const output = routingState();
+      if (output.enabled && output.selectedBackend !== 'midi') {
         const scheduler = router()?.scheduler;
         if (scheduler?.sendNote({ ...spec, outputId: null, durationTicks: (spec.durationMs || 0) / (scheduler.tickMs || 60) }, meta)) {
           ports.recordOutput(spec, { ...meta, source: 'local-preview' });
@@ -747,7 +749,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
         if (scheduler?.getOutputPressure?.().throttled) budgetNotice();
         return admission('rejected', 'local-preview', spec, meta, 'scheduler-rejected');
       }
-      if (legacy.local.getState().selectedBackend === 'midi' && legacy.local.getState().enabled) {
+      if (output.selectedBackend === 'midi' && output.enabled) {
         if (ports.sendNote(spec, meta)) return admission('accepted', sinkId, spec, meta);
         budgetNotice(); return admission('rejected', sinkId, spec, meta, 'output-rejected');
       }
@@ -758,8 +760,9 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
       if (!transport.getState().playing) return admission('rejected', sinkId, spec, meta, 'transport-stopped');
       if (!targetSink(meta, sinkId)) return admission('rejected', sinkId, spec, meta, 'sink-not-targeted');
       const event = { ...spec, type: 'cc', timestamp: spec.timeMs };
-      if (localEnabled()) return admission('rejected', 'local-preview', spec, meta, 'midi-cc-not-a-local-instrument-parameter');
-      if (legacy.local.getState().selectedBackend === 'midi' && legacy.local.getState().enabled) {
+      const output = routingState();
+      if (output.enabled && output.selectedBackend !== 'midi') return admission('rejected', 'local-preview', spec, meta, 'midi-cc-not-a-local-instrument-parameter');
+      if (output.selectedBackend === 'midi' && output.enabled) {
         if (ports.sendEvent(event)) return admission('accepted', sinkId, spec, meta);
         budgetNotice(); return admission('rejected', sinkId, spec, meta, 'output-rejected');
       }
@@ -1906,7 +1909,9 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     finally {
       if (recoveryAbort === controller) recoveryAbort = null;
       recoveryOwnershipFailure ||= recoveryCleanupFailure;
-      recoveryPending = false; settleRecovery(recoveryOwnershipFailure); pausedPreferences?.release();
+      // An expensive completed write must not immediately reacquire the
+      // background writer on the very next pulse.
+      lastRecovery = now(); recoveryPending = false; settleRecovery(recoveryOwnershipFailure); pausedPreferences?.release();
       if (!disposed && ['pending', 'deferred'].includes(recoveryState) && !transport.getState().playing) scheduleRecovery();
     }
   };

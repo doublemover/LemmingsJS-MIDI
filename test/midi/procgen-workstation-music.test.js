@@ -17,6 +17,21 @@ const setup = (options = {}) => {
 };
 
 describe('Procgen workstation musical domain', function() {
+  it('skips unconsumed physical observations and CC routing but preserves over-budget event cursors', () => {
+    const { project } = setup({ lanes: Array.from({ length: 128 }, () => ({})) });
+    for (const lane of project.procgen.lanes) {
+      lane.ccAutomation = [];
+      Object.assign(lane.patterns[0].steps[0], { enabled: true, repeats: 1, probability: 1, tie: false, condition: null });
+    }
+    let routes = 0, observations = 0, sends = 0;
+    const engine = createProcgenPatternEngine({ getProject: () => project, emitCC() {}, maxNotesPerPulse: 2,
+      getSinkKey() { routes++; return 'sink'; }, getLaneObservation() { observations++; return { action: 'walk', terrain: 'ground' }; },
+      emit() { sends++; return { status: 'rejected', sinkId: 'sink' }; } });
+    engine.onBeat({ beat: 0, timestamp: 0, bpm: 120 });
+    const state = engine.snapshot();
+    expect(sends).to.equal(2); expect(routes).to.be.at.most(2); expect(observations).to.equal(0);
+    expect(state.automationSerial).to.equal(128); expect(Object.values(state.lanes).every(item => item.attempts === 1)).to.equal(true);
+  });
   it('reuses unchanged recovery cursors and isolates later steps and delayed observations', async () => {
     const { engine, beat, project } = setup({ lanes: Array.from({ length: 128 }, () => ({})) });
     const id = project.procgen.lanes[0].id;

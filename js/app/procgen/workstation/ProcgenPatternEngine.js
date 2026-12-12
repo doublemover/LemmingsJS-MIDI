@@ -177,9 +177,15 @@ const createProcgenPatternEngine = ({ getProject, emit, emitCC, getSinkKey = () 
     const step = pattern.steps[stepIndex];
     if (!step?.enabled || step.tie || !audible(project, lane)) return;
     const counters = { event: source === 'game' ? current.events : ++current.attempts, pass: Math.floor(Math.max(0, current.lastStep) / pattern.length) + 1, bar: Math.floor(beat / barBeats(project)) + 1 };
-    const observed = getLaneObservation ? getLaneObservation(laneIndex) || { action: '', terrain: '' } : current.observed;
+    const requiresObservation = step.condition?.kind === 'action' || step.condition?.kind === 'terrain';
+    const observed = requiresObservation && getLaneObservation ? getLaneObservation(laneIndex) || { action: '', terrain: '' } : current.observed;
     if (!matches(step.condition, counters, observed)) return;
     if (randomFor(project.procgen.seed, lane.id, current.slot, stepIndex, step.probabilityBasis, counters[step.probabilityBasis]) >= step.probability) return;
+    // Advance event/probability counters even when all immediate dispatch
+    // slots are consumed. Repeats and automation still need their full path.
+    if (source === 'pattern' && state.budget <= 0 && step.repeats === 1 && !automation.entries.length) {
+      state.automationSerial++; return;
+    }
     const sound = resolveProcgenSound(lane.family, lane.role, lane.patch);
     let duration = step.duration * sound.playbackDuration;
     const spacing = 0.25 / pattern.rate;
@@ -238,7 +244,7 @@ const createProcgenPatternEngine = ({ getProject, emit, emitCC, getSinkKey = () 
   };
   const barBeats = project => meterQuarterLength(project.transport?.timeSignature);
   const automate = (project, lane, laneIndex, current, beat, timestamp) => {
-    if (!emitCC || !audible(project, lane)) return;
+    if (!emitCC || !lane.ccAutomation?.length || !audible(project, lane)) return;
     const sinkKey = String(getSinkKey(lane));
     if (current.ccRoute !== sinkKey) { cachedLaneCuts.delete(current); current.cc = {}; current.ccBySink = {}; current.ccTargets = {}; current.ccRoute = sinkKey; }
     current.cc ||= {};
