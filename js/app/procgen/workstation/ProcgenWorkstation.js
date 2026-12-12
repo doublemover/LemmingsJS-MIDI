@@ -3295,6 +3295,14 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     stageExit: safe(async () => { const result = await stageSession?.exit(); legacy.refreshShortcutHints?.(); return result; }), stageGo: safe(() => stageSession?.go()),
     stagePlay: () => play(), stagePause() { transport.pause(); },
     panicOutput() { nativeGestures?.disarm('Panic'); stopPhysicalAudition(); if (simulationWorkbench?.state().output !== undefined && simulationWorkbench.state().output !== 'off') void simulationWorkbench.close({ urgent: true }).then(() => status('Independent worker execution and output closure confirmed.'), error => status('Independent worker Panic: ' + error.message)); else if (nativeSimulationWorkbench) { const receipt = nativeSimulationWorkbench.dispose(); receipt.completion.then(() => { if (receipt.outcome !== 'complete') status('Native worker device cleanup remains unconfirmed.'); }); } midiConnectSerial++; soundSeedLab?.suspend(); shapeFoundry?.suspend(); physicalFeedback?.disarm(); ports.panic(); physicalPlayback?.stop(); physicalPlayback?.setEffectBypass?.('panic'); status('Owned output Panic requested; native device closure is reported separately.'); },
+    lessonFromHelp: safe(async id => {
+      const generation = documentGeneration;
+      await openPerformanceScenes({ showBrowser: false });
+      if (disposed || generation !== documentGeneration || stageSession?.active() || document.querySelector?.('dialog[open]')) return false;
+      if (!physicalLessonView) throw new Error('This build has no installed physical lessons. The current project is unchanged.');
+      physicalLessonView.open(id);
+      return true;
+    }),
     scenes: safe(openPerformanceScenes),
     transport(patch) { configureTransport(patch); if (patch.gameSpeed != null) legacy.setSpeed(patch.gameSpeed, { owned: true }); editRevision++; storageStatus(); persist(); if (!transport.getState().playing) scheduleRecovery(); },
     addLane: safe(async () => { if (!await rebuild({ projectNext: reduceMidiProject(project, { type: 'procgen/addLane' }) })) return false; state.laneId = project.procgen.lanes.at(-1).id; view.render(); return true; }),

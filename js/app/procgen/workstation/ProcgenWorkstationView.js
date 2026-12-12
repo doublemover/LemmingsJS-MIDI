@@ -1804,6 +1804,7 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
   const openPhysicalHelp = (topic = 'evidence') => {
     physicalHelp ||= createPhysicalHelpView({ document, dispatcher: commandDispatcher, displayScheduler, resourceBudget,
       readSelected: () => readLaneDisplayValues().find(value => value.lane.id === state.laneId), onStatus: setStatus,
+      openLesson: id => handlers.lessonFromHelp?.(id),
       performAction: captured => {
         const current = explainPhysicalCause(readLaneDisplayValues().find(value => value.lane.id === state.laneId)).action;
         if (!current || current.id !== captured.id || current.identity !== captured.identity || current.laneId !== captured.laneId) { setStatus('The selected cause or output state changed. Review Why no sound again.'); return false; }

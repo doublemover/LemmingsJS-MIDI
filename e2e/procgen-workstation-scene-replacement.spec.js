@@ -167,3 +167,43 @@ test('Stage retires old readiness on filtering and keeps only the final prepared
   await expect(strip).toBeHidden();
   expect((await unchanged(page)).world).toBe(true);
 });
+
+test('physical help resolves every example to an installed lesson without starting audio or replacing the project @boundary', async ({ page }) => {
+  test.setTimeout(100000);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await ready(page); await source(page);
+  const menu = page.locator('.studio-transport-overflow');
+  const help = page.getByRole('dialog', { name: 'Physical music help and selected cause' });
+  const lesson = page.getByRole('region', { name: 'Learn physical music' });
+  const open = async () => {
+    if (!await menu.evaluate(element => element.open)) await menu.locator('summary').press('Space');
+    await menu.getByRole('button', { name: 'Why no sound?', exact: true }).press('Enter');
+    await expect(help.getByRole('searchbox')).toBeFocused();
+  };
+  await open();
+  await expect(help).toContainText('Observed physical cause');
+  await expect(help).toContainText('Hearing is unverified');
+  await expect(help).not.toContainText('Command unavailable in this view');
+  await help.locator('summary').press('Enter');
+  await expect(help.locator('dl')).toContainText('Save the current project');
+  const examples = await help.locator('button[data-lesson-id]').evaluateAll(buttons => [...new Set(buttons.map(button => button.dataset.lessonId))]);
+  expect(examples).toEqual(expect.arrayContaining(['space-becomes-rhythm', 'one-foot-one-sound', 'make-and-keep', 'hear-the-fossil', 'move-the-memory']));
+  await help.getByRole('searchbox').fill('no-matching-example-8672');
+  await expect(help).toContainText('No matching topics');
+  for (const [index, id] of examples.entries()) {
+    if (index) await open();
+    const name = id.replaceAll('-', ' ');
+    await help.getByRole('searchbox').fill(name);
+    const find = help.getByRole('button', { name: 'Find lesson · ' + name, exact: true }).first();
+    await expect(find).toBeVisible();
+    await find.press('Enter');
+    await expect(lesson.getByRole('heading')).toBeFocused({ timeout: 15000 });
+    await expect(lesson.getByRole('heading')).toHaveAttribute('data-lesson-id', 'lesson.' + id);
+    await expect(lesson.getByRole('button', { name: 'I heard the difference · self report' })).toBeDisabled();
+    await lesson.getByRole('button', { name: 'Close lessons' }).press('Enter');
+  }
+  const retained = await unchanged(page);
+  expect(retained.world && retained.project).toBe(true);
+  expect(retained.document).toEqual(retained.original);
+  expect(await page.evaluate(() => window.__PROCGEN_STUDIO__.getPlaybackState().enabled)).toBe(false);
+});
