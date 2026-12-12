@@ -904,7 +904,7 @@
         "scripts/native-midi/NativeMidiProcess.js"
       ],
       "fileCount": 82,
-      "sha256": "437ddceeaf75f56868b470b0071910ed54afb8555b170eff8d55aa431b4fccdf",
+      "sha256": "934603fdfffd5586c609c85d83ee12da9cbdd4bc31cf71e294218e030bc8ebc8",
       "inventoryScope": "first-party-artifact"
     },
     {
@@ -1569,7 +1569,7 @@
         "js/util/performanceInstrumentation.js"
       ],
       "fileCount": 649,
-      "sha256": "64349aad80372dea30bf474167e54fba999a074d0d1e71596dd80133ea8da65c",
+      "sha256": "a0dc7826eae9fb0b43bd82ee24e3ff6e47085461dece0f4dfb854e7f3307fae8",
       "inventoryScope": "first-party-artifact"
     },
     {
@@ -2300,7 +2300,7 @@
         "js/runtime/ActiveExecutionIdentity.js"
       ],
       "fileCount": 72,
-      "sha256": "f7a3e69f227f110b3e0eeb7baa35c6ed4c42a4599d2dd3d193958c4fb17665fa",
+      "sha256": "5f4d111dfd945b94116dd09d8333d28c348b6b60fcd84601885c08759c8668f1",
       "inventoryScope": "first-party-artifact"
     },
     {

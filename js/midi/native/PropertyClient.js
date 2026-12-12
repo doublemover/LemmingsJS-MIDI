@@ -270,8 +270,9 @@ export function createPropertyClient({ routes, ci, peerMuid, now = () => perform
   };
   const receive = event => {
     if (!current()) { invalidate('Property peer or CI epoch is stale'); return; }
+    if (event.epoch !== identity.epoch || event.group !== identity.group) return;
     if (event.kind === 'malformed-ci') { for (const entry of [...pending.values()]) terminate(entry, 'malformed', event.reason); return; }
-    if (event.kind !== 'ci' || event.epoch !== identity.epoch || event.group !== identity.group) return;
+    if (event.kind !== 'ci') return;
     const message = event.message;
     if (message.sourceMuid !== peerMuid || message.destinationMuid !== identity.localMuid || message.scope !== 127) return;
     if (message.subtype === 49) {

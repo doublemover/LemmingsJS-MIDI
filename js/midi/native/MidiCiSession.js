@@ -17,6 +17,11 @@ export function createMidiCiSession({ routes, inputGrant, outputGrant, group, sc
   const current = () => !disposed && status !== 'stale' && routes.isGrantActive(inputGrant) && routes.isGrantActive(outputGrant) && routes.client.session === initial.connectionEpoch && routes.input.scope(inputGrant)?.ingressEpoch === inputIdentity.ingressEpoch;
   const emit = () => { for (const listener of listeners) { try { listener(); } catch {} } };
   const clearPending = failure => { for (const request of pending.values()) { clearTimeout(request.timer); request.reject(failure); } pending.clear(); };
+  const cancelPeerRequests = (muid, message) => {
+    for (const [key, request] of pending) if (request.peerMuid === muid) {
+      pending.delete(key); clearTimeout(request.timer); request.reject(new Error(message));
+    }
+  };
   const cancelOwnedExecution = value => {
     if (cancellationExecution === value && cancellation) return cancellation;
     cancellationExecution = value;
@@ -29,31 +34,39 @@ export function createMidiCiSession({ routes, inputGrant, outputGrant, group, sc
   };
   const send = (operation, { destinationMuid = BROADCAST, deviceScope = scope, parameters = [], sourceMuid = localMuid, requestExecution = null, isCurrent = () => true } = {}) => {
     const ownedEpoch = epoch, ownedExecution = requestExecution ?? execution;
+    const peer = peers.get(destinationMuid);
+    const owns = () => {
+      if (!current() || epoch !== ownedEpoch || !isCurrent()) return false;
+      const target = peers.get(destinationMuid);
+      return !peer || target?.state === 'discovered' && target.version === peer.version && target.categories === peer.categories &&
+        identityKey(target.identity) === identityKey(peer.identity) && target.functionBlock === peer.functionBlock &&
+        now() - target.lastVerifiedMs <= 300000;
+    };
     const task = sendTail.then(async () => {
-      if (!current() || epoch !== ownedEpoch || !isCurrent()) throw new Error('MIDI-CI request or session retired');
+      if (!owns()) throw new Error('MIDI-CI request or session retired');
       const encoded = await routes.client.encodeCi(outputGrant, { group, operation, sourceMuid, destinationMuid, scope: deviceScope, parameters });
-      if (!current() || epoch !== ownedEpoch || !isCurrent()) throw new Error('MIDI-CI request or session retired');
+      if (!owns()) throw new Error('MIDI-CI request or session retired');
       const maximum = Math.min(2048, destinationMuid === BROADCAST ? maximumMessageBytes : peers.get(destinationMuid)?.maximumMessageBytes ?? maximumMessageBytes);
-      if (!Array.isArray(encoded.bytes) || encoded.bytes.length + 2 > maximum || !Array.isArray(encoded.words) || encoded.words.length > 1024) throw new Error('MIDI-CI message exceeds negotiated capacity');
+      if (!Array.isArray(encoded.bytes) || encoded.bytes.length + 2 > maximum || !Array.isArray(encoded.words) || !encoded.words.length || encoded.words.length > 1024) throw new Error('MIDI-CI message exceeds negotiated capacity');
       for (let offset = 0; offset < encoded.words.length; offset += 256) {
-        if (!current() || epoch !== ownedEpoch || !isCurrent()) throw new Error('MIDI-CI request or session retired');
+        if (!owns()) throw new Error('MIDI-CI request or session retired');
         const words = encoded.words.slice(offset, offset + 256), provenance = Object.freeze({ schema: 'lemmings-midi-ci-transaction/v1', sessionEpoch: ownedEpoch, operation, sourceMuid, destinationMuid, group, scope: deviceScope });
         let receipt;
         try { receipt = await routes.client.sendBatch({ grant: outputGrant, execution: ownedExecution, targetTimeMs: routes.client.now() + 10, priority: 2, words, provenance }); }
         catch (error) { routes.recordSubmission({ words, provenance, receipt: { session: initial.connectionEpoch, grant: outputGrant, execution: ownedExecution, kind: 'error', acceptedWords: 0, acceptedPackets: 0,
           failedPacketUnconfirmed: error.notSubmitted !== true, submissionExtent: error.notSubmitted === true ? 'observed-prefix' : 'unobserved-batch', reason: error.message } }); throw error; }
         routes.recordSubmission({ words, receipt, provenance });
-        if (receipt.kind !== 'driver-submitted') throw Object.assign(new Error(receipt.reason || 'MIDI-CI submission failed'), { receipt });
+        if (receipt.kind !== 'driver-submitted' || receipt.acceptedWords !== words.length || receipt.failedPacketUnconfirmed) throw Object.assign(new Error(receipt.reason || 'MIDI-CI submission failed'), { receipt });
       }
     });
     sendTail = task.catch(() => {}); return task;
   };
   const remember = message => {
-    if (!message.identity || !Number.isSafeInteger(message.maximumMessageBytes) || message.maximumMessageBytes < 128 || message.sourceMuid >= 0x0fffff00) return;
+    if (!message.identity || !Number.isSafeInteger(message.sourceMuid) || message.sourceMuid <= 0 || !Number.isSafeInteger(message.maximumMessageBytes) || message.maximumMessageBytes < 128 || message.sourceMuid >= 0x0fffff00) return;
     const prior = peers.get(message.sourceMuid);
     if (!prior && peers.size >= maximumPeers) { reason = 'MIDI-CI peer capacity'; emit(); return; }
     if (prior && identityKey(prior.identity) !== identityKey(message.identity)) {
-      peers.set(message.sourceMuid, Object.freeze({ ...prior, state: 'stale', reason: 'peer-identity-changed-under-MUID' })); clearPending(new Error('MIDI-CI peer identity changed')); emit(); return;
+      peers.set(message.sourceMuid, Object.freeze({ ...prior, state: 'stale', reason: 'peer-identity-changed-under-MUID' })); cancelPeerRequests(message.sourceMuid, 'MIDI-CI peer identity changed'); emit(); return;
     }
     const peer = Object.freeze({ muid: message.sourceMuid, identity: Object.freeze({ ...message.identity }), categories: message.categories, maximumMessageBytes: Math.min(2048, message.maximumMessageBytes),
       advertisedMaximumMessageBytes: message.maximumMessageBytes, functionBlock: message.functionBlock ?? null, outputPathId: message.outputPathId, version: message.version, state: 'discovered', lastVerifiedMs: now(),
@@ -63,7 +76,12 @@ export function createMidiCiSession({ routes, inputGrant, outputGrant, group, sc
   const request = (peerMuid, operation, responseSubtype, parameters = [], deviceScope = scope) => {
     const peer = peers.get(peerMuid);
     if (!current() || peer?.state !== 'discovered' || now() - peer.lastVerifiedMs > 300000 || pending.size >= 8) return Promise.reject(new Error('Discover a current peer before requesting features'));
-    const key = [peerMuid, responseSubtype, deviceScope].join(':'); if (pending.has(key)) return pending.get(key).completion;
+    const key = [peerMuid, responseSubtype, deviceScope].join(':');
+    if (pending.has(key)) {
+      const previous = pending.get(key);
+      return previous.parameters.length === parameters.length && previous.parameters.every((value, index) => parameters[index] === value)
+        ? previous.completion : Promise.reject(new Error('Finish the current peer request before changing its parameters'));
+    }
     let resolve, reject; const completion = new Promise((yes, no) => { resolve = yes; reject = no; });
     if ([...pending.values()].some(request => request.peerMuid === peerMuid)) return Promise.reject(new Error('Finish the current peer request first'));
     const entry = { completion, resolve, reject, peerMuid, responseSubtype, parameters: Object.freeze([...parameters]), transaction: operation === 'endpoint-inquiry' ? 114 : operation === 'process-inquiry' ? 64 : null, scope: deviceScope, epoch, timer: setTimeout(() => { if (pending.get(key) !== entry) return; pending.delete(key); reject(new Error('MIDI-CI request timed out; feature remains unknown')); }, timeoutMs) };
@@ -79,7 +97,8 @@ export function createMidiCiSession({ routes, inputGrant, outputGrant, group, sc
     if (!current() || status === 'stale') return Promise.reject(new Error('Reopen the MIDI-CI session after connection loss'));
     if (discovery) return discovery.completion;
     if (now() - lastDiscoveryMs < 2000) return Promise.reject(new Error('Wait before another MIDI-CI discovery'));
-    lastDiscoveryMs = now(); status = 'discovering'; reason = null; peers.clear();
+    lastDiscoveryMs = now(); status = 'discovering'; reason = null;
+    clearPending(new Error('MIDI-CI discovery replaced the peer inventory')); peers.clear();
     let resolve, reject; const completion = new Promise((yes, no) => { resolve = yes; reject = no; }); const ownedDiscovery = discovery = { completion, resolve, reject, epoch };
     discoveryTimer = setTimeout(() => {
       if (discovery !== ownedDiscovery || ownedDiscovery.epoch !== epoch) return;
@@ -104,19 +123,20 @@ export function createMidiCiSession({ routes, inputGrant, outputGrant, group, sc
       for (const observer of protocolObservers) { try { observer(Object.freeze({ kind: message.known ? 'foreign-ci' : 'unknown-ci', message: Object.freeze(message), epoch, connectionEpoch: initial.connectionEpoch, inputGrant, group: messageGroup })); } catch {} }
       return;
     }
-    if (message.sourceMuid === localMuid || message.subtype === 126 && message.targetMuid === localMuid) { await collision(); return; }
-    for (const observer of protocolObservers) { try { observer(Object.freeze({ kind: 'ci', message: Object.freeze(message), epoch, connectionEpoch: initial.connectionEpoch, inputGrant, group: messageGroup })); } catch {} }
-    if (messageGroup !== group) return;
+    if (messageGroup === group && (message.sourceMuid === localMuid || message.subtype === 126 && message.targetMuid === localMuid)) { await collision(); return; }
+    const observedEpoch = epoch;
+    for (const observer of protocolObservers) { if (!current() || epoch !== observedEpoch) return; try { observer(Object.freeze({ kind: 'ci', message: Object.freeze(message), epoch, connectionEpoch: initial.connectionEpoch, inputGrant, group: messageGroup })); } catch {} }
+    if (messageGroup !== group || !current() || epoch !== observedEpoch) return;
     if (message.subtype === 112 || message.subtype === 113) {
       if (message.subtype === 113 && !discovery) return; remember(message);
       if (message.subtype === 112) await send('discovery-reply', { destinationMuid: message.sourceMuid, deviceScope: 127, parameters: [maximumMessageBytes, 127] });
     } else if (message.subtype === 126) {
-      const peer = peers.get(message.targetMuid); if (peer) { peers.set(message.targetMuid, Object.freeze({ ...peer, state: 'stale', reason: 'peer-MUID-invalidated' })); clearPending(new Error('MIDI-CI peer invalidated')); emit(); }
+      const peer = peers.get(message.targetMuid); if (peer) { peers.set(message.targetMuid, Object.freeze({ ...peer, state: 'stale', reason: 'peer-MUID-invalidated' })); cancelPeerRequests(message.targetMuid, 'MIDI-CI peer invalidated'); emit(); }
     } else if (message.subtype === 115 || message.subtype === 65) {
       if (!settleRequest(message)) return;
       const peer = peers.get(message.sourceMuid); if (!peer) return;
       peers.set(message.sourceMuid, Object.freeze({ ...peer, ...(message.subtype === 115 ? { endpointInformation: Object.freeze({ status: message.status, data: Object.freeze([...message.informationData]) }) } : { processFeatures: message.supportedFeatures }), lastVerifiedMs: now() })); emit();
-    } else if (message.subtype === 127) {
+    } else if (message.subtype === 127 && message.destinationMuid === localMuid) {
       for (const [key, request] of pending) if (request.peerMuid === message.sourceMuid && request.scope === message.scope && (message.version === 1 || message.transaction === request.transaction)) { pending.delete(key); clearTimeout(request.timer); request.reject(new Error('Device declined MIDI-CI request: ' + (message.message || 'NAK'))); }
     }
   };
@@ -132,11 +152,12 @@ export function createMidiCiSession({ routes, inputGrant, outputGrant, group, sc
     } finally { receiveRunning = false; }
   };
   const unsubscribe = routes.input.subscribe(event => {
-    if (event.grant !== inputGrant) return;
+    if (event.grant !== inputGrant || disposed || status === 'stale') return;
     if (event.event === 'ingress-loss' || event.event === 'ingress-groups-retired' && event.groupMask & 1 << group) { stale(event.reason); return; }
     if (event.event !== 'native-payload' || event.message.kind !== 'sysex7' || !(input.groupMask & 1 << event.message.group) || event.message.payload[0] !== 126 || event.message.payload[2] !== 13) return;
-    const payload = event.message.payload; if (payload.length + 2 > maximumMessageBytes || receive.length >= 2048 || receiveBytes + payload.length * 2 + 512 > 1048576) { stale('MIDI-CI receive capacity exceeded'); return; }
-    const bytes = payload.length * 2 + 512; receive.push({ payload, bytes, group: event.message.group }); receiveBytes += bytes; if (!receiveRunning) receiveTail = drain();
+    const payload = event.message.payload; if (event.message.group !== group && payload.length + 2 > maximumMessageBytes) return;
+    if (payload.length + 2 > maximumMessageBytes || receive.length >= 2048 || receiveBytes + payload.length * 2 + 512 > 1048576) { stale('MIDI-CI receive capacity exceeded'); return; }
+    const bytes = payload.length * 2 + 512; receive.push({ payload: payload.slice(), bytes, group: event.message.group }); receiveBytes += bytes; if (!receiveRunning) receiveTail = drain();
   });
   return Object.freeze({
     discover, invalidate: stale,
