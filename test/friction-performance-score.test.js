@@ -1,3 +1,5 @@
+import { createActualScoredWorldFactory } from './helpers/actualScoredWorld.js';
+import { configurePhysicalJunctions } from '../js/app/procgen/PhysicalJunctions.js';
 import { FrictionModalKernel } from '../js/app/midi-ui/worklet/FrictionModalKernel.js';
 import { expect } from 'chai';
 import { createFrictionPerformanceScore } from '../js/app/procgen/workstation/FrictionPerformanceScore.js';
@@ -76,6 +78,44 @@ describe('Bow Orchard authored score (runtime/browser/listening qualification de
     const item = await createFrictionPerformanceScore({ sourceHash: h('b'), descriptor: (await descriptors()).find(value => value.engineId === 'worklet-friction') }), engine = createCausalMusicEngine({ getGraph: () => item.scene.causalMappings }), intents = [];
     for (const [index, [from, to]] of [[0, 8], [8, 16], [16, 16], [16, 8]].entries()) intents.push(...engine.processBatch(sampleMotionBatch(index + 1, from, to, { action: 'walk', physicalPayload: { pathEvidence: 'committed-coordinate-write', contactObserved: false } })));
     expect(intents.filter(intent => intent.kind === 'begin')).to.have.length(1); const travel = intents.filter(intent => intent.articulationState?.travel).map((intent, index) => planFrictionTravel(item.scene.patchRefs[0].reference.definition.parameters, intent, index * 2880, 48000)); expect(travel.some(value => value.from === value.to)).to.equal(true); expect(travel.some(value => value.to < value.from)).to.equal(true); expect(new Set(travel.map(value => value.ownerIdentity)).size).to.equal(1); engine.dispose();
+  });
+  it('turns Palimpsest Walk at each admitted wall with one held source and an unchanged comparison lane', async () => {
+    const engines = await descriptors();
+    const catalog = await createInstalledPerformanceSceneCatalog({ getCatalog: async () => ({
+      state: 'bound-application-engines', executionIdentity: { buildId: h('b') }, descriptors: engines
+    }) });
+    const scene = catalog.registry.resolve(catalog.registry.findSupported({ id: 'palimpsest-walk' })), recipe = catalog.getRecipe(scene);
+    await verifyPerformanceSceneOrigin(await catalog.origin(scene), { sourceHash: h('b') });
+    const make = await createActualScoredWorldFactory({ masks: await loadProcgenMasks() }), turns = [], comparisons = [];
+    for (const configurationId of ['short','middle','long']) {
+      const owner = await make(recipe.initialTerrainLayout, { recipe, scene });
+      const { world } = owner, engine = createCausalMusicEngine({ getGraph: () => scene.causalMappings });
+      const observations = [], starts = [], second = [];
+      try {
+        world.configurePhysicalAuthoring(scene.causalMappings, []); configurePhysicalJunctions(world, recipe.initialJunctions, 1);
+        world.soundEvents.onBatch.on(batch => {
+          for (const intent of engine.processBatch(batch)) {
+            if (intent.laneId === 1) second.push([intent.kind, intent.scoreTime.sourceTimeMs, intent.articulationState?.travel?.to?.signedDistancePixels]);
+            else {
+              if (intent.kind === 'begin') starts.push(intent);
+              if (intent.articulationState?.travel) observations.push(intent);
+            }
+          }
+        });
+        const request = { id: 'turn', transactionId: 'turn', kind: 'junction-request', origin: 'manual', target: { generation: world.generation },
+          parameters: { request: { junctionId: 'palimpsest-turn', authoringRevision: 1, configurationId, policy: 'waitForSafeBoundary', expiryTick: 120 } } };
+        expect(world.enqueueIntervention(request).status).to.equal('queued');
+        for (let tick = 0; tick < 300; tick++) world.step();
+        expect(world.queryJunction('palimpsest-turn').actual?.configurationId).to.equal(configurationId);
+        expect(starts).to.have.length(1);
+        const reversal = observations.find(row => row.articulationState.travel.to.signedDistancePixels < row.articulationState.travel.from.signedDistancePixels);
+        expect(reversal?.voiceId).to.equal(starts[0].voiceId);
+        turns.push(reversal.scoreTime.simTick);
+        expect(second.length).to.be.greaterThan(10); comparisons.push(second);
+      } finally { engine.dispose(); await owner.dispose(); }
+    }
+    expect(turns[0]).to.be.below(turns[1]); expect(turns[1]).to.be.below(turns[2]);
+    expect(comparisons[0]).to.deep.equal(comparisons[1]); expect(comparisons[1]).to.deep.equal(comparisons[2]);
   });
   it('authors the actual compiled-source physics and reverse observation acceptance fixture', async () => {
     const item = await createFrictionPerformanceScore({ sourceHash: h('b'), descriptor: (await descriptors()).find(value => value.engineId === 'worklet-friction') }), budget = createResourceBudget({ limitBytes: 64 * 1048576 }), jobs = createTestBackgroundJobs({ identity: () => ({ activeExecution: 'bound', buildId: 'explicit-test-build' }) }), terrain = new ProcgenScoredTerrain(baseScoredTerrainFixture([], 2), item.recipe.initialTerrainLayout, { resourceBudget: budget, jobs });

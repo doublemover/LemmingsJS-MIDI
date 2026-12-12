@@ -2199,3 +2199,22 @@ to measure the 8, 16 and 32 mode tiers at 44.1, 48 and 96 kHz. Each site
 uses the same body gain. The playback patch selects ordinary calibrated
 PCM. Comparing the same physical world across the nine configurations
 preserves the tick, actor, lane, site and onset time of every strike.
+
+### Palimpsest Walk
+
+Open **Scenes** and select **Palimpsest Walk**. The two lanes start with
+friction bodies so the route can run without saved material. To read a
+recording, keep a builder contact phrase as a frozen seed. Apply **Observed
+travel audio → modal body** to the first lane with the signed mapping
+`bow-orchard-travel-0`. Select the number of original source frames per
+world pixel. Release a fresh actor after applying the saved instrument.
+Choose short, middle or long for `palimpsest-turn` in Junctions and wait
+for the applied receipt. The second lane keeps its route.
+
+The sample cursor reads signed distance. A stationary cursor fades to zero
+and a reversal retains the original onset. A wrap seam now applies in both
+directions on the first pass. A seek retains the old blended edge while
+reading the destination. [Nine marked-source cases](validation/marked-sample-travel.json)
+compare two actors sharing one PCM plane at 44.1, 48 and 96 kHz. The source
+marker crosses in both directions. No new semantic attack comes from a
+transient already inside the recording.

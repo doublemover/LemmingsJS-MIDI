@@ -1,3 +1,4 @@
+import { measureMarkedTravel } from '../helpers/markedSampleTravel.js';
 import { expect } from 'chai';
 import { createCausalMusicEngine } from '../../js/app/procgen/workstation/CausalMusicEngine.js';
 import { createTravelAccumulator } from '../../js/app/procgen/workstation/TravelAccumulator.js';
@@ -10,6 +11,10 @@ const entry = (rate, binding = sampleTraversalBinding()) => ({ assetHash: 'a'.re
     sourceFrames: 30000, decodedFrames: Math.round(30000 * 48000 / 44100), regionStartFrame: 0, regionEndFrame: 24000, bankHash: 'b'.repeat(64), mapRevision: 1 }) });
 
 describe('canonical physical sample traversal (deferred runtime fixtures)', () => {
+  it('recovers impulse and ramp direction through two independent moving cursors across source and output rates', async function() {
+    this.timeout(20000);
+    expect(await measureMarkedTravel()).to.have.length(9);
+  });
   it('preserves an outbound/rest/return path through walking, falling and landing and across checkpoints', () => {
     const graph = sampleTravelGraph(), engine = createCausalMusicEngine({ getGraph: () => graph });
     const outbound = engine.processBatch(sampleMotionBatch(1, 0, 128))[0];

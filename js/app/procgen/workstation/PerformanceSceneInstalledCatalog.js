@@ -34,7 +34,7 @@ import { createTactileCircleScores } from './TactileCircleScore.js';
 import { createBuilderMinerScores } from './BuilderMinerScore.js';
 import { createMetamorphicBridgeScore } from './MetamorphicBridgeScore.js';
 import { createWindPerformanceScore } from './WindPerformanceScore.js';
-import { createFrictionPerformanceScore } from './FrictionPerformanceScore.js';
+import { createFrictionPerformanceScore, createPalimpsestWalk } from './FrictionPerformanceScore.js';
 import { createAdditionalPracticeScores } from './PerformancePracticeScores.js';
 import { validateReleaseGesture } from '../ReleaseGesture.js';
 import { hashData, freezeData } from '../../../core/CanonicalData.js';
@@ -203,7 +203,8 @@ export async function createInstalledPerformanceSceneCatalog({ getCatalog = getN
       }
     };
     if (friction?.capabilities.sealedFrictionModel && friction.capabilities.canonicalFrictionTravel && friction.maximumVoices >= 2)
-      await registerAuthoredScores([await createFrictionPerformanceScore({ sourceHash, descriptor: friction, brush: true })]);
+      await registerAuthoredScores([await createFrictionPerformanceScore({ sourceHash, descriptor: friction, brush: true }),
+        await createPalimpsestWalk({ sourceHash, descriptor: friction })]);
     if (modal?.maximumVoices >= 4) await registerAuthoredScores(await createTactileCircleScores({ sourceHash, descriptor: modal, signal }));
     if (descriptor.maximumVoices >= 4) await registerAuthoredScores(await createCrowdKilnScores({ sourceHash, descriptor }));
     await registerAuthoredScores([await createPhysicalMusicStarter({ sourceHash, reference })]);

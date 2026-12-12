@@ -88,7 +88,7 @@ const profiles = Object.freeze({
     expressions: [['position01', 8, 19], ['densityHz', 16, 20], ['grainMilliseconds', 32, 21], ['spread01', 64, 23], ['freezePosition', 128, 26], ['activity01', 256, 28], ['tone01', 512, 32]],
     beginFields: (p, seed, pcm) => ({ 18: seed, 19: p.position01, 20: p.densityHz, 21: p.grainMilliseconds, 22: p.pitchRatio, 23: p.spread01, 24: 0, 25: pcm.banks[0].sourceFrames, 26: p.freezePosition, 27: 0, 28: p.activity01, 29: 0, 30: p.reverse, 31: p.rootHz, 32: p.tone01, 34: p.transientGain01, 35: p.sustainedGain01, 36: p.residualGain01, 37: p.residualT60Seconds }) }),
   'worklet-sample': createProfile({ id: 'worklet-sample', controlReferenceRender: true, width: SAMPLE_LAYOUT.width, voices: SAMPLE_LAYOUT.voices, fields: NATIVE_OWNED_SAMPLE_FIELDS, parameters: NATIVE_OWNED_SAMPLE_PARAMETERS,
-    buildId: 'owned-sample-v9-parallel-components', abi: 'owned-sample-f64-command-v3', workletUrl: new URL('./worklet/OwnedSampleProcessor.js', import.meta.url).href,
+    buildId: 'owned-sample-v10-bidirectional-seam', abi: 'owned-sample-f64-command-v3', workletUrl: new URL('./worklet/OwnedSampleProcessor.js', import.meta.url).href,
     rateLimit: true, requiresPCM: true, requiresPCMSet: true, bankId: 'sample-read-v1', storageBytes: sampleSourceBytes, heapEstimate: SAMPLE_SOURCE_HEAP_ESTIMATE,
     cost: parameters => 32 + (parameters.graftModeCount || 0) * 2, minHz: 0.1, maxHz: 20000, bendCents: 4800, minimumControlSeconds: 0.008,
     acceptsExpression: (expression, voice) => !voice.sourceValues?.graftModeCount || expression.pitchOffsetCents == null || expression.pitchOffsetCents === 0,

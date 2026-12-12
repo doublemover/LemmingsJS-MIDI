@@ -6,7 +6,7 @@ import { prepareSampleCursorProfile } from '../../midi/content/SampleCursorProfi
 import { sampleRegionRate, sampleRegionArticulation } from './NativeSamplePlan.js';
 import { canonicalDataText, freezeData } from '../../core/CanonicalData.js';
 
-export const OWNED_SAMPLE_PLAN_REVISION = 'owned-sample-region-plan-components-v3';
+export const OWNED_SAMPLE_PLAN_REVISION = 'owned-sample-region-plan-position-seam-v4';
 export const OWNED_SAMPLE_VOICES = SAMPLE_LAYOUT.voices;
 export const OWNED_SAMPLE_CURSOR_CAPACITY = 32;
 const fail = message => { throw Object.assign(new Error(message), { name: 'OwnedSamplePreflightError', code: 'owned-sample-preflight' }); };
@@ -35,7 +35,7 @@ export function prepareOwnedSamplePlan(patch, descriptor, sampleRate) {
       sourceFrames: bank.sourceFrames, decodedFrames: bank.frames, regionStartFrame: region.onsetFrame, regionEndFrame: region.endFrame,
       bankHash: descriptor.bankHash, mapRevision: map.revision, capacity: OWNED_SAMPLE_CURSOR_CAPACITY, slewSeconds: policy.slewSeconds,
       maximumReadDerivative: policy.maximumReadDerivative, boundary: policy.boundary, interpolation: policy.interpolation }) : null;
-    const positionSeam = policy?.boundary === 'wrap' ? { first, end, crossfade: policy.crossfadeFrames * conversion, gainLaw: policy.gainLaw, seamPolicy: 'fixed-period-symmetric-edge-held-v1' } : null;
+    const positionSeam = policy?.boundary === 'wrap' ? { first, end, crossfade: policy.crossfadeFrames * conversion, gainLaw: policy.gainLaw, seamPolicy: 'bidirectional-position-edge-held-v2' } : null;
     if (positionSeam && (positionSeam.crossfade < 2 || positionSeam.crossfade > (end - first) / 2)) fail('The position wrap seam is outside the decoded region bound.');
     return freezeData({ assetIndex, assetHash: region.assetHash, first, end, guardFirst: Math.floor(first), guardEnd: Math.ceil(end),
       sourceFirst: region.onsetFrame, sourceEnd: region.endFrame, sourceSampleRate: bank.sourceSampleRate, decodedSampleRate: bank.sampleRate,

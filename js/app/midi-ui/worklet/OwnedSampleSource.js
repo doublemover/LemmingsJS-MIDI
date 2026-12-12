@@ -14,7 +14,7 @@ const discontinuities = Object.freeze(['continuous', 'seek', 'restore', 'topolog
 const S = Object.freeze({ zone: 0, active: 1, start: 2, frame: 3, position: 4, derivative: 5, released: 6, releaseFrame: 7, releaseFrames: 8, releaseGain: 9,
   attackGain: 10, attackDone: 11, childActive: 12, childPosition: 13, childStart: 14, childEnd: 15, childGain: 16, childDerivative: 17, forced: 18,
   frequency: 19, attack: 20, decay: 21, sustain: 22, turns: 23, looping: 24, token: 25, epoch: 26, generation: 27, heads: 28, seed: 29,
-  cycle: 30, childForceFrame: 31, childForceGain: 32, childForceFrames: 33, childVelocity: 34, loopExitPending: 35, childDeadline: 36, filterLeft: 37, filterRight: 38, filterAlpha: 39, filterHz: 40, componentGains: 41 });
+  cycle: 30, childForceFrame: 31, childForceGain: 32, childForceFrames: 33, childVelocity: 34, loopExitPending: 35, childDeadline: 36, filterLeft: 37, filterRight: 38, filterAlpha: 39, filterHz: 40, componentGains: 41, seekLeft: 45, seekRight: 46 });
 const finite = (value, low, high) => Number.isFinite(value) && value >= low && value <= high;
 const integer = (value, low, high = Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(value) && value >= low && value <= high;
 
@@ -148,10 +148,18 @@ export class OwnedSampleSource {
       }
       const loop = cursor && attack.positionSeam ? attack.positionSeam : s[at + S.looping] && position >= attack.loop.first && position < attack.loop.end ? attack.loop : null;
       if (cursor && cursor.gain === 0 || s[at + S.attackGain] === 0) this.readLeft = this.readRight = 0;
-      else this.readLoop(attack, position, derivative, at, loop, s[at + S.turns] > 0);
-      if (cursor?.seekMix01 < 1 && cursor.gain > 0 && s[at + S.attackGain] > 0) {
-        const currentLeft = this.readLeft, currentRight = this.readRight; this.read(attack, cursor.previousDecodedPosition, 0, at);
-        this.readLeft = this.readLeft * (1 - cursor.seekMix01) + currentLeft * cursor.seekMix01; this.readRight = this.readRight * (1 - cursor.seekMix01) + currentRight * cursor.seekMix01;
+      else if (cursor?.seekMix01 === 0) {
+        // The destination weight is zero on this frame. Cache the old
+        // seam once, leaving room for a release child in the reader pool.
+        this.readLoop(attack, cursor.previousDecodedPosition, 0, at, loop, true);
+        s[at + S.seekLeft] = this.readLeft; s[at + S.seekRight] = this.readRight;
+      } else {
+        // The first pass of a position cursor may reverse inside a seam.
+        this.readLoop(attack, position, derivative, at, loop, !!cursor || s[at + S.turns] > 0);
+        if (cursor?.seekMix01 < 1) {
+          this.readLeft = s[at + S.seekLeft] * (1 - cursor.seekMix01) + this.readLeft * cursor.seekMix01;
+          this.readRight = s[at + S.seekRight] * (1 - cursor.seekMix01) + this.readRight * cursor.seekMix01;
+        }
       }
       const gain = s[at + S.attackGain] * attack.gain01 * (cursor ? cursor.gain : 1) * (attack.gainControl == null ? 1 : s[at + S.componentGains + attack.gainControl]); l = this.readLeft * gain; r = this.readRight * gain;
       if (s[at + S.attackGain] > 0) for (const component of entry.layers) {
@@ -226,7 +234,9 @@ export class OwnedSampleSource {
       if (get(S.filterHz) !== 0 && get(S.filterHz) < 80 || get(S.filterAlpha) !== 0 && Math.abs(get(S.filterAlpha) - (1 - Math.exp(-2 * Math.PI * get(S.filterHz) / this.rate))) > 1e-12) throw new Error('Owned sample filter coefficient differs from its cutoff.');
       if (!finite(get(S.filterLeft), -128, 128) || !finite(get(S.filterRight), -128, 128) || !finite(get(S.filterAlpha), 0, 1) || !finite(get(S.filterHz), 0, 20000)) throw new Error('Invalid owned sample filter state.');
       for (let index = 0; index < 4; index++) if (!finite(get(S.componentGains + index), 0, 1)) throw new Error('Invalid retained sample component gain.');
-      for (let field = S.componentGains + 4; field < SAMPLE_BODY_STATE_OFFSET; field++) if (get(field)) throw new Error('Reserved sample state is noncanonical.');
+      if (!finite(get(S.seekLeft), -256, 256) || !finite(get(S.seekRight), -256, 256) ||
+          !entry.attack.cursorProfile && (get(S.seekLeft) || get(S.seekRight))) throw new Error('Invalid held sample seek edge.');
+      for (let field = S.seekRight + 1; field < SAMPLE_BODY_STATE_OFFSET; field++) if (get(field)) throw new Error('Reserved sample state is noncanonical.');
     }
     for (let slot = 0; slot < this.voices; slot++) {
       if (this.body) { const at = slot * OWNED_SAMPLE_STATE_WIDTH; this.body.validate(slot, read, { released: !!read(at + S.released), releaseFrame: read(at + S.releaseFrame) }); if (read(at + SAMPLE_BODY_STATE_OFFSET) && !read(at + S.active)) throw new Error('An active graft body has no logical source owner.'); }

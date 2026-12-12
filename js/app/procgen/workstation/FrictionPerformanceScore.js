@@ -1,3 +1,4 @@
+import { createReturnJunction } from './ScoreRouteJunction.js';
 import { hashData } from '../../../core/CanonicalData.js';
 import { createEmbeddedScenePatch } from './EmbeddedScenePatch.js';
 import { validateSceneTerrainLayout } from '../SceneTerrainLayout.js';
@@ -34,4 +35,23 @@ export async function createFrictionPerformanceScore({ sourceHash, descriptor, b
     expectedLandmarks: [{ id: 'drag-route', observationKind: 'MotionCommitted', sourceObjectId: 'bow-orchard-travel-0', consequence: 'Only committed route motion supplies the held friction force port. Stopped motion adds no work.', help: brush ? 'Enable local audio and Play. Compare the grain and plate. PRESS, DRAG, CONTACT and BODY apply to new brushes. Held actors accept pressure expression.' : 'Enable local audio and Play explicitly. The initial cohort is finite. Compare the two materials, then use existing sound controls and a fresh finite release for an onset PRESS comparison.' }, { id: 'reverse-stop', observationKind: 'MotionCommitted', sourceObjectId: 'terrain.bow-orchard', consequence: 'A real collision at the far stop reverses signed motion without a second source onset.', help: 'Observe the actor and its signed motion receipt. A visual reversal alone is not audio evidence; device and listening qualification remain pending.' }],
     requirements: { required: dependencies, optional: [], substitutableWithNamedApproximation: [] }, credits: [{ name: 'LemmingsJS-MIDI', role: 'Original finite route, sealed friction models and score', source: null }], cost: { lanes: 2, maximumVoices: 4, sharedBodies: 0, estimateClass: 'authored-upper-bound-not-measured-realtime-capacity' }, mechanisms: ['travel', 'terrain'], density: 'sparse', lessonLevel: 0 });
   return { scene, recipe, recipeHash, dependencies };
+}
+
+export async function createPalimpsestWalk({ sourceHash, descriptor }) {
+  const base = await createFrictionPerformanceScore({ sourceHash, descriptor });
+  const junction = createReturnJunction({ id: 'palimpsest-turn', firstX: 192, floorY: 72, branches: 3 });
+  const recipe = validatePerformanceSceneRecipe({ ...base.recipe, id: 'score.palimpsest-walk', initialJunctions: [junction] });
+  const recipeHash = await hashData(recipe);
+  const scene = validatePerformanceScene({ ...base.scene, id: 'palimpsest-walk', title: 'Palimpsest Walk',
+    description: 'A walker reads a signed path on the first lane. The second lane keeps a fixed route for comparison. Start with the friction bodies or apply a saved builder phrase through Seed Lab. The original work contacts remain inside the recording. The current walk controls its direction and speed.',
+    worldRecipeRef: { id: recipe.id, revision: 1, hash: recipeHash },
+    expectedLandmarks: [
+      { id: 'signed-route', observationKind: 'MotionCommitted', sourceObjectId: 'bow-orchard-travel-0',
+        consequence: 'One held voice moves through the recorded material. A turn reverses travel without another strike.',
+        help: 'Capture a builder phrase in a physical take and keep a frozen seed. In Seed Lab select Observed travel audio → modal body and bow-orchard-travel-0. Audition and save it, apply it to the first lane, then release a fresh actor.' },
+      { id: 'return-wall', observationKind: 'MotionCommitted', sourceObjectId: junction.id,
+        consequence: 'Short, middle and long select different turn positions. Only a committed return wall changes the route.',
+        help: 'Before the walker reaches the wall, request a branch in Junctions. Wait for its applied receipt. Compare the reversal with the untouched second lane.' }
+    ] });
+  return { scene, recipe, recipeHash, dependencies: base.dependencies };
 }
