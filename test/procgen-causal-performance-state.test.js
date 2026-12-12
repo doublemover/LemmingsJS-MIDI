@@ -16,6 +16,13 @@ describe('captured causal lane performance inputs', () => {
     expect(await prepareCausalLaneInputs(source, { ...options, yieldTask: async () => {} })).to.equal(true);
     const saved = captureCausalPerformanceState(source);
     expect(saved.lanes[1023].id).to.equal('lane-1023');
+    expect(captureCausalPerformanceState(source)).to.equal(saved);
+    const mutableLocks=[];
+    expect(captureCausalPerformanceState(source,mutableLocks)).not.to.equal(saved);
+    mutableLocks.push({invalid:true});
+    expect(()=>captureCausalPerformanceState(source,mutableLocks)).to.throw();
+    expect(captureCausalPerformanceState(source)).to.equal(saved);
+    expect(captureCausalPerformanceState([...source])).not.to.equal(saved);
   });
   it('only shares deeply sealed authoring inputs at the same numeric source position', () => {
     const source = sealMidiProjectSnapshot(lanes()), first = captureCausalPerformanceState(source);

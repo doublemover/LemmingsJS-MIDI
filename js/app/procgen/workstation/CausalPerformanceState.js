@@ -1,7 +1,7 @@
 import { isSealedMidiProjectNode } from '../../../midi/project/MidiProjectSnapshot.js';
 import { validateMaterialPalette } from '../../../midi/content/MaterialPalette.js';
 import { validateTimeTransform } from '../../../midi/content/TimeTransform.js';
-import { validateActorTimbreLocks, actorTimbreControls } from '../../../midi/content/InstrumentActorLocks.js';
+import { EMPTY_ACTOR_TIMBRE_LOCKS, validateActorTimbreLocks, actorTimbreControls } from '../../../midi/content/InstrumentActorLocks.js';
 import { validateScoreContextPolicy } from '../../../midi/content/ScoreContext.js';
 import { validateOrganRotaryPolicy, validateOrganRotaryControls } from '../../../midi/content/OrganRotaryIntent.js';
 import { validatePianoPerformancePolicy, validatePianoPartControls } from '../../../midi/content/PianoPerformanceIntent.js';
@@ -15,6 +15,7 @@ export const causalLanePhysicalControlKinds = entry => [...new Set([...(getSuppo
   ...(entry?.organ?.profiles !== 'organ' && entry?.organ?.rotarySource === 'cohort-circulation' ? ['MotionCommitted'] : []), ...(entry?.deviceParameters || []).flatMap(mapping => ['positionYWorldPixels', 'displacementPixels'].includes(mapping.source) ? ['MotionCommitted'] : mapping.source === 'changedSolidCells' ? ['TerrainWorkCommitted'] : [])])];
 
 const plain = value => value && Object.getPrototypeOf(value) === Object.prototype;
+const sealedPerformance = new WeakMap();
 const validatedPerformance = new WeakSet(), validatedLanes = new WeakSet(), sealedInputs = new WeakMap();
 const fail = () => { throw new TypeError('Invalid causal lane performance state.'); };
 const keys = (value, allowed) => plain(value) && Object.keys(value).every(key => allowed.includes(key));
@@ -47,8 +48,12 @@ const captureLane = (entry, sourceIndex) => {
   if (reusable) sealedInputs.set(entry, result);
   return result;
 };
-export async function prepareCausalLaneInputs(lanes, { signal, current, yieldTask, now = () => performance.now(), onSlice } = {}) {
+export async function prepareCausalLaneInputs(lanes, { signal, current, actorTimbreLocks = EMPTY_ACTOR_TIMBRE_LOCKS, yieldTask, now = () => performance.now(), onSlice } = {}) {
   if (!Array.isArray(lanes) || lanes.length > 1024) fail();
+  signal?.throwIfAborted();
+  if (!current()) return false;
+  const previous = sealedPerformance.get(lanes);
+  if (previous && previous.locks === actorTimbreLocks) return true;
   let started = now();
   for (let index = 0; index < lanes.length; index++) {
     if (signal?.aborted || !current()) return false;
@@ -59,12 +64,18 @@ export async function prepareCausalLaneInputs(lanes, { signal, current, yieldTas
     }
   }
   signal?.throwIfAborted();
+  if (isSealedMidiProjectNode(lanes) && current()) captureCausalPerformanceState(lanes, actorTimbreLocks);
   onSlice?.({ durationMs: now() - started, phase: 'lane-validation' });
   return current();
 }
-export function captureCausalPerformanceState(lanes, actorTimbreLocks) {
+export function captureCausalPerformanceState(lanes, actorTimbreLocks = EMPTY_ACTOR_TIMBRE_LOCKS) {
   if (!Array.isArray(lanes) || lanes.length > 1024) fail();
-  return validateCausalPerformanceState({ version: 1, actorTimbreLocks, lanes: lanes.map(captureLane) });
+  const previous = sealedPerformance.get(lanes);
+  if (previous && previous.locks === actorTimbreLocks) return previous.value;
+  const value = validateCausalPerformanceState({ version: 1, actorTimbreLocks, lanes: lanes.map(captureLane) });
+  if (isSealedMidiProjectNode(lanes) && (actorTimbreLocks === EMPTY_ACTOR_TIMBRE_LOCKS || isSealedMidiProjectNode(actorTimbreLocks)))
+    sealedPerformance.set(lanes, { locks: actorTimbreLocks, value });
+  return value;
 }
 export function diffCausalLanePerformance(before, after, ids) {
   const capture = (lanes, id) => {

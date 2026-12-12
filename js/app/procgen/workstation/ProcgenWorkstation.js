@@ -1872,6 +1872,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
       if (project.procgen.lanes.length >= 128 && journal) {
         const plan = project;
         const prepared = await prepareCausalLaneInputs(plan.procgen.lanes, {
+          actorTimbreLocks: plan.procgen.actorTimbreLocks || EMPTY_ACTOR_TIMBRE_LOCKS,
           signal: controller.signal, current: () => !disposed && !worldBusy && project === plan && runtime()?.world === world,
           yieldTask: yieldRecoveryTask, onSlice: slice => { recoverySnapshotStats.maximumSliceMs = Math.max(recoverySnapshotStats.maximumSliceMs, slice.durationMs); }
         });

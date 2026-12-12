@@ -414,7 +414,9 @@ const createProcgenPatternEngine = ({ getProject, emit, emitCC, getSinkKey = () 
     check(); const source = { ...state }, automationState = await automation.exportStateCooperative(collectContinuationEntries, settings);
     const pendingAdmissions = await collectContinuationEntries((function*() { for (const entry of deferred.values()) yield { receipt: entry.receipt, cancelling: !!entry.cancelling, cancellationUnconfirmed: !!entry.cancellationUnconfirmed }; })(), settings);
     check();
-    const lanes = Object.create(null), remaining = Object.create(null), ids = Object.keys(source.lanes);
+    // Keep the plain record throughout. Unsafe keys are rejected before
+    // insertion, so a second spread of every dense cursor is unnecessary.
+    const lanes = {}, remaining = Object.create(null), ids = Object.keys(source.lanes);
     let started = performance.now();
     for (let i = 0; i < ids.length; i++) {
       const id = ids[i], item = source.lanes[id], cached = copyLaneCut(item);
@@ -427,7 +429,9 @@ const createProcgenPatternEngine = ({ getProject, emit, emitCC, getSinkKey = () 
     }
     options.onSlice?.({ phase: 'pattern-lanes', durationMs: performance.now() - started });
     const snapshot = await copyContinuationCooperative({ ...source, lanes: remaining, automation: automationState, admissionCursor: { ...admissions.counters(), eventSerial }, pendingAdmissions }, settings);
-    check(); return Object.freeze({ ...snapshot, lanes: Object.freeze({ ...lanes, ...snapshot.lanes }) });
+    check();
+    for (const [id, item] of Object.entries(snapshot.lanes)) lanes[id] = item;
+    return Object.freeze({ ...snapshot, lanes: Object.freeze(lanes) });
   };
   const restore = value => {
     reset();
