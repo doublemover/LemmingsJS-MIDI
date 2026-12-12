@@ -55,15 +55,18 @@ test('immutable recipe, late Save after New and paused physical take reopen @bou
   const outcome = await page.evaluate(async recorded => {
     const studio = window.__PROCGEN_STUDIO__, oldWorld = window.__PROCGEN_LANES__.world;
     let pending = true; window.savedReleaseDocument.then(() => { pending = false; });
-    let replacement, before;
+    let replacement, before, focus;
     try {
       if (!await studio.handlers.new()) throw new Error('New failed');
       studio.transport.pause(); window.__PROCGEN_LANES__.pause();
       replacement = window.__PROCGEN_LANES__.world; before = studio.getDocumentState();
+      focus = document.getElementById('procgenPanic'); focus.focus();
       if (!pending || replacement === oldWorld) throw new Error('Save did not overlap the document change');
     } finally { window.releaseWrite(); }
     const committed = await window.savedReleaseDocument, current = studio.getDocumentState();
-    const retired = { committed, newWorld: window.__PROCGEN_LANES__.world === replacement, playing: studio.transport.getState().playing,
+    const save = studio.getNoticeState().entries.map(entry => entry.receipt).find(receipt => receipt?.kind === 'save' && receipt.accepted);
+    const retired = { committed, retainedFocus: document.activeElement === focus, dirty: current.dirty,
+      save, newWorld: window.__PROCGEN_LANES__.world === replacement, playing: studio.transport.getState().playing,
       unchanged: JSON.stringify(current) === JSON.stringify(before), currentId: current.id, replacementSeed: replacement.seed };
     const { createProcgenSessionStorage } = await import(new URL('./js/app/procgen/workstation/ProcgenSessionStorage.js', location.href));
     const storage = createProcgenSessionStorage();
@@ -79,7 +82,9 @@ test('immutable recipe, late Save after New and paused physical take reopen @bou
         worldSeed: window.__PROCGEN_LANES__.world.seed, playing: studio.transport.getState().playing, output: studio.getPlaybackState().enabled };
     } finally { storage.close(); }
   }, recorded);
-  expect(outcome.retired).toMatchObject({ committed: true, newWorld: true, playing: false, unchanged: true, currentId: null });
+  expect(outcome.retired.save.accepted).toMatchObject({ documentId: outcome.stored.id, storedRevision: outcome.stored.revision,
+    editRevision: outcome.retired.save.captured.editRevision, tick: outcome.retired.save.captured.tick });
+  expect(outcome.retired).toMatchObject({ committed: true, retainedFocus: true, newWorld: true, playing: false, unchanged: true, currentId: null });
   expect(outcome).toMatchObject({ stored: { revision: 1, seed: 999 }, worldSeed: 999, playing: false, output: false,
     reopened: { takeId: recorded.takeId, status: 'complete', durableSequence: recorded.sequence, paused: true } });
   await info.attach('release-document-journey', { body: JSON.stringify({ clean, populated, recorded, ...outcome }), contentType: 'application/json' });

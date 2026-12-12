@@ -988,7 +988,22 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
           const branch = take.workbench, branchControls = node('fieldset', null, 'studio-causal-branch'); branchControls.append(node('legend', 'Take comparison and branch'));
           if (!branch?.active) {
             const page = take.commandPage, drawer = node('fieldset', null, 'studio-command-history');
+            const documentStatus = getDocumentStatus(), saveMarkers = noticeView.snapshot().entries
+              .map(entry => entry.receipt).filter(receipt => receipt?.kind === 'save' && receipt.accepted?.storedRevision != null && receipt.captured).slice(-6);
             drawer.append(node('legend', 'Recorded changes'), button(page ? 'First history page' : 'Browse recorded changes', () => handlers.browseCommands?.()));
+            if (saveMarkers.length) {
+              const saves = node('details', null, 'studio-history-save-markers');
+              saves.append(node('summary', 'Recent project saves'));
+              for (const receipt of saveMarkers) {
+                const accepted = receipt.accepted, captured = receipt.captured;
+                const current = accepted.documentIdentity === String(getDocumentIdentity()) && accepted.documentId === documentStatus?.id;
+                const label = !current ? 'Earlier document' : documentStatus.revision === accepted.storedRevision &&
+                  documentStatus.editRevision === captured.editRevision ? 'Current saved revision' : 'Earlier revision';
+                saves.append(node('p', label + ' · ' + accepted.documentId + ' · stored revision ' + accepted.storedRevision +
+                  ' · captured edit ' + captured.editRevision + ' · tick ' + (captured.tick ?? 'unknown')));
+              }
+              drawer.append(saves);
+            }
             if (page) {
               const parent = page.parent;
               drawer.append(node('p', page.takeName + ' · ' + page.takeId + ' · revision ' + page.revision + ' · ' + page.state +
