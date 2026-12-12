@@ -10,6 +10,7 @@ import { createGlassOrbitMetamorphicScores } from './GlassOrbitMetamorphicScore.
 import { createGlassOrbitTrellisScores } from './GlassOrbitTrellisScore.js';
 import { createWorkshopInteractionScores } from './WorkshopInteractionScore.js';
 import { createRescueResonantScores } from './RescueResonantScore.js';
+import { createWorkshopFoleyScores } from './WorkshopFoleyScore.js';
 import { createWorkshopToolScores } from './WorkshopToolScore.js';
 import { createQuarryJourneyScores } from './QuarryJourneyScore.js';
 import { createGlassOrbitOrchestrations } from './GlassOrbitOrchestration.js';
@@ -211,6 +212,7 @@ export async function createInstalledPerformanceSceneCatalog({ getCatalog = getN
     const texture = catalog.descriptors.find(value => value.engineId === 'worklet-texture');
     if (descriptor.maximumVoices >= 4) await registerAuthoredScores(await createDiggingOcarinaScores({ sourceHash, descriptor, signal }));
     if (texture?.capabilities.feedforwardTextureBody && texture.capabilities.canonicalTextureTravel && texture.maximumVoices >= 8 && wind?.capabilities.sealedFeedbackBody && wind.maximumVoices >= 2) await registerAuthoredScores([await createInstrumentNurseryScore({ sourceHash, textureDescriptor: texture, windDescriptor: wind, signal })]);
+    if (modalWorkshopScores.length && modal.maximumVoices >= 12) await registerAuthoredScores(await createWorkshopFoleyScores({ sourceHash, descriptor: modal, scores: modalWorkshopScores, signal }));
     if (modalWorkshopScores.length) { await registerAuthoredScores(await createWorkshopCourierScores({ sourceHash, scores: modalWorkshopScores, signal })); await registerAuthoredScores(await createWorkshopSharedBodyScores({ sourceHash, scores: modalWorkshopScores, signal })); }
     const choir = catalog.descriptors.find(value => value.engineId === 'worklet-choir'), spectrum = catalog.descriptors.find(value => value.engineId === 'worklet-spectrum');
     if (modal?.maximumVoices >= 16 && spectrum?.maximumVoices >= 4) await registerAuthoredScores(await createWorkshopInteractionScores({ sourceHash, modalDescriptor: modal, spectrumDescriptor: spectrum, signal }));
