@@ -203,7 +203,7 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
     performAction: (...args) => handlers.recoverOperational?.(...args), cancelOperation: id => handlers.cancelOperation?.(id), onStatus: text => { setStatus(text); } });
   topbar.append(operationalView.element);
   const audioSettings = createAudioRuntimeSettingsView({ document, readSnapshot: () => handlers.audioRuntimeState?.() || null,
-    configure: value => handlers.configureAudioRuntime?.(value), chooseOutput: () => handlers.chooseAudioOutput?.(),
+    configureWorkload: profile => handlers.configureAudioWorkload?.(profile), configure: value => handlers.configureAudioRuntime?.(value), chooseOutput: () => handlers.chooseAudioOutput?.(),
     useDefault: () => handlers.configureAudioRuntime?.({ sinkPreference: '' }), resetLatency: () => handlers.resetAudioLatency?.() || false });
   topbar.append(audioSettings.element);
   let includeLiveMaster = false, updatingTake = false, historySelection = null, takeExport = null;

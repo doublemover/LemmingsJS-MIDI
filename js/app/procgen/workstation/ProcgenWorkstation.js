@@ -2596,6 +2596,14 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
         tickDurationMs: world?.timer?.TIME_PER_FRAME_MS, speed: world?.timer?.speedFactor, paused: !transport.getState().playing,
         physical, masterLookaheadMs: snapshot.masterLookaheadMs }) });
     },
+    configureAudioWorkload: profile => {
+      const audio = legacy.local.audio;
+      if (!audio?.configureWorkloadProfile || disposed || worldBusy || transport.getState().playing || causalTake || causalTakeStart || causalTakeStop ||
+          soundTransactions.diagnostics().active || masterCapture?.state().capture?.state === 'recording')
+        return { status: 'rejected', reason: 'pause-performance' };
+      const receipt = audio.configureWorkloadProfile(profile);
+      view?.refreshOperational?.(); return receipt;
+    },
     configureAudioRuntime: safe(/** @param {import('../../midi-ui/AudioRuntimeContracts.js').AudioRuntimeConfigInput} input */ async input => {
       const audio = legacy.local.audio;
       if (!audio?.configureAudioRuntime || !audio.getAudioRuntimeConfig) return false;

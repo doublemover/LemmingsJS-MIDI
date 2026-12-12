@@ -171,6 +171,35 @@ describe('renderer owners and explicit cue source costs', () => {
     await Promise.all(backends.map(backend => backend.dispose().completion));
     expect(preview.getState().instrumentBackends).to.equal(0); await preview.dispose();
   });
+  it('redistributes only idle weighted capacity while preserving logical voices, tails and scheduled reservations', async () => {
+    const preview = new BrowserNotePreview({ createAudioContext: () => new FakeContext(), maxVoices: 32, cueVoices: 4, cueCostUnits: 32 });
+    try {
+      await preview.enable(); await preview.prepareCueRoute({ mode: 'rehearsal' });
+      const cue = preview.createSession('graft-cue', { workloadClass: 'cue' });
+      await cue.enable();
+      const owner = cue.getState().ownerId, request = { start: 1, releaseAt: 2, end: 3, cost: 48 };
+      const admit = (target, cost) => preview._inspectVoiceInterval(target, { ...request, cost }).accepted;
+      expect(admit(owner, 48)).to.equal(false);
+      expect(preview.configureWorkloadProfile('cue')).to.include({ status: 'applied', revision: 1, liveCostUnits: 16, cueCostUnits: 48 });
+      expect(admit(owner, 48)).to.equal(true); expect(admit(null, 17)).to.equal(false);
+      const tail = { owner, workloadClass: 'cue', start: 0, releaseAt: 0, end: 1, renderCost: 48 };
+      preview._voices.add(tail);
+      expect(preview.configureWorkloadProfile('live')).to.include({ status: 'rejected', effective: 'cue', revision: 1 });
+      preview._voices.delete(tail);
+      expect(preview.configureWorkloadProfile('live')).to.include({ status: 'applied', liveCostUnits: 48, cueCostUnits: 16 });
+      expect(admit(null, 48)).to.equal(true); expect(admit(owner, 17)).to.equal(false);
+      for (let i = 0; i < 32; i++) preview._voices.add({ owner: null, workloadClass: 'live', start: 1, releaseAt: 2, end: 3, renderCost: 1 });
+      expect(admit(null, 1)).to.equal(false);
+      expect(preview.getState().workload).to.include({ liveVoices: 32, cueVoices: 4, aggregateCostUnits: 64, liveSourceReservations: 64, cueSourceReservations: 64 });
+      preview._voices.clear();
+      expect(preview.configureWorkloadProfile('live')).to.include({ status: 'unchanged', revision: 2 });
+      expect(preview.configureWorkloadProfile('invalid')).to.include({ status: 'rejected', revision: 2 });
+    } finally { preview._voices.clear(); await preview.dispose(); }
+    expect(preview.configureWorkloadProfile('cue').status).to.equal('rejected');
+    const custom = new BrowserNotePreview({ maxVoices: 1 });
+    expect(custom.configureWorkloadProfile('live')).to.include({ status: 'rejected', liveCostUnits: 1, cueCostUnits: 0 });
+    await custom.dispose();
+  });
   it('admits one 16-unit cue cloud while enforcing four logical cue gates', async () => {
     const preview = new BrowserNotePreview({ createAudioContext: () => new FakeContext(), maxVoices: 32, cueVoices: 4, cueCostUnits: 16 });
     await preview.enable(); await preview.prepareCueRoute({ mode: 'rehearsal' }); preview.createSession('cloud-cue', { workloadClass: 'cue' });

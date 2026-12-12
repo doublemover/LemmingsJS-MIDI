@@ -16,7 +16,7 @@ const outcomeText = result => {
 };
 
 /** Compact controls for the main AudioContext, separate from the private cue route. */
-export function createAudioRuntimeSettingsView({ document, readSnapshot, configure, chooseOutput, useDefault, resetLatency }) {
+export function createAudioRuntimeSettingsView({ document, readSnapshot, configure, configureWorkload = null, chooseOutput, useDefault, resetLatency }) {
   let disposed = false, busy = false, dirty = false, configKey = null;
   const node = (tag, text) => { const element = document.createElement(tag); if (text != null) element.textContent = text; return element; };
   const write = (element, value) => { if (element.textContent !== value) element.textContent = value; };
@@ -30,13 +30,20 @@ export function createAudioRuntimeSettingsView({ document, readSnapshot, configu
   for (const [value, label] of [['', 'Device-compatible sample rate'], ['44100', 'Prefer 44.1 kHz'], ['48000', 'Prefer 48 kHz'], ['96000', 'Prefer 96 kHz']]) { const option = node('option', label); option.value = value; rate.append(option); }
   const label = (name, control) => { const value = node('label', name + ' '); value.append(control); return value; };
   const apply = node('button', 'Apply audio settings'), choose = node('button', 'Choose main output'), defaults = node('button', 'Use default output'), reset = node('button', 'Reset latency interval');
-  const controls = [profile, rate, apply, choose, defaults, reset]; for (const control of [apply, choose, defaults, reset]) control.type = 'button';
+  const split = node('select'), splitLabel = label('DSP budget', split);
+  split.setAttribute('aria-label', 'Live and cue DSP budget');
+  for (const [id, name] of [['balanced', '32 live / 32 cue · balanced'], ['cue', '16 live / 48 cue · audition a graft'], ['live', '48 live / 16 cue · perform a graft']]) {
+    const option = node('option', name); option.value = id; split.append(option);
+  }
+  const controls = [profile, rate, apply, choose, defaults, reset, split]; for (const control of [apply, choose, defaults, reset]) control.type = 'button';
   const markDirty = () => { dirty = true; }; profile.addEventListener('change', markDirty); rate.addEventListener('change', markDirty);
   const render = () => {
     if (disposed) return;
     const snapshot = readSnapshot(); element.hidden = !snapshot; if (!snapshot) return;
     const observation = snapshot.observation, config = observation?.config, nextKey = JSON.stringify(config);
     if (config && !dirty && nextKey !== configKey) { profile.value = config.latencyProfile; rate.value = config.preferredSampleRate === null ? '' : String(config.preferredSampleRate); configKey = nextKey; }
+    splitLabel.hidden = !configureWorkload || !['balanced', 'live', 'cue'].includes(snapshot.workloadProfile);
+    if (!splitLabel.hidden && split.value !== snapshot.workloadProfile) split.value = snapshot.workloadProfile;
     const pending = busy || snapshot.transition.pending;
     for (const control of controls) control.disabled = pending;
     choose.disabled ||= !snapshot.chooserAvailable || observation?.outputSelection.setSinkIdAvailable !== true;
@@ -70,10 +77,19 @@ export function createAudioRuntimeSettingsView({ document, readSnapshot, configu
     } catch { if (!disposed) status.textContent = 'Audio settings could not be applied. Review the current output.'; }
     finally { busy = false; if (!disposed) render(); }
   };
+  split.addEventListener('change', () => {
+    if (busy || disposed || !configureWorkload) return;
+    const receipt = configureWorkload(split.value);
+    status.textContent = receipt?.status === 'applied' || receipt?.status === 'unchanged'
+      ? 'DSP capacity · ' + receipt.liveCostUnits + ' live / ' + receipt.cueCostUnits + ' cue. Existing patches and quality are unchanged.'
+      : receipt?.reason === 'pause-performance' ? 'Pause playback and finish recording or patch changes before switching DSP budgets.'
+        : 'Wait for scheduled notes, tails and cue playback to finish before switching DSP budgets.';
+    render();
+  });
   apply.addEventListener('click', () => { void run(() => configure({ latencyProfile: profile.value, preferredSampleRate: rate.value ? Number(rate.value) : null })); });
   choose.addEventListener('click', () => { void run(chooseOutput); }); defaults.addEventListener('click', () => { void run(useDefault); });
   reset.addEventListener('click', () => { if (!disposed && !busy) { status.textContent = resetLatency() ? 'Latency interval reset. Cumulative underruns are kept; new interval statistics may take a second.' : 'Latency interval reset is unavailable.'; render(); } });
-  form.append(label('Profile', profile), label('Rate preference', rate), apply, choose, defaults, reset, readout, detail, breakdown,
+  form.append(label('Profile', profile), label('Rate preference', rate), apply, splitLabel, choose, defaults, reset, readout, detail, breakdown,
     node('p', 'If playback drops out, try Robust and enable audio again. For persistent lag, compare a wired output. Profile hints may be ignored; these separate values do not establish an acoustic total.'), status); element.append(summary, form); render();
   return Object.freeze({ element, render, dispose() { disposed = true; element.remove(); } });
 }

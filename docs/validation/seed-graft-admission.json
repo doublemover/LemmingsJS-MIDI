@@ -1,0 +1,37 @@
+{
+  "schema": "graft-profile-admission/v1",
+  "scope": "Chromium desktop at 48 kHz. Same fitted candidate against two explicit quota splits. Control audition only. Hardware, physical playback and listening not measured.",
+  "fixtureSha256": "5a0de1887117bde99a7f5e8b6c05dc8fbadb1bfe31cab94a4ef45e771df3f1b6",
+  "body": {
+    "port": "linear-modal-audio-input",
+    "contentHash": "114652e8d48e3be44974d6d5f55c617e99f4a83812441a2030049a5d6b1ca1e2",
+    "revision": "coarse-local-stereo-decay-fit-v1",
+    "modeCount": 4,
+    "name": "Selected fitted modal body"
+  },
+  "costUnits": 40,
+  "balanced": {
+    "live": 32,
+    "cue": 32,
+    "plan": "e399c714eac4fe849d495ddf5061b055086043ff0b3ddfaafacf60b5ccf4c03e",
+    "asset": "a059c3041365f3096305e13a82e3bbcfa257a2a101364dc374b7c36d3d78b510",
+    "patch": "seed.graft.3764882a3e089fa881b9dc1d@1",
+    "content": "a208b45482ed6a184c031bf251ef1bf95fe0137acbfaaec7af65fc9a9038c4f5",
+    "compiled": true,
+    "auditioned": false,
+    "durable": false,
+    "error": "Audition command was rejected: reserved-interval-capacity"
+  },
+  "cue": {
+    "live": 16,
+    "cue": 48,
+    "plan": "e399c714eac4fe849d495ddf5061b055086043ff0b3ddfaafacf60b5ccf4c03e",
+    "asset": "a059c3041365f3096305e13a82e3bbcfa257a2a101364dc374b7c36d3d78b510",
+    "patch": "seed.graft.3764882a3e089fa881b9dc1d@1",
+    "content": "a208b45482ed6a184c031bf251ef1bf95fe0137acbfaaec7af65fc9a9038c4f5",
+    "compiled": true,
+    "auditioned": true,
+    "durable": false,
+    "error": null
+  }
+}

@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { buildBrowserRuntime } from '../scripts/BrowserRuntimeBuild.js';
+import { revealWorkstationControl } from './helpers/workstationChrome.js';
 import { inspectLane } from './helpers/workstationDock.js';
 
 test.use({ permissions: [] });
@@ -198,6 +199,27 @@ test('a captured phrase durably branches a fitted body, preserves a shared froze
   expect(refusedGraft.instrument.compiledPatchReady).toBe(true); expect(refusedGraft.instrument.audibleAuditionReady).toBe(false); expect(refusedGraft.instrument.durable).toBe(false);
   await expect(lab.getByRole('button', { name: 'Apply derived branch to selected lane', exact: true })).toBeDisabled();
   expect((await state(page)).analysis.candidate.assetHash).toBe(frozen.assetHash); expect(await boundary(page)).toEqual(before);
-  await testInfo.attach('native-seed-rebuild-receipt', { body: JSON.stringify({ frozen, original: original.instrument, plan, prepared: prepared.rebuild, applied, before, offline, refusedGraft }), contentType: 'application/json' });
+  const changeBudget = async profile => {
+    const summary = page.locator('.studio-audio-runtime > summary');
+    await revealWorkstationControl(page, summary);
+    if (!await summary.evaluate(element => element.parentElement.open)) await summary.click();
+    const select = page.getByLabel('Live and cue DSP budget', { exact: true });
+    await select.selectOption(profile);
+    await expect(select).toHaveValue(profile);
+    await expect.poll(() => page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.audioRuntimeState().workloadProfile)).toBe(profile);
+    await summary.click();
+    const menu = page.locator('.studio-command-menu[open]').filter({ has: summary });
+    if (await menu.count()) await menu.locator(':scope > summary').click();
+  };
+  await changeBudget('cue');
+  await lab.getByRole('button', { name: 'Audition derived branch', exact: true }).click();
+  await readyInstrument(page, 'audibleAuditionReady', true);
+  const admittedGraft = (await state(page)).rebuild;
+  expect(admittedGraft.summary.planHash).toBe(graftPlan.planHash);
+  expect(admittedGraft.instrument.durable).toBe(false);
+  await changeBudget('live');
+  expect(await boundary(page)).toEqual(before);
+  await changeBudget('balanced');
+  await testInfo.attach('native-seed-rebuild-receipt', { body: JSON.stringify({ frozen, original: original.instrument, plan, prepared: prepared.rebuild, applied, before, offline, refusedGraft, admittedGraft }), contentType: 'application/json' });
   await page.screenshot({ path: testInfo.outputPath('seed-rebuild-desktop.png') });
 });

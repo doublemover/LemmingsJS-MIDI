@@ -6,11 +6,11 @@ export function workloadVoiceCount(owner, voices = this._voices) {
 
 export function inspectVoiceInterval(owner, { start, end, releaseAt, cost = 1, overrides = null, patchVoices = null, patchLimit = null } = {}) {
   if (!this._intervalAdmission) return Object.freeze({ accepted: false, reason: 'interval-owner-unavailable' });
-  const workload = this._workloadClass(owner), limit = workload === 'cue' ? this._maxCueCostUnits : this._maxVoices;
+  const workload = this._workloadClass(owner), limit = workload === 'cue' ? this._maxCueCostUnits : (this._liveCostUnits ?? this._maxVoices);
   const sourceLimit = workload === 'cue' ? this._maxCueScheduledVoices : this._maxLiveScheduledVoices;
   if (this._workloadVoiceCount(owner) + cost > sourceLimit) return Object.freeze({ accepted: false, reason: 'workload-source-reservations' });
-  if (workload === 'cue') {
-    const logical = this._intervalAdmission.inspect({ voices: this._voices, first: start, last: Math.max(start, releaseAt), cost: 1, limit: this._maxCueVoices, mode: 'gate', semantic: true, workload, overrides });
+  if (workload === 'cue' || limit > this._maxVoices) {
+    const logical = this._intervalAdmission.inspect({ voices: this._voices, first: start, last: Math.max(start, releaseAt), cost: 1, limit: workload === 'cue' ? this._maxCueVoices : this._maxVoices, mode: 'gate', semantic: true, workload, overrides });
     if (!logical.accepted) return logical;
   }
   const gate = this._intervalAdmission.inspect({ voices: this._voices, first: start, last: Math.max(start, releaseAt), cost, limit, mode: 'gate', workload, overrides });
@@ -32,11 +32,11 @@ export function inspectVoiceExtensions(changes, { patchVoices = null, patchLimit
   }
   if (last === first) return Object.freeze({ accepted: true, reason: null });
   for (const workload of workloads) {
-    if (workload === 'cue') {
-      const logical = this._intervalAdmission.inspect({ voices: this._voices, first, last, cost: 0, limit: this._maxCueVoices, mode: 'gate', semantic: true, workload, overrides: changes });
+    if (workload === 'cue' || this._liveCostUnits > this._maxVoices) {
+      const logical = this._intervalAdmission.inspect({ voices: this._voices, first, last, cost: 0, limit: workload === 'cue' ? this._maxCueVoices : this._maxVoices, mode: 'gate', semantic: true, workload, overrides: changes });
       if (!logical.accepted) return logical;
     }
-    const gate = this._intervalAdmission.inspect({ voices: this._voices, first, last, cost: 0, limit: workload === 'cue' ? this._maxCueCostUnits : this._maxVoices,
+    const gate = this._intervalAdmission.inspect({ voices: this._voices, first, last, cost: 0, limit: workload === 'cue' ? this._maxCueCostUnits : (this._liveCostUnits ?? this._maxVoices),
       mode: 'gate', workload, overrides: changes });
     if (!gate.accepted) return gate;
   }

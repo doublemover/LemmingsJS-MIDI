@@ -108,6 +108,9 @@ class BrowserNotePreview {
     if (!Number.isSafeInteger(maxInstrumentBackends) || maxInstrumentBackends < 1 || maxInstrumentBackends > 65) throw new RangeError('Invalid instrument backend bound.');
     this._maxInstrumentBackends = maxInstrumentBackends; this._maxCueCostUnits = cueCostUnits;
     this._maxCueVoices = cueVoices;
+    this._liveCostUnits = this._maxVoices;
+    this._workloadProfile = this._maxVoices === 32 && cueCostUnits === 32 ? 'balanced' : 'fixed';
+    this._workloadRevision = 0;
     this._maxLiveScheduledVoices = Math.max(MAX_SCHEDULED_VOICES, this._maxVoices + MAX_RELEASE_TAILS);
     this._maxCueScheduledVoices = cueCostUnits * 2;
     this._maxScheduledVoices = this._maxLiveScheduledVoices + this._maxCueScheduledVoices;
@@ -622,7 +625,7 @@ class BrowserNotePreview {
       preparedPreview: this._lastPreparedPreview, preparedPreviews: this._preparedPreviews.size,
       instrumentBackends: this._instrumentBackends.size, maxInstrumentBackends: this._maxInstrumentBackends,
       maxVoices: this._maxVoices, maxScheduledVoices: this._maxScheduledVoices,
-      workload: { liveCostUnits: this._maxVoices, cueCostUnits: this._maxCueCostUnits, aggregateCostUnits: this._maxVoices + this._maxCueCostUnits, liveVoices: this._maxVoices, cueVoices: this._maxCueVoices, aggregateVoices: this._maxVoices + this._maxCueVoices,
+      workload: { profile: this._workloadProfile, revision: this._workloadRevision, liveCostUnits: this._liveCostUnits, cueCostUnits: this._maxCueCostUnits, aggregateCostUnits: this._liveCostUnits + this._maxCueCostUnits, liveVoices: this._maxVoices, cueVoices: this._maxCueVoices, aggregateVoices: this._maxVoices + this._maxCueVoices,
         liveSourceReservations: this._maxLiveScheduledVoices, cueSourceReservations: this._maxCueScheduledVoices,
         cueCanStealLive: false }, monitorRoute: this.getMonitorRouteState(),
       audition: this.getAuditionState(),
@@ -652,10 +655,30 @@ class BrowserNotePreview {
     if (match !== false && (!this._runtimeConfig.sinkPreference || match === true)) return true;
     this.stop(); this._setStatus('interrupted', 'Confirm an available main audio output before enabling browser audio.'); return false;
   }
+  // Only the original 32/32 allocation supports redistribution. Logical
+  // voice counts, scheduled-source pools and the aggregate limit stay fixed.
+  configureWorkloadProfile(profile) {
+    const receipt = (status, reason = null) => Object.freeze({ status, reason, requested: profile, effective: this._workloadProfile,
+      revision: this._workloadRevision, liveCostUnits: this._liveCostUnits, cueCostUnits: this._maxCueCostUnits });
+    if (this._disposed || this._workloadProfile === 'fixed' || !['balanced', 'live', 'cue'].includes(profile))
+      return receipt('rejected', 'unsupported-workload');
+    if (this._workloadProfile === profile) return receipt('unchanged');
+    const audition = this.getAuditionState();
+    if (this._voices.size || this._retiredVoices.size || this._retirementFaults.size || this._preparedPreviews.size ||
+        this._pendingEnables.size || this._runtimeTransition.state().pending || audition.acceptedSources || audition.unresolvedOwnership ||
+        [...this._sessions.values()].some(session => session.audioOperation || session.starting || session.stopping))
+      return receipt('rejected', 'wait-for-audio-retirement');
+    this._liveCostUnits = profile === 'live' ? 48 : profile === 'cue' ? 16 : 32;
+    this._maxCueCostUnits = MAX_RENDER_VOICES - this._liveCostUnits;
+    this._workloadProfile = profile; this._workloadRevision++;
+    const result = receipt('applied');
+    this._setStatus(this._status, this._message);
+    return result;
+  }
   configureAudioRuntime(config) { return this._runtimeTransition.request(config); }
   chooseAudioOutput() { return this._runtimeTransition.choose(); }
   getAudioRuntimeSettingsState() {
-    return Object.freeze({ observation: this.getAudioRuntimeObservation(), transition: this._runtimeTransition.state(),
+    return Object.freeze({ workloadProfile: this._workloadProfile, observation: this.getAudioRuntimeObservation(), transition: this._runtimeTransition.state(),
       chooserAvailable: typeof this._mediaDevices?.selectAudioOutput === 'function', masterLookaheadMs: this._context ? this._compressor ? MIX_LOOKAHEAD_SECONDS * 1000 : 0 : null,
       outputWatch: this._runtimeOutputWatch?.state() || null });
   }
