@@ -108,7 +108,23 @@ test('a prepared real-time print realizes a frozen physical take in a silent pri
   expect(await page.evaluate(() => window.printAudioContexts.length)).toBe(before.contexts);
   await dialog.getByRole('button', { name: 'Start real-time print · stop live browser output', exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.__PROCGEN_STUDIO__.getCausalAudioRenderState().realtimePrint?.phase), { timeout: 60000 }).toMatch(/^(prepared|failed|canceled)$/);
-  const print = await page.evaluate(() => window.__PROCGEN_STUDIO__.getCausalAudioRenderState().realtimePrint);
+  const readPrint = () => page.evaluate(() => window.__PROCGEN_STUDIO__.getCausalAudioRenderState().realtimePrint);
+  let print = await readPrint(), attempts = 1;
+  // A discontinuous device clock invalidates the whole capture. Require the
+  // refused artifact to be partial and retired before starting a fresh print.
+  if (print.phase === 'failed' && print.error?.includes('noncontiguous-render-clock')) {
+    expect(print.unresolvedRetirement).toBe(0);
+    expect(print.prepared?.files[0].label).toContain('Partial');
+    expect(print.prepared?.frames).toBeLessThan(67200);
+    expect(await page.evaluate(() => window.printAudioContexts.at(-1).state)).toBe('closed');
+    await testInfo.attach('private-print-clock-discontinuity.json', { body: JSON.stringify(print), contentType: 'application/json' });
+    await dialog.getByRole('button', { name: 'Prepare real-time print · saved live instrument', exact: true }).click();
+    await expect.poll(async () => (await readPrint()).readyToPrint).toBe(true);
+    await dialog.getByRole('button', { name: 'Start real-time print · stop live browser output', exact: true }).click();
+    attempts++;
+    await expect.poll(async () => (await readPrint()).phase, { timeout: 60000 }).toMatch(/^(prepared|failed|canceled)$/);
+    print = await readPrint();
+  }
   expect(print.phase, print.error || 'Private print did not reach acknowledged completion').toBe('prepared');
   const downloadReady = page.waitForEvent('download'); await dialog.getByRole('button', { name: 'Download selected WAV', exact: true }).click();
   const download = await downloadReady, filename = testInfo.outputPath('private-real-time-print.wav'); await download.saveAs(filename);
@@ -119,7 +135,7 @@ test('a prepared real-time print realizes a frozen physical take in a silent pri
   expect(manifest.capture).toMatchObject({ tap: 'post-protection-private-capture-only-browser-graph', monitorOutput: 'capture-only', terminalAcknowledged: true, gaps: [], microphone: false, externalMidiAudio: false });
   expect(manifest.capture.endFrameExclusive - manifest.capture.sourceStartFrame).toBe(67200); expect(manifest.realization.peak).toBeGreaterThan(0); expect(manifest.pcmHash).toBe(createHash('sha256').update(pcm).digest('hex'));
   const after = await page.evaluate(() => ({ project: JSON.stringify(window.__PROCGEN_STUDIO__.getProject()), tick: window.__PROCGEN_LANES__.world.tickIndex, playing: window.__PROCGEN_STUDIO__.transport.getState().playing, contexts: window.printAudioContexts.length, closed: window.printAudioContexts.at(-1).state, midi: window.printMidiRequests, microphone: window.printMicrophoneRequests, faults: window.__PROCGEN_STUDIO__.getCausalAudioRenderState().realtimePrint.unresolvedRetirement }));
-  expect(after.project).toBe(before.project); expect(after.tick).toBe(before.tick); expect(after.playing).toBe(false); expect(after.contexts).toBe(before.contexts + 1); expect(after.closed).toBe('closed'); expect(after.midi).toBe(0); expect(after.microphone).toBe(0); expect(after.faults).toBe(0);
+  expect(after.project).toBe(before.project); expect(after.tick).toBe(before.tick); expect(after.playing).toBe(false); expect(after.contexts).toBe(before.contexts + attempts); expect(after.closed).toBe('closed'); expect(after.midi).toBe(0); expect(after.microphone).toBe(0); expect(after.faults).toBe(0);
   await testInfo.attach('private-real-time-print-receipt.json', { body: JSON.stringify(manifest), contentType: 'application/json' });
 });
 

@@ -40,7 +40,7 @@ const setup = async (page, kind) => {
       const originalProject = project;
       f.widget = createPhysicalAuthoringView({ document, getWorld: () => window.__PROCGEN_LANES__.world, getProject: () => project,
         previewTerrain: input => { calls.push({ kind: 'preview', input }); return { status: 'prepared', review: { fixture: true }, changedSpans: input.spans }; }, applyTerrain: input => { calls.push({ kind: 'terrain', input }); return input; } });
-      f.widget.open(); f.target = document.querySelector('dialog[aria-label="Physical terrain and fragment authoring"] canvas');
+      f.widget.open(); f.target = document.querySelector('dialog[aria-label="Physical terrain and fragment authoring"] canvas[aria-label^="Terrain cell selection"]');
       f.target.focus(); f.target.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }));
       f.value = () => null;
       f.changeSource = () => { project = { ...project, procgen: { ...project.procgen, revision: project.procgen.revision + 1 } }; f.widget.refresh(); project = originalProject; f.widget.refresh(); };
@@ -55,7 +55,7 @@ const setup = async (page, kind) => {
 };
 
 const start = async (page, kind, { captureFailure = false, pending = false } = {}) => {
-  const point = kind === 'curve' ? page.locator('.studio-curve-editor circle[data-point="1"]') : kind === 'dock' ? page.locator('#fixture-resize') : page.getByRole('dialog', { name: 'Physical terrain and fragment authoring' }).locator('canvas');
+  const point = kind === 'curve' ? page.locator('.studio-curve-editor circle[data-point="1"]') : kind === 'dock' ? page.locator('#fixture-resize') : page.getByRole('dialog', { name: 'Physical terrain and fragment authoring' }).locator('canvas[aria-label^="Terrain cell selection"]');
   await page.bringToFront(); await point.hover();
   const box = await point.boundingBox(), x = box.x + box.width / 2, y = box.y + box.height / 2;
   if (captureFailure) await page.evaluate(() => { window.controlsFixture.target.setPointerCapture = () => { throw new window.DOMException('Controlled capture rejection', 'NotFoundError'); }; });
@@ -121,7 +121,7 @@ for (const kind of ['terrain', 'curve', 'dock']) {
   }
   const concurrentContacts = async ({ page }, testInfo, { transferCapture = false } = {}) => {
     await setup(page, kind); await start(page, kind, { pending: !transferCapture });
-    const target = kind === 'curve' ? page.locator('.studio-curve-editor circle[data-point="1"]') : kind === 'dock' ? page.locator('#fixture-resize') : page.getByRole('dialog', { name: 'Physical terrain and fragment authoring' }).locator('canvas');
+    const target = kind === 'curve' ? page.locator('.studio-curve-editor circle[data-point="1"]') : kind === 'dock' ? page.locator('#fixture-resize') : page.getByRole('dialog', { name: 'Physical terrain and fragment authoring' }).locator('canvas[aria-label^="Terrain cell selection"]');
     const bounds = await target.boundingBox(), x = bounds.x + bounds.width / 2, y = bounds.y + bounds.height / 2, session = transferCapture ? null : await page.context().newCDPSession(page);
     try {
       if (session) {
@@ -168,7 +168,7 @@ test('production native terrain selection applies once and retains physical Undo
   await dialog.getByLabel('World X', { exact: true }).fill('100'); await dialog.getByLabel('World Y', { exact: true }).fill('4');
   await dialog.getByLabel('Width', { exact: true }).fill('8'); await dialog.getByLabel('Height', { exact: true }).fill('4');
   await dialog.getByRole('button', { name: 'Inspect region', exact: true }).click();
-  const canvas = dialog.locator('canvas'); await canvas.scrollIntoViewIfNeeded(); const box = await canvas.boundingBox(), x = box.x + box.width / 2, y = box.y + box.height / 2;
+  const canvas = dialog.locator('canvas[aria-label^="Terrain cell selection"]'); await canvas.scrollIntoViewIfNeeded(); const box = await canvas.boundingBox(), x = box.x + box.width / 2, y = box.y + box.height / 2;
   const before = await page.evaluate(() => ({ solid: window.__PROCGEN_LANES__.world.hasGroundAt(104, 6), tick: window.__PROCGEN_LANES__.world.tickIndex, revision: window.__PROCGEN_LANES__.world.physicalAuthoring.revision }));
   expect(before.solid).toBe(false);
   await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + 2, y + 2); await page.mouse.up();
@@ -248,7 +248,7 @@ test('a translated fragment uses a projected port anchor and refuses stale place
   const before = await state(); await action('Preview fragment');
   await expect(dialog).toContainText('origin 126, 4');
   await expect(field('Fragment dependencies and port declarations')).toContainText('demo/port/start');
-  const ghost = dialog.locator('canvas').last();
+  const ghost = dialog.locator('canvas[aria-label^="Projected fragment draft"]');
   await expect(ghost).toBeVisible();
   expect(await ghost.evaluate(canvas => canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data.some(value => value !== 0))).toBe(true);
   expect(await state()).toEqual(before);

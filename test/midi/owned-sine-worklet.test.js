@@ -5,7 +5,7 @@ import { expect } from 'chai';
 import { inspectVoiceInterval, workloadVoiceCount } from '../../js/app/midi-ui/AudioVoiceAdmission.js';
 import { createAudioIntervalAdmission } from '../../js/app/midi-ui/AudioIntervalAdmission.js';
 import { OwnedSineKernel, OwnedSineProcessor, WIDTH, PROTOCOL, RECEIPT_WIDTH, BEGIN, UPDATE, END, CANCEL, LEASE,
-  APPLIED, REJECTED, ENDED, DISPLAY_PROTOCOL, DISPLAY_WIDTH, DISPLAY_VOICES } from '../../js/app/midi-ui/worklet/OwnedSineProcessor.js';
+  APPLIED, REJECTED, ENDED, CANCELLED, DISPLAY_PROTOCOL, DISPLAY_WIDTH, DISPLAY_VOICES } from '../../js/app/midi-ui/worklet/OwnedSineProcessor.js';
 import { createWorkletInstrumentBackend } from '../../js/app/midi-ui/workletInstrumentBackend.js';
 import { createAudioCommandQueue } from '../../js/app/midi-ui/AudioCommandQueue.js';
 import { createAudioResourceLeases } from '../../js/app/midi-ui/AudioResourceLeases.js';
@@ -57,6 +57,18 @@ describe('Bounded audio command queue', () => {
 });
 
 describe('Owned sine worklet kernel', () => {
+  it('cancels a scheduled attack when its end arrives before the onset in either packet order', () => {
+    for (const split of [false, true]) for (const reversed of [false, true]) for (const endFrame of [511,512]) {
+      const kernel = new OwnedSineKernel(48000), rows = [row(BEGIN,512,1),row(END,endFrame,2)];
+      if (reversed) rows.reverse();
+      if (split) { accept(kernel, [rows[0]]); render(kernel, 128); accept(kernel,[rows[1]]); }
+      else accept(kernel, rows);
+      const pcm = render(kernel, 1024, split ? 128 : 0);
+      expect(pcm.left.every(value => value === 0) && pcm.right.every(value => value === 0)).to.equal(true);
+      expect(receipts(kernel).filter(item => item[0] === CANCELLED).map(item => item[1]).sort()).to.deep.equal([1,2]);
+      expect(kernel.queueLength).to.equal(0); expect(kernel.active[0]).to.equal(0);
+    }
+  });
   it('matches split and combined rendering with exact frame events and independent same-pitch voices', () => {
     const run = split => {
       const kernel = new OwnedSineKernel(48000);

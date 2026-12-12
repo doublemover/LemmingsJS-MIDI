@@ -4,14 +4,15 @@ import { buildBrowserRuntime } from '../scripts/BrowserRuntimeBuild.js';
 import { installWebMidiStub } from './helpers/webmidiStub.js';
 import { useWorkstationControl } from './helpers/workstationChrome.js';
 import { inspectLane } from './helpers/workstationDock.js';
+import { pauseWorkstationWhenReady } from './helpers/workstationReady.js';
 import { withNativeDesktopZoom } from './helpers/nativeDesktopZoom.js';
 
 test.setTimeout(180000);
 test.beforeAll(async () => { await buildBrowserRuntime({ rootDir: fileURLToPath(new URL('../', import.meta.url)) }); });
 const ready = async (page, url) => {
   await installWebMidiStub(page, { trackOutput: true }); await page.goto(url);
-  await page.waitForFunction(() => window.__PROCGEN_STUDIO__ && window.__PROCGEN_LANES__?.world?.terrain, null, { timeout: 90000 });
-  await page.evaluate(() => { window.__PROCGEN_STUDIO__.transport.pause(); window.__PROCGEN_LANES__.pause(); });
+  const startup = await pauseWorkstationWhenReady(page, { timeout: 90000, retryLoading: true });
+  if (startup.retried) await test.info().attach('tool-startup-recovery.json', { body: JSON.stringify(startup), contentType: 'application/json' });
 };
 const boundary = page => page.evaluate(async () => {
   const root = new URL('./', location.href), { captureProcgenCheckpoint } = await import(new URL('js/app/procgen/workstation/ProcgenCheckpoint.js', root));

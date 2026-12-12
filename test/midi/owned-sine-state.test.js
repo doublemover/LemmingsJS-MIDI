@@ -16,6 +16,27 @@ const prepared = rate => {
 };
 
 describe('complete bounded owned-sine DSP state cuts', () => {
+  it('reopens a forty-second static gate and preserves every remaining stereo frame through lease expiry', function() {
+    this.timeout(15000);
+    const rate = 48000, kernel = new OwnedSineKernel(rate, 8), next = new OwnedSineKernel(rate, 8);
+    kernel.accept(Float64Array.from(command(rate, BEGIN, 0, 1, { 16: rate * 61 })), 1);
+    const left = new Float32Array(128), right = new Float32Array(128), reopenedLeft = new Float32Array(128), reopenedRight = new Float32Array(128);
+    for (let frame = 0; frame < 40 * rate; frame += 128) kernel.render(left, right, frame);
+    const bytes = new Uint8Array(SINE_STATE_BYTES);
+    const cut = kernel.snapshotInto(bytes, identity);
+    expect(cut.frame).to.equal(40 * rate); expect(kernel.active[0]).to.equal(1);
+    next.restoreFrom(bytes, identity);
+    let maximum = 0;
+    for (let frame = 40 * rate; frame < 61 * rate + 128; frame += 128) {
+      kernel.render(left, right, frame); next.render(reopenedLeft, reopenedRight, frame);
+      for (let i = 0; i < left.length; i++) {
+        if (left[i] !== reopenedLeft[i] || right[i] !== reopenedRight[i]) throw new Error('Different continuation at ' + (frame + i));
+        if (frame >= 60 * rate && frame < 60.5 * rate) maximum = Math.max(maximum, Math.abs(left[i]), Math.abs(right[i]));
+      }
+    }
+    expect(maximum).to.be.greaterThan(0); expect(kernel.active[0]).to.equal(0); expect(next.active[0]).to.equal(0);
+    expect(left.every(value => value === 0) && right.every(value => value === 0)).to.equal(true);
+  });
   for (const rate of [44100, 48000, 96000]) for (const seconds of [0.005, 0.035, 0.065, 0.09]) {
     it(`restores uninterrupted stereo PCM at ${rate} Hz, ${seconds}s with future controls and interpolation intact`, () => {
       const original = prepared(rate); render(original, Math.round(rate * seconds));

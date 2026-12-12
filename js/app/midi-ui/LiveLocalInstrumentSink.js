@@ -68,7 +68,9 @@ export function createLiveLocalInstrumentSink({ audio, resourceBudget = null, no
     collect(); if (voices.size >= 128 || voices.size && [...voices.values()].filter(voice => voice.trackId === spec.trackId).length >= (spec.voiceBudget ?? 32)) return reject('local-track-voice-budget');
     const backend = routed.backend;
     if (!execution) { const registered = backend.registerExecution({ executionEpoch: ownerId + ':' + (++generation), generation }); if (registered.status !== 'accepted') return reject(registered.reason); execution = registered.execution; }
-    const targetFrame = Math.ceil((context.currentTime + Math.max(0, offset) + 0.005) * context.sampleRate), endFrame = targetFrame + Math.max(1, Math.round(durationMs * context.sampleRate / 1000)), until = endFrame + Math.ceil(8.1 * context.sampleRate);
+    const requestedFrame = Math.ceil((context.currentTime + Math.max(0, offset) + 0.005) * context.sampleRate);
+    let targetFrame = requestedFrame;
+    const endFrame = targetFrame + Math.max(1, Math.round(durationMs * context.sampleRate / 1000)), until = endFrame + Math.ceil(8.1 * context.sampleRate);
     if (until > leaseUntil) { const renewed = backend.renewExecutionLease(generation, execution, until); if (renewed.status !== 'accepted') return reject(renewed.reason); leaseUntil = until; }
     const instanceId = 'g' + ownerOrdinal.toString(36) + 'l' + Math.max(0, Math.min(1023, Math.trunc(meta.laneIndex || 0))).toString(36) + 't' + trackInstances.get(spec.trackId).toString(36);
     let drum; try { drum = resolveLocalDrumArticulation(spec.instrumentRef, { note: spec.note, velocity01, instanceId }); } catch (error) { return reject(error.code || 'invalid-drum-articulation'); }
@@ -76,11 +78,25 @@ export function createLiveLocalInstrumentSink({ audio, resourceBudget = null, no
     const intent = { version: 1, kind: 'begin', generation, voiceId, onsetId: voiceId, intentId: voiceId + ':begin', laneId: spec.trackId, actorId: meta.lemmingId ?? null,
       sourceEventIds: meta.sourceEventIds || [], ...(drum ? { sampleGesture: drum.sampleGesture, sampleKitId: drum.sampleKitId } : {}), pitch: { cents: drum?.pitchCents ?? pitch, referenceHz: spec.pitch?.referenceHz ?? 440 }, velocity01,
       performanceControls: spec.instrumentControls || { macros: {} }, expression: { pressure01: 1, pitchOffsetCents: spec.expression?.pitchOffsetCents ?? (spec.pitchBend ?? 0) * bendRange * 100, pan01: getLocalAudioNotePan(spec, meta, config.position) / 127 } };
-    const begun = backend.begin(intent, targetFrame, execution); if (begun.status !== 'accepted') return reject(begun.reason);
+    const admittedExecution = execution;
+    let begun = backend.begin(intent, targetFrame, admittedExecution);
+    // Native late-attack is a refusal before resource/voice creation. A
+    // resumed gate may rejoin the remaining interval once, never beyond its
+    // original release. Fresh attacks and uncertain outcomes cannot retry.
+    if (spec.resumed === true && begun.status === 'rejected' && begun.reason === 'late-attack' &&
+        !disposed && isCurrent() && execution === admittedExecution && context === audio.getAudioContext() &&
+        context.state === 'running' && session.getState().enabled) {
+      const nextFrame = Math.ceil((context.currentTime + 0.015) * context.sampleRate);
+      if (nextFrame > requestedFrame && nextFrame < endFrame) {
+        targetFrame = nextFrame;
+        begun = backend.begin(intent, targetFrame, admittedExecution);
+      }
+    }
+    if (begun.status !== 'accepted') return reject(begun.reason);
     const ended = backend.end(voiceId, { ...(spec.percussion || drum ? { mode: 'one-shot' } : {}) }, endFrame, execution);
     if (ended.status !== 'accepted') { backend.end(voiceId, { seconds: 0.008, force: true }, targetFrame, execution); return reject(ended.reason); }
     voices.set(voiceId, { execution, endFrame, trackId: spec.trackId, phraseVoiceKey: spec.phraseVoiceKey, meta }); admitted++;
-    observe({ status: 'accepted', stage: 'scheduled', voiceId, targetFrame, endFrame, trackId: spec.trackId, patchId: spec.instrumentRef.patchId, patchRevision: spec.instrumentRef.revision, ...(drum ? { percussion: drum } : {}), performance: begun.performance || null }); return true;
+    observe({ status: 'accepted', stage: 'scheduled', voiceId, targetFrame, endFrame, ...(targetFrame === requestedFrame ? {} : { repair: 'resumed-after-late-refusal', requestedFrame }), trackId: spec.trackId, patchId: spec.instrumentRef.patchId, patchRevision: spec.instrumentRef.revision, ...(drum ? { percussion: drum } : {}), performance: begun.performance || null }); return true;
   };
   return Object.freeze({ handles: spec => !!spec?.instrumentRef, prepare, submit, stop,
     isPhraseBusy: key => { collect(); return [...voices.values()].some(voice => voice.phraseVoiceKey === key); },

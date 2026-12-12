@@ -91,6 +91,37 @@ const setup = (options = {}) => {
 describe('local game note preview', function() {
   before(loadLocalInstrumentFixture);
 
+  it('repairs only refused late resumptions and never moves the original release or duplicates ordinary attacks', async () => {
+    const { createLiveLocalInstrumentSink } = await import('../../js/app/midi-ui/LiveLocalInstrumentSink.js');
+    const { createSemanticFixtureBackend } = await import('../helpers/local-instrument-fixture.js');
+    for (const [resumed, failure, jump, expected] of [[true,'late-attack',0.02,true], [false,'late-attack',0.02,false],
+      [true,'late-attack',1,false], [true,'backend-failure-after-acceptance',0.02,false]]) {
+      const calls = [], events = [], receipts = [];
+      const context = { state: 'running', currentTime: 0, sampleRate: 48000 };
+      const audio = addSemanticAudioFixturePorts({ getAudioContext: () => context, enable: async () => true, getState: () => ({ enabled: true }),
+        createInstrumentBackend() {
+          const backend = createSemanticFixtureBackend({ context, record: value => events.push(value) });
+          return { ...backend, begin(intent, frame, execution) {
+            calls.push([intent.voiceId, frame]);
+            if (calls.length === 1) { context.currentTime = jump; return { status: 'rejected', reason: failure }; }
+            return backend.begin(intent, frame, execution);
+          } };
+        } });
+      const sink = createLiveLocalInstrumentSink({ audio, now: () => 0, onReceipt: receipt => receipts.push(receipt) });
+      try {
+        const source = config();
+        await sink.prepare(source);
+        expect(sink.submit({ ...source.sfx[SoundEffectIds.SPAWN], timeMs: 0, durationMs: 500, resumed })).to.equal(expected);
+        expect(calls).to.have.length(expected ? 2 : 1);
+        if (expected) {
+          expect(calls[1][0]).to.equal(calls[0][0]);
+          expect(events.filter(item => item.type === 'begin')).to.have.length(1);
+          expect(events.find(item => item.type === 'end').targetFrame).to.equal(calls[0][1] + 24000);
+          expect(receipts.at(-1)).to.include({ repair: 'resumed-after-late-refusal', requestedFrame: calls[0][1], targetFrame: calls[1][1] });
+        } else expect(receipts.at(-1)).to.include({ status: 'rejected', reason: failure });
+      } finally { await sink.dispose().completion; }
+    }
+  });
   it('unlocks physical-only output without assigning classic instruments or attaching a game router (#1290)', async () => {
     const state = setup({ getRoutingMode: () => 'physical' }); state.source = { enabled: false, sfx: {} };
     expect(await state.local.start()).to.equal(true); expect(state.local.getState()).to.include({ enabled: true, status: 'live' });

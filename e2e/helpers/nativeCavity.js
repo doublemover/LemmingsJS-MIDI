@@ -1,4 +1,5 @@
-import { expect } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+import { pauseWorkstationWhenReady } from './workstationReady.js';
 
 async function installNativeCavityObservation(page, { probeSources = false } = {}) {
   await page.addInitScript(({ probeSources }) => {
@@ -17,11 +18,26 @@ async function openNativeCavity(page, recipe, options) {
   await installNativeCavityObservation(page, observation);
   page.on('dialog', dialog => dialog.accept());
   await page.goto('/dist/browser/procgen.html?e2e=1&workstation=1&seed=42&lanes=1'); await page.waitForURL(/\/dist\/browser\/[a-f0-9]{64}\/procgen\.html\?/, { timeout: 90000 });
-  await page.waitForFunction(() => window.__PROCGEN_STUDIO__ && window.__PROCGEN_LANES__?.world?.terrain, null, { timeout: 90000 });
-  await page.evaluate(() => { window.__PROCGEN_STUDIO__.transport.pause(); window.__PROCGEN_LANES__.pause(); });
-  await page.locator('#procgenStudioFooter').getByRole('button', { name: 'Scenes', exact: true }).click(); const catalog = page.getByRole('dialog', { name: 'Playable physical scores', exact: true }); await expect(catalog).toBeVisible();
-  await catalog.getByRole('searchbox', { name: 'Search physical scores' }).fill('Digging Ocarina'); await catalog.getByRole('option', { name: new RegExp('Digging Ocarina · ' + recipe) }).click();
-  await catalog.getByRole('button', { name: 'Prepare fresh', exact: true }).click(); const load = catalog.getByRole('button', { name: 'Load fresh · stopped replacement', exact: true }); await expect(load).toBeEnabled({ timeout: 90000 }); await load.click(); if (await page.getByRole('region', { name: 'Review project replacement' }).count()) await page.getByRole('region', { name: 'Review project replacement' }).getByRole('button', { name: /^(?:Discard changes and replace|Replace project)$/ }).click();
+  const entry = page.url();
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const startup = await pauseWorkstationWhenReady(page, { timeout: 90000, retryLoading: !attempt });
+    if (startup.retried) await test.info().attach('cavity-startup-recovery.json', { body: JSON.stringify(startup), contentType: 'application/json' });
+    await page.locator('#procgenStudioFooter').getByRole('button', { name: 'Scenes', exact: true }).click();
+    const catalog = page.getByRole('dialog', { name: 'Playable physical scores', exact: true }); await expect(catalog).toBeVisible();
+    await catalog.getByRole('searchbox', { name: 'Search physical scores' }).fill('Digging Ocarina');
+    await catalog.getByRole('option', { name: new RegExp('Digging Ocarina · ' + recipe) }).click();
+    await catalog.getByRole('button', { name: 'Prepare fresh', exact: true }).click();
+    const load = catalog.getByRole('button', { name: 'Load fresh · stopped replacement', exact: true });
+    const interrupted = catalog.getByText(/Failed to fetch dynamically imported module: .*BackgroundJobKernels\.js/).first();
+    await expect.poll(async () => await load.isEnabled() || await interrupted.isVisible(), { timeout: 90000 }).toBe(true);
+    if (!await load.isEnabled() && !attempt && !startup.retried && page.url() === entry && await interrupted.isVisible()) {
+      await test.info().attach('cavity-module-interruption.json', { body: JSON.stringify({ entry, reason: await interrupted.textContent() }), contentType: 'application/json' });
+      await page.reload(); expect(page.url()).toBe(entry); continue;
+    }
+    await expect(load).toBeEnabled(); await load.click(); break;
+  }
+  const review = page.getByRole('region', { name: 'Review project replacement' });
+  if (await review.count()) await review.getByRole('button', { name: /^(?:Discard changes and replace|Replace project)$/ }).click();
   await expect.poll(() => page.evaluate(() => window.__PROCGEN_STUDIO__.getProject().procgen.sceneOrigin?.manifest.title)).toBe('Digging Ocarina · ' + recipe); await page.keyboard.press('Escape');
   if (step) await page.locator('#procgenStep').click();
 }
