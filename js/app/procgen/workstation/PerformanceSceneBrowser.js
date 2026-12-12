@@ -33,7 +33,7 @@ export function createPerformanceSceneBrowser({ document, window, registry, load
     for (const credit of selectedManifest.credits) requirements.append(node('p', credit.name + ' · ' + credit.role)); details.append(requirements);
   };
   const choose = row => {
-    if (disposed) return; selection = row; selectedManifest = null;
+    if (disposed) return; selection = row; selectedManifest = null; status.textContent = '';
     try { if (row.supported) { selectedManifest = registry.resolve(row); loader.select(selectedManifest); } else void loader.cancel().catch(error => say(error.message)); }
     catch (error) { say(error.message); }
     for (const child of rows.children) child.setAttribute('aria-selected', child.dataset?.sceneKey === row.id + ':' + row.version ? 'true' : 'false');
@@ -42,7 +42,7 @@ export function createPerformanceSceneBrowser({ document, window, registry, load
   const renderPage = () => {
     for (const remove of rowListeners.splice(0)) remove(); rows.replaceChildren();
     page = registry.page({ query: search.value, mechanism: mechanism.value || null, density: density.value || null, lessonLevel: lesson.value === '' ? null : Number(lesson.value), offset, limit: 24 });
-    if (!page.rows.length) { rows.append(node('p', unavailableReason || 'No scenes match these filters.')); selection = selectedManifest = null; void loader.cancel().catch(error => say(error.message)); showDetails(); }
+    if (!page.rows.length) { rows.append(node('p', unavailableReason || 'No scenes match these filters.')); selection = selectedManifest = null; status.textContent = ''; void loader.cancel().catch(error => say(error.message)); showDetails(); }
     for (const row of page.rows) {
       const entry = node('button', row.title + (row.cost ? ' · ' + row.cost.lanes + ' lanes / ' + row.cost.maximumVoices + ' voice bound' : '') + ' · ' + (row.supported ? 'requirements unchecked' : 'unsupported version'));
       entry.type = 'button'; entry.setAttribute('role', 'option'); entry.setAttribute('aria-selected', chosen(row) ? 'true' : 'false'); entry.dataset.sceneKey = row.id + ':' + row.version;
@@ -79,7 +79,7 @@ export function createPerformanceSceneBrowser({ document, window, registry, load
     try {
       const result = await onApply({ hostDialog: dialog, isCurrent: current, parkHost() { if (current() && dialog.open) { parked = true; dialog.close(); } } });
       if (result.status === 'committed' && result.documentIdentity != null) acceptedDocument = result.documentIdentity;
-      if (current()) say(result.status === 'committed' ? 'Scene loaded paused. Enable local audio explicitly, then perform a real physical intervention.' : 'Scene replacement canceled.');
+      if (current() && result.status !== 'unavailable') say(result.status === 'committed' ? 'Scene loaded paused. Enable local audio explicitly, then perform a real physical intervention.' : 'Scene replacement canceled.');
     } finally { if (current()) { if (parked && !dialog.open) dialog.showModal(); if (dialog.open) restoreFocus = () => { if (current() && dialog.open) (load.disabled ? closeButton : load).focus(); }; } }
   }));
   const rehearse = button(actions, 'Rehearse locally', run(() => loader.rehearse())); rehearse.disabled = true; rehearse.title = 'Enable browser audio and select a Prelisten route first. This creates a new private physical phrase, not a recording of CURRENT.';
@@ -106,7 +106,10 @@ export function createPerformanceSceneBrowser({ document, window, registry, load
     if (state.error) status.textContent = state.error.message;
     else if (state.pending || ['world-source', 'world-assets', 'world-geometry', 'sound-assets', 'sound-compile', 'resource-admission'].includes(state.phase)) status.textContent = 'Preparing: ' + state.phase + '. Live world retained.';
     else if (state.preview) status.textContent = state.preview.state === 'preparing' ? 'Rehearsal: capturing a bounded checkpoint, simulating a private world and rendering its observed intents. CURRENT and NEXT stay unchanged.' : (state.preview.playing ? 'Playing private rehearsal' : 'Rehearsal ended') + ' · ' + state.preview.ticks + ' observed ticks · ' + (state.preview.cueIncludedInMasterCapture ? 'live output; included in master capture.' : 'separate-device cue; excluded from master capture.') + ' Stop rehearsal releases its prepared preview.';
+    else if (state.prepared && !state.canApply) status.textContent = state.phase === 'committing' ? 'Loading the reviewed score.' : 'The source or output changed. Prepare this score again.';
     else if (state.prepared) status.textContent = 'Ready: replaces world, sound and physical mappings; transport will be paused. Local audio and recording are not enabled by the scene.';
+    if (state.preview?.renderRate && state.preview.renderRate !== state.preview.outputRate)
+      status.textContent += ' Cue rendered at ' + state.preview.renderRate + ' Hz. Browser output runs at ' + state.preview.outputRate + ' Hz.';
     if (state.preview?.spectrum) {
       const { bins, sources, onsetCount } = state.preview.spectrum;
       const levels = bins.map(bin => bin.hz + ' Hz ' + (bin.amplitude > 1e-8 ? (20 * Math.log10(bin.amplitude)).toFixed(1) : '<−160') + ' dBFS');

@@ -15,10 +15,10 @@ export function createPerformanceSceneLoader({ getBaseIdentity, resolveDependenc
   if (typeof getBaseIdentity !== 'function' || typeof resolveDependency !== 'function' || typeof prepareCandidate !== 'function' || preparePreview !== null && typeof preparePreview !== 'function' || typeof beforeCommit !== 'function' || typeof onState !== 'function') throw new TypeError('Scene loading requires the existing document, dependency and candidate transaction owners.');
   const unresolved = new Set();
   let serial = 0, selected = null, pending = null, prepared = null, preview = null, retirement = Promise.resolve(), fault = null, disposed = false, phase = 'idle', lastError = null, current = null, applying = null;
-  const state = () => { let canApply = false; try { canApply = !!prepared && !pending && !disposed && !fault && selected?.serial === prepared.operation.serial && getBaseIdentity() === prepared.baseIdentity; } catch {} return freezeData({ schema: 'lemmings-performance-scene-loader/v1', phase, disposed, selection: selected ? { id: selected.scene.id, version: selected.scene.version, title: selected.scene.title, variants: selected.variants } : null,
-    current, canApply, previewAvailable: preparePreview !== null, pending: !!pending, prepared: prepared ? { preflight: prepared.preflight, baseIdentity: prepared.baseIdentity, policy: 'stopped-replacement', changedScope: ['world', 'sound', 'physical-mappings', 'transport-paused'] } : null,
+  const state = () => { let canApply = false; try { canApply = phase === 'ready' && !!prepared && !pending && !disposed && !fault && selected?.serial === prepared.operation.serial && getBaseIdentity() === prepared.baseIdentity; } catch {} return freezeData({ schema: 'lemmings-performance-scene-loader/v1', phase, disposed, selection: selected ? { id: selected.scene.id, version: selected.scene.version, title: selected.scene.title, variants: selected.variants } : null,
+    current, canApply, previewAvailable: preparePreview !== null, pending: !!pending, prepared: prepared ? { operationId: prepared.operation.serial, preflight: prepared.preflight, baseIdentity: prepared.baseIdentity, policy: 'stopped-replacement', changedScope: ['world', 'sound', 'physical-mappings', 'transport-paused'] } : null,
     preview: preview ? { state: preview.ready ? 'isolated-local' : 'preparing', sceneHash: preview.sceneHash, playing: preview.ready ? preview.owner?.state?.().playing ?? true : false,
-      authoredStations: preview.authoredStations, ...(preview.owner?.manifest?.effects?.spectrum ? { spectrum: preview.owner.manifest.effects.spectrum } : {}), ...(preview.owner?.manifest?.body ? { body: preview.owner.manifest.body } : {}), stations: preview.owner?.manifest?.privateStations || null, sourceHash: preview.owner?.manifest?.sourceHash || null, ticks: preview.owner?.manifest?.ticks || null, cueIncludedInMasterCapture: preview.owner?.monitorRoute?.cueIncludedInMasterCapture ?? null } : null, error: lastError, retirementUnknown: !!fault }); };
+      renderRate: preview.owner?.renderRate ?? null, outputRate: preview.owner?.outputRate ?? null, authoredStations: preview.authoredStations, ...(preview.owner?.manifest?.effects?.spectrum ? { spectrum: preview.owner.manifest.effects.spectrum } : {}), ...(preview.owner?.manifest?.body ? { body: preview.owner.manifest.body } : {}), stations: preview.owner?.manifest?.privateStations || null, sourceHash: preview.owner?.manifest?.sourceHash || null, ticks: preview.owner?.manifest?.ticks || null, cueIncludedInMasterCapture: preview.owner?.monitorRoute?.cueIncludedInMasterCapture ?? null } : null, error: lastError, retirementUnknown: !!fault }); };
   const report = () => { try { onState(state()); } catch { /* Observers cannot own a candidate. */ } };
   const baseIdentity = () => { const value = getBaseIdentity(); if (typeof value !== 'string' || !value || value.length > 4096) throw failure('scene-base-unavailable', 'The active document and routing identity is unavailable.'); return value; };
   const check = operation => { operation.controller.signal.throwIfAborted(); if (disposed || fault || selected?.serial !== operation.serial || baseIdentity() !== operation.baseIdentity) throw failure('stale-scene-operation', 'The selected scene, live document or output routing changed. Prepare again.'); };
@@ -51,7 +51,9 @@ export function createPerformanceSceneLoader({ getBaseIdentity, resolveDependenc
   const prepare = () => {
     if (!selected || disposed || fault) return Promise.reject(failure('scene-selection-unavailable', 'Select an inspectable scene before preparation.'));
     if (pending?.serial === selected.serial) return pending.promise;
-    const previous = pending?.promise, operation = { ...selected, controller: new AbortController(), baseIdentity: baseIdentity(), promise: null };
+    const base = baseIdentity();
+    selected = { ...selected, serial: ++serial };
+    const previous = pending?.promise, operation = { ...selected, controller: new AbortController(), baseIdentity: base, promise: null };
     pending?.controller.abort(new Error('Scene preparation replaced.')); retirePrepared(); pending = operation; phase = 'checking-requirements'; report();
     operation.promise = (async () => {
       let candidate = null;
@@ -100,6 +102,21 @@ export function createPerformanceSceneLoader({ getBaseIdentity, resolveDependenc
     check(source.operation); if (!await beforeCommit({ scene: source.operation.scene, preflight: source.preflight, changedScope: ['world', 'sound', 'physical-mappings', 'transport-paused'], policy: 'stopped-replacement' })) return freezeData({ status: 'canceled', current });
     if (!admitted()) return freezeData({ status: 'canceled', current });
     await stopPreview(); check(source.operation); if (!admitted()) return freezeData({ status: 'canceled', current }); if (prepared !== source) throw failure('stale-scene-operation', 'The prepared scene changed.');
+    // A required asset may have gone away during review or rehearsal.
+    // Check the exact selected versions again before the publication fence.
+    const proof = await checkPerformanceSceneRequirements(source.operation.scene, {
+      resolveDependency, variants: source.operation.variants, signal,
+      isCurrent: () => !disposed && prepared === source && selected?.serial === source.operation.serial
+    });
+    if (!admitted()) return freezeData({ status: 'canceled', current });
+    check(source.operation);
+    if (proof.status !== 'ready') {
+      phase = 'unavailable';
+      lastError = { code: 'scene-requirements-unavailable', message: proof.blocked.map(entry =>
+        entry.dependency.kind + ' ' + entry.dependency.id + ' · ' + entry.reason).join(' / ').slice(0, 4096) };
+      report(); await retirePrepared(); report();
+      return freezeData({ status: 'unavailable', preflight: proof });
+    }
     onCommit(); if (!admitted()) return freezeData({ status: 'canceled', current });
     phase = 'committing'; report(); let fenced = false, adopted = false, observationError = null;
     try {
@@ -113,7 +130,11 @@ export function createPerformanceSceneLoader({ getBaseIdentity, resolveDependenc
   /** @param {import('./ProcgenBoundaryContracts.js').SceneApplyOptions} [options] */
   const apply = options => {
     if (applying) return applying;
-    const promise = applyOnce(options); applying = promise;
+    // Publish the single-flight owner before user callbacks can re-enter.
+    let resolve, reject;
+    const promise = new Promise((done, fail) => { resolve = done; reject = fail; });
+    applying = promise;
+    applyOnce(options).then(resolve, reject);
     void promise.finally(() => { if (applying === promise) applying = null; }).catch(() => {});
     return promise;
   };

@@ -75,13 +75,37 @@ describe('versioned physical scene content and complete dependency closure', () 
 });
 
 describe('scene candidates fence live state and own late resources', () => {
-  const setup = async ({ wait = null, confirmation = async () => true } = {}) => {
+  const setup = async ({ wait = null, confirmation = async () => true, resolveDependency = available } = {}) => {
     let base = 'doc:1:routes:1', mutations = 0, retired = 0; const entered = deferred();
-    const loader = createPerformanceSceneLoader({ getBaseIdentity: () => base, resolveDependency: available, beforeCommit: confirmation,
+    const loader = createPerformanceSceneLoader({ getBaseIdentity: () => base, resolveDependency, beforeCommit: confirmation,
       prepareCandidate: async ({ preflight, baseIdentity, isCurrent }) => { entered.resolve(); if (wait) await wait.promise; return { sceneHash: preflight.sceneHash, variants: preflight.variants, baseIdentity,
         admission: { status: 'admitted', world: true, sound: true, mapping: true }, commit({ isCurrent: fence }) { fence(); if (!isCurrent()) throw new Error('stale'); mutations++; return { status: 'committed', sceneHash: preflight.sceneHash, baseIdentity, policy: 'stopped-replacement', transportPlaying: false, externalOutputEnabledByScene: false, recordingArmedByScene: false, localAudioEnabledByScene: false }; }, retire() { retired++; return { outcome: 'complete' }; } }; } });
     loader.select(await scene()); return { loader, entered, setBase(value) { base = value; }, mutations: () => mutations, retired: () => retired };
   };
+  it('refuses an exact dependency lost during review and allows a fresh retry', async () => {
+    let missing = false;
+    const f = await setup({ resolveDependency: dependency => missing && dependency.kind === 'engine' ?
+      { status: 'unavailable', reason: 'engine retired' } : available(dependency) });
+    await f.loader.prepare();
+    const original = f.loader.state().prepared.operationId;
+    missing = true;
+    expect((await f.loader.apply()).status).to.equal('unavailable');
+    expect(f.mutations()).to.equal(0); expect(f.retired()).to.equal(1);
+    expect(f.loader.state().canApply).to.equal(false);
+    expect(f.loader.state().error.message).to.include('engine worklet-sine · engine retired');
+    missing = false; await f.loader.prepare();
+    expect(f.loader.state().prepared.operationId).not.to.equal(original);
+    expect((await f.loader.apply()).status).to.equal('committed');
+    await f.loader.dispose();
+  });
+  it('publishes once when a synchronous review observer requests the same operation', async () => {
+    let nested;
+    const f = await setup({ confirmation: () => { nested = f.loader.apply(); return true; } });
+    await f.loader.prepare(); const first = f.loader.apply();
+    expect(nested).to.equal(first);
+    expect((await first).status).to.equal('committed');
+    expect(f.mutations()).to.equal(1); await f.loader.dispose();
+  });
   it('prepares without touching the live world and adopts only a fenced paused candidate', async () => {
     const f = await setup(); await f.loader.prepare(); expect(f.mutations()).to.equal(0); expect(f.loader.state().phase).to.equal('ready'); await f.loader.apply(); expect(f.mutations()).to.equal(1); expect(f.retired()).to.equal(1); expect(f.loader.state().phase).to.equal('active'); await f.loader.dispose();
   });
@@ -214,6 +238,23 @@ describe('protected stage sessions consume the same prepared scene owner', () =>
     expect(stage.permitsCommand('transport', [{ bpm: 130 }])).to.equal(true); expect(stage.permitsCommand('transport', [{ clockSource: 'external' }])).to.equal(false);
     expect(stage.permitsEdit({ type: 'procgen/lane', patch: { gain: 0.6, mute: true } })).to.equal(true); expect(stage.permitsEdit({ type: 'procgen/lane', patch: { worldThemeId: 'crystal' } })).to.equal(false);
     await stage.exit(); expect(presentation).to.equal(false); expect(canceled).to.equal(1); expect(stage.permitsCommand('new')).to.equal(true);
+  });
+  it('aborts the reviewed GO on Exit and keeps a late return out of the next stage session', async () => {
+    const release = deferred(), review = deferred();
+    let generation = 1, session, mutations = 0;
+    const stage = createPerformanceStageSession({ getIdentity: () => 'doc:1', setPresentation() {},
+      getCandidate: () => ({ phase: 'ready', canApply: true, prepared: { operationId: generation, preflight: { sceneHash: h('a') } } }),
+      async applyCandidate(options) { session = options; await review.promise; if (options.isCurrent()) mutations++; return { status: 'committed' }; },
+      cancelCandidate: () => release.promise });
+    stage.enter(); const pending = stage.go();
+    expect(session.isCurrent()).to.equal(true);
+    generation++; expect(session.isCurrent()).to.equal(false);
+    const exit = stage.exit(); expect(stage.exit()).to.equal(exit);
+    expect(session.signal.aborted).to.equal(true); expect(stage.enter()).to.equal(false);
+    review.resolve(); expect(await pending).to.equal(false);
+    expect(stage.state().enteringIdentity).to.equal(null); expect(mutations).to.equal(0);
+    release.resolve(); await exit; expect(stage.enter().active).to.equal(true);
+    await stage.dispose();
   });
   it('never publishes an unavailable or stale NEXT and retains an explicit paused resume choice', async () => {
     let candidate = { phase: 'ready', canApply: false }, publications = 0, identity = 'doc:1';

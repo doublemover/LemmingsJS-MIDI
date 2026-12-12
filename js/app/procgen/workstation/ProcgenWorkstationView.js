@@ -1940,7 +1940,7 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
   };
   const sceneCue = (value, current, active = stageActive) => {
     currentCue.textContent = 'CURRENT · ' + (current?.title || 'Physical world'); nextCue.textContent = 'NEXT · ' + (value?.selection?.title || 'No candidate');
-    cueGo.disabled = !active || value?.canApply !== true; cueState.textContent = value?.prepared && !value.canApply ? 'Base changed · prepare again' : value?.phase === 'ready' ? 'Prepared stopped replacement · starts paused' : value?.phase || 'No prepared scene';
+    cueGo.disabled = !active || value?.canApply !== true; cueState.textContent = value?.error?.message || (value?.prepared && !value.canApply ? 'Base changed · prepare again' : value?.phase === 'ready' ? 'Prepared stopped replacement · starts paused' : value?.phase || 'No prepared scene');
     sceneControls.refresh();
   };
   const sceneControls = createPerformanceSceneControlView({ document, parent: presentationRoot, displayScheduler,

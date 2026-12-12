@@ -2262,15 +2262,17 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     macroGestures.reconcile(); storageStatus(); persist();
   };
   const applyPreparedScene = async (reviewOptions = {}) => {
+    const reviewedCandidate = sceneLoader?.state().prepared?.operationId;
+    const isCurrent = () => reviewedCandidate != null && reviewedCandidate === sceneLoader?.state().prepared?.operationId && (reviewOptions.isCurrent?.() ?? true);
     const result = await runReviewedReplacement('scene', async lease => {
       lease.reportPhase('preparing');
       try {
-        const applied = await sceneLoader.apply({ signal: lease.signal, isCurrent: () => ownsOperation(lease) && lease.reviewedIdentity === getReplacementReview().identity,
+        const applied = await sceneLoader.apply({ signal: lease.signal, isCurrent: () => isCurrent() && ownsOperation(lease) && lease.reviewedIdentity === getReplacementReview().identity,
           onCommit: () => lease.reportPhase('committing'), onCommitted: () => { lease.acceptedBoundary = operationBoundary(); } });
         if (applied.status === 'committed') { const documentIdentity = lease.acceptedBoundary.documentIdentity; finishOperation(lease, 'committed'); return Object.freeze({ ...applied, documentIdentity }); }
         return applied;
       } catch (error) { if (lease.acceptedBoundary) finishOperation(lease, 'committed-with-error', error); throw error; }
-    }, reviewOptions);
+    }, { ...reviewOptions, isCurrent });
     return result || Object.freeze({ status: 'canceled' });
   };
   function refreshSceneCue() { if (disposed) return; try { sceneBrowser?.refresh(); view?.sceneCue?.(sceneLoader?.state(), project.procgen.sceneOrigin?.manifest || null, stageSession?.active()); } catch { /* Cue display cannot own a performance mutation. */ } }
@@ -3287,7 +3289,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     stage: safe(async () => {
       stageSession ||= createPerformanceStageSession({ canEnter: () => !disposed && !startupFailure && !!runtime()?.world && legacy.local.getState().status !== 'starting' && !worldBusy && !pendingHistory && !physicalAuthoringAbort && !soundTransactions.diagnostics().active && !macroGestures.diagnostics().active && !document.querySelector?.('dialog[open]'),
         getIdentity: () => JSON.stringify([documentGeneration, projectRevision]), setPresentation: value => view?.stageMode?.(value), getCandidate: () => sceneLoader?.state(),
-        applyCandidate: () => applyPreparedScene(), cancelCandidate: () => sceneLoader?.cancel(), onStatus: status });
+        applyCandidate: options => applyPreparedScene(options), cancelCandidate: () => sceneLoader?.cancel(), onStatus: status });
       const result = await (stageSession.active() ? stageSession.exit() : stageSession.enter()); legacy.refreshShortcutHints?.(); view?.sceneCue?.(sceneLoader?.state(), project.procgen.sceneOrigin?.manifest || null, stageSession.active()); return result;
     }),
     stageExit: safe(async () => { const result = await stageSession?.exit(); legacy.refreshShortcutHints?.(); return result; }), stageGo: safe(() => stageSession?.go()),

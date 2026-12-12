@@ -44,7 +44,17 @@ test('native active parameter gesture refuses replacement before admission and f
 
 test('native private Prelisten retains its owner during replacement review until the source Stop control retires it', { tag: ['@boundary', '@workstation-local-audio'] }, async ({ page }, info) => {
   test.setTimeout(180000); await ready(page); await page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.openPrelistenMonitor()); const monitor = page.getByRole('region', { name: 'PRELISTEN monitor', exact: true }); await monitor.getByRole('button', { name: 'Enable prelisten audio', exact: true }).click(); await monitor.getByRole('button', { name: 'Rehearsal on live output', exact: true }).click(); await expect(monitor.getByLabel('Prelisten route')).toContainText('ready');
-  await source(page); const dialog = await prepare(page); await dialog.getByRole('button', { name: 'Rehearse locally', exact: true }).click(); await expect.poll(() => page.evaluate(() => window.__PROCGEN_STUDIO__.getScenePreparationState()?.preview?.state), { timeout: 120000 }).toBe('isolated-local');
+  await source(page); const dialog = await prepare(page); await dialog.getByRole('button', { name: 'Rehearse locally', exact: true }).click(); await expect.poll(() => page.evaluate(() => {
+    const state = window.__PROCGEN_STUDIO__.getScenePreparationState();
+    if (state.error) throw new Error(state.error.message);
+    return state.preview?.state;
+  }), { timeout: 120000 }).toBe('isolated-local');
+  const rates = await page.evaluate(() => {
+    const { renderRate, outputRate } = window.__PROCGEN_STUDIO__.getScenePreparationState().preview;
+    return { renderRate, outputRate };
+  });
+  expect(rates.outputRate).toBeGreaterThan(0);
+  expect(rates.renderRate).toBe([44100, 48000, 96000].includes(rates.outputRate) ? rates.outputRate : 48000);
   await dialog.getByRole('button', { name: 'Load fresh · stopped replacement', exact: true }).click(); await expect(review(page)).toContainText('Stop preview'); await expect(review(page).getByRole('button', { name: /^(?:Discard changes and replace|Replace project)$/ })).toBeDisabled(); await expect(review(page).getByRole('button', { name: 'Save project, then replace', exact: true })).toBeHidden(); await review(page).getByRole('button', { name: 'Cancel replacement', exact: true }).click(); const retained = await unchanged(page); expect(retained.world && retained.project).toBe(true);
   await dialog.getByRole('button', { name: 'Stop rehearsal', exact: true }).click(); await expect.poll(() => page.evaluate(() => window.__PROCGEN_STUDIO__.getScenePreparationState()?.preview)).toBeNull(); await dialog.getByRole('button', { name: 'Load fresh · stopped replacement', exact: true }).click(); await discard(page); await expect.poll(() => page.evaluate(() => window.__PROCGEN_STUDIO__.getProject().procgen.sceneOrigin?.manifest.title)).toBe('One Foot, One Sound'); await info.attach('native-scene-prelisten-review', { body: JSON.stringify(retained), contentType: 'application/json' });
 });
@@ -85,4 +95,75 @@ test('an active physical take excludes fresh scene preparation and remains recov
   expect(state).toMatchObject({ active: takeId, stopped: { takeId, complete: true }, recording: false, midi: false, thru: false, playing: false });
   expect(state.stopped.durableSequence).toBe(state.stopped.admittedSequence);
   const result = await unchanged(page); expect(result.world && result.project).toBe(true);
+});
+
+test('keyboard lesson navigation and canceled reset preserve the project without audio @boundary', async ({ page }) => {
+  test.setTimeout(120000);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await ready(page); await source(page);
+  const scores = await prepare(page);
+  await scores.getByRole('button', { name: 'Learn this physical cause' }).press('Enter');
+  const lesson = page.getByRole('region', { name: 'Learn physical music' });
+  const button = name => lesson.getByRole('button', { name, exact: true });
+  await expect(lesson.getByRole('heading')).toBeFocused();
+  await button('Next lesson').press('Enter');
+  await expect(lesson.getByRole('heading')).toContainText('Space Becomes Rhythm');
+  await button('Back').press('Enter');
+  await expect(lesson.getByRole('heading')).toContainText('One Foot, One Sound');
+  await expect(button('I heard the difference · self report')).toBeDisabled();
+  await button('Reset attempt').press('Enter');
+  await expect(review(page)).toBeVisible();
+  await review(page).getByRole('button', { name: 'Cancel replacement' }).press('Enter');
+  await expect(button('Reset attempt')).toBeEnabled();
+  await expect(button('Load lesson setup')).toBeDisabled();
+  await button('Reset saved lesson progress').press('Enter');
+  await button('Close lessons').press('Enter');
+  await expect(lesson).toBeHidden();
+  const retained = await unchanged(page);
+  expect(retained.world && retained.project).toBe(true);
+  expect(retained.document).toEqual(retained.original);
+});
+
+test('Stage retires old readiness on filtering and keeps only the final prepared score for GO @boundary', async ({ page }) => {
+  test.setTimeout(180000);
+  await ready(page); await source(page);
+  await page.getByRole('button', { name: 'Stage mode', exact: true }).press('Enter');
+  const strip = page.locator('.studio-scene-cue'), go = strip.getByRole('button', { name: 'GO · stop and load' });
+  await expect(go).toBeDisabled();
+  await strip.getByRole('button', { name: 'Choose NEXT' }).press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Playable physical scores' });
+  const query = dialog.getByRole('searchbox'), detail = dialog.getByRole('region', { name: 'Selected physical score' });
+  const load = dialog.getByRole('button', { name: 'Load fresh · stopped replacement' });
+  const choose = async title => {
+    await query.fill(title);
+    await dialog.getByRole('option', { name: new RegExp(title, 'i') }).first().press('Enter');
+    await expect(detail.getByRole('heading')).toContainText(title);
+    await expect(load).toBeDisabled();
+    await expect(dialog).not.toContainText('Ready: replaces world');
+    await dialog.getByRole('button', { name: 'Prepare fresh', exact: true }).press('Enter');
+    await expect(load).toBeEnabled({ timeout: 60000 });
+  };
+  await choose('One Foot, One Sound');
+  await query.fill('unavailable-score-98765');
+  await expect(dialog).toContainText('No scenes match');
+  await expect(load).toBeDisabled();
+  await choose('Space Becomes Rhythm');
+  await choose('Work Becomes Percussion');
+  await detail.locator('summary').press('Enter');
+  await expect(detail).toContainText('procgen-workstation-source');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(strip).toContainText('NEXT · Work Becomes Percussion');
+  await expect(go).toBeEnabled();
+  const retained = await unchanged(page);
+  expect(retained.world && retained.project).toBe(true);
+  expect(retained.document).toEqual(retained.original);
+  await go.press('Enter');
+  await expect(review(page)).toBeVisible();
+  await review(page).getByRole('button', { name: 'Cancel replacement' }).press('Enter');
+  await expect(go).toBeEnabled();
+  await strip.getByRole('button', { name: 'Panic', exact: true }).press('Enter');
+  await strip.getByRole('button', { name: 'Exit stage' }).press('Enter');
+  await expect(strip).toBeHidden();
+  expect((await unchanged(page)).world).toBe(true);
 });
