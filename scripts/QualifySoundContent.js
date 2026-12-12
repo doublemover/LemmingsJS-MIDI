@@ -1,3 +1,4 @@
+import { qualifyNeighborhoodSeeds } from './QualifyNeighborhoodSeeds.js';
 import { getBundledSoundMaterial } from '../js/midi/content/BundledSoundMaterial.js';
 import { MIN_DESKTOP_VIEWPORT } from '../e2e/helpers/desktopViewports.js';
 import fs from 'node:fs/promises';
@@ -13,7 +14,11 @@ import { launchAudioEvidenceBrowser, readAudioEvidenceOptions } from './audio-ev
 
 export async function qualifySoundContent(args, { browser: sharedBrowser } = {}) {
   const root = fileURLToPath(new URL('../', import.meta.url)), options = {};
-  for (const arg of args) { const match = /^--(input|patch|traces|out-dir|sample-rates|control-profile|case-ids|engine-stack-only|browser-build|include-macro-grid|include-engine-stack|maximum-cases|maximum-render-seconds|maximum-output-bytes|browser|channel|executable)=(.+)$/.exec(arg); if (!match || options[match[1]]) throw new Error('Unknown or repeated sound qualification option.'); options[match[1]] = match[2]; }
+  for (const arg of args) { const match = /^--(input|patch|traces|neighborhood-seeds|out-dir|sample-rates|control-profile|case-ids|engine-stack-only|browser-build|include-macro-grid|include-engine-stack|maximum-cases|maximum-render-seconds|maximum-output-bytes|browser|channel|executable)=(.+)$/.exec(arg); if (!match || options[match[1]]) throw new Error('Unknown or repeated sound qualification option.'); options[match[1]] = match[2]; }
+  const neighborhood = options['neighborhood-seeds'] != null;
+  if (neighborhood && (options['neighborhood-seeds'] !== '64' || !options.traces || !options.patch ||
+      Object.keys(options).some(key => !['input', 'patch', 'traces', 'out-dir', 'neighborhood-seeds', 'browser', 'channel', 'executable'].includes(key))))
+    throw new Error('Neighborhood qualification requires one patch, sparse/dense traces and exactly 64 seeds.');
   if (options['control-profile'] && (!['endpoints','physical'].includes(options['control-profile']) || options['case-ids'] || options['include-engine-stack'] || options['include-macro-grid'] !== 'false' || !options.traces)) throw new Error('Control endpoints require physical traces and the paired grid disabled.');
   if (options['engine-stack-only'] && (options['engine-stack-only']!=='true' || options['case-ids'] || options['include-engine-stack']!=='true'))
     throw new Error('Select engine stack cases explicitly and independently of case IDs.');
@@ -23,14 +28,16 @@ export async function qualifySoundContent(args, { browser: sharedBrowser } = {})
   if (options['include-engine-stack'] != null && !['true', 'false'].includes(options['include-engine-stack'])) throw new Error('Engine stack fixtures must be explicit true or false.');
   if (!options.input || !options.patch || !options['out-dir']) throw new Error('Explicit --input= recipe, --patch= identity and new --out-dir= under temp/ are required. This command performs deferred runtime qualification.');
   const inside = (parent, child) => { const relative = path.relative(parent, child); return relative && !relative.startsWith('..' + path.sep) && relative !== '..' && !path.isAbsolute(relative); };
-  const input = await fs.realpath(path.resolve(root, options.input)); if (!inside(path.join(root, 'content', 'sounds'), input)) throw new Error('Recipe must be inside content/sounds.');
-  const sourceBytes = await fs.readFile(input); if (sourceBytes.length > 8 * 1048576) throw new Error('Recipe exceeds its source bound.'); const source = JSON.parse(sourceBytes);
+  const circuit = neighborhood && options.input === 'circuit:clean';
+  const input = circuit ? null : await fs.realpath(path.resolve(root, options.input)); if (!circuit && !inside(path.join(root, 'content', 'sounds'), input)) throw new Error('Recipe must be inside content/sounds.');
+  const sourceBytes = circuit ? Buffer.from(JSON.stringify({ circuitVoice: options.patch })) : await fs.readFile(input); if (sourceBytes.length > 8 * 1048576) throw new Error('Recipe exceeds its source bound.'); const source = JSON.parse(sourceBytes);
   const traces = [];
   if (options.traces) { const filename = await fs.realpath(path.resolve(root, options.traces)); if (!inside(root, filename)) throw new Error('Trace fixture must be inside the project.'); const bytes = await fs.readFile(filename); if (bytes.length > 12 * 1048576) throw new Error('Trace fixture exceeds its bound.'); traces.push(...JSON.parse(bytes).fixtures); }
   const output = path.resolve(root, options['out-dir']); if (!inside(path.join(root, 'temp'), output)) throw new Error('Qualification artifacts belong under temp, never runtime bundles.');
   await fs.mkdir(path.dirname(output), { recursive: true }); if (!inside(path.join(await fs.realpath(root), 'temp'), path.join(await fs.realpath(path.dirname(output)), path.basename(output)))) throw new Error('Output ancestor escapes temp.'); await fs.mkdir(output);
   const entries = ['js/midi/qualification/QualificationMaterial.js', 'js/app/resources/BackgroundJobWorker.js', 'js/midi/qualification/SoundQualificationRunner.js', 'js/midi/qualification/SoundQualificationPlan.js', 'js/midi/qualification/SharedSoundQualificationRenderer.js', 'js/midi/qualification/SoundListeningReview.js',
     'js/midi/content/SoundContentCompiler.js', 'js/midi/content/GestureSoundDescriptor.js', 'js/app/midi-ui/NativeInstrumentSchema.js'];
+  if (neighborhood) entries.push('js/midi/content/PatchNeighborhood.js');
   const closure = await collectRuntimeSourceClosure({ rootDir: root, entries, maxFiles: 1024, maxBytes: 64 * 1048576 });
   if (closure.dependencies.length) throw new Error('Qualification browser source has unresolved dependencies.');
   const profiles = await collectInstrumentArtifactProfiles({ rootDir: root }), artifacts = await computeInstrumentArtifacts(profiles.files, profiles.profiles), inventory = new Map();
@@ -114,6 +121,24 @@ export async function qualifySoundContent(args, { browser: sharedBrowser } = {})
       return snapshot.has(url.pathname) ? route.continue() : route.abort();
     });
     await page.goto(origin+'/');
+    if (neighborhood) {
+      if (circuit) {
+        const { buildCircuitWorkshop } = await import('../js/app/resources/CircuitWorkshopBuilder.js');
+        const { describeNativeInstrumentEngines } = await import('../js/app/midi-ui/NativeInstrumentSchema.js');
+        const built = await buildCircuitWorkshop({ voiceId: options.patch }, { applicationBuildId, descriptors: await describeNativeInstrumentEngines(artifacts),
+          estimatedPeakBytes: 128 * 1048576, yieldControl: async () => {} });
+        for (const asset of built.assets) material.set(asset.sha256, { bytes: Buffer.from(asset.bytes), contentType: asset.path.endsWith('.wav') ? 'audio/wav' : 'application/json' });
+        source.pack = built.pack;
+        options.patch = built.pack.id;
+      }
+      const report = await page.evaluate(qualifyNeighborhoodSeeds, { source, traces, artifacts, applicationBuildId, patchId: options.patch });
+      const reportHash = createHash('sha256').update(canonicalDataText(report, { maxBytes: 4 * 1048576, maxNodes: 262144 }).bytes).digest('hex');
+      const harness = await fs.readFile(new URL('./QualifyNeighborhoodSeeds.js', import.meta.url));
+      await fs.writeFile(path.join(output, 'report.json'), JSON.stringify({ report, reportHash, environment, browserErrors: errors,
+        campaignSha256: createHash('sha256').update(harness).digest('hex') }, null, 2) + '\n', { flag: 'wx' });
+      return { reportHash, counts: report.counts, directory: path.relative(root, output),
+        passed: !errors.length && report.counts.compiled > 0 && !report.counts.failures && report.counts.rendered > 0 };
+    }
     const reportText = await page.evaluate(async ({ source, traces, artifacts, applicationBuildId, options }) => {
       const { describeNativeInstrumentEngines } = await import('/js/app/midi-ui/NativeInstrumentSchema.js');
       const { compileSoundContent } = await import('/js/midi/content/SoundContentCompiler.js');
