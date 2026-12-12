@@ -1,3 +1,8 @@
+import { fileURLToPath } from 'node:url';
+import { buildBrowserRuntime } from '../scripts/BrowserRuntimeBuild.js';
+import { withNativeDesktopZoom } from './helpers/nativeDesktopZoom.js';
+import { pauseWorkstationWhenReady } from './helpers/workstationReady.js';
+import { useWorkstationControl } from './helpers/workstationChrome.js';
 import { MIN_DESKTOP_VIEWPORT } from './helpers/desktopViewports.js';
 import { expect, test } from '@playwright/test';
 
@@ -76,4 +81,64 @@ test('production workstation reaccepts the same world and canvas after fullscree
   await expect.poll(geometry).toMatchObject({ fullscreen: null, snapshot: true,
     sameWorld: true, sameCanvas: true, stagePreparing: false });
   await page.evaluate(() => window.fullscreenPresentationRelease());
+});
+
+test('keyboard fullscreen keeps the desktop draft, scene and accepted geometry across native zoom @boundary', async ({ baseURL }, info) => {
+  test.setTimeout(180000);
+  await buildBrowserRuntime({ rootDir: fileURLToPath(new URL('../', import.meta.url)) });
+  await withNativeDesktopZoom(baseURL, async ({ page, setZoom, read }) => {
+    page.setDefaultTimeout(12000);
+    await page.goto(baseURL + '/dist/browser/procgen.html?e2e=1&recipe=1&seed=42&lanes=2');
+    await pauseWorkstationWhenReady(page, { timeout: 90000, retryLoading: true });
+    const before = await page.evaluate(() => {
+      const api = window.__PROCGEN_LANES__, studio = window.__PROCGEN_STUDIO__;
+      window.fullscreenFixture = { api, studio, world: api.world, canvas: document.getElementById('gameCanvas'),
+        release: api.renderer.presentation.subscribe(() => {}) };
+      api.renderer.render(false);
+      return { tick: api.world.tickIndex, revision: studio.getDocumentState(), project: JSON.stringify(studio.getProject()), enabled: studio.getPlaybackState().enabled };
+    });
+    const geometry = async fullscreen => {
+      await page.waitForFunction(expected => {
+        const fixture = window.fullscreenFixture, snapshot = fixture.api.renderer.presentation.getSnapshot();
+        const rect = fixture.canvas.getBoundingClientRect();
+        return (document.fullscreenElement?.id === 'procgenPresentationRoot') === expected && !!snapshot &&
+          !document.querySelector('.studio-sequences').inert && !fixture.studio.state.presentationTransition &&
+          ['top','left','width','height'].every(key => Math.abs(snapshot.rect[key] - rect[key]) < 1);
+      }, fullscreen, { timeout: 15000 });
+      const native = await read();
+      expect(native.width).toBeGreaterThanOrEqual(1920); expect(native.height).toBeGreaterThanOrEqual(1080);
+      await expect(page.locator('#procgenPanic')).toBeVisible();
+      return { width: native.width, height: native.height, zoom: native.zoom, dpr: native.dpr };
+    };
+    const menu = page.locator('.studio-transport-overflow summary'), enter = page.getByRole('button', { name: 'Expand fullscreen', exact: true });
+    await menu.press('Enter'); await enter.press('Enter');
+    const observations = [await geometry(true)];
+    const exit = page.locator('#studioFullscreenExit'); await expect(exit).toBeVisible();
+    const bpm = page.getByRole('spinbutton', { name: 'BPM', exact: true });
+    await bpm.fill('401'); await bpm.press('Enter'); await expect(bpm).toHaveAttribute('aria-invalid', 'true');
+    await setZoom(2); observations.push(await geometry(true));
+    await expect(bpm).toHaveValue('401'); await expect(bpm).toHaveAttribute('aria-invalid', 'true');
+    await exit.click(); observations.push(await geometry(false));
+    await expect(bpm).toHaveValue('401'); await bpm.press('Escape'); await expect(bpm).not.toHaveValue('401');
+    if (!await enter.isVisible()) await menu.press('Enter');
+    await enter.press('Enter', { timeout: 5000 }); observations.push(await geometry(true));
+    await useWorkstationControl(page, page.locator('#procgenStudioFooter').getByRole('button', { name: 'Scenes', exact: true }), { button: 'Scenes' }, 'click');
+    const dialog = page.getByRole('dialog', { name: 'Playable physical scores', exact: true });
+    const search = dialog.getByRole('searchbox'); await search.fill('One Foot, One Sound');
+    await dialog.getByRole('listbox', { name: 'Scene versions' }).getByRole('option').first().click();
+    await dialog.getByRole('button', { name: 'Prepare fresh', exact: true }).click();
+    const load = dialog.getByRole('button', { name: 'Load fresh · stopped replacement', exact: true });
+    await expect(load).toBeEnabled({ timeout: 90000 });
+    await setZoom(1); observations.push(await geometry(true));
+    await page.evaluate(() => document.exitFullscreen()); observations.push(await geometry(false));
+    await expect(load).toBeEnabled(); await expect(search).toHaveValue('One Foot, One Sound');
+    const after = await page.evaluate(() => {
+      const { api, studio, world, canvas, release } = window.fullscreenFixture; release();
+      return { tick: world.tickIndex, revision: studio.getDocumentState(), project: JSON.stringify(studio.getProject()), enabled: studio.getPlaybackState().enabled,
+        same: studio === window.__PROCGEN_STUDIO__ && api === window.__PROCGEN_LANES__ && world === api.world && canvas === document.getElementById('gameCanvas'),
+        prepared: studio.getScenePreparationState().canApply };
+    });
+    expect(after).toEqual({ ...before, same: true, prepared: true });
+    await info.attach('desktop-zoom-fullscreen.json', { body: JSON.stringify(observations), contentType: 'application/json' });
+  });
 });
