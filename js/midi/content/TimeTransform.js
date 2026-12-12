@@ -57,17 +57,18 @@ export function createTimeTransformOwner({ mode = 'live', maxVoices = 4096, maxA
   const apply = (intent, rawPolicy, { tempoBpm, executionEpoch = 'offline' } = {}) => {
     if (!intent || !['begin', 'update', 'end'].includes(intent.kind) || !text(intent.intentId) || !text(intent.voiceId) || !natural(intent.generation) || !text(executionEpoch)) fail('invalid-time-transform-intent', 'Timing transforms consume an existing immutable musical lifecycle.');
     const nextScope = JSON.stringify([executionEpoch, intent.worldId ?? null, intent.generation]);
-    if (scope !== nextScope) { voices.clear(); actors.clear(); cache.clear(); scope = nextScope; }
-    const cached = cache.get(intent.intentId); if (cached) return cached;
+    const changedScope = scope !== nextScope;
+    const cached = !changedScope && cache.get(intent.intentId); if (cached) return cached;
     const actor = actorKey(intent, executionEpoch);
-    const key = voiceKey(intent, executionEpoch), held = voices.get(key), policy = held ? held.policy : validate(rawPolicy), time = intent.scoreTime;
+    const key = voiceKey(intent, executionEpoch), held = changedScope ? null : voices.get(key), policy = held ? held.policy : validate(rawPolicy), time = intent.scoreTime;
     const identity = !held && (!hasActiveTimeTransform(policy) || !covers(policy, intent));
+    if (changedScope && identity) { voices.clear(); actors.clear(); cache.clear(); scope = nextScope; }
     if (identity && !actors.has(actor)) { count++; return Object.freeze({ scoreTime: time, receipt: null }); }
     if (!time || !text(time.epoch) || !finite(time.beat, 0, 1e12) || !finite(tempoBpm, 0.001, 1000000)) fail('time-transform-score-clock', 'A current declared score clock and tempo are required.');
-    const originalMs = sourceMilliseconds(time), previous = actors.get(actor);
-    if (identity && previous && originalMs >= previous.scheduledMs) { actors.delete(actor); count++; return Object.freeze({ scoreTime: time, receipt: null }); }
+    const originalMs = sourceMilliseconds(time), previous = changedScope ? null : actors.get(actor);
     if (previous && previous.scoreEpoch !== time.epoch) fail('time-transform-epoch-change', 'Retire the previous timing owner before changing its score epoch.');
     if (previous && originalMs < previous.originalMs) fail('time-transform-order', 'Physical events must arrive in their committed per-actor order.');
+    if (identity && previous && originalMs >= previous.scheduledMs) { actors.delete(actor); count++; return Object.freeze({ scoreTime: time, receipt: null }); }
     if (intent.kind === 'begin' && held) fail('time-transform-duplicate-begin', 'A timing owner cannot replace a held source onset.');
     const active = !identity, millisecondsPerBeat = 60000 / tempoBpm;
     let desiredMs = originalMs, latencyMs = 0, scheduledMs = originalMs, reason = null, orderRepaired = false;
@@ -85,8 +86,8 @@ export function createTimeTransformOwner({ mode = 'live', maxVoices = 4096, maxA
     if (previous && scheduledMs < previous.scheduledMs) { scheduledMs = previous.scheduledMs; reason = 'preserved-per-actor-lifecycle-order'; orderRepaired = true; }
     if (!Number.isFinite(scheduledMs) || scheduledMs < 0 || mode === 'live' && scheduledMs < originalMs) fail('time-transform-noncausal', 'Live output cannot precede its committed physical event.');
     const outputOffsetMs = scheduledMs - originalMs, desiredOffsetMs = desiredMs - originalMs;
-    if (intent.kind === 'begin' && (active || outputOffsetMs || desiredOffsetMs) && voices.size >= maxVoices) fail('time-transform-voice-capacity', 'The held timing-owner limit is full.');
-    if (!actors.has(actor) && actors.size >= maxActors) {
+    if (intent.kind === 'begin' && (active || outputOffsetMs || desiredOffsetMs) && !changedScope && voices.size >= maxVoices) fail('time-transform-voice-capacity', 'The held timing-owner limit is full.');
+    if (!changedScope && !actors.has(actor) && actors.size >= maxActors) {
       for (const [id, frontier] of actors) if (frontier.scheduledMs + 4000 <= originalMs) actors.delete(id);
       if (actors.size >= maxActors) fail('time-transform-actor-capacity', 'The physical timing frontier limit is full.');
     }
@@ -99,6 +100,7 @@ export function createTimeTransformOwner({ mode = 'live', maxVoices = 4096, maxA
       outputDisplacementMs: outputOffsetMs, causalLatencyMs: latencyMs, minimumSeparationMs: 0, endPolicy: 'preserve-onset-time-offset',
       reason, sourcePrecision: time.precision ?? 'tick', physicalTruthChanged: false }, { maxBytes: 8192, maxNodes: 1024 }) : null;
     const decision = Object.freeze({ scoreTime, receipt, scheduledSourceTimeMs: scheduledMs });
+    if (changedScope) { voices.clear(); actors.clear(); cache.clear(); scope = nextScope; }
     actors.set(actor, { originalMs, scheduledMs, scoreEpoch: time.epoch });
     if (intent.kind === 'begin' && (active || outputOffsetMs || desiredOffsetMs)) voices.set(key, { policy, desiredOffsetMs, outputOffsetMs, causalLatencyMs: latencyMs });
     if (intent.kind === 'end') voices.delete(key);

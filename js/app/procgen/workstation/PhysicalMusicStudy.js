@@ -168,11 +168,26 @@ export async function runPhysicalMusicStudy(input, { signal, current = () => tru
       ({ inputs, editCost, patchHash } = planned);
       if (!fresh && cache) reader = await cache.borrow({ source: sourceIdentity, inputs, throughTick: endTick, signal });
       if (reader) {
-        const restored = reader.read(), restoreStarted = now(); await prepare(restored);
-        const actual = await realm.host.checkpoint({ signal, maxGraphBytes: 2 * MiB, maxSemanticBytes: MiB, semanticPeakBytes: 16 * MiB });
-        if (await reader.verify(actual)) { trace = copy(restored.study); held = new Set(trace.heldVoices); consumed = reader.receipt.appliedInputCount; work.restoredTicks += world.tickIndex - start.tickIndex; work.restoreMs += Math.max(0, now() - restoreStarted); }
-        else { reader.invalidate(); await retire(realm.host); realm = null; await prepare(source); trace = emptyTrace(initialHeld); held = new Set(initialHeld); }
+        const restored = reader.read(), restoreStarted = now();
+        let verified = false;
+        try {
+          await prepare(restored);
+          const actual = await realm.host.checkpoint({ signal, maxGraphBytes: 2 * MiB, maxSemanticBytes: MiB, semanticPeakBytes: 16 * MiB });
+          verified = await reader.verify(actual);
+          if (verified) {
+            trace = copy(restored.study); held = new Set(trace.heldVoices); consumed = reader.receipt.appliedInputCount;
+            work.restoredTicks += world.tickIndex - start.tickIndex;
+          }
+        } catch (failure) {
+          check();
+          if (failure.retirement || failure.code === 'physical-study-retirement') throw failure;
+        } finally { work.restoreMs += Math.max(0, now() - restoreStarted); }
+        if (!verified) reader.invalidate();
         reader.release(); reader = null;
+        if (!verified) {
+          await retire(realm?.host); realm = null; check();
+          await prepare(source); trace = emptyTrace(initialHeld); held = new Set(initialHeld); consumed = 0;
+        }
       } else await prepare(source);
       observeSafety(world, goal, trace, constraints, mode);
       const admit = item => { if (item.feedbackControl) { if (item.tick !== world.tickIndex) fail('physical-study-input', 'A sampled layer control must execute at its declared completed boundary.'); realm.controlPhysicalFeedback(item.feedbackControl); return; }
@@ -238,7 +253,7 @@ export async function runPhysicalMusicStudy(input, { signal, current = () => tru
       work.logicalTicks += goal.horizon; work.candidateCount++;
       try { const row = await run(candidate), retained = { ...row, trace: { ...row.trace, correspondence: await compactCorrespondence(row.trace.correspondence) }, appliedInitial: null, auditionInitial: null, inputs: null };
         retainRow(retained); }
-      catch (error) { check(); if (['physical-study-retirement', 'physical-study-report-capacity'].includes(error.code) || !constraints) throw error;
+      catch (error) { check(); if (error.retirement || ['physical-study-retirement', 'physical-study-report-capacity'].includes(error.code) || !constraints) throw error;
         retainRow({ id: candidate.id, reference: candidate.reference === true, values: candidate.values, edits: candidate.edits, status: 'unknown', reason: error.message }); }
       onProgress({ phase: mode === 'comparison' ? 'comparing-original-and-proposed-real-futures' : mode === 'search' ? 'searching-real-physical-candidates' : 'sampling-real-physical-sensitivity', completedUnits: rows.length, totalUnits: domain.candidates.length, logicalTicks: work.logicalTicks, computedTicks: work.computedTicks,
         partial: { status: 'completed-samples-only;no-fresh-qualification', goal, mode, base: { worldId: start.worldId, generation: start.generation, tick: start.tickIndex, seed: source.world.seed, physicalHash: basePhysicalHash, projectRevision: input.projectRevision }, completed: rows.length, totalCombinations: domain.totalCombinations, omittedEarlierSamples: Math.max(0, rows.length - 16),
@@ -250,7 +265,7 @@ export async function runPhysicalMusicStudy(input, { signal, current = () => tru
               realizedRelease: { adaptive: row.metrics.semanticMetrics.realizedReleasePolicy.adaptive, intervalTicks: row.metrics.semanticMetrics.realizedReleasePolicy.intervalTicks, gestureRun: row.metrics.semanticMetrics.realizedReleasePolicy.gestureRun || null } } : null,
             invariants: row.metrics.invariantResults || null, score: row.metrics.score ?? null, requestedMetricsMet: row.metrics.requestedMetricsMet ?? false, missed: row.metrics.missedTargets?.length ?? null, extra: row.metrics.extraActualOnsets?.length ?? null,
             periods: (row.metrics.periods || []).map(period => ({ selector: period.selector, observations: period.observations, meanTicks: period.meanTicks, minimumTicks: period.minimumTicks, maximumTicks: period.maximumTicks, satisfied: period.satisfied })) } : null })) } });
-      await yieldControl();
+      await yieldControl(); check();
     }
     if (mode === 'search' || mode === 'comparison') {
       const finalists = rows.filter(row => row.status === 'sample-safe' && row.metrics?.status === 'evaluated' && (mode !== 'comparison' || !row.reference)).sort((a, b) => Number(b.metrics.requestedMetricsMet) - Number(a.metrics.requestedMetricsMet) || a.metrics.score - b.metrics.score || candidateOrder.get(a.id) - candidateOrder.get(b.id)).slice(0, goal.budgets.finalists ?? 1);

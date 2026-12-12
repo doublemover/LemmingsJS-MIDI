@@ -93,6 +93,9 @@ describe('parallel pull-request validation responsibilities', () => {
     expect(receipt.if).to.equal('always()'); expect(receipt.with['if-no-files-found']).to.equal('error'); expect(receipt.with.path).to.include('browser-category-selection.json').and.include('workstation-results.json').and.include('workstation-result-qualification.json');
   });
   it('retains the stable test check and requires every independent job and matrix result', () => {
+    const release = jobs.test.steps.find(step => step.run === 'npm run qualify:release');
+    expect(release.env.WORKSTATION_COHORTS).to.equal(jobs.workstation.strategy.matrix.shard.length);
+    expect(jobs.test.steps.find(step => step.with?.name === 'desktop-release-qualification').if).to.equal('always()');
     expect(jobs.test.if).to.equal('${{ always() }}');
     expect([...jobs.test.needs].sort()).to.deep.equal(Object.keys(jobs).filter(name => name !== 'test').sort());
     expect(jobs.test.steps.at(-1).env.NEEDS_RESULTS).to.equal('${{ toJSON(needs) }}');

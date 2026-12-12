@@ -1,5 +1,8 @@
 import { physicalMusicStudyPeakBytes } from '../js/app/procgen/workstation/PhysicalMusicStudyWorkbench.js';
 import { expect } from 'chai';
+import { summarizePhysicalCounterfactual } from '../js/app/procgen/workstation/PhysicalCounterfactual.js';
+import { createResourceBudget } from '../js/app/resources/ResourceBudget.js';
+import { createBranchPrefixCache, createBranchPrefixSource } from '../js/app/procgen/workstation/BranchPrefixCache.js';
 import { canonicalDataText, hashDataText } from '../js/core/CanonicalData.js';
 import { loadProcgenMasks } from '../scripts/bench-procgen-lanes.js';
 import { createActualScoredWorldFactory } from './helpers/actualScoredWorld.js';
@@ -39,6 +42,91 @@ describe('real physical musical-goal composition', function() {
     return { world, source, createWorld, worldOwnership: () => ({ liveWorlds, peakWorlds }), input: { source, projectRevision: 1, applicationBuildId: build, sourceVersions: { physical: 2, musical: 1, applicationBuildId: build }, rootPath: '/' },
       async dispose() { world.soundEvents.onBatch.off(observe); engine.dispose(); await owner.dispose(); } };
   };
+  it('keeps independent readers and exact input order even when lookup digests collide', async () => {
+    const fixture = await setup(), budget = createResourceBudget({ limitBytes: 128 * 1048576 });
+    const cache = createBranchPrefixCache({ resourceBudget: budget, lookupDigest: async () => 'same-bucket', maximumEntries: 2 });
+    const leases = [];
+    try {
+      const continuation = fixture.source, tick = fixture.world.tickIndex;
+      const base = { continuation, graph: continuation.authoring.graph, performance: continuation.performance,
+        executionIdentity, sourceVersions: fixture.input.sourceVersions, projectRevision: 1, policy: { mode: 'search' }, resourceBudget: budget };
+      const source = await createBranchPrefixSource(base);
+      const inputs = [{ tick, id: 'first' }, { tick, id: 'second' }];
+      const borrow = async (overrides = {}) => {
+        const lease = await cache.borrow({ source, inputs, throughTick: tick, ...overrides });
+        if (lease) leases.push(lease);
+        return lease;
+      };
+      expect((await cache.remember({ source, inputs, continuation })).status).to.equal('stored');
+      expect(await borrow({ inputs: [...inputs].reverse() })).to.equal(null);
+      for (const change of [{ projectRevision: 2 }, { executionIdentity: { ...executionIdentity, buildId: 'd'.repeat(64) } },
+        { sourceVersions: { ...base.sourceVersions, physical: 3 } }, { policy: { mode: 'comparison' } },
+        { graph: { ...base.graph, revision: base.graph.revision + 1 } }, { performance: { ...base.performance, lanes: [] } }]) {
+        const changed = await createBranchPrefixSource({ ...base, ...change });
+        expect(await borrow({ source: changed })).to.equal(null);
+      }
+      expect(await borrow({ source: { ...source, assetRefs: [...source.assetRefs, { revision: 7 }] } })).to.equal(null);
+      const first = await borrow(), second = await borrow();
+      expect(await borrow()).to.equal(null);
+      first.read().replay.bpm++;
+      expect(second.read().replay.bpm).to.equal(continuation.replay.bpm);
+      expect(await second.verify(second.read())).to.equal(true);
+      expect(await first.verify(first.read())).to.equal(false);
+      expect(cache.state()).to.include({ integrityFailures: 1, entries: 0 });
+      expect(() => second.read()).to.throw('retired');
+      expect(await borrow()).to.equal(null);
+    } finally {
+      for (const lease of leases) lease.release();
+      await cache.dispose().completion; await fixture.dispose(); expect(budget.diagnostics().accountedBytes).to.equal(0);
+    }
+  });
+  it('cancels pending stores before eviction and joins borrowed checkpoints on disposal', async () => {
+    const fixture = await setup(), budget = createResourceBudget({ limitBytes: 128 * 1048576 });
+    let blocked = false, notify, resume, reader;
+    const entered = new Promise(resolve => { notify = resolve; }), hold = new Promise(resolve => { resume = resolve; });
+    const cache = createBranchPrefixCache({ resourceBudget: budget, maximumEntries: 1, lookupDigest: async () => {
+      if (blocked) { notify(); await hold; }
+      return 'bucket';
+    } });
+    try {
+      const continuation = fixture.source, source = await createBranchPrefixSource({ continuation, graph: continuation.authoring.graph,
+        performance: continuation.performance, executionIdentity, sourceVersions: fixture.input.sourceVersions, projectRevision: 1, policy: { mode: 'search' }, resourceBudget: budget });
+      await cache.remember({ source, continuation });
+      blocked = true;
+      const abort = new AbortController(), pending = cache.remember({ source: { ...source, projectRevision: 2 }, continuation, signal: abort.signal });
+      await entered; abort.abort(); resume();
+      expect((await pending.catch(error => error)).name).to.equal('AbortError');
+      expect(cache.state()).to.include({ entries: 1, evictions: 0, busy: false });
+      reader = await cache.borrow({ source, throughTick: fixture.world.tickIndex });
+      const receipt = cache.dispose(); expect(cache.dispose()).to.equal(receipt);
+      expect(() => reader.read()).to.throw('retired');
+      expect(budget.diagnostics().accountedBytes).to.be.greaterThan(0);
+      reader.release(); await receipt.completion;
+      expect(receipt.outcome).to.equal('complete');
+    } finally {
+      resume(); reader?.release(); await cache.dispose().completion; await fixture.dispose(); expect(budget.diagnostics().accountedBytes).to.equal(0);
+    }
+  });
+  it('preserves the live source on timeout, stale selection and cancellation at the last sample', async () => {
+    const fixture = await setup(), before = await hashProcgenContinuationCheckpoint(fixture.source.world);
+    try {
+      const goal = mutable(createPhysicalMusicStarterGoal()); goal.budgets.wallTimeMs = 1;
+      let time = 0;
+      const run = options => runWorkbenchProfileStudy({ ...fixture.input, goal, mode: 'sensitivity' }, { createWorld: fixture.createWorld, executionIdentity, ...options });
+      const timed = await run({ now: () => time += 5 });
+      expect(timed.status).to.equal('timeout'); expect(timed.selected).to.equal(null);
+      expect(timed.coverage).to.include({ completeDomain: false, untestedCandidates: 3 });
+      delete goal.budgets.wallTimeMs; goal.allowedEdits[0].values = [81];
+      for (const stale of [false, true]) {
+        let done = false; const controller = new AbortController();
+        const outcome = await run({ signal: controller.signal, current: () => !stale || !done, onProgress: () => { done = true; },
+          yieldControl: async () => { if (done && !stale) controller.abort(); } }).catch(error => error);
+        expect(stale ? outcome.code : outcome.name).to.equal(stale ? 'physical-study-stale' : 'AbortError');
+      }
+      expect(await hashProcgenContinuationCheckpoint(captureProcgenCheckpoint(fixture.world))).to.equal(before);
+      expect(fixture.worldOwnership().liveWorlds).to.equal(0);
+    } finally { await fixture.dispose(); }
+  });
   it('finds120/160 from real crossings, agrees with a cache-off search and keeps the original source unchanged', async () => {
     const fixture = await setup(), before = await hashProcgenContinuationCheckpoint(captureProcgenCheckpoint(fixture.world));
     try {
@@ -52,6 +140,45 @@ describe('real physical musical-goal composition', function() {
       expect(cached.selected.auditionContinuation.world.graph.owners.find(owner => owner.name === 'world').props.tickIndex).to.equal(cached.base.tick);
       expect(cached.selected.applyContinuation.world.graph.owners.find(owner => owner.name === 'world').props.tickIndex).to.equal(cached.base.tick + 1);
       expect(await hashProcgenContinuationCheckpoint(captureProcgenCheckpoint(fixture.world))).to.equal(before); expect(fixture.world.interventionState.pending).to.have.length(0);
+    } finally { await fixture.dispose(); }
+  });
+  it('reports real two-tick drift from a one-pixel proposal and preserves the other actor', async () => {
+    const fixture = await setup(), goal = mutable(createPhysicalMusicStarterGoal());
+    goal.targetOnsets = []; goal.periodGoals = []; goal.periodRatios = []; goal.observationOnly = true;
+    goal.allowedEdits[0].values = [82];
+    try {
+      const result = await runWorkbenchProfileStudy({ ...fixture.input, mode: 'comparison', goal }, { createWorld: fixture.createWorld, executionIdentity });
+      const comparison = summarizePhysicalCounterfactual(result);
+      expect(result.status).to.equal('compared-fresh');
+      expect(result.rows.every(row => row.verification?.matched)).to.equal(true);
+      const periods = comparison.observedPeriods.groups;
+      expect(periods.find(row => row.mappingId === 'voice0').deltaMeanTicks).to.equal(2);
+      expect(periods.find(row => row.mappingId === 'voice1').deltaMeanTicks).to.equal(0);
+      expect(comparison.correspondence.onsets.matches.filter(row => row.a.mappingId === 'voice1').every(row => !row.deltaTicks)).to.equal(true);
+      expect(comparison.firstMusicalDifference).not.to.equal(null);
+      expect(result.work.verificationTicks).to.equal(2 * goal.horizon);
+      expect(fixture.worldOwnership()).to.deep.equal({ liveWorlds: 0, peakWorlds: 1 });
+    } finally { await fixture.dispose(); }
+  });
+  it('recomputes a refused prefix in a fresh isolated world with unchanged candidate order', async () => {
+    const fixture = await setup(), goal = mutable(createPhysicalMusicStarterGoal());
+    goal.allowedEdits = [{ id: 'builder', kind: 'worker-tick', actorId: fixture.world.actors[0].id, skillType: 'builder', values: [401, 405] }];
+    goal.skillInventory.builder = 1;
+    const run = (cacheEnabled, createWorld) => runPhysicalMusicStudy({ ...fixture.input, mode: 'sensitivity', goal, cacheEnabled }, { createWorld, executionIdentity });
+    let refused = 0;
+    try {
+      const baseline = await run(false, fixture.createWorld), reused = await run(true, fixture.createWorld);
+      const recovered = await run(true, options => {
+        if (options.checkpoint.graph.owners.find(owner => owner.name === 'world').props.tickIndex > fixture.world.tickIndex) {
+          refused++; throw new Error('Injected missing prefix owner');
+        }
+        return fixture.createWorld(options);
+      });
+      expect(refused).to.equal(1); expect(reused.work.cache.restoredCheckpoints).to.equal(1);
+      expect(traceRows(reused)).to.deep.equal(traceRows(baseline));
+      expect(traceRows(recovered)).to.deep.equal(traceRows(baseline));
+      expect(recovered.work.computedTicks).to.equal(baseline.work.computedTicks);
+      expect(fixture.worldOwnership()).to.deep.equal({ liveWorlds: 0, peakWorlds: 1 });
     } finally { await fixture.dispose(); }
   });
   it('reports121 as unmatched only in its fully enumerated seven-value wall domain', async () => {

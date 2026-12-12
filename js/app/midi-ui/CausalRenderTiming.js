@@ -34,13 +34,14 @@ export function createCausalRenderTiming(source, sampleRate, { timeTransformMode
     }
     return segments[low];
   };
-  let groovePrepared = false, groove = null; const transformedMilliseconds = new Map(), grooveRequired = source.intents?.some(intent => hasActiveTimeTransform(intent.timeTransformPolicy)) === true;
+  let transformedMilliseconds = null, groove = null; const grooveRequired = source.intents?.some(intent => hasActiveTimeTransform(intent.timeTransformPolicy)) === true;
   const prepareGroove = () => {
-    if (groovePrepared) return; groovePrepared = true;
-    if (!grooveRequired || timeTransformMode === 'literal') return;
+    if (transformedMilliseconds || !grooveRequired || timeTransformMode === 'literal') return;
+    const prepared = new Map();
     if (source.intents.length > 32768) throw failure('groove-history-capacity', 'This timing profile accepts at most32768 complete source intents.');
     const owner = createTimeTransformOwner({ mode: timeTransformMode === 'offline-bidirectional' ? 'offline' : 'live', cacheLimit: 1024, retainReceipts: false }), policies = new WeakMap();
     for (const original of source.intents) {
+      if (prepared.has(original.intentId)) throw failure('duplicate-groove-intent', 'A timing history cannot reuse an intent identity.');
       const segment = segmentFor(original, false), time = original.scoreTime, mapped = timeline.map({ epoch: time.epoch, simTick: time.simTick, subTick: time.subTick ?? 0, precision: time.precision ?? 'tick' });
       let policy = original.timeTransformPolicy;
       if (policy) { let compiled = policies.get(policy); if (!compiled) { compiled = validateTimeTransform(policy); policies.set(policy, compiled); } policy = compiled; }
@@ -48,9 +49,9 @@ export function createCausalRenderTiming(source, sampleRate, { timeTransformMode
       const decision = owner.apply(intent, policy, { tempoBpm: segment.tempoBpm, executionEpoch: 'captured-source-groove' });
       const milliseconds = decision.scheduledSourceTimeMs ?? time.sourceTimeMs + (time.subTick ?? 0) * (time.sourceTickDurationMs ?? segment.tickDurationMs);
       if (!Number.isFinite(milliseconds) || milliseconds < origin) throw failure('groove-before-covered-range', 'The transformed event precedes the complete captured history. Choose captured live timing or a covered earlier source boundary.');
-      transformedMilliseconds.set(original.intentId, milliseconds);
+      prepared.set(original.intentId, milliseconds);
     }
-    groove = owner.diagnostics();
+    groove = owner.diagnostics(); transformedMilliseconds = prepared;
   };
   return Object.freeze({
     frameFor(intent) {
@@ -67,7 +68,7 @@ export function createCausalRenderTiming(source, sampleRate, { timeTransformMode
         else { tickDuration = (segment || segmentFor(intent)).tickDurationMs; timelineDurations++; }
       }
       prepareGroove();
-      const relativeMs = transformedMilliseconds.has(intent.intentId) ? transformedMilliseconds.get(intent.intentId) - origin : base - origin + fraction * (tickDuration ?? 0), frame = Math.round(relativeMs * sampleRate / 1000);
+      const relativeMs = transformedMilliseconds?.has(intent.intentId) ? transformedMilliseconds.get(intent.intentId) - origin : base - origin + fraction * (tickDuration ?? 0), frame = Math.round(relativeMs * sampleRate / 1000);
       if (!natural(frame)) throw failure('render-frame-overflow', 'Captured intent cannot be represented as a safe output frame.'); return frame;
     },
     coverage() { prepareGroove(); const delaySeconds = (groove?.maximumPositiveOutputDelayMs || 0) / 1000; return Object.freeze({ sourceEndSeconds: (end - origin) / 1000, maximumPositiveOutputDelaySeconds: delaySeconds, maximumCoveredOutputSeconds: (end - origin) / 1000 + delaySeconds, policy: 'declared-groove-output-padding;no-new-physical-input' }); },

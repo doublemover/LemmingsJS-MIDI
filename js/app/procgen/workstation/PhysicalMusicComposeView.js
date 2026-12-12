@@ -119,12 +119,28 @@ export function createPhysicalMusicComposeView({ document, readSource, readState
     if (state?.progress) message.textContent = state.progress.phase + ' · ' + (state.progress.completedUnits ?? 0) + '/' + (state.progress.totalUnits ?? '?');
     else if (state?.error) message.textContent = state.error;
     else if (state?.study) message.textContent = state.study.status + (state.stale ? ' · source changed; Apply unavailable' : state.applied ? ' · queued paused with one Undo step' : ' · source unchanged; output off');
-    results.replaceChildren(); ghost.replaceChildren();
+    if (!state?.study) results.replaceChildren();
+    ghost.replaceChildren();
     if (!state?.study) { report.textContent = state?.partial ? JSON.stringify(state.partial, null, 2) : ''; return; }
     if (listedRows !== state.study.rows) { candidatePicker.replaceChildren(); for (const row of state.study.rows) { const option = node('option', row.id + ' · ' + row.status + (Number.isFinite(row.metrics?.score) ? ' · cost ' + row.metrics.score : '')); option.value = row.id; candidatePicker.append(option); } listedRows = state.study.rows; }
-    candidatePicker.value = state.selectedId || ''; results.append(candidatePicker.parentElement || candidatePicker);
+    candidatePicker.value = state.selectedId || '';
+    candidatePicker.disabled = state.busy;
+    if (!results.contains(candidatePicker)) results.append(candidatePicker.parentElement || candidatePicker);
     const row = state.selected; if (row) {
       ghost.append(node('h3', 'GOAL ◯ · RESULT ●'), plot(state.study, row), node('h3', 'Selected candidate ghost · proposed changes'));
+      const metrics = row.metrics;
+      const outcome = row.verification?.matched ? metrics?.requestedMetricsMet ? 'Verified match' : 'Replayed with unmet goals' : 'Unverified';
+      ghost.append(node('p', outcome + ' · ' + row.edits.length + ' edits · ' + (row.trace?.safetyFailures?.length ?? 'unknown') + ' safety failures'));
+      if (metrics?.status === 'evaluated') {
+        const budget = state.study.work;
+        ghost.append(node('p', metrics.missedTargets.length + ' missed · ' + metrics.extraActualOnsets.length + ' extra · ' +
+          metrics.absoluteTimingErrorTicks.toFixed(3) + ' ticks of total timing error · ' + budget.logicalTicks + ' of ' + state.study.goal.budgets.logicalTicks + ' ticks explored'));
+        const observed = node('ul');
+        for (const period of metrics.periods) observed.append(node('li', (period.selector.mappingId || period.selector.role || 'Lane ' + period.selector.laneId) +
+          ' · requested ' + period.requestedTicks + ' ticks · observed ' + (period.meanTicks == null ? 'too few crossings' : period.meanTicks.toFixed(2) + ' ticks') +
+          ' · ' + period.observations + ' onsets'));
+        if (observed.children.length) ghost.append(observed);
+      }
       const changes = node('ul'); for (const edit of row.edits) changes.append(node('li', edit.id + ': ' + edit.kind + ' → ' + edit.value + (edit.bounds ? ` inside [${edit.bounds.x1},${edit.bounds.x2}) × [${edit.bounds.y1},${edit.bounds.y2})` : ''))); ghost.append(changes);
       const proposed = spatialGhost(current, row); if (proposed) ghost.append(proposed);
       ghost.append(node('p', 'Reference audition replays the frozen physical candidate through the existing independent owned sine output. Prepare is silent; Run is explicit. It uses the reference realization, not the selected patch/rack. Close stops audio and returns to the untouched live source. Qualification covers only the declared study horizon.'));

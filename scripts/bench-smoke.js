@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import path from 'node:path';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { admitSmokeMeasurements } from './BenchmarkReceipt.js';
@@ -171,6 +172,13 @@ const main = (argv = process.argv.slice(2)) => {
     diagnostics: gate.diagnostics, measurementValid: gate.measurementValid, scenarios: gate.scenarios
   };
 
+  if (process.env.LEMMINGS_BENCH_RECEIPT) {
+    const destination = path.resolve(root, process.env.LEMMINGS_BENCH_RECEIPT);
+    mkdirSync(path.dirname(destination), { recursive: true });
+    const revision = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' });
+    if (revision.status !== 0) throw new Error('Cannot identify benchmark source.');
+    writeFileSync(destination, JSON.stringify({ ...summary, revision: revision.stdout.trim(), results: { performance: performance.data, history: history.data, hotpaths: hotpaths.data } }) + '\n');
+  }
   console.log(JSON.stringify(summary, null, 2));
   if (!gate.ok) {
     process.exitCode = 1;

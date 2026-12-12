@@ -24,6 +24,7 @@ export async function qualifyNativeMidiCodec() {
   const receipt = { schema: 'lemmings-native-midi-codec-qualification/v1', status: 'failed', platform: process.platform, arch: process.arch, osRelease: os.release(),
     node: process.version, scope: 'codec-and-synchronous-controlled-raw-sender-only', deviceIO: false, shippingTransportQualified: false };
   try {
+    receipt.revision = execute('git', ['rev-parse', 'HEAD']).stdout.trim();
     receipt.source = await inventory(); receipt.dependencies = JSON.parse(await fs.readFile(path.join(root, sourceFiles[0]), 'utf8'));
     const compiler = process.env.CXX || (process.platform === 'win32' ? 'clang++' : 'c++');
     receipt.compiler = execute(compiler, ['--version']).stdout.trim(); receipt.cmake = execute('cmake', ['--version']).stdout.split('\n')[0];

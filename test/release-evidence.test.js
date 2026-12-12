@@ -1,0 +1,51 @@
+import { expect } from 'chai';
+import { evaluateReleaseReadiness, REQUIRED_SECTIONS } from '../scripts/check-release-readiness.js';
+import { qualificationReceipt, releaseCategories, verifyLoadedBuild, verifyReleaseGate, observeBenchmarks } from '../scripts/ReleaseEvidence.js';
+
+const head = 'a'.repeat(40), build = { buildId: 'b'.repeat(64), codeDigest: 'c'.repeat(64), assetDigest: 'd'.repeat(64),
+  closureDigest: 'e'.repeat(64), harnessVersion: 'browser-survey-v1', identityRecipe: 'normalized-data-slot-v2-instruments' };
+const evidence = () => {
+  const artifacts = {}, results = Object.fromEntries(['checks', 'unit-coverage', 'browser-boundaries', 'workstation', 'workstation-results',
+    'mcp-smoke', 'native-midi-codec', 'lifecycle-engines'].map(job => [job, { result: 'success' }]));
+  const receipts = releaseCategories.map(category => {
+    const bytes = artifacts[category] = Buffer.from(category + ' report');
+    return qualificationReceipt(category, { head, build, timestamp: '2026-12-11T10:00:00Z', bytes, observed: { scope: 'fixture' } });
+  });
+  return { head, build, results, receipts, artifacts };
+};
+
+describe('desktop release qualification', () => {
+  it('requires every job and capability independently of checklist syntax', () => {
+    const markdown = REQUIRED_SECTIONS.map(name => '## ' + name + '\n- [x] reviewed').join('\n');
+    expect(evaluateReleaseReadiness(markdown).ok).to.equal(true);
+    expect(() => verifyReleaseGate({ head, build, results: {}, receipts: [], artifacts: {} })).to.throw('did not pass');
+    expect(verifyReleaseGate(evidence())).to.equal(true);
+    for (const category of releaseCategories) {
+      const missing = evidence(); missing.receipts = missing.receipts.filter(row => row.category !== category);
+      expect(() => verifyReleaseGate(missing)).to.throw('missing');
+    }
+    for (const status of ['not-run', 'blocked', 'unsupported', 'failed']) {
+      const result = evidence(); result.receipts[0].status = status;
+      expect(() => verifyReleaseGate(result)).to.throw('workstation');
+    }
+  });
+  it('rejects source substitution, edited artifacts, invented backend claims and a missing workstation cohort', () => {
+    for (const [field, value] of [['revision', 'f'.repeat(40)], ['assetDigest', 'f'.repeat(64)], ['buildId', '0'.repeat(64)],
+      ['backend', 'native-gpu'], ['command', 'only-unit-tests'], ['timestamp', 'never']]) {
+      const result = evidence(); result.receipts[0][field] = value;
+      expect(() => verifyReleaseGate(result), field).to.throw('workstation');
+    }
+    const changed = evidence(); changed.artifacts.audio[0] ^= 1;
+    expect(() => verifyReleaseGate(changed)).to.throw('artifact');
+    const skipped = evidence(); delete skipped.results.workstation;
+    expect(() => verifyReleaseGate(skipped)).to.throw('workstation did not pass');
+  });
+  it('requires the identity of the loaded realm and refuses a different asset or execution profile', () => {
+    const loaded = { ...build, activeExecution: 'bound', binding: 'immutable-application-generation', realmId: 'loaded', receiptVersion: 3, capabilityProfile: 'browser-survey-core' };
+    verifyLoadedBuild(loaded, build, 'browser-survey-core');
+    for (const bad of [{ realmId: null }, { activeExecution: 'unbound' }, { codeDigest: '9'.repeat(64) },
+      { assetDigest: '1'.repeat(64) }, { capabilityProfile: 'browser-background-jobs' }])
+      expect(() => verifyLoadedBuild({ ...loaded, ...bad }, build, 'browser-survey-core')).to.throw('executing application');
+    expect(() => observeBenchmarks({ ok: true, profile: 'smoke', results: {}, thresholds: {} })).to.throw();
+  });
+});

@@ -62,6 +62,7 @@
     "bench-performance-soak": "node scripts/bench-performance.js --soak --profile=soak",
     "bench-history-soak": "node scripts/bench-history-stress.js --soak --profile=soak",
     "bench-procgen-soak": "node scripts/bench-procgen-soak.js",
+    "qualify:release": "node scripts/qualify-release.mjs",
     "release-readiness": "node scripts/check-release-readiness.js",
     "provenance:check": "node scripts/check-runtime-provenance.mjs",
     "provenance:sbom": "node scripts/check-runtime-provenance.mjs --sbom",

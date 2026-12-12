@@ -8,6 +8,10 @@ const MiB = 1048576, digest = value => /^[a-f0-9]{64}$/.test(value), natural = v
 const error = message => Object.assign(new Error(message), { code: 'branch-prefix-cache' });
 const keyOptions = { maxBytes: MiB, maxNodes: 32768, domain: 'Exact branch prefix key' };
 const text = value => canonicalDataText(value, keyOptions).text;
+const semanticState = value => ({
+  engine: value.engine, timeline: value.timeline, replay: value.replay, performance: value.performance,
+  authoring: value.authoring, executionPolicy: procgenSimulationExecutionPolicy(value.executionPolicy)
+});
 function boundaryOf(value) {
   const world = value?.world, props = world?.graph?.owners?.find(owner => owner.name === 'world')?.props, cursor = value?.engine?.physicalCursor;
   if (inspectProcgenCheckpoint(world).continuation !== 'current-codec-continuation' || !props || !natural(props.tickIndex) || !natural(props.generation) || typeof props.worldId !== 'string' ||
@@ -61,22 +65,29 @@ export function createBranchPrefixCache({ resourceBudget, maximumBytes = 8 * MiB
     let identity, inputTexts, boundary, encoded;
     try { identity = identityOf(source); boundary = boundaryOf(continuation); inputTexts = inputsOf(inputs, boundary.tick); encoded = canonicalDataText(continuation, { maxBytes: maximumEntryBytes, maxNodes: maximumEntryNodes, domain: 'Complete branch continuation' }); }
     catch (failure) { counters.refusals++; return Object.freeze({ status: 'not-cacheable', reason: failure.message }); }
-    const key = text({ identity, inputs: inputTexts, boundary }), retainedBytes = encoded.bytes.byteLength * 2 + encoded.nodes * 64 + key.length * 2 + 1024;
+    let key;
+    try { key = text({ identity, inputs: inputTexts, boundary }); }
+    catch (failure) { counters.refusals++; return Object.freeze({ status: 'not-cacheable', reason: failure.message }); }
+    const retainedBytes = encoded.bytes.byteLength * 2 + encoded.nodes * 64 + key.length * 2 + 1024;
     if (retainedBytes > maximumBytes) { counters.refusals++; return Object.freeze({ status: 'not-cacheable', reason: 'The complete physical/musical checkpoint exceeds the admitted cache profile.' }); }
-    const [bucket, stateHash, worldHash] = await Promise.all([lookupDigest(identity), hashDataText(encoded.text), hashProcgenContinuationCheckpoint(continuation.world)]); check(signal);
+    const sealed = JSON.parse(encoded.text);
+    const [bucket, stateHash, worldHash, semanticHash] = await Promise.all([lookupDigest(identity), hashDataText(encoded.text),
+      hashProcgenContinuationCheckpoint(sealed.world), hashDataText(canonicalDataText(semanticState(sealed), { maxBytes: maximumEntryBytes, maxNodes: maximumEntryNodes }).text)]);
+    check(signal);
     if (typeof bucket !== 'string' || !bucket || bucket.length > 128) throw error('The lookup accelerator returned an invalid bucket identity.');
     const prior = [...(buckets.get(bucket) || [])].find(id => entries.get(id).key === key); if (prior !== undefined) erase(prior);
     while (entries.size >= maximumEntries || bytes + retainedBytes > maximumBytes) { erase(entries.keys().next().value); counters.evictions++; }
-    const entry = { id: ++serial, bucket, key, identity, inputs: inputTexts, boundary, stateText: encoded.text, stateHash, worldHash, bytes: retainedBytes };
+    const entry = { id: ++serial, bucket, key, identity, inputs: inputTexts, boundary, stateText: encoded.text, stateHash, worldHash, semanticHash, bytes: retainedBytes };
     entries.set(entry.id, entry); if (!buckets.has(bucket)) buckets.set(bucket, new Set()); buckets.get(bucket).add(entry.id); bytes += entry.bytes; counters.stores++;
     return Object.freeze({ status: 'stored', boundary, stateHash, worldContinuationHash: worldHash, bytes: retainedBytes });
   });
   const borrow = ({ source, inputs = [], throughTick, signal } = {}) => run(async check => {
     const started = now(); check(signal);
     if (!natural(throughTick)) throw error('Choose a completed target tick for prefix lookup.');
-    const identity = identityOf(source), inputTexts = inputsOf(inputs, throughTick), bucket = await lookupDigest(identity); check(signal);
+    const identity = identityOf(source), inputTexts = inputsOf(inputs, throughTick), inputTicks = inputs.map(input => input.tick);
+    const bucket = await lookupDigest(identity); check(signal);
     let entry = null;
-    for (const id of buckets.get(bucket) || []) { const candidate = entries.get(id); if (candidate.identity !== identity || candidate.boundary.tick > throughTick || candidate.inputs.length > inputTexts.length || candidate.inputs.some((input, index) => input !== inputTexts[index]) || candidate.inputs.length < inputs.length && inputs[candidate.inputs.length].tick < candidate.boundary.tick) continue;
+    for (const id of buckets.get(bucket) || []) { const candidate = entries.get(id); if (candidate.identity !== identity || candidate.boundary.tick > throughTick || candidate.inputs.length > inputTexts.length || candidate.inputs.some((input, index) => input !== inputTexts[index]) || candidate.inputs.length < inputTicks.length && inputTicks[candidate.inputs.length] < candidate.boundary.tick) continue;
       if (!entry || candidate.boundary.tick > entry.boundary.tick || candidate.boundary.tick === entry.boundary.tick && candidate.id < entry.id) entry = candidate;
     }
     if (!entry || readers.size >= 2) { counters.misses++; counters.lookupMs += Math.max(0, now() - started); return null; }
@@ -87,14 +98,20 @@ export function createBranchPrefixCache({ resourceBudget, maximumBytes = 8 * MiB
     try { check(signal); } catch (failure) { leaseStorage.release(); throw failure; }
     let value; try { value = JSON.parse(entry.stateText); boundaryOf(value); } catch (failure) { leaseStorage.release(); erase(entry.id); counters.integrityFailures++; counters.misses++; return null; }
     entries.delete(entry.id); entries.set(entry.id, entry); counters.hits++; counters.borrowed++; counters.lookupMs += Math.max(0, now() - started);
+    const readerGeneration = generation;
+    const current = () => !released && !disposed && readerGeneration === generation && entries.get(entry.id) === entry;
     let released = false, verifying = false; const lease = Object.freeze({
-      read() { if (released) throw error('The independent prefix reader retired.'); return value; },
+      read() { if (!current()) throw error('The independent prefix reader retired.'); return value; },
       receipt: Object.freeze({ schema: 'lemmings-branch-prefix-restore/v1', boundary: entry.boundary, appliedInputCount: entry.inputs.length, stateHash: entry.stateHash, worldContinuationHash: entry.worldHash, lookup: 'digest-accelerator-plus-complete-canonical-source-and-prefix-comparison', independentFinalistReplayRequired: true, liveOutputs: 'none' }),
       async verify(restored) {
-        if (released || verifying) throw error('Use the current independent reader for one completed restore verification.'); verifying = true;
+        if (!current() || verifying) throw error('Use the current independent reader for one completed restore verification.'); verifying = true;
         try { return await run(async check => { const started = now(); check(signal);
-          const match = await hashProcgenContinuationCheckpoint(restored.world) === entry.worldHash &&
-            text(restored.engine) === text(value.engine) && text(restored.timeline) === text(value.timeline) && text(restored.replay) === text(value.replay) && text(procgenSimulationExecutionPolicy(restored.executionPolicy)) === text(procgenSimulationExecutionPolicy(value.executionPolicy));
+          let match = false;
+          try {
+            const semantic = canonicalDataText(semanticState(restored), { maxBytes: maximumEntryBytes, maxNodes: maximumEntryNodes });
+            const [worldHash, semanticHash] = await Promise.all([hashProcgenContinuationCheckpoint(restored.world), hashDataText(semantic.text)]);
+            match = current() && worldHash === entry.worldHash && semanticHash === entry.semanticHash;
+          } catch { /* An invalid decoded owner is a cache miss. */ }
           check(signal); counters.validationMs += Math.max(0, now() - started); if (!match) { erase(entry.id); counters.integrityFailures++; return false; } counters.restoredCheckpoints++; return true;
         }); } finally { verifying = false; }
       },

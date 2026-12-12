@@ -17,7 +17,7 @@ test('the desktop instrument starts when optional classic editor and E2E modules
   expect(optionalRequests).toEqual([]);
 });
 
-test('a shared recipe opens its declared world with an unrelated saved two-lane setup present', async ({ page }) => {
+test('a shared recipe opens its declared world with an unrelated saved two-lane setup present', { tag: '@boundary' }, async ({ page }) => {
   test.setTimeout(90000);
   await page.goto('/README.md');
   await page.evaluate(async () => {
@@ -56,7 +56,7 @@ test('a malformed shared recipe leaves the prior recoverable setup untouched', {
     recipe: new URLSearchParams(location.search).has('recipe') }))).toEqual({ mode: 'fresh', lanes: 8, recipe: false });
 });
 
-test('document and recovery startup restore their artifact paused and reject conflicting physical overrides', async ({ page }) => {
+test('document and recovery startup restore their artifact paused and reject conflicting physical overrides', { tag: '@boundary' }, async ({ page }) => {
   test.setTimeout(240000);
   await page.goto('/procgen.html?e2e=1&recipe=1&seed=12&lanes=2');
   await page.waitForFunction(() => window.__PROCGEN_STUDIO__ && window.__PROCGEN_LANES__?.world?.terrain);

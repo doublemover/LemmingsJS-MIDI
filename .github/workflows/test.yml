@@ -172,6 +172,7 @@ jobs:
         if: always()
         with:
           name: workstation-browser-receipts
+          retention-days: 7
           path: |-
             .tmp/browser-category-selection.json
             .tmp/workstation-results.json
@@ -207,6 +208,16 @@ jobs:
           LEMMINGS_HTTP_PID="$(cat "$RUNNER_TEMP/lemmings-http-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${GITHUB_JOB}.pid")" node -e "const ensureOwned=()=>{try{process.kill(Number(process.env.LEMMINGS_HTTP_PID),0);}catch{process.exit(1);}}; const https=require('node:https'); const started=Date.now(); const tick=()=>{ensureOwned(); const req=https.get('https://localhost:8080/?e2e=1',{rejectUnauthorized:false},res=>{res.resume(); ensureOwned(); process.exit(res.statusCode===200?0:1);}); req.on('error',()=>{if(Date.now()-started>30000) process.exit(1); setTimeout(tick,500);});}; tick();"
       - run: npm run test-mcp-smoke
       - run: npm run bench-smoke
+        env:
+          LEMMINGS_BENCH_RECEIPT: .tmp/benchmark-smoke.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: benchmark-receipts
+          path: .tmp/benchmark-smoke.json
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
       - name: Stop HTTPS server
         if: always()
         run: |
@@ -237,7 +248,27 @@ jobs:
       - uses: actions/setup-node@1d0ff469b7ec7b3cb9d8673fde0c81c44821de2a
         with:
           node-version: 20
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - run: npm ci
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: "{workstation-source-*,workstation-browser-receipts,lifecycle-engine-receipts,native-audio-profile-receipts,native-midi-codec-*,benchmark-receipts}"
+          path: .tmp/release-evidence
+      - name: Qualify the executing desktop build
+        run: npm run qualify:release
+        env:
+          NEEDS_RESULTS: ${{ toJSON(needs) }}
+          WORKSTATION_COHORTS: 8
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: desktop-release-qualification
+          path: .tmp/release-qualification.json
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
       - name: Require every validation cohort
+        if: always()
         env:
           NEEDS_RESULTS: ${{ toJSON(needs) }}
         run: |-
@@ -269,6 +300,8 @@ jobs:
         if: always()
         with:
           name: native-midi-codec-${{ matrix.os }}
+          retention-days: 7
+          overwrite: true
           path: .tmp/native-midi-codec-qualification.json
           if-no-files-found: error
 
@@ -303,12 +336,16 @@ jobs:
         if: always() && steps.audio_profiles.outcome != 'skipped' && steps.audio_profiles.outcome != ''
         with:
           name: native-audio-profile-receipts
+          retention-days: 7
+          overwrite: true
           path: .tmp/audio-profile-qualification.json
           if-no-files-found: error
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: lifecycle-engine-receipts
+          retention-days: 7
+          overwrite: true
           path: |
             .tmp/lifecycle-engine-results.json
             .tmp/lifecycle-engine-qualification.json
