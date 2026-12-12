@@ -159,6 +159,7 @@ export function createProcgenWorldInspector({ renderer, document, window, parent
   if (window?.addEventListener) on(window, 'blur', cancel);
   on(canvas, 'keydown', event => { if (event.key === 'Escape') { cancel(); clear(); } });
   const terminal = batch => {
+    gates?.observe(batch);
     if (!selection || batch.generation !== selection.generation || batch.worldId !== selection.worldId) return;
     const fact = batch.facts.find(value => value.kind === 'ActorTerminated' && value.actorId === selection.actorId);
     if (fact) selection = Object.freeze({ ...selection, finalReason: String(fact.terminationReason || 'actor lifecycle ended').slice(0, 160) });

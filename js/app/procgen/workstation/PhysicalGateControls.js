@@ -1,7 +1,7 @@
 import { compareHarmonicPriority, createHarmonicFieldResolver } from './physical/HarmonicFields.js';
 import { getPointerGestureArbiter } from '../../controls/PointerGestureArbiter.js';
 import { procgenScreenToWorld, procgenWorldToScreen } from '../ProcgenPresentationSnapshot.js';
-import { pickupEditSource, preparePickupEdit } from './PhysicalGateEdit.js';
+import { pickupEditSource, preparePickupEdit, previewPickupCrossings } from './PhysicalGateEdit.js';
 
 export function createPhysicalGateControls({ renderer, document, parent, on, button, node, apply, paused }) {
   if (!apply || !document.createElementNS) return null;
@@ -9,7 +9,7 @@ export function createPhysicalGateControls({ renderer, document, parent, on, but
   const section = node('fieldset', null, 'studio-gate-controls'), message = node('p', 'Pause to edit. Gate previews are silent.');
   message.setAttribute('role', 'status');
   const group = new Set(), fields = new Set();
-  let source = null, selection = null, placing = false, drag = null, draft = null, pending = false, disposed = false;
+  let movement = null, source = null, selection = null, placing = false, drag = null, draft = null, pending = false, disposed = false;
   const field = (name, value, values = null) => {
     const label = node('label', name), input = node(values ? 'select' : 'input');
     if (values) for (const [key, text] of values) { const option = node('option', text); option.value = key; input.append(option); }
@@ -187,11 +187,17 @@ export function createPhysicalGateControls({ renderer, document, parent, on, but
     const plan = preparePickupEdit(renderer.world, input, 'preview');
     const snapshot = host.getSnapshot(); display(plan, snapshot); previewRevision = snapshot?.projectionRevision;
     previewPlan = plan; draft = input; commit.disabled = false;
+    const intersections = previewPickupCrossings(plan.changes, source, movement);
+    const comparison = !plan.changes.some(row => row.after.pitchMap) ? '' : intersections.status !== 'complete' ?
+      ' No complete movement sample for this tick.' : ' Last committed movement at tick ' + intersections.tick + ' · ' +
+      intersections.count + ' geometric crossings. ' + intersections.samples.map(row => row.gateId + ' · actor ' + row.actorId +
+        ' · ' + row.direction + ' · ' + row.fraction.toFixed(4) + ' tick · ' + row.sourceEventId).join(' / ') +
+      ' Eligibility and future crossings are unverified.';
     const firstField = plan.changes.find(row => row.after.tuning)?.after;
     message.textContent = plan.changes.length + ' objects · all or none. ' + plan.changes.map(({ id, after }) => id + ' · ' +
       (after.tuning ? after.tuning.referenceCents + ' cents root' : after.pitchMap.baseCents + ' cents · ' + after.directionPolicy + ' · ' + after.trigger) +
       (after.bypass ? ' · bypassed' : '')).join(' / ') + '. Preview only. Apply advances one physical tick. ' +
-      (firstField ? sample(plan, firstField) : '');
+      (firstField ? sample(plan, firstField) : '') + comparison;
   };
   const commit = button('Apply gates · one undo step', safe(async () => {
     start(); if (!draft || drag) return;
@@ -260,7 +266,18 @@ export function createPhysicalGateControls({ renderer, document, parent, on, but
     changes.disconnect(); const surface = section.closest('.studio-selection-panel');
     if (surface) changes.observe(surface, { attributes: true, attributeFilter: ['hidden'] });
   };
-  return { refresh(next, snapshot) {
+  const observe = batch => {
+    movement = null;
+    if (disposed || batch.completeness?.status !== 'complete' || !section.closest?.('.studio-selection-panel:not([hidden])')) return;
+    const segments = [];
+    for (const fact of batch.facts) if (fact.kind === 'MotionCommitted') {
+      if (segments.length >= 256) return;
+      segments.push({ before: { x: fact.positionBefore.x, y: fact.positionBefore.y }, after: { x: fact.positionAfter.x, y: fact.positionAfter.y },
+        actorId: fact.actorId, laneId: fact.laneId, eventId: fact.eventId });
+    }
+    movement = { segments, generation: batch.generation, tick: batch.tick, worldId: batch.worldId, status: 'complete', terrainRevision: batch.terrainRevisionAfter };
+  };
+  return { observe, refresh(next, snapshot) {
     selection = next; add.disabled = selection?.kind !== 'gate'; inspectField.disabled = selection?.kind !== 'zone';
     if (listing.open && listedGraph !== renderer.world.physicalAuthoring.graph) updateMembers();
     if (!source || pending) return;
@@ -269,5 +286,5 @@ export function createPhysicalGateControls({ renderer, document, parent, on, but
     if (!snapshot) { drag?.lease.cancel('lost-projection'); removeGhost(); previewRevision = null; return; }
     if (drag) arbiter.revalidate();
     if (previewPlan && snapshot.projectionRevision !== previewRevision) { display(previewPlan, snapshot); previewRevision = snapshot.projectionRevision; }
-  }, dispose() { disposed = true; changes?.disconnect(); clear(); section.remove(); } };
+  }, dispose() { disposed = true; movement = null; changes?.disconnect(); clear(); section.remove(); } };
 }

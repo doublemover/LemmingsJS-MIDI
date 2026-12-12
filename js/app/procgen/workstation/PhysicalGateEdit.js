@@ -1,4 +1,4 @@
-import { validatePickupGate, pickupBounds } from './physical/PickupGates.js';
+import { validatePickupGate, pickupBounds, sweptPickupCrossings } from './physical/PickupGates.js';
 import { validateCausalInstrumentGraph } from './CausalMusicEngine.js';
 import { digestPlan } from '../TerrainAuthoringAdapter.js';
 
@@ -8,6 +8,28 @@ export function pickupEditSource(world) {
   return Object.freeze({ worldId: world.worldId, generation: world.generation, tick: world.tickIndex,
     revision, mappingRevision: graph.revision, terrainRevision: world.terrainRevision,
     junctionRevision: world.physicalJunctions.revision });
+}
+// Reuse actual movement from one committed boundary. This is geometric
+// evidence only. Admission, hysteresis and ensemble eligibility stay live.
+export function previewPickupCrossings(changes, source, movement) {
+  if (!movement || movement.generation !== source.generation || movement.worldId !== source.worldId ||
+      movement.tick !== source.tick || movement.terrainRevision !== source.terrainRevision ||
+      movement.status !== 'complete') return { status: 'unavailable', count: null, samples: [] };
+  const samples = []; let count = 0, checks = 0;
+  for (const { after: gate } of changes) {
+    if (gate.tuning || gate.bypass) continue;
+    for (const motion of movement.segments) {
+      if (gate.laneScope && !gate.laneScope.includes(motion.laneId)) continue;
+      if ((checks += gate.geometry.points?.length || 4) > 32768) return { status: 'capacity', count: null, samples: [] };
+      for (const hit of sweptPickupCrossings(gate, motion.before, motion.after)) {
+        if (['negative', 'positive'].includes(gate.directionPolicy) && gate.directionPolicy !== hit.direction) continue;
+        count++;
+        if (samples.length < 8) samples.push({ gateId: gate.id, actorId: motion.actorId, sourceEventId: motion.eventId,
+          direction: hit.direction, fraction: hit.fraction, transition: hit.transition });
+      }
+    }
+  }
+  return { status: 'complete', tick: source.tick, count, samples };
 }
 export function preparePickupEdit(world, draft, transactionId) {
   const now = pickupEditSource(world), state = world.physicalAuthoring, graph = state.graph;

@@ -34,6 +34,28 @@ describe('world-anchored pickup geometry and ownership', () => {
     expect(notes.every(note => note.observation.precision === 'derived-endpoint-interpolation')).to.equal(true);
     expect(notes[0].sourceEventIds).to.deep.equal(['event:1:0']);
   });
+  it('previews actual swept positions without claiming future attacks or carrying old generation samples', async () => {
+    const { previewPickupCrossings } = await import('../js/app/procgen/workstation/PhysicalGateEdit.js');
+    const pickups = [gate('a', 40),gate('b', 42)];
+    const input = batch(1, [motion(7, 39, 43)], [{ actorId: 7, x: 43 }]);
+    const source = { worldId: input.worldId, generation: 1, tick: 1, terrainRevision: 0 };
+    const sample = { ...source, status: 'complete', segments: input.facts.map(fact => ({ actorId: 7, laneId: 0,
+      eventId: fact.eventId, before: fact.positionBefore, after: fact.positionAfter })) };
+    const preview = extra => previewPickupCrossings(pickups.map(after => ({ after })), { ...source, ...extra }, sample);
+    for (const stale of [{ tick: 2 }, { generation: 2 }, { terrainRevision: 1 }, { worldId: 'replaced' }])
+      expect(preview(stale)).to.deep.equal({ status: 'unavailable', count: null, samples: [] });
+    const engine = createCausalMusicEngine({ getGraph: () => ({ version: 1, revision: 1, pickups, instruments: pickups.map(item => instrument(item.id, item.id)) }),
+      scoreTimeline: createSimScoreTimeline({ simTickOrigin: 0 }) });
+    try {
+      const observed = preview();
+      expect(observed.count).to.equal(2);
+      const notes = engine.processBatch(input).filter(item => item.kind === 'begin');
+      expect(observed.samples.map(item => [item.gateId, item.actorId, item.fraction, item.sourceEventId])).to.deep.equal(
+        notes.map(item => [item.mappingId, item.actorId, item.scoreTime.subTick, item.sourceEventIds[0]]));
+      sample.segments[0].before = sample.segments[0].after;
+      expect(preview().count).to.equal(0);
+    } finally { engine.dispose(); }
+  });
   it('crosses both band boundaries in one tick and preserves exact occupancy lifecycle', () => {
     const band = validatePickupGate({ id: 'hold', geometry: { kind: 'band', bounds: { x1: 40, x2: 42, y1: -10, y2: 10 } }, trigger: 'occupancy' });
     let graph = { version: 1, revision: 1, pickups: [band], instruments: [instrument('hold-note', 'hold')] };

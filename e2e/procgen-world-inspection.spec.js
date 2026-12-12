@@ -168,7 +168,8 @@ test('keyboard group editing spans pages without moving objects until one physic
   const panel = page.locator('.studio-gate-controls');
   const snapshot = () => page.evaluate(() => {
     const studio = window.__PROCGEN_STUDIO__, graph = studio.getProject().procgen.physicalGraph;
-    return { tick: window.__PROCGEN_LANES__.world.tickIndex, history: studio.handlers.historyState().undo,
+    const history = studio.handlers.historyState();
+    return { tick: window.__PROCGEN_LANES__.world.tickIndex, history: history.undo + history.dropped, retained: history.undo,
       coordinates: graph.pickups.map(gate => gate.geometry.points[0].x), pitches: graph.pickups.map(gate => gate.pitchMap.baseCents),
       roots: graph.harmonicFields.map(field => field.tuning.referenceCents) };
   });
@@ -197,4 +198,16 @@ test('keyboard group editing spans pages without moving objects until one physic
   await expect(panel).toContainText('Independent samples');
   await panel.getByRole('button', { name: 'Cancel gate draft' }).click();
   expect(await snapshot()).toEqual(changed);
+  await panel.getByRole('button', { name: 'Gate · place wire' }).click();
+  await panel.getByLabel('Gate X (px)').fill('220'); await panel.getByLabel('Gate Y (px)').fill('35');
+  await panel.getByLabel('New wire length (px)').fill('18');
+  await panel.getByLabel('Fixed pitch (cents)').fill('6301.5');
+  await panel.getByRole('button', { name: 'Preview gates' }).click();
+  await expect(panel).toContainText('6301.5 cents');
+  expect(await snapshot()).toEqual(changed);
+  await panel.getByLabel('Gate X (px)').focus(); await page.keyboard.press('Enter');
+  await expect.poll(async () => (await snapshot()).history, { timeout: 20000 }).toBe(changed.history + 1);
+  const placed = await snapshot(); expect(placed.retained).toBeGreaterThan(0);
+  expect(placed.coordinates.at(-1)).toBe(220); expect(placed.pitches).toEqual([...changed.pitches, 6301.5]);
+  expect(placed.tick).toBe(changed.tick + 1);
 });
