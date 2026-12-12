@@ -24,6 +24,18 @@ describe('pinned direct stretch core material and admission (DSP qualification d
       const fetchImpl = async () => ({ ok: true, body: { async *[Symbol.asyncIterator]() { yield new Uint8Array(OWNED_STRETCH_CORE.sourceBytes + 1); } } }); expect((await refusal(() => materializePinnedStretchCore({ rootDir: root, fetchImpl }))).message).to.include('bounded size'); expect(await fs.stat(path.join(root, 'dist')).then(() => true, () => false)).to.equal(false);
     } finally { await fs.rm(root, { recursive: true, force: true }); }
   });
+  it('reports a named unavailable engine if the browser refuses compilation of verified bytes', async function() {
+    let bytes;
+    try { bytes = new Uint8Array(await fs.readFile(OWNED_STRETCH_CORE.cachePath)); }
+    catch (error) { if (error.code === 'ENOENT') return this.skip(); throw error; }
+    const compile = WebAssembly.compile, cause = new WebAssembly.CompileError('host refused module');
+    try {
+      WebAssembly.compile = async () => { throw cause; };
+      const error = await refusal(() => prepareOwnedStretchCore(bytes, { estimatedPeakBytes: 64 * 1048576 }));
+      expect(error.code).to.equal('owned-stretch-core-unavailable'); expect(error.cause).to.equal(cause);
+      expect(error.message).to.include('Select another instrument');
+    } finally { WebAssembly.compile = compile; }
+  });
   it('refuses missing workspace, foreign bytes and unsupported configuration before a core can become active', async () => {
     for (const options of [{}, { estimatedPeakBytes: 64 * 1048576, sampleRate: 32000 }, { estimatedPeakBytes: 64 * 1048576, blockFrames: 2048, intervalFrames: 100 }]) expect(await refusal(() => prepareOwnedStretchCore(new Uint8Array(OWNED_STRETCH_CORE.wasmBytes), options))).to.be.instanceOf(Error);
     expect(await refusal(() => prepareOwnedStretchCore(new Uint8Array(OWNED_STRETCH_CORE.wasmBytes), { estimatedPeakBytes: 64 * 1048576 }))).to.be.instanceOf(Error);

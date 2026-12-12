@@ -77,7 +77,7 @@ test('a fresh real application install supports every offline entry without anot
   }
 });
 
-test('a failed B stays unavailable and a complete B retains the live A generation', async ({ browser }) => {
+test('a failed B stays unavailable and a complete B retains the live A generation @boundary', async ({ browser }) => {
   test.setTimeout(180000);
   const fixture = await browserGenerationFixture(); let missing = null;
   const a = await fixture.build(), server = await browserGenerationServer({ directory: path.join(fixture.root, 'dist/browser'), unavailable: file => file === missing });
@@ -85,12 +85,22 @@ test('a failed B stays unavailable and a complete B retains the live A generatio
   try {
     await oldPage.goto(server.url); await oldPage.waitForURL(server.url + a.buildId + '/index.html');
     await oldPage.waitForFunction(() => !!globalThis.fixtureIdentity); const identityA = await applicationIdentity(oldPage);
-    await oldPage.evaluate(() => { globalThis.performanceMarker = 123; });
+    await oldPage.evaluate(async () => {
+      const audio = new window.AudioContext();
+      const tone = audio.createOscillator(), mute = audio.createGain(); mute.gain.value = 0;
+      tone.connect(mute); mute.connect(audio.destination); tone.start(); await audio.resume();
+      const held = new Blob(['saved A export'], { type: 'application/octet-stream' });
+      globalThis.performanceMarker = { audio, tone, held, started: audio.currentTime };
+    });
     await fs.writeFile(path.join(fixture.root, 'classic/MAIN.DAT'), 'generation B'); const b = await fixture.build();
     missing = b.buildId + '/js/entry.js'; expect(await updateGeneration(oldPage)).toBe('redundant');
     expect((await applicationIdentity(oldPage)).buildId).toBe(a.buildId);
     missing = null; expect(await updateGeneration(oldPage)).toBe('activated');
-    expect(await oldPage.evaluate(() => globalThis.performanceMarker)).toBe(123);
+    expect(await oldPage.evaluate(async () => {
+      const { audio, tone, held, started } = globalThis.performanceMarker;
+      const observation = { progressed: audio.currentTime > started, state: audio.state, exportText: await held.text() };
+      tone.stop(); await audio.close(); return observation;
+    })).toEqual({ progressed: true, state: 'running', exportText: 'saved A export' });
     expect((await applicationIdentity(oldPage)).realmId).toBe(identityA.realmId);
     const nextPage = await context.newPage(); await nextPage.goto(server.url); await nextPage.waitForURL(server.url + b.buildId + '/index.html');
     expect((await applicationIdentity(nextPage)).buildId).toBe(b.buildId);

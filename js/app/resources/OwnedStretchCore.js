@@ -24,7 +24,15 @@ export async function prepareOwnedStretchCore(wasmBytes, { sampleRate = 48000, b
   // Seal before asynchronous hashing; never detach or retain a caller's cache.
   const bytes = wasmBytes.slice(); if (await digest(bytes) !== OWNED_STRETCH_CORE.wasmSha256) fail('The compiled core bytes differ from the pinned artifact.'); check();
   let imageModule = captureInitialImage ? await prepareStretchImageModuleBytes(bytes, { signal, current }) : null, initialImage = null; check();
-  let module = await WebAssembly.compile(imageModule?.bytes || bytes); check();
+  if (typeof globalThis.WebAssembly?.compile !== 'function') fail('WebAssembly compilation is unavailable in this worker.');
+  let module;
+  try { module = await WebAssembly.compile(imageModule?.bytes || bytes); }
+  catch (cause) {
+    check();
+    throw Object.assign(new Error('Owned stretch core: pinned module compilation failed. Select another instrument or retry in a supported worker.', { cause }),
+      { code: 'owned-stretch-core-unavailable' });
+  }
+  check();
   const imports = WebAssembly.Module.imports(module), expected = ['a:a:function', 'a:b:function', 'a:c:function', 'a:d:function'];
   if (imports.length !== expected.length || imports.some((value, index) => [value.module, value.name, value.kind].join(':') !== expected[index])) fail('The pinned core import ABI changed.');
   const exported = new Map(WebAssembly.Module.exports(module).map(value => [value.name, value.kind]));

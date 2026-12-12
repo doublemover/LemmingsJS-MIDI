@@ -1,11 +1,13 @@
 import http from 'node:http';
+import { createBrowserDeploymentHeaders } from '../../js/runtime/BrowserDeploymentPolicy.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
 const types = { '.js': 'application/javascript', '.mjs': 'application/javascript', '.html': 'text/html', '.css': 'text/css',
   '.json': 'application/json', '.wasm': 'application/wasm', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
-export async function browserGenerationServer({ directory, scope = '/release/', unavailable = () => false }) {
+export async function browserGenerationServer({ directory, scope = '/release/', isolated = null, unavailable = () => false }) {
   const absolute = path.resolve(directory);
+  const common = isolated == null ? {} : await createBrowserDeploymentHeaders({ isolated });
   const server = http.createServer((request, response) => {
     const respond = async () => {
       const url = new URL(request.url, 'http://fixture.invalid');
@@ -17,7 +19,8 @@ export async function browserGenerationServer({ directory, scope = '/release/', 
       if (!file.startsWith(absolute + path.sep)) { response.writeHead(404); response.end(); return; }
       try {
         const bytes = await fs.readFile(file);
-        response.writeHead(200, { 'content-type': types[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-store', 'content-length': bytes.byteLength });
+        const headers = isolated != null && file.endsWith('.html') ? await createBrowserDeploymentHeaders({ html: bytes.toString('utf8'), isolated }) : common;
+        response.writeHead(200, { ...headers, 'content-type': types[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-store', 'content-length': bytes.byteLength });
         response.end(bytes);
       } catch { response.writeHead(404); response.end(); }
     };
