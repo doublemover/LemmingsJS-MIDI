@@ -11,11 +11,21 @@ const retire = async lease => {
   if (result === false || result?.outcome && result.outcome !== 'complete') throw fail('unknown-retirement', 'Comparison retirement remains unresolved.');
 };
 
+// Register the completion fence before calling any synchronous observer.
+// Generators may publish their first candidate before returning a promise.
+function runRegistered(operation, run) {
+  let resolve, reject;
+  operation.finished = new Promise((done, failed) => { resolve = done; reject = failed; });
+  try { resolve(run()); } catch (error) { reject(error); }
+  return operation.finished;
+}
+
 export function createPatchVariationSession({ getSourceIdentity, generate = generatePatchNeighborhood, compare, keep, apply, revise,
   onChange = () => {}, maxRetainedBytes = 16 * 1048576 } = {}) {
   if (typeof getSourceIdentity !== 'function' || typeof generate !== 'function' || !Number.isSafeInteger(maxRetainedBytes) || maxRetainedBytes < 65536 || maxRetainedBytes > 64 * 1048576)
     throw new TypeError('A variation session needs a bounded source identity and generator.');
   let binding = null, generation = 0, pending = null, disposed = false, unknownRetirement = false, comparison = null, actionSerial = 0, retiring = 0;
+  let disposal = null;
   let rows = [], retainedBytes = 0, lastOutcome = null;
   const pins = new Map(), entries = new Map(), actions = new Set(), generations = new Set(), unresolved = new Map();
   const current = key => !disposed && !unknownRetirement && binding?.key === key && identityKey(getSourceIdentity()) === key;
@@ -80,10 +90,12 @@ export function createPatchVariationSession({ getSourceIdentity, generate = gene
     rows = Array.from({ length: 4 }, (_, slot) => ({ id: 'generation:' + serial + ':slot:' + slot, slot, generation: serial, key: source.key,
       state: 'pending', bytes: 0, candidate: null, busy: false }));
     for (const entry of rows) entries.set(entry.id, entry);
-    collect(); publish();
+    collect();
     const alive = () => pending === operation && generation === serial && current(source.key) && !controller.signal.aborted;
-    operation.finished = (async () => {
+    return runRegistered(operation, async () => {
       try {
+        publish();
+        if (!alive()) return null;
         const result = await generate({ ...options, prepared: source.prepared, reference: source.reference, descriptor: source.descriptor,
           count: 4, signal: controller.signal, isCurrent: alive, onCandidate: candidate => {
             if (!alive()) return;
@@ -106,8 +118,7 @@ export function createPatchVariationSession({ getSourceIdentity, generate = gene
         generations.delete(operation);
         if (pending === operation) { pending = null; publish(); }
       }
-    })();
-    return operation.finished;
+    });
   };
   const pin = id => {
     const entry = requireEntry(id);
@@ -128,9 +139,10 @@ export function createPatchVariationSession({ getSourceIdentity, generate = gene
     const controller = new AbortController(), token = kind === 'compare' ? ++actionSerial : actionSerial, source = binding, editGeneration = generation;
     const operation = { controller, finished: null }; actions.add(operation);
     const alive = () => current(entry.key) && !controller.signal.aborted && (kind !== 'compare' || token === actionSerial) && (kind !== 'edit' || editGeneration === generation);
-    operation.finished = (async () => {
+    runRegistered(operation, async () => {
       let lease = null;
       try {
+        if (!alive()) throw fail('changed-source', 'The variation action was superseded.');
         if (kind === 'compare') { const previous = comparison; comparison = null; await retireOwned(previous?.entry, previous?.lease); }
         if (!alive()) throw fail('changed-source', 'The variation action was superseded.');
         const result = await callback({ candidate: entry.candidate, source, signal: controller.signal, isCurrent: alive,
@@ -161,20 +173,24 @@ export function createPatchVariationSession({ getSourceIdentity, generate = gene
         if (error.code === 'unknown-retirement') unknownRetirement = true;
         report(error.code || kind + '-failed', error.message); throw error;
       } finally { entry.busy = false; actions.delete(operation); collect(); publish(); }
-    })();
+    });
     publish(); return operation.finished;
   };
   return Object.freeze({ bind, generate: start, pin, unpin, compare: id => act(id, 'compare'), keep: id => act(id, 'keep'), apply: id => act(id, 'apply'),
     revise: (id, changes) => act(id, 'edit', changes),
     drainGeneration: () => Promise.allSettled([...generations].map(operation => operation.finished)),
     stop, cancel() { cancel(); for (const entry of rows) if (entry.state === 'pending') { entry.state = 'canceled'; entry.code = 'canceled'; } publish(); }, snapshot,
-    async dispose() {
-      if (disposed) return;
-      disposed = true; cancel();
-      for (const operation of actions) operation.controller.abort(fail('disposed', 'Variation session retired.'));
-      await Promise.allSettled([...generations, ...actions].map(operation => operation.finished));
-      await stop(); rows = []; pins.clear(); collect(); binding = null;
-      return Object.freeze({ outcome: unknownRetirement ? 'unknown' : 'complete', unresolvedLeases: unresolved.size });
+    dispose() {
+      if (disposal) return disposal;
+      disposed = true;
+      disposal = Promise.resolve().then(async () => {
+        cancel();
+        for (const operation of actions) operation.controller.abort(fail('disposed', 'Variation session retired.'));
+        await Promise.allSettled([...generations, ...actions].map(operation => operation.finished));
+        await stop(); rows = []; pins.clear(); collect(); binding = null;
+        return Object.freeze({ outcome: unknownRetirement ? 'unknown' : 'complete', unresolvedLeases: unresolved.size });
+      });
+      return disposal;
     }
   });
 }

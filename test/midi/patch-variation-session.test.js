@@ -19,6 +19,45 @@ const fixture = async (callbacks = {}) => {
 };
 
 describe('source-bound bounded variation session', () => {
+  it('joins repeated disposal during a synchronous candidate callback until its producer settles', async () => {
+    const gate = deferred();
+    let session, disposal, finished = false;
+    const parent = source();
+    session = createPatchVariationSession({ getSourceIdentity: () => parent.identity,
+      generate: async options => {
+        options.onCandidate(referencedCandidate(0));
+        await gate.promise;
+        return { counts: { compiled: 1, rejected: 0 } };
+      },
+      onChange(snapshot) {
+        if (snapshot.rows[0]?.state === 'compiled' && !disposal) {
+          disposal = session.dispose();
+          disposal.then(() => { finished = true; });
+        }
+      } });
+    await session.bind(parent);
+    const pending = session.generate({});
+    expect(disposal).to.equal(session.dispose());
+    await new Promise(resolve => setImmediate(resolve)); expect(finished).to.equal(false);
+    gate.resolve(); await pending;
+    expect((await disposal).outcome).to.equal('complete');
+    expect(session.snapshot()).to.include({ retainedBytes: 0, disposed: true, generating: false });
+  });
+  it('refuses an action superseded before the previous comparison finishes retiring', async () => {
+    const gate = deferred(), started = deferred(), heard = [];
+    const f = await fixture({ compare: async ({ candidate: value }) => {
+      heard.push(value.slot);
+      return { admission: {}, release() { if (value.slot === 0) { started.resolve(); return gate.promise; } } };
+    } });
+    await f.session.generate({});
+    const [first, second, third] = f.session.snapshot().rows;
+    await f.session.compare(first.id);
+    const old = f.session.compare(second.id); await started.promise;
+    await f.session.compare(third.id); gate.resolve();
+    await rejects(() => old, 'changed-source');
+    expect(heard).to.deep.equal([0, 2]); expect(f.session.snapshot().comparison.id).to.equal(third.id);
+    await f.session.dispose();
+  });
   it('creates a distinct unqualified revision while retaining the old exact pin and active comparison', async () => {
     let comparisonCurrent, releases = 0;
     const f = await fixture({ generate: generateReferences, keep: async () => ({ kept: true }), compare: async ({ isCurrent }) => { comparisonCurrent = isCurrent; return { admission: {}, release() { releases++; } }; },

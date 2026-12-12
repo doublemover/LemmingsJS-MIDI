@@ -63,23 +63,26 @@ export function createPatchVariationOwner({ window, audio, resourceBudget, getSo
   };
   const releaseComparison = record => {
     if (record.scope.getReceipt()) return record.scope.getReceipt();
-    const playback = cue.stop();
+    const playback = activeComparison === record ? cue.stop() : null;
     const receipt = record.scope.retire([{ name: 'cue', run: () => playback }, { name: 'rendered-pair', run: async () => {
-      await settled(playback); await settled(record.parent?.bundle.discard()); await settled(record.candidate?.bundle.discard());
+      await settled(playback);
+      const discards = await Promise.allSettled([record.parent, record.candidate].map(async side => settled(side?.bundle.discard())));
+      const failed = discards.find(result => result.status === 'rejected');
+      if (failed) throw failed.reason;
     } }]);
     receipt.completion.then(result => { if (result.outcome !== 'complete') unknown.add(record); if (activeComparison === record) { activeComparison = null; playing = null; } publish(); });
     return receipt;
   };
   const listen = async side => {
     const record = activeComparison;
-    if (!record || !['parent', 'candidate'].includes(side)) throw failure('comparison-unavailable', 'Prepare a candidate comparison first.');
+    if (!record || record.scope.getReceipt() || !['parent', 'candidate'].includes(side)) throw failure('comparison-unavailable', 'Prepare a candidate comparison first.');
     const choice = (record.choiceSerial || 0) + 1; record.choiceSerial = choice;
-    const currentChoice = () => activeComparison === record && record.choiceSerial === choice && record.isCurrent();
+    const currentChoice = () => activeComparison === record && !record.scope.getReceipt() && record.choiceSerial === choice && record.isCurrent();
     check(record.signal, currentChoice); await settled(cue.stop()); check(record.signal, currentChoice);
     const index = side === 'parent' ? 0 : 1, file = record.files[index];
     const result = await cue.play({ file, level01: record.levels.levels[index], isCurrent: currentChoice, onReveal,
       source: { name: side === 'parent' ? 'A · ' + record.source.reference.definition.name : 'B · ' + record.sound.name,
-        kind: 'same-take-patch-comparison', revision: String(record.sound.reference.revision), sourceRef: file.manifest.pcmHash } });
+        kind: 'same-take-patch-comparison', revision: String((side === 'parent' ? record.source : record.sound).reference.revision), sourceRef: file.manifest.pcmHash } });
     check(record.signal, currentChoice); playing = side; publish(); return result;
   };
   const compare = async ({ candidate: sound, source, signal, isCurrent }) => {
@@ -138,12 +141,12 @@ export function createPatchVariationOwner({ window, audio, resourceBudget, getSo
     const source = getSource();
     if (source.available === false || !source.reference) throw failure('parent-unavailable', 'Choose an exact native or installed instrument in the lane before preparing variations.');
     const sourceStamp = stamp(source), operation = { serial: ++serial, controller: new AbortController(), finished: null };
-    operations.add(operation); preparing = operation; phase = 'preparing-parent'; error = null; publish();
+    operations.add(operation); preparing = operation; phase = 'preparing-parent'; error = null;
     const signal = operation.controller.signal, isCurrent = () => preparing === operation && stamp(getSource()) === sourceStamp;
-    operation.finished = (async () => {
+    operation.finished = Promise.resolve().then(async () => {
       let next = null;
       try {
-        session.cancel(); await session.drainGeneration(); check(signal, isCurrent);
+        check(signal, isCurrent); session.cancel(); await session.drainGeneration(); check(signal, isCurrent);
         retained ||= createOwnedResourceReservation({ budget: resourceBudget, owner: ownerId, kind: 'retained-variation-data', category: 'candidate', bytes: 16 * 1048576 });
         const catalog = await getCatalog(); check(signal, isCurrent);
         const descriptor = catalog.descriptors.find(entry => entry.engineId === source.reference.engineRequirement.engineId && entry.engineVersion === source.reference.engineRequirement.engineVersion);
@@ -165,13 +168,15 @@ export function createPatchVariationOwner({ window, audio, resourceBudget, getSo
         check(signal, isCurrent); take = referenceTake;
         const binding = { prepared: next.prepared, reference: source.reference, descriptor, identity: identity(), take: referenceTake };
         await session.bind(binding); check(signal, isCurrent);
-        try { await settled(parentLease?.release()); } catch (caught) { if (parentLease) unknown.add(parentLease); throw caught; }
+        const previous = parentLease; parentLease = null;
+        try { await settled(previous?.release()); } catch (caught) { if (previous) unknown.add(previous); throw caught; }
+        check(signal, isCurrent);
         parentLease = next; next = null; preparedSource = binding; phase = 'ready'; publish(); return state();
       } catch (caught) { if (preparing === operation) { phase = 'unavailable'; error = String(caught.message).slice(0, 1024); publish(); } throw caught; }
       finally { if (next) try { await settled(next.release()); } catch (caught) { unknown.add(next); error = caught.message; }
         operations.delete(operation); if (preparing === operation) preparing = null; publish(); }
-    })();
-    return operation.finished;
+    });
+    publish(); return operation.finished;
   };
   return Object.freeze({ state, prepare, listen, revealMonitor: onReveal, pin: session.pin, unpin: session.unpin, keep: session.keep, compare: session.compare, apply: session.apply, revise: session.revise,
     generate: options => { if (phase !== 'ready' || preparing) return Promise.reject(failure('parent-unavailable', 'Prepare the current parent before generating.')); return session.generate(options); },

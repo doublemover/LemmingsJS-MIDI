@@ -4,7 +4,10 @@ export function planPatchComparisonGroupLevels(manifests) {
   const fields = ['takeId', 'takeRevision', 'sourceCanonicalHash', 'sampleRate', 'frames', 'timelineZeroSourceFrame', 'exactEndSourceFrame', 'laneId'];
   const parent = Array.isArray(manifests) && manifests[0];
   if (!parent || manifests.length < 2 || manifests.length > 8 || manifests.some(candidate => !candidate || fields.some(field => parent[field] !== candidate[field])) || typeof parent.takeId !== 'string' || !parent.takeId ||
-      !/^[a-f0-9]{64}$/.test(parent.sourceCanonicalHash) || !Number.isInteger(parent.frames) || parent.frames < 1 || ![44100, 48000, 96000].includes(parent.sampleRate))
+      !/^[a-f0-9]{64}$/.test(parent.sourceCanonicalHash) || !Number.isSafeInteger(parent.takeRevision) || parent.takeRevision < 0 ||
+      !Number.isSafeInteger(parent.timelineZeroSourceFrame) || parent.timelineZeroSourceFrame < 0 ||
+      !Number.isSafeInteger(parent.exactEndSourceFrame) || parent.exactEndSourceFrame <= parent.timelineZeroSourceFrame ||
+      !Number.isSafeInteger(parent.frames) || parent.frames < parent.exactEndSourceFrame - parent.timelineZeroSourceFrame || ![44100, 48000, 96000].includes(parent.sampleRate))
     throw Object.assign(new Error('Compare requires the same immutable take, lane, crop and source clock.'), { code: 'comparison-source-mismatch' });
   const statistics = manifests.map(manifest => manifest.statistics);
   for (const stats of statistics) if (!stats || !Number.isFinite(stats.rms) || !Number.isFinite(stats.peak) || stats.rms <= 1e-8 || stats.peak < stats.rms)

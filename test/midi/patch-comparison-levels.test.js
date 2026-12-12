@@ -29,6 +29,14 @@ describe('same-take comparison attenuation', () => {
       ['frames', 24000], ['sampleRate', 44100], ['timelineZeroSourceFrame', 1], ['exactEndSourceFrame', 24000]])
       expect(() => planPatchComparisonLevels(parent, { ...parent, [key]: value }), key).to.throw('same immutable');
   });
+  it('refuses equally incomplete manifests and impossible frame coverage on both sides', () => {
+    for (const patch of [{ takeRevision: undefined }, { takeRevision: -1 }, { timelineZeroSourceFrame: NaN },
+      { timelineZeroSourceFrame: -1 }, { exactEndSourceFrame: undefined }, { exactEndSourceFrame: 0 },
+      { exactEndSourceFrame: 48001 }, { frames: Number.MAX_SAFE_INTEGER + 1 }]) {
+      const damaged = { ...manifest({ rms: 0.2, peak: 0.5 }), ...patch };
+      expect(() => planPatchComparisonLevels(damaged, { ...damaged })).to.throw('same immutable');
+    }
+  });
   it('rejects silent, nonfinite and inconsistent measured evidence instead of inventing a match', () => {
     const parent = manifest({ rms: 0.1, peak: 0.4 });
     for (const statistics of [null, { rms: 0, peak: 0 }, { rms: 1e-10, peak: 1e-9 }, { rms: NaN, peak: 1 }, { rms: 0.1, peak: Infinity }, { rms: 0.5, peak: 0.1 }])
