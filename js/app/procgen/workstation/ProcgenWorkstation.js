@@ -190,7 +190,9 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
   let lastCausalTake = null, lastCausalInspection = null, physicalReceiptBuffer = null, physicalProvenanceBuffer = null, physicalProvenanceDropped = 0, physicalReceiptBoundary = null, causalTakeErrorReported = false;
   const takeReads = new Set();
   let causalInspectionRevision = 0, inspectionAbort = null;
+  let commandPage = null, commandCursor = null, commandAbort = null;
   const invalidateInspection = () => {
+    commandAbort?.abort(); commandAbort = null; commandPage = commandCursor = null;
     causalInspectionRevision++; lastCausalInspection = null;
     inspectionAbort?.abort(); inspectionAbort = null;
   };
@@ -885,7 +887,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     starting: !!causalTakeStart, stopping: !!causalTakeStop, ownedArm: ownedCausalArm?.state() || null,
     ownedCaptureAvailable: !project.procgen.lanes.some(lane => lane.mode === 'pattern') && !!transport.getState().playing && transport.getState().clockSource === 'internal' && physicalPlayback?.audioContinuation.capabilities().ready === true,
     physicalRecoveryRequired: physicalPlayback?.engine.diagnostics().recoveryRequired === true,
-    liveMaster: takeAudio(linkedMasterId), active: causalTake?.status() || null, last: lastCausalTake, inspection: lastCausalInspection,
+    commandPage, liveMaster: takeAudio(linkedMasterId), active: causalTake?.status() || null, last: lastCausalTake, inspection: lastCausalInspection,
     publication: lastCausalBranchPublication, selectedTakeId: selectedCausalTakeId, takePage: causalTakePage, takePageNumber: causalTakeBack.length + 1,
     hasPreviousTakePage: causalTakeBack.length > 0, physicalScore, physicalScoreParent,
     scoreRetirement: scoreViewRetirement?.outcome === 'partial' ? { state: scoreViewRetirement.state, outcome: scoreViewRetirement.outcome } : null,
@@ -929,15 +931,35 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
       return result;
     } finally { persistenceHold.release(); }
   };
-  const seekCausalHistory = async ({ throughSequence = null, viewport = {} } = {}) => {
+  const browseCommands = async (direction = 'first') => {
+    const takeId = selectedCausalTakeId || lastCausalTake?.takeId;
+    if (!takeId || causalTake || causalTakeStart || causalTakeStop) throw new Error('Select a finished take before browsing changes.');
+    const cursor = direction === 'next' ? commandPage?.next : direction === 'refresh' ? commandCursor : null;
+    if (direction === 'next' && !cursor) throw new Error('No later commands.');
+    commandAbort?.abort(); const request = new AbortController(); commandAbort = request;
+    try {
+      const { readCausalHistoryPage } = await import('./CausalHistoryPage.js');
+      request.signal.throwIfAborted();
+      const journal = causalJournal ||= createProcgenCausalJournal({ storage, resourceBudget, jobs: backgroundJobs });
+      const page = await readCausalHistoryPage({ journal, takeId, cursor, signal: request.signal });
+      if (request.signal.aborted || disposed || takeId !== (selectedCausalTakeId || lastCausalTake?.takeId)) return null;
+      commandPage = page; commandCursor = cursor; view?.renderInspector?.(); return page;
+    } catch (error) { if (request.signal.aborted) return null; throw error; }
+    finally { if (commandAbort === request) commandAbort = null; }
+  };
+  const seekCausalHistory = async ({ throughSequence = null, viewport = {}, historyRow = null } = {}) => {
     if (disposed || causalTake || causalTakeStart || causalTakeStop || worldBusy || pendingHistory) throw new Error('Finish the current take and world operation before seeking physical history.');
     const takeId = selectedCausalTakeId || lastCausalTake?.takeId; if (!takeId) throw new Error('Select a stored take first.');
+    if (historyRow && (historyRow.takeId !== takeId || historyRow.revision !== commandPage?.revision ||
+        !commandPage.rows.some(row => row.id === historyRow.id && row.throughSequence === throughSequence && throughSequence != null)))
+      throw new Error('This history selection changed. Choose a current row.');
     beforeRestart(); const serial = causalWorkbenchSourceSerial, hold = holdBackgroundPersistence();
     try {
       await hold.completion;
       if (disposed || serial !== causalWorkbenchSourceSerial) throw new Error('The selected take changed before history preparation.');
       const owner = await getCausalWorkbench();
-      const result = await owner.seek({ takeId, throughSequence, viewport });
+      if (disposed || serial !== causalWorkbenchSourceSerial) throw new Error('The selected take changed during history preparation.');
+      const result = await owner.seek({ takeId, throughSequence, viewport, takeRevision: historyRow?.revision ?? null });
       if (!disposed && serial === causalWorkbenchSourceSerial) status(result.inspection ? 'Physical history reconstructed and paused. The live project remains unchanged; output is off.' : describeCausalReperformance(result.receipt));
       return result;
     } finally { hold.release(); }
@@ -2643,7 +2665,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
         } }); acousticFieldEditor.open();
     },
     openPhysicalScene() { physicalDomainEditor ||= createPhysicalDomainEditor({ document, resourceBudget,
-      getTake: () => ({ takeId: selectedCausalTakeId || lastCausalTake?.takeId, journal: causalJournal ||= createProcgenCausalJournal({ storage, resourceBudget, jobs: backgroundJobs }) }),
+      getTake: () => ({ trackTakeRead, takeId: selectedCausalTakeId || lastCausalTake?.takeId, journal: causalJournal ||= createProcgenCausalJournal({ storage, resourceBudget, jobs: backgroundJobs }) }),
       getOwner: () => documentGeneration, getGraph: () => project.procgen.physicalGraph, saveGraph: graph => dispatch({ type: 'procgen/physicalGraph', graph }), getInspection: () => ({ graphRevision: project.procgen.physicalGraph.revision, motifs: physicalPlayback?.engine.diagnostics().motifs, feedback: physicalFeedback?.diagnostics(), terrainRevision: runtime()?.world?.terrainRevision ?? null, preparedSurfaces: physicalPlayback?.engine.diagnostics().preparedSurfaces, bodyBindings: physicalPlayback?.preparedSurfaceBodies(), swarm: physicalPlayback?.engine.diagnostics().swarm, cargo: physicalPlayback?.engine.diagnostics().cargo, physical: physicalPlayback?.engine.physicalAnalysis() }), onStatus: status }); physicalDomainEditor.open(); },
     openPhysicalFeedback() { physicalFeedbackView ||= createPhysicalFeedbackView({ document, getOwner: () => documentGeneration, getGraph: () => project.procgen.physicalGraph, getState: () => physicalFeedback?.diagnostics(), save: feedback => dispatch({ type: 'procgen/physicalGraph', graph: { ...project.procgen.physicalGraph, revision: project.procgen.physicalGraph.revision + 1, feedback } }), arm: () => handlers.armPhysicalFeedback(), disarm: () => physicalFeedback?.disarm(), mute: (id, muted) => physicalFeedback?.muteLayer(id, muted), capture: input => handlers.captureInterventionLayer(input), onStatus: status }); physicalFeedbackView.open(); },
     armPhysicalFeedback() { if (!physicalFeedback || worldBusy || pendingHistory || physicalAuthoringAbort) throw new Error('No writable live physical world.'); if (!Number.isSafeInteger(++feedbackEpoch)) throw new Error('Feedback epoch exhausted.'); return physicalFeedback.arm({ mode: 'live', epoch: `live:${documentGeneration}:${runtime().world.generation}:${runtime().world.tickIndex}:${feedbackEpoch}` }); },
@@ -3052,7 +3074,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     markCausalTake: safe(markCausalTake), inspectLastCausalTake: safe(trackTakeRead(inspectLastCausalTake)),
     prepareCausalArchive: safe(prepareCausalArchive), browseCausalTakes: safe(trackTakeRead(browseCausalTakes)), selectCausalTake: safe(selectCausalTake),
     readPhysicalScore: safe(trackTakeRead(readPhysicalScore)), inspectPhysicalScoreCause: safe(trackTakeRead(inspectPhysicalScoreCause)),
-    seekCausalHistory: safe(seekCausalHistory), closeCausalHistory: safe(() => causalWorkbench?.closeInspection()),
+    browseCommands: safe(trackTakeRead(browseCommands)), seekCausalHistory: safe(seekCausalHistory), closeCausalHistory: safe(() => causalWorkbench?.closeInspection()),
     causalHistoryProjection: () => causalWorkbench?.projection() || null, projectCausalHistory: safe(viewport => causalWorkbench?.projectViewport(viewport)), publishCausalBranch: safe(publishCausalBranch),
     playCausalLoop: safe(options => openCausalWorkbench({ loop: options })), compareCausalTake: safe(openCausalWorkbench), prepareCausalBranch: safe(/** @param {Parameters<typeof openCausalWorkbench>[0]} options */ (options = {}) => openCausalWorkbench({ ...options, branch: true })),
     armCausalBranchFeedback: safe(() => { if (!causalWorkbench) throw new Error('Prepare an explicit physical branch first.'); return causalWorkbench.armFeedback(); }),

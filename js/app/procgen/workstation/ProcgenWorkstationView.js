@@ -206,7 +206,7 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
     configure: value => handlers.configureAudioRuntime?.(value), chooseOutput: () => handlers.chooseAudioOutput?.(),
     useDefault: () => handlers.configureAudioRuntime?.({ sinkPreference: '' }), resetLatency: () => handlers.resetAudioLatency?.() || false });
   topbar.append(audioSettings.element);
-  let includeLiveMaster = false, updatingTake = false;
+  let includeLiveMaster = false, updatingTake = false, historySelection = null;
   const recordingSummary = take => {
     const receipt = take.active || take.last, audio = take.liveMaster || receipt?.master;
     if (take.starting) return 'Preparing a source checkpoint and requested tracks…';
@@ -901,6 +901,34 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
         if (take.inspection) controls.append(node('p', `${take.inspection.takeName} · revision ${take.inspection.revision} · ${take.inspection.status} · ticks ${take.inspection.firstTick ?? 'unknown'}–${take.inspection.lastTick ?? 'unknown'} · ${take.inspection.gaps} coverage gaps · opens paused`, 'studio-hint'));
         if (take.branchAvailable && !take.recording && !take.recovering && (take.selectedTakeId || take.last)) {
           const branch = take.workbench, branchControls = node('fieldset', null, 'studio-causal-branch'); branchControls.append(node('legend', 'Take comparison and branch'));
+          if (!branch?.active) {
+            const page = take.commandPage, drawer = node('fieldset', null, 'studio-command-history');
+            drawer.append(node('legend', 'Recorded changes'), button(page ? 'First history page' : 'Browse recorded changes', () => handlers.browseCommands?.()));
+            if (page) {
+              const parent = page.parent;
+              drawer.append(node('p', page.takeName + ' · ' + page.takeId + ' · revision ' + page.revision + ' · ' + page.state +
+                (parent ? ' · inherited from ' + parent.takeId + ' revision ' + parent.revision + ' through record ' + parent.throughSequence : ' · original'), 'studio-hint'));
+              if (page.rows.length) {
+                const selected = (historySelection?.takeId === page.takeId && historySelection.revision === page.revision &&
+                  page.rows.find(row => row.id === historySelection.id)) || page.rows[0];
+                const choice = select(page.rows.map(row => [row.id, (row.inherited ? 'Parent · ' : '') + '#' + row.sequence + ' · tick ' + row.tick + ' · ' + row.scope + ' · ' + row.detail.slice(0, 96)]),
+                  selected.id, id => { historySelection = { takeId: page.takeId, revision: page.revision, id }; render(); }, 'Recorded command or marker');
+                choice.size = Math.min(6, Math.max(2, page.rows.length));
+                const inspect = button('Inspect selected change', () => handlers.seekCausalHistory?.({ historyRow: { takeId: page.takeId, revision: page.revision, id: selected.id }, throughSequence: selected.throughSequence }));
+                inspect.disabled = !!branch?.busy || selected.throughSequence == null;
+                drawer.append(choice, node('p', 'Generation ' + selected.generation + ' · tick ' + selected.tick + ' · ' + selected.scope + ' · ' + selected.detail, 'studio-command-detail'), inspect);
+              } else drawer.append(node('p', 'No commands or markers in this window.', 'studio-hint'));
+              if (page.next) drawer.append(button('More recorded changes', () => handlers.browseCommands?.('next')));
+              drawer.append(node('p', branch?.inspection ? 'HISTORY · ' + branch.inspection.takeId + ' · through record ' + branch.inspection.throughSequence +
+                ' · tick ' + branch.inspection.tick + '. Branch from this boundary or return to LIVE. Hardware stays off.' :
+                'LIVE · Inspection pauses playback and reconstructs a separate world. Queued requests may later fail. Only a published branch replaces physical state. Current mix and hardware routes remain separate.', 'studio-hint'));
+              if (branch?.inspection && branch.inspection.takeId === page.takeId) {
+                const fork = button('Branch from inspected boundary', () => handlers.prepareCausalBranch?.({ throughSequence: branch.inspection.throughSequence, takeName: page.takeName.slice(0, 110) + ' branch' }));
+                fork.disabled = !!branch.busy; drawer.append(fork);
+              }
+            }
+            branchControls.append(drawer);
+          }
           const boundary = input(state.branchSequenceDraft ?? '', value => { state.branchSequenceDraft = value; }, { type: 'number', min: 0, step: 1, nullable: true });
           boundary.disabled = branch?.busy || !!branch?.active; labeled('Through record (empty = durable end)', boundary, branchControls);
           const options = () => ({ throughSequence: state.branchSequenceDraft === '' || state.branchSequenceDraft == null ? null : Number(state.branchSequenceDraft),

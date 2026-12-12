@@ -171,7 +171,8 @@ export function createPhysicalRuleEditor({ document, editor, read, current, onSt
     const source = getTake?.(), staged = editor.value, graph = read(), id = name.value.trim();
     const owned = () => current() && !disposed && request === pending && editor.value === staged && getTake?.()?.takeId === source?.takeId;
     result.textContent = ''; status.textContent = 'Reading up to 512 completed ticks…';
-    const receipt = await replayPhysicalRule({ ...source, graph, id, resourceBudget, signal: request.signal, isCurrent: owned });
+    const review = source?.trackTakeRead ? source.trackTakeRead(replayPhysicalRule) : replayPhysicalRule;
+    const receipt = await review({ ...source, graph, id, resourceBudget, signal: request.signal, isCurrent: owned });
     if (!owned()) return;
     status.textContent = 'Replay · ' + receipt.ticks + ' ticks · ' + receipt.matches + ' matches · ' + receipt.proposedOnly +
       ' proposed actions · no commands or sound sent.' + (receipt.limitedToPrefix ? ' Bounded prefix only.' : '');

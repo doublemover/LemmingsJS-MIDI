@@ -15,11 +15,25 @@ test('stored-take comparison and explicit branch stepping use real detached worl
   await page.getByLabel('Take name', { exact: true }).fill('Isolated branch fixture'); await page.getByLabel('Take name', { exact: true }).blur();
   await page.getByRole('button', { name: 'Record causal take', exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.causalTakeState().recording)).toBe(true);
-  await page.evaluate(() => window.__PROCGEN_LANES__.step(24));
+  await page.evaluate(async () => {
+    const studio = window.__PROCGEN_STUDIO__, runtime = window.__PROCGEN_LANES__;
+    runtime.step(8); await studio.handlers.markCausalTake('First cut');
+    runtime.step(8); await studio.handlers.markCausalTake('Second cut'); runtime.step(8);
+  });
   await page.getByRole('button', { name: 'Stop causal take', exact: true }).click();
   await expect.poll(() => page.evaluate(() => !!window.__PROCGEN_STUDIO__.handlers.causalTakeState().last?.takeId)).toBe(true);
   const before = await page.evaluate(() => ({ project: JSON.stringify(window.__PROCGEN_STUDIO__.getProject()), tick: window.__PROCGEN_LANES__.world.tickIndex,
     takeId: window.__PROCGEN_STUDIO__.handlers.causalTakeState().last.takeId }));
+  await page.getByRole('button', { name: 'Browse recorded changes', exact: true }).click();
+  const choices = page.getByLabel('Recorded command or marker', { exact: true });
+  await choices.focus(); await choices.press('End');
+  await expect(page.locator('.studio-command-detail')).toContainText('Second cut');
+  await page.getByRole('button', { name: 'Inspect selected change', exact: true }).click();
+  await expect(page.locator('.studio-command-history')).toContainText('HISTORY ·', { timeout: 60000 });
+  const frozen = await page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.causalTakeState().workbench.inspection);
+  expect(frozen.tick).toBe(before.tick - 8); expect(frozen.takeId).toBe(before.takeId);
+  await page.getByRole('button', { name: 'Return from history', exact: true }).click();
+  await expect(page.locator('.studio-command-history')).toContainText('LIVE ·');
   await page.getByRole('button', { name: 'Compare in isolated world', exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.causalTakeState().workbench?.phase), { timeout: 60000 }).toBe('compared');
   const compared = await page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.causalTakeState().workbench.receipt);

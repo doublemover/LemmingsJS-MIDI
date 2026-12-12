@@ -103,16 +103,18 @@ export function createCausalTakeWorkbench({ journal, createWorld, getRuntimeIden
       return state();
     } catch (error) { if (!active && !inspection) { try { await retireRuntime(runtime); } catch (cleanup) { error.retirement = cleanup.retirement; } } throw error; }
   });
-  const seek = ({ takeId, throughSequence = null, viewport = {} } = {}) => run('seeking-history', async operation => {
+  const seek = ({ takeId, takeRevision = null, throughSequence = null, viewport = {} } = {}) => run('seeking-history', async operation => {
     if (active) throw new Error('Save the active branch before seeking immutable take history.');
     if (inspection && inspection.receipt.takeId !== takeId) throw new Error('Return from the current physical history before seeking another take.');
     const manifest = await journal.openTake(takeId); operation.controller.signal.throwIfAborted();
+    if (takeRevision != null && manifest.revision !== takeRevision) throw new Error('The history revision changed. Reopen recorded changes.');
     const runtime = await replayRuntime(manifest, getRuntimeIdentity(manifest)); let candidate = null, projection = null;
     try {
       const result = await runtime.reperform({ takeId, throughSequence, mode: 'compatibility', retainWorld: true, useValidatedCheckpoint: true, executionEpoch: 'history-inspection:' + (++ordinal), signal: operation.controller.signal,
         onProgress(value) { if (pending !== operation || operation.controller.signal.aborted || closing || disposed) return; progress = cloneJournalData(value, { maxBytes: 4096, maxNodes: 128 }); report(); } });
       last = cloneJournalData(result.receipt); candidate = result.session;
       operation.controller.signal.throwIfAborted();
+      if (takeRevision != null && result.receipt.takeRevision !== takeRevision) throw new Error('The history revision changed during inspection.');
       if (!candidate || !result.receipt.compatibilityMatch || !result.receipt.boundaryComplete) { phase = inspection ? 'history-paused' : 'unsupported'; return state(); }
       projection = await captureProcgenPausedProjection(candidate.world, { ...viewport, resourceBudget, signal: operation.controller.signal }); operation.controller.signal.throwIfAborted();
       const previous = inspection; inspection = { session: candidate, runtime, receipt: result.receipt, projection }; candidate = null; projection = null;
