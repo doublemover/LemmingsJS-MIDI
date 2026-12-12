@@ -43,6 +43,7 @@ export function createNativeMidiRoutes({ client = new NativeMidiBridgeClient(), 
   const forgetControllerChanges = grant => { for (const key of controllerChanges.keys()) if (key.startsWith(grant + ':')) controllerChanges.delete(key); for (const [key, row] of groupInvalidations) if (row.grant === grant) groupInvalidations.delete(key); };
   const groupInvalidations = new Map(), exportArtifacts = new Set(), nativeRetirements = new Map(), reconnectReviews = new WeakMap(), fingerprintCache = new WeakMap();
   const endpointRegistries = new Map(), patchCatalogs = new Map(), patchClaims = new Map(), propertyClients = new Map(), profileClaims = new Map(), profileSessions = new Map(), deviceInvalidations = new Map();
+  const closingCi = new Map();
   const reportSessions = new Map(), performanceOwners = new Set(), observationHolds = new Map(), ciSessions = new Set(), grants = new Map(), routes = new Map(), listeners = new Set(), trace = [];
   let disposal = null, notificationPending = false, executionSequence = 0, revision = 0, traceWords = 0, omittedTrace = 0, disposed = false, inventory = null, inventoryRequest = 0;
   const controllerPolicies = createNativeControllerPolicies({ client, isGrantActive: grant => !disposed && grants.get(grant)?.connectionEpoch === client.session, onFailure: (grant, reason) => api.quarantineDeviceState(grant, reason) });
@@ -258,7 +259,7 @@ export function createNativeMidiRoutes({ client = new NativeMidiBridgeClient(), 
     isGrantActive(grant) { return !disposed && grants.get(grant)?.connectionEpoch === client.session; },
     createCiSession(options) {
       if (disposed || !client.capabilities?.ciCodec) throw new Error('Build and pair a companion with the MIDI-CI codec');
-      for (const session of ciSessions) { const state = session.state(); if (state.inputGrant === options.inputGrant && state.status !== 'disposed') { if (state.outputGrant === options.outputGrant && state.group === options.group) return session; throw new Error('Close the existing CI session before changing its input scope'); } }
+      for (const session of ciSessions) { const state = session.state(); if (state.inputGrant === options.inputGrant && state.status !== 'disposed') { if (state.outputGrant === options.outputGrant && state.group === options.group && !closingCi.has(session) && state.status !== 'stale') return session; throw new Error('Close the existing CI session before changing its input scope'); } }
       if (ciSessions.size >= 8) throw new Error('MIDI-CI session capacity');
       const session = createMidiCiSession({ routes: api, ...options }); ciSessions.add(session); return session;
     },
@@ -276,7 +277,7 @@ export function createNativeMidiRoutes({ client = new NativeMidiBridgeClient(), 
       return endpointRegistries.get(scope.inputGrant + ':' + scope.outputGrant)?.resolvePropertyChannel(peer.functionBlock, propertyChannel) || null;
     },
     createDeviceParameterCatalog(ci, peerMuid) {
-      if (disposed || !ciSessions.has(ci)) throw new Error('An owned CI session is required');
+      if (disposed || closingCi.has(ci) || !ciSessions.has(ci)) throw new Error('An owned CI session is required');
       const peers = parameterCatalogs.get(ci) || new Map(), previous = peers.get(peerMuid);
       if (previous && !previous.state().disposed && !previous.state().stale) return previous;
       if (previous) { void previous.dispose().catch(() => {}); peers.delete(peerMuid); }
@@ -297,13 +298,15 @@ export function createNativeMidiRoutes({ client = new NativeMidiBridgeClient(), 
       return Object.freeze({ words, observations, controllerUpdate });
     },
     createDevicePatchCatalog(ci, peerMuid) {
-      if (disposed || !ciSessions.has(ci)) throw new Error('An owned CI session is required');
-      const peers = patchCatalogs.get(ci) || new Map(); if (peers.has(peerMuid)) return peers.get(peerMuid);
+      if (disposed || closingCi.has(ci) || !ciSessions.has(ci)) throw new Error('An owned CI session is required');
+      const peers = patchCatalogs.get(ci) || new Map(), previous = peers.get(peerMuid);
+      if (previous && !previous.state().disposed && !previous.state().peerStale) return previous;
+      if (previous) { void Promise.resolve(previous.dispose()).catch(() => {}); peers.delete(peerMuid); }
       if ([...patchCatalogs.values()].reduce((count, peers) => count + peers.size, 0) >= 8) throw new Error('Device patch catalog capacity');
       const catalog = createDevicePatchCatalog({ routes: api, ci, peerMuid, properties: api.createPropertyClient(ci, peerMuid) }); peers.set(peerMuid, catalog); patchCatalogs.set(ci, peers); return catalog;
     },
     createPropertyClient(ci, peerMuid) {
-      if (disposed || !ciSessions.has(ci)) throw new Error('An owned CI session is required');
+      if (disposed || closingCi.has(ci) || !ciSessions.has(ci)) throw new Error('An owned CI session is required');
       const peers = propertyClients.get(ci) || new Map(), existing = peers.get(peerMuid);
       if (existing && !existing.state().stale && !existing.state().disposed) return existing;
       if (existing) { void existing.dispose().catch(() => {}); peers.delete(peerMuid); }
@@ -311,14 +314,34 @@ export function createNativeMidiRoutes({ client = new NativeMidiBridgeClient(), 
       const client = createPropertyClient({ routes: api, ci, peerMuid }); peers.set(peerMuid, client); propertyClients.set(ci, peers); return client;
     },
     createProfileSession(ci, peerMuid) {
-      if (disposed || !ciSessions.has(ci)) throw new Error('An owned CI session is required');
+      if (disposed || closingCi.has(ci) || !ciSessions.has(ci)) throw new Error('An owned CI session is required');
       const scopes = profileSessions.get(ci) || new Map();
       if (scopes.has(peerMuid)) { const existing = scopes.get(peerMuid); if (!existing.state().stale && !existing.state().disposed) return existing; existing.dispose(); scopes.delete(peerMuid); }
       if (scopes.size >= 8) throw new Error('Profile peer capacity');
       const session = createProfileSession({ routes: api, ci, peerMuid }); scopes.set(peerMuid, session); profileSessions.set(ci, scopes); return session;
     },
-    createMessageReportSession(ci) { if (disposed || !ciSessions.has(ci)) throw new Error('An owned CI session is required'); if (reportSessions.has(ci)) return reportSessions.get(ci); if (reportSessions.size >= 8) throw new Error('Device report session capacity'); const report = createMidiMessageReportSession({ routes: api, ci }); reportSessions.set(ci, report); return report; },
-    async closeCiSession(session) { if (!ciSessions.has(session)) return; await Promise.allSettled([...(parameterCatalogs.get(session)?.values() || [])].map(catalog => catalog.dispose())); parameterCatalogs.delete(session); await Promise.allSettled([...(patchCatalogs.get(session)?.values() || [])].map(catalog => catalog.dispose())); patchCatalogs.delete(session); const properties = await Promise.allSettled([...(propertyClients.get(session)?.values() || [])].map(client => client.dispose())); propertyClients.delete(session); await Promise.allSettled([...(profileSessions.get(session)?.values() || [])].map(profile => profile.dispose())); profileSessions.delete(session); reportSessions.get(session)?.dispose(); reportSessions.delete(session); await session.dispose(); ciSessions.delete(session); const failures = properties.filter(row => row.status === 'rejected'); if (failures.length) throw new AggregateError(failures.map(row => row.reason), 'Property subscription retirement is unconfirmed'); },
+    createMessageReportSession(ci) { if (disposed || closingCi.has(ci) || !ciSessions.has(ci)) throw new Error('An owned CI session is required'); if (reportSessions.has(ci)) return reportSessions.get(ci); if (reportSessions.size >= 8) throw new Error('Device report session capacity'); const report = createMidiMessageReportSession({ routes: api, ci }); reportSessions.set(ci, report); return report; },
+    closeCiSession(session) {
+      if (closingCi.has(session)) return closingCi.get(session);
+      if (!ciSessions.has(session)) return Promise.resolve();
+      const completion = Promise.resolve().then(async () => {
+        const failures = [];
+        const retire = async owners => {
+          const settled = await Promise.allSettled(owners.map(async owner => owner.dispose()));
+          for (const row of settled) if (row.status === 'rejected') failures.push(row.reason);
+        };
+        for (const store of [parameterCatalogs, patchCatalogs, propertyClients, profileSessions]) {
+          await retire([...(store.get(session)?.values() || [])]); store.delete(session);
+        }
+        const report = reportSessions.get(session);
+        if (report) { await retire([report]); reportSessions.delete(session); }
+        await retire([session]);
+        if (failures.length) throw new AggregateError(failures, 'MIDI-CI ownership cleanup is unconfirmed');
+        ciSessions.delete(session); closingCi.delete(session);
+      });
+      closingCi.set(session, completion);
+      return completion;
+    },
 
     allocateExecutionEpoch() { if (disposed || executionSequence >= 0xffffffff) throw new Error('Native execution identity exhausted'); return ++executionSequence; },
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
@@ -472,7 +495,33 @@ export function createNativeMidiRoutes({ client = new NativeMidiBridgeClient(), 
     wireTrace() { return Object.freeze({ schema: 'lemmings-native-wire-trace/v1', claim: 'native-driver-submitted-prefix-not-receiver-or-acoustic', omittedRecords: omittedTrace, records: Object.freeze([...trace]) }); },
     async closeGrant(grant) { if (dataTransfer.state()?.grant === grant) dataTransfer.cancel(); const receipt = await client.closeGrant(grant); if (receipt.nativeCloseConfirmed !== true || (receipt.cleanupUnconfirmedNotes || receipt.cleanupUnconfirmedControls)) throw new Error('Native closure or owned-note cleanup is unconfirmed'); grants.delete(grant); forgetControllerChanges(grant); for (const [id, route] of routes) if (route.grant === grant) { routes.delete(id); profileClaims.delete(id); patchClaims.delete(id); } notify(); return receipt; },
     disconnect() { dataTransfer.cancel(); client.disconnect(); ingress.clearGrants(); grants.clear(); inventoryRequest++; inventory = null; notify(); },
-    dispose() { if (disposal) return disposal; disposed = true; unsubscribe(); unsubscribeInput(); for (const scopes of profileSessions.values()) for (const profile of scopes.values()) profile.dispose(); profileSessions.clear(); for (const report of reportSessions.values()) report.dispose(); reportSessions.clear(); ingress.dispose(); disposal = (async () => { const capture = await Promise.allSettled([dataTransfer.dispose(), Promise.resolve().then(() => outputCapture.dispose()), ...[...exportArtifacts].map(artifact => Promise.resolve().then(() => artifact.release()))]); await Promise.allSettled([...parameterCatalogs.values()].flatMap(peers => [...peers.values()]).map(catalog => catalog.dispose())); parameterCatalogs.clear(); const endpoints = await Promise.allSettled([...endpointRegistries.values()].map(registry => registry.dispose())); endpointRegistries.clear(); const patches = await Promise.allSettled([...patchCatalogs.values()].flatMap(peers => [...peers.values()]).map(catalog => catalog.dispose())); patchCatalogs.clear(); const properties = await Promise.allSettled([...propertyClients.values()].flatMap(peers => [...peers.values()]).map(client => client.dispose())); propertyClients.clear(); const ci = await Promise.allSettled([...ciSessions].map(session => session.dispose())); const devices = await Promise.allSettled([...grants.keys()].map(async grant => { const receipt = await client.closeGrant(grant); if (receipt.nativeCloseConfirmed !== true || (receipt.cleanupUnconfirmedNotes || receipt.cleanupUnconfirmedControls)) throw new Error('Native closure or cleanup remains unconfirmed'); })); client.disconnect(); controllerPolicies.dispose(); const failures = [...capture, ...endpoints, ...patches, ...properties, ...ci, ...devices].filter(result => result.status === 'rejected'); if (failures.length) throw new AggregateError(failures.map(result => result.reason), 'Native MIDI retirement has ' + failures.length + ' unconfirmed resources'); ciSessions.clear(); grants.clear(); routes.clear(); auxiliaryRoutes.clear(); controllerChanges.clear(); groupInvalidations.clear(); receivedContexts.clear(); profileClaims.clear(); patchClaims.clear(); listeners.clear(); trace.length = traceWords = 0; })(); return disposal; }
+    dispose() {
+      if (disposal) return disposal;
+      disposed = true; unsubscribe(); unsubscribeInput();
+      disposal = Promise.resolve().then(async () => {
+        const failures = [];
+        const settle = async operations => {
+          const results = await Promise.allSettled(operations.map(action => Promise.resolve().then(action)));
+          for (const result of results) if (result.status === 'rejected') failures.push(result.reason);
+        };
+        await settle([() => dataTransfer.dispose(), () => outputCapture.dispose(),
+          ...[...exportArtifacts].map(artifact => () => artifact.release()),
+          ...[...endpointRegistries.values()].map(registry => () => registry.dispose()),
+          ...[...ciSessions].map(session => () => api.closeCiSession(session))]);
+        endpointRegistries.clear();
+        await settle([...grants.keys()].map(grant => async () => {
+          const receipt = await client.closeGrant(grant);
+          if (receipt.nativeCloseConfirmed !== true || receipt.cleanupUnconfirmedNotes || receipt.cleanupUnconfirmedControls)
+            throw new Error('Native closure or cleanup remains unconfirmed');
+        }));
+        await settle([() => client.disconnect(), () => controllerPolicies.dispose()]);
+        if (failures.length) throw new AggregateError(failures, 'Native MIDI retirement has ' + failures.length + ' unconfirmed resources');
+        ciSessions.clear(); grants.clear(); routes.clear(); auxiliaryRoutes.clear(); controllerChanges.clear(); groupInvalidations.clear();
+        receivedContexts.clear(); profileClaims.clear(); patchClaims.clear(); listeners.clear(); trace.length = traceWords = 0;
+      });
+      ingress.dispose();
+      return disposal;
+    }
   });
   return api;
 }

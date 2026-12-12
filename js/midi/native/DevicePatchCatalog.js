@@ -183,7 +183,7 @@ export function createDevicePatchCatalog({ routes, ci, properties, peerMuid, now
     applied: () => applied && current() && applied.deviceRevision === revision() ? applied : null,
     isReceiptCurrent(receipt) { return !!receipt && current() && receipt === applied && receipt.deviceRevision === revision(); },
     state: () => Object.freeze({ disposed, peerMuid, connectionEpoch: identity.connectionEpoch, ciEpoch: identity.epoch, outputGrant: identity.outputGrant, loading,
-      stale: !current() || channelDeviceRevision !== revision(), channels, channelsRevision, pages: Object.freeze([...pages.values()]), retainedEntries, retainedEstimate, latest, mutation: mutation.state() }),
+      peerStale: !current(), stale: !current() || channelDeviceRevision !== revision(), channels, channelsRevision, pages: Object.freeze([...pages.values()]), retainedEntries, retainedEstimate, latest, mutation: mutation.state() }),
     subscribe(listener) { if (disposed || listeners.size >= 8 || typeof listener !== 'function') throw new Error('Patch catalog observer capacity'); listeners.add(listener); return () => listeners.delete(listener); },
     cancel() { generation++; mutation.cancel(); properties.cancelResource('ProgramList'); properties.cancelResource('ChannelList'); emit(); },
     dispose() { if (disposed) return; api.cancel(); disposed = true; unsubscribe(); unsubscribeCi(); channels = []; clearPages(); applied = null; listeners.clear(); return Promise.all([mutation.dispose(), deviceStates.dispose()]); }

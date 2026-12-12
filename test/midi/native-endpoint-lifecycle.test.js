@@ -57,6 +57,39 @@ describe('native endpoint inventory and reconnect transactions', () => {
       assert.equal(routes.state().inventory, null);
     } finally { await routes.dispose(); }
   });
+  it('reuses only open CI scopes and joins repeated closes across twelve connection lifetimes', async () => {
+    const cancellations = [], closed = [];
+    const client = { session: 5, state: 'connected', capabilities: { ciCodec: true }, clockStatus: () => ({ status: 'synchronized' }), now: () => 0, subscribe: () => () => {},
+      publish: async ({ direction }) => ({ direction, session: 5, grant: direction === 'input' ? 1 : 2, permissions: 1, groupMask: 16 }),
+      async cancelExecution(grant, execution) { cancellations.push([grant, execution]); return { kind: 'cancelled-execution' }; },
+      async closeGrant(grant) { closed.push(grant); return { nativeCloseConfirmed: true }; }, disconnect() {} };
+    const routes = createNativeMidiRoutes({ client }), open = () => routes.createCiSession({ inputGrant: 1, outputGrant: 2, group: 4 });
+    try {
+      await routes.publish({ direction: 'input' }); await routes.publish({ direction: 'output' });
+      for (let i = 0; i < 12; i++) {
+        const session = open(); assert.equal(open(), session);
+        const close = routes.closeCiSession(session);
+        assert.equal(routes.closeCiSession(session), close); assert.throws(open);
+        assert.throws(() => routes.createPropertyClient(session, 42));
+        await close;
+        assert.equal(session.state().status, 'disposed');
+      }
+      assert.equal(cancellations.length, 12); assert.equal(new Set(cancellations.map(row => row[1])).size, 12);
+    } finally { await routes.dispose(); }
+    assert.deepEqual(closed, [1, 2]);
+  });
+  it('closes every remaining grant and disconnects even when another close rejects', async () => {
+    const closed = []; let disconnected = false;
+    const client = { session: 2, state: 'connected', capabilities: {}, now: () => 0, subscribe: () => () => {},
+      publish: async ({ grant }) => ({ grant, direction: 'output', session: 2, permissions: 0, groupMask: 1 }),
+      async closeGrant(grant) { closed.push(grant); if (grant === 1) throw new Error('Device gone'); return { nativeCloseConfirmed: true }; },
+      disconnect() { disconnected = true; } };
+    const routes = createNativeMidiRoutes({ client });
+    await routes.publish({ grant: 1 }); await routes.publish({ grant: 2 });
+    const closing = routes.dispose(); assert.equal(routes.dispose(), closing);
+    await assert.rejects(closing, AggregateError);
+    assert.deepEqual(closed, [1,2]); assert.equal(disconnected, true);
+  });
   it('previews all 1024 lanes without opening more ports and publishes one review through simultaneous Apply', async () => {
     let opens = 0;
     const endpoints = [1,2].map(endpointToken => ({ endpointToken, reconnectKey: 'stable-' + endpointToken, name: 'Twin' }));
