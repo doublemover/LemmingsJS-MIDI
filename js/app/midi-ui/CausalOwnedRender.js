@@ -150,7 +150,7 @@ export async function planCausalSourceRender({ revoice, definition, descriptor, 
       if (Math.abs(expression.pitchOffsetCents ?? 0) > owned.bendCents || !finite(frequency, owned.minHz, Math.min(owned.maxHz ?? Infinity, selectSample ? Infinity : sampleRate / 2 - 1)) || !owned.acceptsOnset(values, frequency, pcmDescriptor, sampleRate) || seedLayerPlan && !seedLayerPlan.acceptsOnset(frequency))
         throw failure('unsupported-pitch', 'Captured onset exceeds this source profile.', { intentId: intent.intentId, engineId: owned.id, minimumHz: owned.minHz, maximumHz: owned.maxHz });
       let samplePlan = null;
-      if (selectSample) { try { samplePlan = selectSample(intent); } catch (error) { throw failure('sample-onset-preflight', error.message, { intentId: intent.intentId }); } }
+      if (selectSample) { try { samplePlan = selectSample(intent, values); } catch (error) { throw failure('sample-onset-preflight', error.message, { intentId: intent.intentId }); } }
       let circularTravel = null;
       if (owned.travelPlanner) { try { circularTravel = owned.travelPlanner(values, intent, frame, sampleRate); } catch (error) { throw failure(owned.travelDomain + '-travel-preflight', error.message, { intentId: intent.intentId }); } }
       let traversal = null;

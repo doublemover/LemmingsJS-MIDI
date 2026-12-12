@@ -1,4 +1,4 @@
-import { NATIVE_OSCILLATOR_PARAMETERS, NATIVE_FM_PARAMETERS, NATIVE_MODAL_PARAMETERS, NATIVE_SAMPLE_FIELDS } from './NativeInstrumentSchema.js';
+import { NATIVE_OSCILLATOR_PARAMETERS, NATIVE_FM_PARAMETERS, NATIVE_MODAL_PARAMETERS, NATIVE_SAMPLE_FIELDS, NATIVE_SAMPLE_PARAMETERS } from './NativeInstrumentSchema.js';
 import { planNativeFmSource } from './NativeFmSource.js';
 import { planNativeModalSource } from './NativeModalSource.js';
 
@@ -12,7 +12,7 @@ for (const [id, schema, voices, planOnset] of [
   offlineRender: true, controlReferenceRender: true, planOnset, liveIds: Object.freeze([]), acceptsParameters: () => true, acceptsOnset: () => true,
   beginFields: () => ({}), writeUpdate: () => 0, sourceBytes: () => 0 }));
 
-profiles.set('native-sample', Object.freeze({ id: 'native-sample', native: true, fields: NATIVE_SAMPLE_FIELDS, voices: 64, extended: false, requiresPCM: false, requiresNativeAssets: true,
+profiles.set('native-sample', Object.freeze({ id: 'native-sample', native: true, fields: NATIVE_SAMPLE_FIELDS, parameters: NATIVE_SAMPLE_PARAMETERS, voices: 64, extended: true, requiresPCM: false, requiresNativeAssets: true,
   minHz: 0, maxHz: Infinity, bendCents: 24000, offlineRender: true, controlReferenceRender: true, liveIds: Object.freeze([]),
   acceptsParameters: () => true, acceptsOnset: () => true, beginFields: () => ({}), writeUpdate: () => 0, sourceBytes: () => 0 }));
 

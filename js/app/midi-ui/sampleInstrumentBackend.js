@@ -7,7 +7,8 @@ import { createSmoothedAudioParameter } from './SmoothedAudioParameter.js';
 import { createInstrumentExecutionLifecycle, isManagedExecutionEpoch } from './InstrumentExecutionLifecycle.js';
 import { createProcgenRetirementScope } from '../procgen/ProcgenRetirement.js';
 import { releaseAudioResourceAfterRetirement } from './AudioResourceLeases.js';
-import { NATIVE_SAMPLE_FIELDS as parameterSpecs } from './NativeInstrumentSchema.js';
+import { compileInstrumentPerformance } from '../../midi/content/InstrumentPerformance.js';
+import { NATIVE_SAMPLE_FIELDS as parameterSpecs, NATIVE_SAMPLE_PARAMETERS } from './NativeInstrumentSchema.js';
 import { createSampleMapResolver, validateSampleMapAssets } from '../../midi/content/SampleInstrumentMap.js';
 import { nativeHeldEnvelopeLevel, scheduleNativeHeldEnvelope, truncateNativeEnvelope } from './NativeAdsrEnvelope.js';
 
@@ -16,7 +17,7 @@ const finite = (value, min, max) => Number.isFinite(value) && value >= min && va
 const integer = (value, min, max) => Number.isSafeInteger(value) && value >= min && value <= max;
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const text = (value, max = 256) => typeof value === 'string' && value.length > 0 && value.length <= max;
-const capabilities = Object.freeze({ worldSpatialControl: true, sharedAcousticZoneSends: true, independentSamePitch: true, perVoicePitch: true, perVoicePressure: true,
+const capabilities = Object.freeze({ macroPerformance: true, continuousMacroPerformance: false, worldSpatialControl: true, sharedAcousticZoneSends: true, independentSamePitch: true, perVoicePitch: true, perVoicePressure: true,
   perVoicePan: true, ownedGates: true, sampleMaps: true, releaseVelocity: true, releaseRegion: true, forwardLoops: true,
   crossfadeLoops: false, reverse: false, positionDriven: false, independentTimeStretch: false,
   renderAcknowledgment: false, offlineRender: true, maximumVoices: 64, latencyFrames: 0,
@@ -118,7 +119,7 @@ export function createSampleInstrumentBackend(preview, owner = null, { resolveRe
     const patch = resolution?.patch;
     if (!['ready', 'degraded'].includes(resolution?.status) || !patch || patch.engineId !== 'native-sample' || patch.engineVersion !== 1 ||
         !text(patch.id, 128) || !integer(patch.revision, 1, 2147483647) || resolution.receipt?.patchId !== patch.id ||
-        resolution.receipt?.revision !== patch.revision || !plain(patch.parameters) || patch.modulations?.length || patch.macros?.length || patch.causalBindings?.length || patch.variation ||
+        resolution.receipt?.revision !== patch.revision || !plain(patch.parameters) || patch.modulations?.length || patch.macros != null && (!Array.isArray(patch.macros) || patch.macros.some(macro => macro?.mode !== 'onset-only')) || patch.causalBindings?.length || patch.variation ||
         !finite(patch.mix?.gain01, 0, 1) || !finite(patch.mix?.pan01, -1, 1) || !integer(patch.voicePolicy?.maxVoices, 1, 64) ||
         patch.voicePolicy.steal != null && patch.voicePolicy.steal !== 'reject' ||
         !Array.isArray(patch.sampleRefs) || patch.sampleRefs.length > 32 || !Array.isArray(assets) || assets.length > 32) return reject('unsupported-patch-or-engine');
@@ -126,6 +127,11 @@ export function createSampleInstrumentBackend(preview, owner = null, { resolveRe
     for (const [name, spec] of Object.entries(parameterSpecs)) parameters[name] = spec[2];
     for (const [name, value] of Object.entries(patch.parameters)) {
       const spec = parameterSpecs[name]; if (!spec || !finite(value, spec[0], spec[1])) return reject('unsupported-patch-parameter'); parameters[name] = value;
+    }
+    let performance = null;
+    if (patch.macros?.length) {
+      try { performance = compileInstrumentPerformance(patch, NATIVE_SAMPLE_PARAMETERS); }
+      catch { return reject('unsupported-patch-parameter'); }
     }
     const pins = new Map(), request = ++revision, audioGeneration = preview._generation, ownerGeneration = preview._sessions.get(owner)?.generation;
     let mapLease = null, mapResolver = null;
@@ -147,7 +153,7 @@ export function createSampleInstrumentBackend(preview, owner = null, { resolveRe
       }
       if (!mapResolver && !resolveRegion) throw new Error('sample-map-required');
       if (mapResolver) validateSampleMapAssets(mapResolver.map, [...pins.values()]);
-      const next = { id: patch.id, revision: patch.revision, parameters: Object.freeze(parameters),
+      const next = { id: patch.id, revision: patch.revision, parameters: Object.freeze(parameters), performance,
         mix: Object.freeze({ gain01: patch.mix.gain01, pan01: patch.mix.pan01 }), maxVoices: patch.voicePolicy.maxVoices,
         receipt: Object.freeze({ patchId: patch.id, revision: patch.revision }), assets: pins, mapResolver, mapLease };
       await Promise.resolve();
@@ -223,7 +229,7 @@ export function createSampleInstrumentBackend(preview, owner = null, { resolveRe
   const begin = (intent, targetFrame, executionEpoch = 'live') => {
     if (!validVoiceLaneMix(intent?.laneMix)) return reject('invalid-lane-mix', intent?.voiceId);
     if (!validVoiceTransition(intent?.voiceTransition)) return reject('invalid-voice-transition', intent?.voiceId);
-    if (Object.keys(intent?.performanceControls?.macros || {}).length || Object.keys(intent?.performanceControls || {}).some(key => key !== 'macros')) return reject('performance-controls-unavailable', intent?.voiceId);
+    if (!prepared?.performance && Object.keys(intent?.performanceControls?.macros || {}).length || Object.keys(intent?.performanceControls || {}).some(key => key !== 'macros')) return reject('performance-controls-unavailable', intent?.voiceId);
     if (disposed || !prepared || !preview._ownerReady(owner)) return reject(disposed ? 'disposed' : !prepared ? 'patch-unprepared' : 'audio-not-ready', intent?.voiceId);
     const context = preview._context, start = timeFor(targetFrame), expression = intent?.expression ?? {};
     if (intent?.version !== 1 || intent.kind !== 'begin' || !text(intent.voiceId, 512) || !text(executionEpoch) || !integer(intent.generation, 0, Number.MAX_SAFE_INTEGER) ||
@@ -232,19 +238,24 @@ export function createSampleInstrumentBackend(preview, owner = null, { resolveRe
         intent.sourceEventIds != null && (!Array.isArray(intent.sourceEventIds) || intent.sourceEventIds.length > 8192 || intent.sourceEventIds.some(id => !text(id)))) return reject('invalid-or-late-intent', intent?.voiceId);
     if (cancelled.has(generationKey(intent.generation, executionEpoch))) return reject('generation-cancelled', intent.voiceId);
     if (cancellationHistoryFull && !isManagedExecutionEpoch(executionEpoch)) return reject('execution-registration-required', intent.voiceId);
+    let values = prepared.parameters;
+    if (prepared.performance) {
+      try { values = prepared.performance.resolve(intent.performanceControls, targetFrame, intent).values; }
+      catch { return reject('unsupported-performance-controls', intent.voiceId); }
+    }
     const identity = keyFor(executionEpoch, intent.voiceId), sharedIdentity = sharedKey(executionEpoch, intent.voiceId);
     if (voices.has(identity) || preview._semanticVoiceOwners.has(sharedIdentity)) return reject('duplicate-owner-voice', intent.voiceId);
     const lease = leases.get(generationKey(intent.generation, executionEpoch));
     const hardEnd = gateMode === 'owned' && lease?.context === context && lease.ownerGeneration === preview._sessions.get(owner)?.generation ? lease.until :
       gateMode === 'bounded' ? start + preview._maxNoteSeconds : null;
-    if (hardEnd == null || hardEnd <= start + prepared.parameters.releaseSeconds) return reject('execution-lease-required', intent.voiceId);
+    if (hardEnd == null || hardEnd <= start + values.releaseSeconds) return reject('execution-lease-required', intent.voiceId);
     let region; const selectedPatch = prepared;
     try { region = snapshotRegion(selectedPatch.mapResolver ? selectedPatch.mapResolver(intent) : resolveRegion(intent, selectedPatch.receipt), selectedPatch.assets); } catch (error) { return reject(error.message || 'sample-region-unavailable', intent.voiceId); }
     if (disposed || prepared !== selectedPatch || context !== preview._context || !preview._ownerReady(owner)) return reject('sample-selection-cancelled', intent.voiceId);
     const rate = rateFor(region, intent.pitch, expression.pitchOffsetCents ?? 0), childRate = region.releaseRegion ? rateFor(region.releaseRegion, intent.pitch, expression.pitchOffsetCents ?? 0) : null;
     if (rate == null || region.releaseRegion && childRate == null) return reject('sample-pitch-out-of-range', intent.voiceId);
     const renderCost = region.releaseRegion ? 2 : 1;
-    if (hardEnd - start <= prepared.parameters.releaseSeconds) return reject('bounded-envelope-out-of-range', intent.voiceId);
+    if (hardEnd - start <= values.releaseSeconds) return reject('bounded-envelope-out-of-range', intent.voiceId);
     for (const voice of preview._voices) if (preview._voiceFinished(voice)) preview._destroyVoice(voice, 'inaudible-voice-reuse');
     if (preview._renderVoiceCount() + renderCost > preview._maxScheduledVoices) return reject('shared-sample-source-budget', intent.voiceId);
     const overrides = new Map(); let nextChoke = Infinity;
@@ -255,7 +266,7 @@ export function createSampleInstrumentBackend(preview, owner = null, { resolveRe
       else overrides.set(member, { releaseAt: Math.min(member.releaseAt, start), end: Math.min(member.end, start + 0.005) });
     }
     const admission = preview._inspectVoiceInterval(owner, { start, end: Math.min(hardEnd, nextChoke + 0.005),
-      releaseAt: Math.min(hardEnd - prepared.parameters.releaseSeconds, nextChoke), overrides,
+      releaseAt: Math.min(hardEnd - values.releaseSeconds, nextChoke), overrides,
       cost: renderCost, patchVoices: voices.values(), patchLimit: prepared.maxVoices });
     if (!admission.accepted) return reject(admission.reason, intent.voiceId);
     const allocations = [], components = []; let pressureGain, publicationGain, voicePublication, pan, voice, laneMix;
@@ -273,7 +284,7 @@ export function createSampleInstrumentBackend(preview, owner = null, { resolveRe
           component.source.loopEnd = selected.loop.endFrame / pin.ref.sourceSampleRate;
         }
       }
-      const channel = preview._channel(0, owner), values = prepared.parameters;
+      const channel = preview._channel(0, owner);
       laneMix = createVoiceLaneMix({ preview, context, owner, generation: intent.generation, destination: channel.sourceInput || channel.gain, start, laneId: intent.audioLaneId ?? null, voiceId: intent.voiceId, spatialState: intent.spatialState || null, value: intent.laneMix });
       if (intent.acousticMaterialState && intent.acousticMaterialState.mapHash !== laneMix.spatialMapHash) throw new Error('The acoustic material body and prepared spatial map differ.');
       pressureGain = context.createGain(); pan = context.createStereoPanner?.() || null;

@@ -30,6 +30,11 @@ describe('original tactile proof content', () => {
     const source = JSON.parse(await fs.readFile(new URL('../../content/sounds/tactile-contacts.json', import.meta.url), 'utf8'));
     const descriptors = await describeNativeInstrumentEngines(['native-sample', 'worklet-sample'].map(engineId => ({ engineId, engineVersion: 1, artifactHash: 'a'.repeat(64) })));
     const compiled = await compileSoundContent(source, { targets: descriptors.map(descriptor => ({ descriptor })) }), entry = compiled.prepared.patches.find(value => value.definition.engineId === 'worklet-sample'), patch = entry.definition;
+    expect(compiled.prepared.patches).to.have.length(2);
+    for (const source of compiled.prepared.patches) {
+      expect(source.state).to.equal('definition-admitted');
+      expect(source.definition.macros.map(m => m.id)).to.deep.equal(['attack', 'balance', 'damp', 'level']);
+    }
     expect(entry.state).to.equal('definition-admitted'); expect(patch.sampleRefs).to.have.length(8); expect(patch.sampleMap.zones).to.have.length(24);
     expect(patch.sampleMap.normalizationRef).to.equal(null);
     const select = createSampleMapResolver(patch.sampleMap, patch.sampleRefs, { patchId: patch.id, patchRevision: patch.revision, rendererProfile: patch.sampleMap.rendererProfile });

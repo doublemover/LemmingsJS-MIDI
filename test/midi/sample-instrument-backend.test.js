@@ -64,6 +64,22 @@ describe('Owned native sample regions', () => {
     expect(backend.renewExecutionLease(1, 'take', 480000).status).to.equal('accepted');
     return { preview, session, context, backend, asset, selections: () => selections };
   };
+  it('isolates release controls by onset and refuses unknown or continuous sample macros', async () => {
+    const { backend, asset, selections } = await setup();
+    const resolution = patch();
+    resolution.patch.macros = [{ id: 'damp', name: 'DAMP', mode: 'onset-only', default01: 0.5, smoothingMs: 0,
+      perceptualDirection: 'Shorten the next release.', targets: [{ parameter: 'releaseSeconds', unit: 's', minimum: 0.19, maximum: 0.01,
+        curve: 'linear', composition: 'replace', clamp: true }] }];
+    expect((await backend.prepare(resolution,[asset.pin])).status).to.equal('ready');
+    const start = (id, macros) => backend.begin(intent(id,{performanceControls:{macros}}),4800,'take');
+    expect(start('unknown',{other:1}).status).to.equal('rejected');
+    expect(selections()).to.equal(0);
+    const long=start('long',{damp:0}),short=start('short',{damp:1});
+    expect(short.articulation.releaseSeconds).to.be.closeTo(0.01,1e-9);
+    expect(long.articulation.releaseSeconds).to.equal(0.19);
+    resolution.patch.macros[0].mode='continuous';
+    expect((await backend.prepare(resolution,[asset.pin])).status).not.to.equal('ready');
+  });
   it('applies installed support and travel events through the sample dispatcher', async () => {
     const { backend, context } = await setup();
     const source = await exercisePhysicalBackend(backend, 128);

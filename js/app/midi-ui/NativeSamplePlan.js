@@ -20,7 +20,7 @@ export function prepareNativeSamplePlan(patch, assets) {
   const resolve = createSampleMapResolver(patch.sampleMap, patch.sampleRefs, { patchId: patch.id, patchRevision: patch.revision });
   validateSampleMapAssets(resolve.map, assets);
   const pins = new Map(assets.map(pin => [pin.ref.contentHash, pin]));
-  return intent => {
+  return (intent, parameters = patch.parameters) => {
     const region = resolve(intent), rateRatio = sampleRegionRate(region, intent.pitch, intent.expression?.pitchOffsetCents ?? 0);
     if (rateRatio == null || region.releaseRegion && sampleRegionRate(region.releaseRegion, intent.pitch, intent.expression?.pitchOffsetCents ?? 0) == null)
       throw new Error('The selected sample or release region does not support the captured pitch.');
@@ -29,7 +29,7 @@ export function prepareNativeSamplePlan(patch, assets) {
     const child = region.releaseRegion, childSourceRate = child ? pins.get(child.assetHash).ref.sourceSampleRate : null;
     if (child && (!Number.isSafeInteger(childSourceRate) || childSourceRate < 8000 || childSourceRate > 192000)) throw new Error('Release source rate is unavailable.');
     return { region, rateRatio, minimumRateRatio: rateRatio, sourceSampleRate, childSourceRate,
-      articulation: sampleRegionArticulation(region, sourceSampleRate, rateRatio, patch.parameters.releaseSeconds ?? 0.04) };
+      articulation: sampleRegionArticulation(region, sourceSampleRate, rateRatio, parameters.releaseSeconds ?? 0.04) };
   };
 }
 
