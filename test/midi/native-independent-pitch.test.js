@@ -1,10 +1,11 @@
 import { expect } from 'chai';
+import JZZ from 'jzz';
 import { createCausalNativeMidiSink } from '../../js/app/procgen/workstation/CausalNativeMidiSink.js';
 import { createNativeMidiRoutes } from '../../js/midi/native/NativeMidiRoutes.js';
 
 const turn = () => new Promise(resolve => setImmediate(resolve));
-const setup = (range = 12, beforeSubmit = null) => {
-  const batches = [], route = { protocol: 'midi2', grant: 9, group: 2, channel: 4, outputId: 'native', sharing: 'dedicated', perNoteRange: range };
+const setup = (range = 12, beforeSubmit = null, perNoteManagement = false) => {
+  const batches = [], route = { protocol: 'midi2', grant: 9, group: 2, channel: 4, outputId: 'native', sharing: 'dedicated', perNoteRange: range, perNoteManagement };
   const lanes = [{ id: 'lane', outputId: route.outputId }];
   const routes = { enabled: () => true, input: { subscribe: () => () => {} }, registerPerformanceOwner: () => () => {},
     resolve: () => route, allocateExecutionEpoch: () => 1, allowsPerformance: () => true, recordSubmission() {},
@@ -68,6 +69,32 @@ describe('declared MIDI2 independent pitch', () => {
       f.end('a',41); f.end('b',41); await turn();
       f.begin('again',6000); await turn();
       expect(f.batches.at(-1).words.slice(0,2)).to.deep.equal([0x42643c00,0x80000000]);
+    } finally { await f.dispose(); }
+  });
+  it('matches the independent UMP peer for managed unisons, pedal-held reuse and 16-bit release', async () => {
+    const f = setup(2, null, true);
+    const wire = words => words.flatMap(word => [word >>> 24, word >>> 16 & 255, word >>> 8 & 255, word & 255]);
+    const attack = index => [
+      ...JZZ.UMP.umpPnManagement(2, 4, index, 'DS'),
+      ...JZZ.UMP.umpPnPitchBend(2, 4, index, 0x80000000),
+      ...JZZ.UMP.umpNoteOn(2, 4, index, 49151, 3, 30720)
+    ];
+    try {
+      f.begin('held', 6000); f.begin('other', 6000); await turn();
+      expect(wire(f.batches[0].words)).to.deep.equal([...attack(60), ...attack(61)]);
+      f.update('held', 200); f.update('other', -200); await turn();
+      expect(wire(f.batches.at(-1).words)).to.deep.equal([
+        ...JZZ.UMP.umpPnPitchBend(2, 4, 60, 0xffffffff), ...JZZ.UMP.umpPnPitchBend(2, 4, 61, 0)]);
+      f.backend.end('held', { releaseVelocity01: 0xabcd / 65535 }, 30000, f.execution);
+      await turn();
+      expect(wire(f.batches.at(-1).words)).to.deep.equal([...JZZ.UMP.umpNoteOff(2, 4, 60, 0xabcd)]);
+      // The receiver may still have a sounding tail at 60. The next job
+      // must detach exactly 60 before resetting pitch, leaving 61 alone.
+      f.begin('reused', 6000); await turn();
+      expect(wire(f.batches.at(-1).words)).to.deep.equal(attack(60));
+      f.end('other', 40); f.end('reused', 40); await turn();
+      expect(wire(f.batches.at(-1).words)).to.deep.equal([
+        ...JZZ.UMP.umpNoteOff(2, 4, 61), ...JZZ.UMP.umpNoteOff(2, 4, 60)]);
     } finally { await f.dispose(); }
   });
   it('orders pressure before release without admitting stale control time or a duplicate end',async()=>{
@@ -134,11 +161,15 @@ describe('declared MIDI2 independent pitch', () => {
       await routes.publish({}); routes.registerPerformanceOwner({ isQuiescent: () => quiet });
       for (const patch of [{ sharing: 'shared-ensemble' },{ protocol: 'midi1-in-ump' },{ perNoteRange: 127 }])
         expect(() => routes.bind({ ...target, perNoteRange: 2, ...patch })).to.throw('dedicated');
+      expect(() => routes.bind({ ...target, perNoteManagement: true })).to.throw('independent');
       const route = routes.bind({ ...target, perNoteRange: 2 }); quiet = false;
+      expect(() => routes.bind({ ...target, perNoteRange: 2, perNoteManagement: true })).to.throw('Stop');
       expect(() => routes.bind({ ...target, perNoteRange: 12 })).to.throw('Stop');
       expect(() => routes.bind(target)).to.throw('Stop');
       expect(routes.resolve(route.outputId, target.laneId).perNoteRange).to.equal(2);
-      quiet = true; expect(routes.bind({ ...target, perNoteRange: 12 }).perNoteRange).to.equal(12);
+      quiet = true;
+      expect(routes.bind({ ...target, perNoteRange: 12, perNoteManagement: true }).perNoteManagement).to.equal(true);
+      expect(routes.bind({ ...target, perNoteRange: 12 }).perNoteManagement).to.equal(false);
     } finally { await routes.dispose(); }
   });
 });

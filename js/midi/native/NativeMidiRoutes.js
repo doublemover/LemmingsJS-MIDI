@@ -120,7 +120,7 @@ export function createNativeMidiRoutes({ client = new NativeMidiBridgeClient(), 
     if (scope.disposed || scope.stale || scope.connectionEpoch !== client.session || scope.outputGrant !== grant || scope.group !== group)
       throw new Error('Review the profile on the current output connection and group before assigning it.');
   };
-  const buildRoute = ({ laneId, grant, group, channel, protocol = 'midi2', sharing = 'dedicated', perNoteRange = null }, routing = routes, routeRevision = revision + 1) => {
+  const buildRoute = ({ laneId, grant, group, channel, protocol = 'midi2', sharing = 'dedicated', perNoteRange = null, perNoteManagement = false }, routing = routes, routeRevision = revision + 1) => {
     const owner = grants.get(grant);
     for (const registry of endpointRegistries.values()) if (registry.state().outputGrant === grant && !registry.allowsAddress({ group, protocol })) throw new Error('Endpoint protocol, function-block direction or active groups do not permit this route; refresh and configure the endpoint');
     if (unsupportedTiming(owner)) throw new Error('This endpoint requires JR timestamps that Windows MIDI Services does not permit applications to generate');
@@ -134,13 +134,15 @@ export function createNativeMidiRoutes({ client = new NativeMidiBridgeClient(), 
     const previous = routing.get(outputId);
     if (perNoteRange !== null && (protocol !== 'midi2' || sharing !== 'dedicated' || ![1, 2, 12, 24, 48, 96].includes(perNoteRange)))
       throw new Error('Per-note bending requires one dedicated MIDI2 channel with an explicitly declared receiver sensitivity.');
-    if ((previous?.perNoteRange ?? null) !== perNoteRange && [...performanceOwners].some(owner => !owner.isQuiescent(grant)))
-      throw new Error('Stop all held notes and queued writes before changing per-note sensitivity.');
+    if (typeof perNoteManagement !== 'boolean' || perNoteManagement && !perNoteRange)
+      throw new Error('Per-note detach and reset require an explicitly declared independent pitch route.');
+    if (((previous?.perNoteRange ?? null) !== perNoteRange || !!previous?.perNoteManagement !== perNoteManagement) && [...performanceOwners].some(owner => !owner.isQuiescent(grant)))
+      throw new Error('Stop all held notes and queued writes before changing per-note sensitivity or management.');
     if (previous && previous.protocol !== protocol) throw new Error('An active native address cannot mix channel protocols');
     if (previous && previous.laneIds.some(id => id !== laneId) && (previous.sharing !== 'shared-ensemble' || sharing !== 'shared-ensemble')) throw new Error('Native channel belongs to another lane; choose sharing explicitly');
     const laneIds = Object.freeze([...new Set([...(previous?.laneIds || []), laneId])]);
     const route = Object.freeze({ outputId, grant, connectionEpoch: owner.connectionEpoch, routeRevision, logicalDestination: owner.logicalDestination, deviceRevision: owner.deviceRevision, group, channel, protocol, sharing, laneIds,
-      groupRevisions: Object.freeze([[group, owner.groupRevisions[group]]]), receiverProtocol: 'unverified', transport: 'native-ump', transportProfile: owner.transport, ...(perNoteRange ? { perNoteRange, pitchEvidence: 'performer-declared-receiver-range' } : {}), independentSamePitchVoices: !!perNoteRange });
+      groupRevisions: Object.freeze([[group, owner.groupRevisions[group]]]), receiverProtocol: 'unverified', transport: 'native-ump', transportProfile: owner.transport, ...(perNoteRange ? { perNoteRange, perNoteManagement, pitchEvidence: 'performer-declared-receiver-range' } : {}), independentSamePitchVoices: !!perNoteRange });
     return route;
   };
   const bind = options => { const route = buildRoute(options); revision = route.routeRevision; profileClaims.delete(route.outputId); patchClaims.delete(route.outputId); routes.set(route.outputId, route); notify(); return route; };

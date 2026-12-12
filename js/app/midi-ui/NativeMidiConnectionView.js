@@ -77,8 +77,10 @@ export function createNativeMidiConnectionView({ connectPhysicalInput = null, do
     const option = element(document, 'option', value ? 'Receiver set to ±' + value + ' semitones' : 'Off · fixed onset pitch');
     option.value = String(value); bendRange.append(option);
   }
+  const noteManagement = input('Receiver supports per-note detach and reset before each attack', '', 'checkbox', routeControls);
+  bindEvent(bendRange, 'change', () => render());
   const pitchHelp = element(document, 'p', '', 'midi-help');
-  pitchHelp.textContent = 'For a dedicated MIDI2 channel only. Confirm the receiver accepts Pitch 7.9, independent note indexes and per-note bends. Choose its existing range. The app does not change receiver sensitivity. Reconfirm after reconnect.';
+  pitchHelp.textContent = 'For a dedicated MIDI2 channel only. Confirm the receiver accepts Pitch 7.9, independent note indexes and per-note bends. Choose its existing range. The app does not change receiver sensitivity. Use detach and reset to isolate sustained tails on receivers that support both flags. Without this, an old sustained voice may follow a reused note index. Reconfirm after reconnect.';
   routeControls.append(pitchHelp);
   let pitchScope = null;
   for (const target of [lane, channel, protocol, sharing]) bindEvent(target, 'change', () => render());
@@ -100,12 +102,12 @@ export function createNativeMidiConnectionView({ connectPhysicalInput = null, do
   let transferScope = null;
   bindEvent(group, 'change', () => render()); bindEvent(confirmTransfer, 'change', () => render());
   const assign = button('Route this lane', async () => {
-    const selection = [active.value, lane.value, group.value, channel.value, protocol.value, sharing.value, bendRange.value];
+    const selection = [active.value, lane.value, group.value, channel.value, protocol.value, sharing.value, bendRange.value, noteManagement.checked];
     await routes.prepareOutput(Number(active.value));
-    if (disposed || [active.value, lane.value, group.value, channel.value, protocol.value, sharing.value, bendRange.value].some((value, i) => value !== selection[i]))
+    if (disposed || [active.value, lane.value, group.value, channel.value, protocol.value, sharing.value, bendRange.value, noteManagement.checked].some((value, i) => value !== selection[i]))
       throw new Error('The native destination or pitch declaration changed during preparation. Review the route again.');
     if (!getLanes().some(value => value.id === lane.value)) throw new Error('Choose a current lane');
-    const route = routes.bind({ laneId: lane.value, grant: Number(active.value), group: Number(group.value), channel: Number(channel.value), protocol: protocol.value, sharing: sharing.value, perNoteRange: Number(bendRange.value) || null });
+    const route = routes.bind({ laneId: lane.value, grant: Number(active.value), group: Number(group.value), channel: Number(channel.value), protocol: protocol.value, sharing: sharing.value, perNoteRange: Number(bendRange.value) || null, perNoteManagement: noteManagement.checked === true });
     onAssign(lane.value, route); message.textContent = 'Lane routed to group ' + (route.group + 1) + ', channel ' + (route.channel + 1) + '.';
   }, routeControls);
   const all = button('Allocate dedicated channels to all lanes', async () => {
@@ -358,8 +360,10 @@ export function createNativeMidiConnectionView({ connectPhysicalInput = null, do
     const lanes = getLanes(), signature = lanes.map(value => value.id + ':' + value.name).join('|');
     if (signature !== laneSignature) { laneSignature = signature; options(lane, lanes.map(value => [value.id, value.name || value.id]), 'Choose a lane'); if (!lane.value) lane.value = getSelectedLaneId(); }
     const nextPitchScope = JSON.stringify([state.connectionEpoch, active.value, lane.value, group.value, channel.value, protocol.value, sharing.value]);
-    if (nextPitchScope !== pitchScope) { bendRange.value = '0'; pitchScope = nextPitchScope; }
+    if (nextPitchScope !== pitchScope) { bendRange.value = '0'; noteManagement.checked = false; pitchScope = nextPitchScope; }
     bendRange.disabled = busy || !writable || protocol.value !== 'midi2' || sharing.value !== 'dedicated';
+    if (!Number(bendRange.value)) noteManagement.checked = false;
+    noteManagement.disabled = bendRange.disabled || !Number(bendRange.value);
     endpointView.render(); propertyView.render(); patchView.render(); parameterView.render(); percussionView.render(); articulationView.render(); pianoView.render(); organView.render(); scoreContextView.render(); captureView.render();
   }
   bindEvent(root, 'toggle', () => { if (root.open) render(); else gestures?.disarm('Panel closed.'); });

@@ -342,6 +342,7 @@ export function createCausalNativeMidiSink({ routes, getLanes, now, onReceipt = 
       if (route.perNoteRange) {
         entry.wirePitch = Math.round(pitch * 512) / 512;
         entry.losses.push(Object.freeze({ kind: 'receiver-per-note-pitch-declared', noteIndex: note, rangeSemitones: route.perNoteRange,
+          tailIsolation: route.perNoteManagement ? 'detach-reset-requested' : 'receiver-sustain-unverified',
           requested: pitch, represented: entry.wirePitch, quantizationCents: (entry.wirePitch - pitch) * 100, receiverPrecision: 'unverified' }));
       }
       if (!route.mpe && route.protocol === 'midi1-in-ump' && pitch !== note) entry.losses.push(Object.freeze({ kind: 'midi1-pitch-quantization', requested: pitch, represented: note }));
@@ -397,7 +398,13 @@ export function createCausalNativeMidiSink({ routes, getLanes, now, onReceipt = 
         catch (error) { return abandon(entry, error.message); }
       } else if (!entry.controlOnly) {
         // Reused note indexes must not inherit the previous voice's bend.
-        if (route.perNoteRange) words.push(...bendWords(route, note, 0));
+        // Detach a pedal-held predecessor before resetting this index. The
+        // management, bend initialization and attack share one ordered job.
+        if (route.perNoteRange) {
+          if (route.perNoteManagement) words.push(...encodeIntent({ group: route.group, channel: route.channel,
+            status: 'perNoteManagement', note, detach: true, reset: true }));
+          words.push(...bendWords(route, note, 0));
+        }
         words.push(...noteWords(route, 'noteOn', note, intent.velocity01, pitch));
       }
       if (!route.mpe && !route.percussion && !route.piano && !route.organ && unit(intent.expression?.pressure01)) words.push(...(route.protocol === 'midi2' ? encodeIntent({ group: route.group, channel: route.channel, status: 'polyPressure', note, controllerValue: { value: Math.round(intent.expression.pressure01 * 0xffffffff), bits: 32 } }) : midi1(route, 10, note, Math.round(intent.expression.pressure01 * 127))));
@@ -487,7 +494,7 @@ export function createCausalNativeMidiSink({ routes, getLanes, now, onReceipt = 
       if (entry.controlOnly) { const update = entry.wireOwner.deviceControllers.removeVoice(voiceId); let submitted = null; if (update.words.length) { entry.deviceUpdate = update; entry.parameterObservations = update.observations; submitted = send(entry, causeIntent || entry.intent, admission, update.words, Math.max(targetMicroseconds, Math.round(now() * 1000)), update.releaseOnly ? 0 : 1); } removeVoice(entry); return submitted || Object.freeze({ status: 'accepted', stage: 'semantic-observation', outputRequested: false }); }
       const releaseTarget = Math.max(Math.round(now() * 1000), targetMicroseconds + Math.round(tail * 1000000));
       const controlTarget = Math.max(Math.round(now() * 1000), targetMicroseconds);
-      const releaseWords = entry.route.piano ? pianoNoteWords(entry.route, entry.route.piano, entry.intent, entry.note, entry.pitch, true) : entry.route.orchestral ? orchestralRelease(entry.route.orchestral, { ...entry.route, note: entry.note }, entry.intent.orchestralArticulation) : noteWords(entry.route, 'noteOff', entry.note, entry.percussion?.releaseVelocity01 ?? 0);
+      const releaseWords = entry.route.piano ? pianoNoteWords(entry.route, entry.route.piano, entry.intent, entry.note, entry.pitch, true) : entry.route.orchestral ? orchestralRelease(entry.route.orchestral, { ...entry.route, note: entry.note }, entry.intent.orchestralArticulation) : noteWords(entry.route, 'noteOff', entry.note, entry.percussion?.releaseVelocity01 ?? (unit(options?.releaseVelocity01) ? options.releaseVelocity01 : 0));
       let pianoUpdate = null;
       if (entry.pianoPart) { entry.pianoPart.contributors.delete(voiceId); pianoUpdate = pianoWords(entry.pianoPart, laneFor(entry.laneId) || { pianoControls: { sustain01: 0, sostenuto01: 0, unaCorda01: 0 } }, controlTarget, { force: !entry.pianoPart.contributors.size, sampleSource: true }); }
       const deviceUpdate = entry.wireOwner.deviceControllers.removeVoice(voiceId); entry.deviceUpdate = null;
