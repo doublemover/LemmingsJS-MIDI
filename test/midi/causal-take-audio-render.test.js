@@ -88,6 +88,20 @@ describe('owned causal render host and prepared file bundles', () => {
     } finally { await owner.dispose(); }
     expect(owner.budget.diagnostics().accountedBytes).to.equal(0);
   });
+  it('publishes a common threshold tail only after checking the complete delayed return', async function(){
+    this.timeout(30000);
+    const owner=await setup();
+    try {
+      const request={takeId:owner.manifest.takeId,endSeconds:0.8,includeAllLaneStems:true,
+        effectGraph:createQuarryEcho({delaySeconds:0.7,send01:0.5,feedback:0.3}),effectReturnNodeIds:['return'],
+        tail:{mode:'threshold-tail',maxSeconds:3}};
+      const {bundle}=await owner.renderer.prepare(request);
+      expect(bundle.files).to.have.length(3);
+      expect(bundle.manifest.tail.threshold.lastAboveFrame).to.be.greaterThan(48000*0.8);
+      expect(bundle.manifest.frames).to.be.at.most(Math.round(48000*3.8));
+      for(const file of bundle.files) expect(file.manifest.frames).to.equal(bundle.manifest.frames);
+    } finally {await owner.dispose();}
+  });
   it('binds simultaneous effect files and preserves the previous complete bundle on graph/tap mismatch', async () => {
     const owner = await setup(), request = { takeId: owner.manifest.takeId, endSeconds: 0.5, includeAllLaneStems: true,
       effectGraph: createQuarryEcho({ send01: 0.4 }), effectReturnNodeIds: ['return'] };

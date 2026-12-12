@@ -1,3 +1,5 @@
+import { CAUSAL_TAIL_THRESHOLD, resolveCausalTail } from '../midi-ui/CausalTailBoundary.js';
+import { cropCausalOnsetCoverage } from '../../midi/content/CausalOnsetCoverage.js';
 import { validateEffectSourceBindings } from '../midi-ui/EffectSourceBindings.js';
 import { prepareEffectRenderPlan, validateNativeEffectRenderReceipt, validateOwnedConvolutionSourceReceipt } from '../midi-ui/EffectRenderPlan.js';
 import { canonicalDataText } from '../../core/CanonicalData.js';
@@ -74,24 +76,46 @@ export async function encodeNativeOfflineRender({ mode, manifest, planes, firstF
       onProgress({ phase: 'rendering-native-shared-effects', completedUnits: end, totalUnits: endFrame }); await yieldControl();
     }
   }
+  let publishedFrames = frames;
+  if (mode === 'causal-take' && manifest.tail?.mode === 'threshold-tail') {
+    const exact = manifest.exactEndSourceFrame;
+    if (!Number.isSafeInteger(exact) || exact <= firstFrame || exact > endFrame) throw failure('Invalid threshold tail region.');
+    let lastAbove = -1;
+    for (let tap = 0; tap < tapCount; tap++) {
+      const source = processed && (tap === 0 || tap > stemLaneIds.length) ? new DataView(processed[tap === 0 ? 0 : tap - stemLaneIds.length].buffer) : null;
+      for (let frame = endFrame-1; frame >= exact && frame > lastAbove; frame--) {
+        if (!(frame % 16384)) { signal?.throwIfAborted(); await yieldControl(); }
+        const at = (frame - firstFrame) * 8;
+        const left = source ? source.getFloat32(at,true) : planes[tap*2][frame];
+        const right = source ? source.getFloat32(at+4,true) : planes[tap*2+1][frame];
+        if (!Number.isFinite(left) || !Number.isFinite(right)) throw failure('Nonfinite tail sample.');
+        if (Math.max(Math.abs(left),Math.abs(right)) >= CAUSAL_TAIL_THRESHOLD) { lastAbove = frame; break; }
+      }
+    }
+    const result = resolveCausalTail({firstFrame,endFrame:exact,renderedEnd:endFrame,lastAbove,sampleRate:manifest.sampleRate});
+    publishedFrames = result.frames;
+    manifest = { ...manifest, frames:publishedFrames, renderedEndSourceFrame:result.renderedEndSourceFrame,
+      ...(manifest.causalOnsets ? {causalOnsets:cropCausalOnsetCoverage(manifest.causalOnsets,0,publishedFrames)}:{}),
+      tail:{...manifest.tail,threshold:result.threshold} };
+  }
   const renderedManifest = effects || nativeEffects ? { ...manifest, effectGraph: { ...requested, realization: nativeEffects ? manifest.nativeScheduling.effectGraph.realization : effects.diagnostics() } } : manifest;
   const files = []; let totalBytes = 0;
   for (let tap = 0; tap < tapCount; tap++) {
     const lane = tap > 0 && tap <= stemLaneIds.length, returnNodeId = tap > stemLaneIds.length ? returns[tap - 1 - stemLaneIds.length] ?? null : null;
-    const prepared = Boolean(processed && (tap === 0 || returnNodeId)), pcm = prepared ? processed[tap === 0 ? 0 : tap - stemLaneIds.length] : new Uint8Array(frames * 8), view = new DataView(pcm.buffer);
+    const prepared = Boolean(processed && (tap === 0 || returnNodeId)), pcm = prepared ? processed[tap === 0 ? 0 : tap - stemLaneIds.length].subarray(0,publishedFrames*8) : new Uint8Array(publishedFrames * 8), view = new DataView(pcm.buffer);
     let peak = 0, squares = 0, overFullScaleSamples = 0;
-    for (let first = 0; first < frames; first += 16384) {
-      signal?.throwIfAborted(); const end = Math.min(frames, first + 16384);
+    for (let first = 0; first < publishedFrames; first += 16384) {
+      signal?.throwIfAborted(); const end = Math.min(publishedFrames, first + 16384);
       for (let frame = first; frame < end; frame++) for (let channel = 0; channel < 2; channel++) {
         const at = (frame * 2 + channel) * 4, value = prepared ? view.getFloat32(at, true) : planes[tap * 2 + channel][frame + firstFrame];
         if (!Number.isFinite(value)) throw failure('The complete native/effect output contains nonfinite PCM.');
         peak = Math.max(peak, Math.abs(value)); squares += value * value; if (Math.abs(value) > 1) overFullScaleSamples++;
         if (!prepared) view.setFloat32(at, value, true);
       }
-      onProgress({ phase: 'encoding-native-pcm', completedUnits: tap * frames + end, totalUnits: frames * tapCount }); await yieldControl();
+      onProgress({ phase: 'encoding-native-pcm', completedUnits: tap * publishedFrames + end, totalUnits: publishedFrames * tapCount }); await yieldControl();
     }
     const result = { ...renderedManifest, ...(mode === 'causal-take' ? { tap: lane ? 'captured-lane-dry' : returnNodeId ? 'shared-effect-node-output' : effects || nativeEffects ? 'complete-owned-effect-graph-pre-master' : 'complete-native-source-graph-pre-master', laneId: lane ? stemLaneIds[tap - 1] : null, returnNodeId } : {}),
-      pcmHash: await digest(pcm), statistics: { peak, rms: Math.sqrt(squares / (frames * 2)), overFullScaleSamples } };
+      pcmHash: await digest(pcm), statistics: { peak, rms: Math.sqrt(squares / (publishedFrames * 2)), overFullScaleSamples } };
     signal?.throwIfAborted(); const bytes = encode(pcm, result); totalBytes += bytes.byteLength;
     if (totalBytes > 64 * 1048576) throw failure('Native encoded files exceed their combined admitted bound.');
     files.push({ name: lane ? 'lane-' + tap : returnNodeId ? 'effect-' + returnNodeId : 'master', bytes, manifest: result });

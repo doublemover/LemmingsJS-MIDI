@@ -110,7 +110,7 @@ export function createCausalTakeAudioRenderer({ journal, resourceBudget, jobs = 
         if (comparison) patch = comparison.definition;
         const policy = cloneData(tail, { maxBytes: 1024, maxNodes: 32 }); let lanes = Object.freeze(stemLaneIds.slice());
         let effectReplay = null; let graph = effectGraph ? cloneData(effectGraph, { maxBytes: 65536, maxNodes: 8192 }) : null, returns = Object.freeze(effectReturnNodeIds.slice());
-        if (!policy || Object.getPrototypeOf(policy) !== Object.prototype || !['exact-crop', 'bounded-natural', 'boundary-release'].includes(policy.mode) || Object.keys(policy).some(key => !['mode', 'maxSeconds'].includes(key)) || !Number.isFinite(policy.maxSeconds ?? 4) || (policy.maxSeconds ?? 4) < 0 || (policy.maxSeconds ?? 4) > (graph || capturedEffects ? 30 : 4))
+        if (!policy || Object.getPrototypeOf(policy) !== Object.prototype || !['exact-crop', 'bounded-natural', 'boundary-release', 'threshold-tail'].includes(policy.mode) || Object.keys(policy).some(key => !['mode', 'maxSeconds'].includes(key)) || !Number.isFinite(policy.maxSeconds ?? 4) || (policy.maxSeconds ?? 4) < 0 || (policy.maxSeconds ?? 4) > (graph || capturedEffects ? 30 : 4))
           throw failure('render-tail-policy', 'Choose a bounded source/effect tail policy.');
         const definitionHash = await hashData(patch), catalog = await getCatalog(); check();
         const descriptor = catalog.descriptors.find(entry => entry.engineId === patch.engineId && entry.engineVersion === patch.engineVersion);
@@ -213,6 +213,18 @@ export function createCausalTakeAudioRenderer({ journal, resourceBudget, jobs = 
             !Array.isArray(value.files) || value.files.length !== fileCount || !['engineId', 'engineVersion', 'artifactHash', 'parameterSchemaHash'].every(key => manifest.engineRequirement?.[key] === engineRequirement[key]))
           throw failure('render-result-mismatch', 'The worker result differs from the selected immutable source, range or renderer.');
         if (timbreTuningReadout && (manifest.timbreTuningReadout?.sourceTuningHash !== timbreTuningReadout.sourceSet.tuningRef.hash || manifest.timbreTuningReadout?.targetTuningHash !== timbreTuningReadout.targetSet.tuningRef.hash || manifest.timbreTuningReadout?.targetSpectrumHash !== timbreTuningReadout.targetSet.spectrumRef.hash || !HASH.test(manifest.timbreTuningReadout?.onsetIdentityHash) || manifest.intentHash !== manifest.timbreTuningReadout.readoutIntentHash)) throw failure('paired-tuning-readout-mismatch', 'The worker readout differs from the exact selected spectrum/tuning pair.');
+        if (policy.mode === 'threshold-tail') {
+          const measured = manifest.tail?.threshold, final = manifest.renderedEndSourceFrame;
+          const cap = manifest.exactEndSourceFrame + Math.round((policy.maxSeconds ?? 4) * sampleRate);
+          if (manifest.tail?.mode !== policy.mode || measured?.peakAmplitude !== 0.0001 || measured.guardFrames !== Math.ceil(sampleRate * 0.05) ||
+              !Number.isSafeInteger(final) || final < manifest.exactEndSourceFrame || final > cap || final - manifest.timelineZeroSourceFrame !== manifest.frames ||
+              !Number.isSafeInteger(measured.evaluatedEndSourceFrame) || measured.evaluatedEndSourceFrame < final || measured.evaluatedEndSourceFrame > cap ||
+              measured.trimmedFrames !== measured.evaluatedEndSourceFrame - final ||
+              (measured.lastAboveFrame === null ? final !== manifest.exactEndSourceFrame :
+                !Number.isSafeInteger(measured.lastAboveFrame) || measured.lastAboveFrame < manifest.exactEndSourceFrame ||
+                measured.lastAboveFrame >= final || Math.min(measured.evaluatedEndSourceFrame, measured.lastAboveFrame + 1 + measured.guardFrames) !== final))
+            throw failure('render-tail-mismatch', 'The measured tail does not match the selected range and cap.');
+        }
         if (effectPlan ? manifest.effectGraph?.hash !== effectHash || !manifest.effectGraph.definition || !manifest.effectGraph.processingRevisions || !Array.isArray(manifest.stems?.sharedReturns) || await hashData(manifest.effectGraph.definition) !== effectDefinitionHash ||
             canonicalDataText(manifest.effectGraph.processingRevisions).text !== canonicalDataText(effectPlan.processingRevisions).text || manifest.effectGraph.latencyFrames !== (effectReplay?.latencyFrames ?? effectPlan.latencyFrames) || manifest.effectGraph.maximumTailFrames !== (effectReplay?.maximumTailFrames ?? effectPlan.maximumTailFrames) ||
             manifest.effectGraph.controls !== (effectReplay ? 'captured-native-API-commands-new-owned-realization' : 'explicit-authored-defaults-not-replayed-live-gestures') || effectReplay && (manifest.effectGraph.commandReplay?.hash !== effectReplay.hash || await hashData(manifest.effectGraph.commandReplay.history ?? null) !== await hashData(capturedEffectHistoryReceipt(effectReplay))) || canonicalDataText(manifest.stems.sharedReturns).text !== canonicalDataText(returns).text : manifest.effectGraph != null)
@@ -222,7 +234,9 @@ export function createCausalTakeAudioRenderer({ journal, resourceBudget, jobs = 
           const file = value.files[index];
           const lane = index > 0 && index <= lanes.length, returnNodeId = index > lanes.length ? returns[index - 1 - lanes.length] ?? null : null;
           if (!(file.bytes instanceof Uint8Array) || !HASH.test(file.manifest?.pcmHash) || file.manifest.sourceCanonicalHash !== manifest.sourceCanonicalHash ||
-              file.manifest.frames !== manifest.frames || file.manifest.sampleRate !== sampleRate || file.manifest.laneId !== (lane ? lanes[index - 1] : null) || (file.manifest.returnNodeId ?? null) !== returnNodeId ||
+              file.manifest.frames !== manifest.frames || policy.mode === 'threshold-tail' &&
+              (file.manifest.renderedEndSourceFrame !== manifest.renderedEndSourceFrame || canonicalDataText(file.manifest.tail).text !== canonicalDataText(manifest.tail).text) ||
+              file.manifest.sampleRate !== sampleRate || file.manifest.laneId !== (lane ? lanes[index - 1] : null) || (file.manifest.returnNodeId ?? null) !== returnNodeId ||
               lane && file.manifest.tap !== 'captured-lane-dry' || returnNodeId && file.manifest.tap !== 'shared-effect-node-output' || effectPlan && (file.manifest.effectGraph?.hash !== effectHash || !index && file.manifest.tap !== 'complete-owned-effect-graph-pre-master') ||
               (totalBytes += file.bytes.byteLength) > 64 * 1048576) throw failure('render-result-mismatch', 'A rendered PCM file omitted its exact frame/source/tap inventory.');
           const label = lane ? 'Captured lane ' + lanes[index - 1] + ' · dry' : returnNodeId ? 'Shared effect ' + returnNodeId + ' · same full graph' : 'Complete ' + patch.engineId + (effectPlan ? ' and effect' : '') + ' graph · pre-master';

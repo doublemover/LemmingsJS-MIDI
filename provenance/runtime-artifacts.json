@@ -198,6 +198,7 @@
         "js/app/midi-ui/CausalRealtimePrintFinalize.js",
         "js/app/midi-ui/CausalRenderTiming.js",
         "js/app/midi-ui/CausalSineRender.js",
+        "js/app/midi-ui/CausalTailBoundary.js",
         "js/app/midi-ui/EffectRenderPlan.js",
         "js/app/midi-ui/EffectSourceBindings.js",
         "js/app/midi-ui/MembraneStrikeContinuation.js",
@@ -765,8 +766,8 @@
         "js/util/Range.js",
         "js/util/performanceInstrumentation.js"
       ],
-      "fileCount": 611,
-      "sha256": "872befb4507b11ea319987c27919555fe51a2714e77d3e33c4c318059012a23a",
+      "fileCount": 612,
+      "sha256": "74ec92a23dc43aa4c8fbae91729bd12c31e1f5ac73fc02fecba3fa62f9753719",
       "inventoryScope": "first-party-artifact"
     },
     {
@@ -959,6 +960,7 @@
         "js/app/midi-ui/CausalOwnedSourceReplay.js",
         "js/app/midi-ui/CausalRealtimePrintFinalize.js",
         "js/app/midi-ui/CausalRenderTiming.js",
+        "js/app/midi-ui/CausalTailBoundary.js",
         "js/app/midi-ui/EffectRenderPlan.js",
         "js/app/midi-ui/EffectSourceBindings.js",
         "js/app/midi-ui/MembraneStrikeContinuation.js",
@@ -1564,8 +1566,8 @@
         "js/util/Range.js",
         "js/util/performanceInstrumentation.js"
       ],
-      "fileCount": 647,
-      "sha256": "f913c86aea0faa6792ab607519b7b57dd5fced3be6f118e01302ca3bc6f945b9",
+      "fileCount": 648,
+      "sha256": "36310d5bbf3ee58ce72be098cbf62f9682da3353b2e8858cebc233bfddabef0a",
       "inventoryScope": "first-party-artifact"
     },
     {
@@ -1630,6 +1632,7 @@
         "js/app/midi-ui/CausalOwnedSourceReplay.js",
         "js/app/midi-ui/CausalRealtimePrintFinalize.js",
         "js/app/midi-ui/CausalRenderTiming.js",
+        "js/app/midi-ui/CausalTailBoundary.js",
         "js/app/midi-ui/EffectRenderPlan.js",
         "js/app/midi-ui/EffectSourceBindings.js",
         "js/app/midi-ui/InstrumentExecutionLifecycle.js",
@@ -2205,8 +2208,8 @@
         "js/util/Range.js",
         "js/util/performanceInstrumentation.js"
       ],
-      "fileCount": 624,
-      "sha256": "7f721667dc8b463b4eb71b7c09eec8f56a7bd9a5398b370ccf388972e9c81128",
+      "fileCount": 625,
+      "sha256": "1e9245a489481dc33fadf257b0bd5c41c6d9a09bc0300d5b7b290a385204b03e",
       "inventoryScope": "first-party-artifact"
     },
     {
@@ -2371,6 +2374,7 @@
         "js/app/midi-ui/CausalOwnedSourceReplay.js",
         "js/app/midi-ui/CausalRealtimePrintFinalize.js",
         "js/app/midi-ui/CausalRenderTiming.js",
+        "js/app/midi-ui/CausalTailBoundary.js",
         "js/app/midi-ui/DirectOwnedSineOutput.js",
         "js/app/midi-ui/DirectOwnedSinePerformance.js",
         "js/app/midi-ui/DirectOwnedSineSource.js",
@@ -3008,8 +3012,8 @@
         "js/util/Range.js",
         "js/util/performanceInstrumentation.js"
       ],
-      "fileCount": 698,
-      "sha256": "b74f62c6f8c258da3b3e67b0e6bb08dbec83bbffc002fada7a81333d08ef7813",
+      "fileCount": 699,
+      "sha256": "525138d517d68ddc22027c705cc30f111f7c2e9314b100c6c8600671ffe844fd",
       "inventoryScope": "first-party-artifact"
     }
   ]

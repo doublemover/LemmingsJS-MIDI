@@ -7,6 +7,20 @@ import { effectGraphHash } from '../../js/midi/content/EffectGraphRevision.js';
 const manifest = frames => ({ schema: 'lemmings-causal-audio-render/v1', sampleRate: 48000, frames, channels: 2, sampleFormat: 'ieee-float32-le' });
 const immediate = async () => {};
 describe('native simultaneous graph PCM encoding', () => {
+  it('retains late returns and right-only lane tails across long silent gaps with one file boundary', async()=>{
+    const frames=16000,firstFrame=600,planes=Array.from({length:4},()=>new Float32Array(firstFrame+frames));
+    planes[0][800]=0.6;planes[3][11500]=-0.3;planes[2][16000]=1e-6;
+    const result=await encodeNativeOfflineRender({mode:'causal-take',firstFrame,endFrame:firstFrame+frames,planes,stemLaneIds:['one'],
+      manifest:{...manifest(frames),tail:{mode:'threshold-tail',maxSeconds:1},exactEndSourceFrame:3000,timelineZeroSourceFrame:firstFrame}},
+    {yieldControl:immediate});
+    expect(result.manifest.renderedEndSourceFrame).to.equal(13901);
+    for(const file of result.files){
+      expect(file.manifest.frames).to.equal(13301);
+      expect(file.manifest.tail.threshold).to.include({lastAboveFrame:11500,guardFrames:2400,trimmedFrames:2699});
+      expect(new DataView(file.bytes.buffer,file.bytes.byteOffset).getUint32(52,true)).to.equal(13301*8);
+    }
+    expect(result.files[1].manifest.statistics.rms).to.be.closeTo(0.3/Math.sqrt(13301*2),1e-9);
+  });
   it('processes native master PCM once through the real owned effect kernels, including discarded excitation preroll', async () => {
     const definition = createQuarryEcho({ delaySeconds: 10 / 48000, send01: 0.5, return01: 0.2, feedback: 0 }), plan = prepareOwnedEffectGraphPlan(definition, 48000, ['return']);
     const input = { mode: 'causal-take', firstFrame: 5, endFrame: 32, stemLaneIds: ['actor-a'], planes: Array.from({ length: 4 }, () => new Float32Array(64)),

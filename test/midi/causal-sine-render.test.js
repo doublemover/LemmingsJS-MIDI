@@ -44,6 +44,22 @@ describe('journal-backed causal sine PCM rendering', () => {
     definition = compiled.prepared.patches.find(entry => entry.identity === 'foundation.held-sine@2').archivedDefinition;
     descriptor = descriptors.find(entry => entry.engineId === 'worklet-sine');
   });
+  it('trims measured quiet suffixes identically across dry lanes while retaining leading and internal silence', async function(){
+    this.timeout(30000);
+    const {revoice}=await source();
+    const input={revoice,definition:{...definition,parameters:{...definition.parameters,releaseSeconds:0.04}},descriptor,sampleRate:48000,startSeconds:0.05,endSeconds:0.7,stemLaneIds:['0','1']};
+    const result=await renderCausalSineTake({...input,tail:{mode:'threshold-tail',maxSeconds:1}},{yieldControl:async()=>{}});
+    expect(result.manifest.frames).to.equal(31200);
+    expect(result.manifest.tail.threshold.lastAboveFrame).to.equal(null);
+    for(const file of result.files){
+      expect(file.manifest.causalOnsets.frames).to.equal(result.manifest.frames);
+      expect(pcm(file).byteLength).to.equal(result.manifest.frames*8);
+    }
+    const long=await renderCausalSineTake({...input,definition,tail:{mode:'threshold-tail',maxSeconds:1}},{yieldControl:async()=>{}});
+    expect(long.manifest.frames).to.equal(50400);
+    expect(long.manifest.tail.threshold.lastAboveFrame).to.be.greaterThan(48000);
+    await rejectCode(planCausalSineRender({...input,endSeconds:0.15,tail:{mode:'threshold-tail',maxSeconds:1}}),'unknown-natural-release');
+  });
   for (const sampleRate of [44100, 48000, 96000]) {
     it(`renders captured intent times, leading silence and simultaneous recombinable dry stems at ${sampleRate} Hz`, async () => {
       const { revoice, journal, manifest } = await source(), result = await renderCausalSineTake({ revoice, definition, descriptor, sampleRate,

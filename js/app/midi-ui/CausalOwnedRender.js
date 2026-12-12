@@ -1,3 +1,4 @@
+import { CAUSAL_TAIL_THRESHOLD, resolveCausalTail } from './CausalTailBoundary.js';
 import { createCausalOnsetCoverage } from '../../midi/content/CausalOnsetCoverage.js';
 import { ownedGraphCutWorkspaceBytes, OWNED_STATE_BUNDLE_ABI, OWNED_STATE_BUNDLE_HEADER, writeOwnedStateBundle, readOwnedStateBundle } from './worklet/OwnedStateBundle.js';
 import { planSampleTraversal, sampleTraversalBeginFields } from '../../midi/content/SampleTraversal.js';
@@ -72,7 +73,7 @@ export async function planCausalSourceRender({ revoice, definition, descriptor, 
     throw failure('source-preflight', 'Rendering requires a finalized, covered intent history with an exact capture clock and an empty initial voice boundary. Missing held ancestry needs reconstruction.');
   if (![44100, 48000, 96000].includes(sampleRate) || ![...OWNED_SOURCE_IDS, ...NATIVE_OFFLINE_SOURCE_IDS].includes(descriptor?.engineId) || !(NATIVE_OFFLINE_SOURCE_IDS.includes(descriptor.engineId) ? getNativeOfflineProfile(descriptor.engineId) : getOwnedSourceProfile(descriptor.engineId)).controlReferenceRender || descriptor.engineVersion !== 1 || !hash(descriptor.artifactHash) ||
       applicationBuildId != null && !hash(applicationBuildId) || !finite(startSeconds, 0, MAX_SECONDS) || !finite(endSeconds, startSeconds, MAX_SECONDS) || endSeconds <= startSeconds ||
-      !tail || !['exact-crop', 'bounded-natural', 'boundary-release'].includes(tail.mode) || Object.keys(tail).some(key => !['mode', 'maxSeconds'].includes(key)) ||
+      !tail || !['exact-crop', 'bounded-natural', 'boundary-release', 'threshold-tail'].includes(tail.mode) || Object.keys(tail).some(key => !['mode', 'maxSeconds'].includes(key)) ||
       !natural(spatialTailFrames) || spatialTailFrames > sampleRate * 3 || spatialTailFrames && !NATIVE_OFFLINE_SOURCE_IDS.includes(descriptor?.engineId) || !finite(tail.maxSeconds ?? 4, 0, effectGraph || spatialTailFrames ? 30 : 4) || !Array.isArray(stemLaneIds) || stemLaneIds.length > (NATIVE_OFFLINE_SOURCE_IDS.includes(descriptor?.engineId) ? 15 : 16) || stemLaneIds.some(id => !text(id, 128)) || new Set(stemLaneIds).size !== stemLaneIds.length)
     throw failure('render-preflight', 'Choose a bounded owned-source render, supported sample rate, range, tail policy and the source-specific captured lane stem limit.');
   if (materialReadout && (descriptor.engineId !== 'native-modal' || typeof materialReadout.resolve !== 'function' || !(materialReadout.variants instanceof Map) || materialReadout.variants.size > 15)) throw failure('material-render-profile', 'Captured materials need their verified native modal palette plan.');
@@ -258,7 +259,7 @@ export async function planCausalSourceRender({ revoice, definition, descriptor, 
   let derivedReleases = 0, naturalEnd = endFrame;
   for (const voice of voices.values()) {
     if (voice.end == null) {
-      if (tail.mode === 'bounded-natural') throw failure('unknown-natural-release', 'A held voice has no captured release before this boundary. Choose exact crop or an explicit derived boundary release.');
+      if (tail.mode === 'bounded-natural' || tail.mode === 'threshold-tail') throw failure('unknown-natural-release', 'A held voice has no captured release before this boundary. Choose exact crop or an explicit derived boundary release.');
       if (tail.mode === 'boundary-release') { voice.releaseAt = Math.max(endFrame, voice.sampleTravelEndFrame, voice.circularTravel?.lastEndFrame ?? 0, voice.seedLayerMotion?.lastEndFrame ?? 0); voice.end = voice.releaseAt + (voice.samplePlan ? (owned.requiresPCMSet ? Math.ceil(nativeSampleReleaseFrames(voice.samplePlan, voice.parameters.releaseSeconds, sampleRate)) : nativeSampleReleaseFrames(voice.samplePlan, voice.parameters.releaseSeconds, sampleRate)) : owned.native ? voice.parameters.releaseSeconds * sampleRate : voice.releaseFrames); derivedReleases++;
         voice.events.push({ kind: 'end', frame: voice.releaseAt, order: ++ordinal, intentId: null, values: { 13: voice.releaseFrames } }); }
       else voice.end = endFrame + voice.releaseFrames + 128;
@@ -371,6 +372,8 @@ export async function renderCausalOwnedTake(input, { signal, yieldControl = () =
   const selectedStemChannels = renderedLaneIds.map(id => stemChannels[captureLaneIds.indexOf(id)]);
   const sourceSampler = effects && plan.effectSourceBindings.routes.length ? createEffectSourceSampler(plan.effectSourceBindings, captureLaneIds, stemChannels) : null;
   const returnChannels = (sourcePhase ? [] : plan.effectReturnNodeIds).map(() => [new Float32Array(128), new Float32Array(128)]);
+  const measureTail = !sourcePhase && plan.tail.mode === 'threshold-tail';
+  let lastAbove = -1;
   const statistics = pcm.map(() => ({ peak: 0, squares: 0, overFullScaleSamples: 0 }));
   const packet = new Float64Array(WIDTH); let cursor = 0, sequence = 0, applied = 0, blocks = 0, packetSequence = 0;
   const checkReceipts = () => { for (let index = 0; index < kernel.receiptCount; index++) { const at = index * RECEIPT_WIDTH, code = kernel.receipts[at];
@@ -440,6 +443,7 @@ export async function renderCausalOwnedTake(input, { signal, yieldControl = () =
     for (let index = Math.max(0, captureFirstFrame - frame); index < count; index++) for (let file = 0; file < pcm.length; file++) for (let channel = 0; channel < 2; channel++) {
       const value = file === 0 ? channel ? b[index] : a[index] : file <= renderedLaneIds.length ? selectedStemChannels[file - 1][channel][index] : returnChannels[file - 1 - renderedLaneIds.length][channel][index];
       if (!Number.isFinite(value)) throw failure('nonfinite-pcm', 'The render produced a nonfinite sample.');
+      if (measureTail && frame + index >= endFrame && Math.abs(value) >= CAUSAL_TAIL_THRESHOLD) lastAbove = frame + index;
       const stats = statistics[file]; stats.peak = Math.max(stats.peak, Math.abs(value)); stats.squares += value * value; if (Math.abs(value) > 1) stats.overFullScaleSamples++;
       if (sourcePhase) planes[file * 2 + channel][frame + index] = value;
       else views[file].setFloat32(((frame + index - firstFrame) * 2 + channel) * 4, value, true);
@@ -448,16 +452,33 @@ export async function renderCausalOwnedTake(input, { signal, yieldControl = () =
     frame += count;
   }
   signal?.throwIfAborted(); effects?.assertHealthy();
+  const selected = measureTail ? resolveCausalTail({ firstFrame, endFrame, renderedEnd: outputEnd, lastAbove, sampleRate }) : null;
+  const publishedFrames = selected?.frames ?? outputFrames;
+  if (publishedFrames < outputFrames) {
+    for (let file = 0; file < views.length; file++) {
+      const stats = statistics[file];
+      stats.peak = 0; stats.squares = 0; stats.overFullScaleSamples = 0;
+      for (let i = 0; i < publishedFrames; i++) {
+        if (!(i % 32768)) { signal?.throwIfAborted(); await yieldControl(); }
+        for (let channel = 0; channel < 2; channel++) {
+          const sample = views[file].getFloat32(i * 8 + channel * 4, true);
+          stats.peak = Math.max(stats.peak, Math.abs(sample)); stats.squares += sample * sample;
+          if (Math.abs(sample) > 1) stats.overFullScaleSamples++;
+        }
+      }
+      pcm[file] = pcm[file].subarray(0, publishedFrames * 8);
+    }
+  }
   const common = { schema: 'lemmings-causal-audio-render/v1', mode: 'intent-render', operation: 'sound-only-revoice', takeId: plan.source.takeId,
     takeRevision: plan.source.takeRevision, sourceState: plan.source.sourceState, sourceCanonicalHash: plan.source.sourceCanonicalHash,
-    causalOnsets: createCausalOnsetCoverage({ voices: plan.voices.values(), firstFrame, frames: outputFrames, sampleRate, takeId: plan.source.takeId,
+    causalOnsets: createCausalOnsetCoverage({ voices: plan.voices.values(), firstFrame, frames: publishedFrames, sampleRate, takeId: plan.source.takeId,
       takeRevision: plan.source.takeRevision, sourceCanonicalHash: plan.source.sourceCanonicalHash, panicFrame: panicApplied ? panicFrame : null }),
     ...(plan.laneRoutingReceipt ? { sourceLaneRouting: plan.laneRoutingReceipt } : {}), sourceVersions: plan.source.sourceVersions, intentHash: plan.intentHash,
     sourceEvidence: 'provided-covered-semantic-snapshot', sourceOriginMs: plan.sourceOriginMs, timeDomain: 'captured-source-time', inputRange: { startSeconds: plan.startSeconds, endSeconds: plan.endSeconds },
     timing: plan.timing, ...(plan.timbreTuningReadoutReceipt ? { timbreTuningReadout: plan.timbreTuningReadoutReceipt } : {}),
-    sampleRate, channels: 2, sampleFormat: 'ieee-float32-le', frames: outputFrames, timelineZeroSourceFrame: firstFrame, exactEndSourceFrame: endFrame, renderedEndSourceFrame: outputEnd,
+    sampleRate, channels: 2, sampleFormat: 'ieee-float32-le', frames: publishedFrames, timelineZeroSourceFrame: firstFrame, exactEndSourceFrame: endFrame, renderedEndSourceFrame: selected?.renderedEndSourceFrame ?? outputEnd,
     restoration: { mode: stateCut ? 'forward-preroll-and-owned-state-cut' : 'deterministic-preroll', stateCut: stateReceipt, fromSourceFrame: 0, prerollFrames: firstFrame, initialVoices: 0, maxHistorySeconds: MAX_SECONDS },
-    tail: { mode: plan.tail.mode, maxSeconds: plan.tail.maxSeconds ?? 4, derivedBoundaryReleases: plan.derivedReleases, truncated: kernel.active.some(Boolean) || plan.effectTailTruncated, effectTailBoundFrames: plan.effectReplay?.maximumTailFrames ?? plan.effectPlan?.maximumTailFrames ?? 0 },
+    tail: { ...(selected ? { threshold: selected.threshold } : {}), mode: plan.tail.mode, maxSeconds: plan.tail.maxSeconds ?? 4, derivedBoundaryReleases: plan.derivedReleases, truncated: kernel.active.some(Boolean) || plan.effectTailTruncated, effectTailBoundFrames: plan.effectReplay?.maximumTailFrames ?? plan.effectPlan?.maximumTailFrames ?? 0 },
     effectGraph: plan.effectPlan ? { definition: plan.effectPlan.definition, hash: plan.effectHash, processingRevisions: plan.effectPlan.processingRevisions, latencyFrames: plan.effectReplay?.latencyFrames ?? plan.effectPlan.latencyFrames,
       maximumTailFrames: plan.effectReplay?.maximumTailFrames ?? plan.effectPlan.maximumTailFrames, ...(history ? { definitionScope: 'first-publication;complete-revisions-bound-by-command-history' } : {}), sourceBindings: plan.effectSourceBindings, controls: plan.effectReplay ? 'captured-native-API-commands-new-owned-realization' : 'explicit-authored-defaults-not-replayed-live-gestures', ...(plan.effectReplay ? { commandReplay: { hash: plan.effectReplay.hash, history: capturedEffectHistoryReceipt(plan.effectReplay), events: plan.effectReplay.events.length, graphStartFrame: plan.effectReplay.graphStartFrame, frameOrigin: plan.effectReplay.frameOrigin, capturedFrameOrigin: plan.effectReplay.capturedFrameOrigin, initialMemory: plan.effectReplay.initialMemory, evidence: plan.effectReplay.evidence, spectralCapture: plan.effectReplay.spectralCapture, timing: plan.effectReplay.timing, dryStems: 'original-source-dry;owner-gates-and-creative-dry-scaling-are-in-complete-master' } } : {}), scope: 'one-full-shared-owner-sum', ...(effects ? { realization: effects.diagnostics() } : {}) } : null,
     definitionHash: plan.definitionHash, patchId: plan.patch.id, patchRevision: plan.patch.revision, engineRequirement: { engineId: plan.descriptor.engineId,
@@ -490,9 +511,9 @@ export async function renderCausalOwnedTake(input, { signal, yieldControl = () =
     const lane = index > 0 && index <= stemLaneIds.length, returnNodeId = index > stemLaneIds.length ? plan.effectReturnNodeIds[index - 1 - stemLaneIds.length] : null;
     signal?.throwIfAborted(); const { squares, ...stats } = statistics[index], manifest = { ...common, tap: lane ? 'captured-lane-dry' : returnNodeId ? 'shared-effect-node-output' : effects ? 'complete-owned-effect-graph-pre-master' : plan.owned.id === 'worklet-sine' ? 'complete-sine-graph-pre-master' : 'complete-owned-source-graph-pre-master',
       laneId: lane ? stemLaneIds[index - 1] : null, returnNodeId,
-      causalOnsets: returnNodeId ? null : lane ? createCausalOnsetCoverage({ voices: plan.voices.values(), firstFrame, frames: outputFrames, sampleRate, takeId: plan.source.takeId,
-        takeRevision: plan.source.takeRevision, sourceCanonicalHash: plan.source.sourceCanonicalHash, laneId: stemLaneIds[index - 1], panicFrame: panicApplied ? panicFrame : null }) : common.causalOnsets, pcmHash: await digest(pcm[index]), statistics: { ...stats, rms: Math.sqrt(squares / (outputFrames * 2)) } };
-    signal?.throwIfAborted(); files.push({ name: lane ? 'lane-' + index : returnNodeId ? 'effect-' + returnNodeId : 'master', bytes: encodeCausalRenderWave(pcm[index], outputFrames, sampleRate, manifest), manifest });
+      causalOnsets: returnNodeId ? null : lane ? createCausalOnsetCoverage({ voices: plan.voices.values(), firstFrame, frames: publishedFrames, sampleRate, takeId: plan.source.takeId,
+        takeRevision: plan.source.takeRevision, sourceCanonicalHash: plan.source.sourceCanonicalHash, laneId: stemLaneIds[index - 1], panicFrame: panicApplied ? panicFrame : null }) : common.causalOnsets, pcmHash: await digest(pcm[index]), statistics: { ...stats, rms: Math.sqrt(squares / (publishedFrames * 2)) } };
+    signal?.throwIfAborted(); files.push({ name: lane ? 'lane-' + index : returnNodeId ? 'effect-' + returnNodeId : 'master', bytes: encodeCausalRenderWave(pcm[index], publishedFrames, sampleRate, manifest), manifest });
   }
   return { manifest: common, files };
 }
