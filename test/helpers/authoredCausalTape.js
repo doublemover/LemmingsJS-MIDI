@@ -1,4 +1,4 @@
-export async function authoredCausalTape({ createWorld, journal, ticks = 128, sourceRoot = new URL('../../js/app/procgen/', import.meta.url), onProgress = () => {} } = {}) {
+export async function authoredCausalTape({ createWorld, journal, ticks = 128, auditPerformance = false, sourceRoot = new URL('../../js/app/procgen/', import.meta.url), onProgress = () => {} } = {}) {
   if (!Number.isSafeInteger(ticks) || ticks < 128 || ticks > 10000 || ticks % 2) throw new Error('Unsupported authored tape window.');
   const [take, music, score, checkpoints, evidence, replay, branching, performanceState, identity, actors] = await Promise.all([
     import(new URL('workstation/CausalTake.js', sourceRoot)), import(new URL('workstation/CausalMusicEngine.js', sourceRoot)),
@@ -9,7 +9,7 @@ export async function authoredCausalTape({ createWorld, journal, ticks = 128, so
   const require = (value, message) => { if (!value) throw new Error(message); }, owner = await createWorld(), world = owner.world || owner, takeId = 'take:authored:' + ticks;
   const graph = revision => ({ version: 1, revision, instruments: [
     { id: 'brick', sourceKind: 'TerrainWorkCommitted', pitchCents: 6000 + revision, velocity01: 1, role: 'builder', route: 'local' },
-    { id: 'crossing', sourceKind: 'MotionCommitted', gateX: 40, pitchCents: 6200 + revision, velocity01: 0.5, role: 'travel', route: 'local' }
+    { id: 'crossing', sourceKind: 'MotionCommitted', gateX: auditPerformance && revision > 1 ? 47 : 40, pitchCents: 6200 + revision, velocity01: 0.5, role: 'travel', route: 'local' }
   ] });
   let mapping = graph(1), bpm = 120, playing = true, service = null, branch = null, callbackFailure = null;
   const scoreClock = score.createProcgenPhysicalScoreClock(), performance = performanceState.createCausalPerformanceState(performanceState.captureCausalPerformanceState([{ id: 'lane-a', instrumentControls: { macros: { hardness: 0.2 } } }, { id: 'lane-b' }]));
@@ -17,15 +17,22 @@ export async function authoredCausalTape({ createWorld, journal, ticks = 128, so
     getPerformanceState: () => performance.snapshot(), getOnsetControls: source => performance.getControls(source) });
   const sourceVersions = identity.causalRuntimeSourceVersions(world, mapping.revision), counts = {}, controls = [], started = globalThis.performance.now();
   const snapshot = () => ({ world: checkpoints.captureProcgenCheckpoint(world), engine: engine.snapshot(), timeline: scoreClock.snapshot(), replay: { version: 2, bpm, scoreTimeline: true, playing } });
+  const audit = { begins: 0, ends: 0, dropped: null, movedGate: false, actors: new Set() }, holds = new Set();
   let recorder = null, listener = null, midpoint = null, midpointHash = null;
   try {
     const walking = world.actors.find(actor => actor.laneIndex === 1), falling = world.actors.find(actor => actor.laneIndex === 0);
     require(walking && falling, 'Authored tape needs two initial real actors.');
     walking.y = world.surfaceAt(1, walking.x); walking.setAction(world.actions[actors.LemmingStateType.WALKING]);
     falling.y = world.laneHeight - 1; falling.setAction(world.actions[actors.LemmingStateType.FALLING]);
+    if (auditPerformance) {
+      const other = world._spawn(0, false);
+      require(other, 'A second real crossing actor is required.');
+      other.x = 39; other.y = world.surfaceAt(0, 39); other.lookRight = true;
+      other.setAction(world.actions[actors.LemmingStateType.WALKING]);
+    }
     const initial = snapshot(), assetRefs = initial.world.assets;
     recorder = await take.createCausalTakeRecorder({ journal, takeId, takeName: 'Authored causal tape ' + ticks, documentId: 'doc:authored-tape', sourceVersions,
-      assetRefs, mapping, initialCheckpoint: initial, boundaryState: { voices: [], timeline: scoreClock.snapshot() } });
+      assetRefs, mapping, initialCheckpoint: initial, boundaryState: { ...(auditPerformance ? { sourceTimeMs: world.simulationTimeMs, 'instrument-performance': performance.snapshot() } : {}), voices: [], timeline: scoreClock.snapshot() } });
     const boundary = () => ({ tick: world.tickIndex, generation: world.generation });
     const admit = result => { require(result?.status === 'accepted', 'Authored input was not admitted: ' + JSON.stringify(result)); return result; };
     const observe = input => { admit(recorder.recordInput(input, boundary())); controls.push({ ...boundary(), input }); };
@@ -35,7 +42,26 @@ export async function authoredCausalTape({ createWorld, journal, ticks = 128, so
       try {
         for (const fact of batch.facts) counts[fact.kind] = (counts[fact.kind] || 0) + 1;
         scoreClock.observe(batch, { bpm });
-        admit(recorder.recordCommittedBatch({ batch, intents: playing ? engine.processBatch(batch) : [] }));
+        const intents = playing ? engine.processBatch(batch) : [], deliveryOutcomes = [];
+        if (auditPerformance) {
+          const causes = new Set(batch.facts.map(value => value.eventId));
+          for (const intent of intents) {
+            require(intent.scoreTime.sourceTimeMs === batch.sourceTimeMs, 'Playback time replaced physical source time.');
+            if (intent.kind === 'begin') {
+              require(intent.sourceEventIds.length && intent.sourceEventIds.every(id => causes.has(id)), 'Onset lacks a recorded cause.');
+              require(!holds.has(intent.voiceId), 'Duplicate voice ownership.');
+              holds.add(intent.voiceId); audit.begins++; audit.actors.add(intent.actorId);
+              if (!audit.dropped) {
+                audit.dropped = intent.intentId;
+                deliveryOutcomes.push({ intentId: intent.intentId, stage: 'none', sinkId: 'midi', status: 'rejected', reason: 'injected-drop' });
+              }
+            } else if (intent.kind === 'end') {
+              require(holds.delete(intent.voiceId), 'End without an active onset.'); audit.ends++;
+            }
+          }
+          require(audit.begins - audit.ends === holds.size, 'Voice accounting mismatch.');
+        }
+        admit(recorder.recordCommittedBatch({ batch, intents, deliveryOutcomes }));
       } catch (error) { callbackFailure = error; }
     };
     world.soundEvents.onBatch.on(listener);
@@ -46,7 +72,7 @@ export async function authoredCausalTape({ createWorld, journal, ticks = 128, so
       if (completed === 10) { bpm = 90; admit(recorder.recordTimeline({ version: 1, kind: 'tempo', bpm }, boundary())); controls.push({ ...boundary(), input: { kind: 'tempo', bpm } }); }
       if (completed === 12) { observe({ version: 1, kind: 'world-speed', speedFactor: 6 }); world.timer.speedFactor = 6; }
       if (completed === 14) observe({ version: 1, kind: 'external-observation', sourceId: 'captured:external-port', effect: 'observation-only', timestamp: 1234.567, bytes: [0x90, 60, 1] });
-      if (completed === 16) { mapping = graph(2); world.configurePhysicalAuthoring(mapping); admit(recorder.recordMapping(mapping, boundary())); controls.push({ ...boundary(), input: { kind: 'mapping', revision: mapping.revision } }); }
+      if (completed === 16) { mapping = graph(2); audit.movedGate = mapping.instruments[1].gateX === 47; world.configurePhysicalAuthoring(mapping); admit(recorder.recordMapping(mapping, boundary())); controls.push({ ...boundary(), input: { kind: 'mapping', revision: mapping.revision } }); }
       if (completed === 20) {
         const next = performanceState.captureCausalPerformanceState([{ id: 'lane-a', instrumentControls: { macros: { hardness: 0.8 }, variationSeed: 19 } }, { id: 'lane-b' }]);
         const change = performanceState.diffCausalPerformanceState(performance.snapshot(), next); admit(recorder.recordPerformance(change, boundary())); performance.apply(change); controls.push({ ...boundary(), input: { kind: 'instrument-performance' } });
@@ -65,7 +91,7 @@ export async function authoredCausalTape({ createWorld, journal, ticks = 128, so
       if (completed % 1000 === 0) onProgress({ phase: 'recording', ticks: completed });
     }
     observe({ version: 2, kind: 'transport-state', playing: false, speedFactor: 0 }); playing = false; world.timer.speedFactor = 0;
-    const final = snapshot(), expectedHash = await evidence.hashProcgenContinuationCheckpoint(final.world), stopped = await recorder.stop({ finalCheckpoint: final });
+    const final = snapshot(), expectedHash = await evidence.hashProcgenContinuationCheckpoint(final.world), stopped = await recorder.stop({ finalCheckpoint: final, ...(auditPerformance ? { boundaryState: { voices: final.engine.active, sourceTimeMs: world.simulationTimeMs, timeline: scoreClock.snapshot() } } : {}) });
     require(stopped.complete, 'Authored tape did not finalize its full prefix.');
     for (const kind of ['ActorBorn', 'ActorLaneTransferred', 'TerrainWorkCommitted', 'CommandApplied']) require(counts[kind] > 0, 'Authored tape lacks required actual fact: ' + kind);
     const parent = await journal.openTake(takeId), original = JSON.stringify(parent), recordingMs = globalThis.performance.now() - started;
@@ -86,7 +112,7 @@ export async function authoredCausalTape({ createWorld, journal, ticks = 128, so
     const child = await branch.stop(); await branch.dispose(); branch = null; require(child.complete, 'Authored branch prefix did not finalize.');
     await journal.verify(child.takeId);
     require(JSON.stringify(await journal.openTake(takeId)) === original && world.tickIndex === ticks && await evidence.hashProcgenContinuationCheckpoint(checkpoints.captureProcgenCheckpoint(world)) === expectedHash, 'Branch or replay changed its source.');
-    return { ticks, takeId, parentCanonicalHash: parent.canonicalHash, parentDurableSequence: parent.durableSequence, counts, controls, midpoint, midpointHash, expectedHash,
+    return { ...(auditPerformance ? { performance: { ...audit, actors: [...audit.actors], remaining: holds.size } } : {}), ticks, takeId, parentCanonicalHash: parent.canonicalHash, parentDurableSequence: parent.durableSequence, counts, controls, midpoint, midpointHash, expectedHash,
       recordingMs, replayMs, full: full.receipt, repeated: repeated.receipt, seek: seek.receipt, branch: opened.receipt, childTakeId: child.takeId,
       cache: service.cacheState(), sourceUnchanged: true, sourceVersions, scope: 'Actual authored physical/semantic tape and silent current-runtime continuation; source and external observations are retained data, not a device/archived/acoustic qualification.' };
   } finally {
