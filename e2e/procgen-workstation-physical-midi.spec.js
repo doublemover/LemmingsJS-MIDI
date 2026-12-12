@@ -16,6 +16,61 @@ test.use({ video: 'off', trace: { mode: 'retain-on-failure', screenshots: false,
 installSmf(JZZ);
 test.beforeAll(async () => { await buildBrowserRuntime({ rootDir: fileURLToPath(new URL('../', import.meta.url)) }); });
 
+test('the local browser oscillator and native pitch words follow the same tuning without MIDI access @boundary',async({page},testInfo)=>{
+  await page.goto('/fileformat.txt');
+  const rows=await page.evaluate(async()=>{
+    const {createCausalNativeMidiSink}=await import('/js/app/procgen/workstation/CausalNativeMidiSink.js');
+    const {CAUSAL_RENDER_SOURCES}=await import('/js/app/midi-ui/CausalTakeAudioRender.js');
+    const {renderNativeOfflineGraph}=await import('/js/app/midi-ui/NativeOfflineDriver.js');
+    const {createAudioResourceLeases}=await import('/js/app/midi-ui/AudioResourceLeases.js');
+    const resources=createAudioResourceLeases(),route={protocol:'midi2',grant:9,group:2,channel:4,outputId:'simulated',sharing:'dedicated',perNoteRange:12};
+    const packets=[],routes={enabled:()=>true,input:{subscribe:()=>()=>{}},registerPerformanceOwner:()=>()=>{},resolve:()=>route,allocateExecutionEpoch:()=>1,
+      allowsPerformance:()=>true,recordSubmission(){},client:{session:1,now:()=>0,clockStatus:()=>({status:'synchronized'}),
+        cancelExecution:async()=>({kind:'cancelled-execution'}),sendBatch:async({words})=>{packets.push(...words);return {kind:'driver-submitted',acceptedWords:words.length};}}};
+    const sink=createCausalNativeMidiSink({routes,getLanes:()=>[{id:'test',outputId:route.outputId}],now:()=>0});
+    const {backend}=sink.sinks[0],{execution}=backend.registerExecution({executionEpoch:'local-comparison',generation:1});
+    const patch=structuredClone(CAUSAL_RENDER_SOURCES.find(s=>s.id==='native-oscillator').definition);
+    Object.assign(patch.parameters,{waveform:0,attackSeconds:0.005,releaseSeconds:0.02});
+    const notes=[[6900,440],[6900+1200/19,440],[6900+1200/31,440],[6900+1200*Math.log2(1.5),440],[6897.5,432]];
+    const result=[],events=[];
+    try{
+      for(const [i,[cents,referenceHz]] of notes.entries()){
+        const voiceId='test-'+i,frame=2400+i*24000;
+        const intent={version:1,kind:'begin',worldId:'fixture',generation:1,batchId:i+1,actorId:i+1,intentId:voiceId,voiceId,onsetId:voiceId,
+          scoreTime:{epoch:'score',beat:i,simTick:i+1},route:'local',laneId:'test',pitch:{cents,referenceHz},velocity01:0.5,expression:{}};
+        const accepted=backend.begin(intent,10000+i*20000,execution);
+        if(accepted.stage!=='accepted')throw new Error('Pitch was refused '+accepted.reason);
+        events.push({kind:'begin',frame,voiceId,executionEpoch:'offline-'+i,laneId:'test',intent,releaseFrame:frame+19200,releaseSeconds:0.02});
+      }
+      await new Promise(resolve=>setTimeout(resolve,0));
+      if(packets.length!==notes.length*4)throw new Error('Incomplete virtual UMP capture');
+      for(const sampleRate of [44100,48000,96000]){
+        const scaled=events.map(e=>({...e,frame:Math.round(e.frame*sampleRate/48000),releaseFrame:Math.round(e.releaseFrame*sampleRate/48000)}));
+        const rendered=await renderNativeOfflineGraph({patch,events:scaled,frames:sampleRate*3,sampleRate},{resources});
+        try{
+          const pcm=rendered.buffer.getChannelData(0);
+          for(const [i,event] of scaled.entries()){
+            const crossings=[];
+            for(let j=event.frame+Math.round(sampleRate*0.08);j<event.releaseFrame;j++)
+              if(pcm[j-1]<=0 && pcm[j]>0)crossings.push(j-1-pcm[j-1]/(pcm[j]-pcm[j-1]));
+            if(crossings.length<20)throw new Error('No stable oscillator crossings');
+            const {referenceHz,cents}=event.intent.pitch,measured=sampleRate*(crossings.length-1)/(crossings.at(-1)-crossings[0]);
+            const midiNote=(packets[i*4+3]&65535)/512,wire=440*2**((midiNote-69)/12),expected=referenceHz*2**((cents-6900)/1200);
+            result.push({sampleRate,cents,referenceHz,measured,wire,expected,hardware:false});
+          }
+        }finally{rendered.release();}
+      }
+      return result;
+    }finally{await sink.dispose().completion;await resources.dispose().completion;}
+  });
+  expect(rows).toHaveLength(15);
+  for(const row of rows){
+    expect(Math.abs(1200*Math.log2(row.measured/row.expected))).toBeLessThan(0.1);
+    expect(Math.abs(1200*Math.log2(row.wire/row.expected))).toBeLessThanOrEqual(100/1024+1e-8);
+  }
+  await testInfo.attach('controlled-pitch-comparison',{body:JSON.stringify(rows),contentType:'application/json'});
+});
+
 test('native physical MIDI retains captured tempo and speed changes, nominal Step and closed tick crops @boundary', async ({ page }, testInfo) => {
   test.setTimeout(180000); const armed = await armActualPhysicalClock(page, { action: true });
   await page.evaluate(() => {
