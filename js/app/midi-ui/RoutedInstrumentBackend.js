@@ -295,6 +295,15 @@ export function createRoutedInstrumentBackend({ defaultBackend, getContext, getG
       child.realization = realization;
       if (previous !== child) { if (previous && !previous.blocked) previous.assignedLanes--; child.assignedLanes++; routeRevision++; } assignments.set(lane, child); assignmentVersions.set(lane, ++assignmentSerial); return Object.freeze({ laneId: lane, key, revision: assignmentSerial });
     },
+    preparedAssignment(lane) {
+      const child = assignments.get(lane);
+      if (disposed || continuation.pending() || !child || child.blocked || child.retirementScope || switches.has(lane) ||
+          getContext()?.state !== 'running' || child.key !== child.instrumentKey) return null;
+      const version = assignmentVersions.get(lane);
+      const state = child.backend.renderDiagnostics();
+      if (state.readiness !== 'ready' || assignments.get(lane) !== child || version !== assignmentVersions.get(lane) || disposed) return null;
+      return Object.freeze({ laneId: lane, instrumentKey: child.instrumentKey, revision: version });
+    },
     hasPendingSwitch(lane) { collect(); return switches.has(lane); },
     stageSwitch(lane, receipt, policyRaw, frame, previousPin) {
       const policy = validateInstrumentSwitchPolicy(policyRaw), child = assignments.get(lane), context = getContext();

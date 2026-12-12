@@ -70,17 +70,37 @@ export async function queryGestureSounds(input, { signal, current = () => true, 
     });
     const passes = matching.filter(descriptor => descriptor.qualificationState === 'measured-technical-pass'), failures = matching.filter(descriptor => ['measured-failure-or-review', 'admission-failed'].includes(descriptor.qualificationState));
     let measured = null;
+    const missed = [];
     for (const descriptor of passes.sort((a, b) => before(a.descriptorHash,b.descriptorHash))) {
       const response = descriptor.attackMeasurements;
-      if (query.maximumAttackSeconds != null && (response.status !== 'measured' || response.timeToReferenceSeconds == null)) continue;
-      if (query.maximumAttackSeconds != null && response.timeToReferenceSeconds > query.maximumAttackSeconds) continue;
-      if (query.gesture === 'short-trigger' && (response.status !== 'measured' || response.referenceWithinDeclaredGate !== true)) continue;
-      measured = descriptor; break;
+      if (query.maximumAttackSeconds != null || query.gesture === 'short-trigger') {
+        if (response.status !== 'measured') continue;
+        if (query.maximumAttackSeconds != null && response.timeToReferenceSeconds > query.maximumAttackSeconds) {
+          missed.push({ descriptor, constraint: 'maximum-attack', limit: query.maximumAttackSeconds }); continue;
+        }
+        if (query.gesture === 'short-trigger') {
+          if (response.referenceWithinDeclaredGate === false) {
+            missed.push({ descriptor, constraint: 'short-gate', limit: descriptor.sourceDomain.gateSeconds }); continue;
+          }
+          if (response.referenceWithinDeclaredGate !== true) continue;
+        }
+      }
+      measured ??= descriptor;
     }
     if (unsupported.length) { state = 'unsupported'; reasons.push(...unsupported); }
-    else if (measured && !unknown.length) { state = take ? 'immutable-intent-compatible' : 'measured-compatible'; reasons.push('Measured ' + measured.gestureFixtureId + ' at ' + measured.sourceDomain.sampleRate + 'Hz; ' + measured.evidenceScope + '.'); if (measured.attackMeasurements.status === 'measured') reasons.push('Digital relative25%-peak rise ' + measured.attackMeasurements.timeToReferenceSeconds + ' seconds at ' + measured.attackMeasurements.resolutionSeconds + ' second resolution; tested gate ' + measured.sourceDomain.gateSeconds + ' seconds.'); }
-    else if (failures.length || passes.length && query.maximumAttackSeconds != null && passes.every(descriptor => descriptor.attackMeasurements.status === 'measured' && descriptor.attackMeasurements.timeToReferenceSeconds > query.maximumAttackSeconds)) { state = 'measured-failure'; reasons.push('Matching current-domain evidence fails or requires technical review for this request.'); }
-    else { unknown.push('No current measured pass covers the exact requested gesture/pitch/gate/velocity domain.'); if (staleCount > 0) unknown.push(staleCount + ' earlier renderer/quality receipts are stale.'); }
+    else if (measured && !unknown.length) { state = take ? 'immutable-intent-compatible' : 'measured-compatible'; reasons.push('Measured ' + measured.gestureFixtureId + ' at ' + measured.sourceDomain.sampleRate + 'Hz; ' + measured.evidenceScope + '.'); if (measured.attackMeasurements.status === 'measured') reasons.push('Digital rise to 25% of peak in ' + measured.attackMeasurements.timeToReferenceSeconds + ' seconds at ' + measured.attackMeasurements.resolutionSeconds + ' second resolution; tested gate ' + measured.sourceDomain.gateSeconds + ' seconds.'); }
+    else if (!measured && (failures.length || missed.length)) {
+      state = 'measured-failure';
+      if (missed.length) {
+        const { descriptor, constraint, limit } = missed[0];
+        reasons.push('Measured rise of ' + descriptor.attackMeasurements.timeToReferenceSeconds + ' s at ' +
+          descriptor.sourceDomain.sampleRate + ' Hz exceeds the ' + (constraint === 'short-gate' ? 'gate' : 'attack limit') + ' of ' + limit + ' s.');
+      }
+      if (failures.length) reasons.push('Matching current-domain evidence fails or requires technical review for this request.');
+    } else if (!measured) {
+      unknown.push('No current measured pass covers the exact requested gesture/pitch/gate/velocity domain.');
+      if (staleCount > 0) unknown.push(staleCount + ' earlier renderer/quality receipts are stale.');
+    }
     if (take && !['unsupported','measured-failure'].includes(state)) {
       if (take.initialVoices !== 'empty') { state = 'requires-reconstruction'; reasons.push('The selected take begins with held or unknown voice ancestry.'); }
       else if (take.coverage !== 'known-covered') { state = 'unknown'; unknown.push('The selected immutable intent coverage is incomplete or unknown.'); }
@@ -101,7 +121,10 @@ export async function queryGestureSounds(input, { signal, current = () => true, 
       }
     }
     rows.push({ patchReceipt: { applicationBuildId: candidate.applicationBuildId || null, packHash: candidate.packHash, definitionHash: candidate.definitionHash, patchIdentity: candidate.identity, engineRequirement: candidate.engineRequirement, qualityRevision: candidate.qualityRevision }, identity: candidate.identity, name: candidate.name || candidate.identity, state, reasons, unknown, constraints, preparation: candidate.preparation, assetBytes: candidate.assetBytes ?? null,
-      descriptorHash: measured?.descriptorHash || null, evidence: measured || null, failedEvidence: failures.slice(0, 4).map(descriptor => ({ descriptorHash: descriptor.descriptorHash, state: descriptor.qualificationState, findings: descriptor.findings, failure: descriptor.failure })),
+      descriptorHash: measured?.descriptorHash || null, evidence: measured || null, failedEvidence: [...missed.slice(0, 4).map(({ descriptor, constraint, limit }) => ({
+        descriptorHash: descriptor.descriptorHash, state: 'missed-query-constraint', constraint, limitSeconds: limit,
+        sampleRate: descriptor.sourceDomain.sampleRate, timeToReferenceSeconds: descriptor.attackMeasurements.timeToReferenceSeconds })),
+      ...failures.slice(0, 4).map(descriptor => ({ descriptorHash: descriptor.descriptorHash, state: descriptor.qualificationState, findings: descriptor.findings, failure: descriptor.failure }))].slice(0, 4),
       subjectivePreference: { matchedAuthoredTags: query.authoredTags.filter(tag => candidate.tags.includes(tag)), scope: 'authored-label-match;not-measured-taste' },
       revalidateBeforeAudition: true, automaticSelection: false });
     await yieldControl(); check();

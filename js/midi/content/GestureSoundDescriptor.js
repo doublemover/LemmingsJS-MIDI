@@ -49,5 +49,10 @@ export function validateGestureSoundDescriptor(raw) {
       domain.velocity01 != null && (!Number.isFinite(domain.velocity01) || domain.velocity01 < 0 || domain.velocity01 > 1) ||
       !response || !['unknown', 'measured', 'measured-silent'].includes(response.status) ||
       response.status === 'measured' && (!Number.isFinite(response.timeToReferenceSeconds) || response.timeToReferenceSeconds < 0 || response.timeToReferenceSeconds > 2 || !Number.isFinite(response.resolutionSeconds) || response.resolutionSeconds <= 0 || response.resolutionSeconds > 0.1)) throw new Error('Gesture measurements require explicit bounded units and exact sampled domains.');
+  if (response.sampleRate != null && response.sampleRate !== domain.sampleRate ||
+      response.gateSeconds != null && response.gateSeconds !== domain.gateSeconds ||
+      response.referenceWithinDeclaredGate != null && (response.status !== 'measured' || domain.gateSeconds == null ||
+        response.referenceWithinDeclaredGate !== (response.timeToReferenceSeconds <= domain.gateSeconds)))
+    throw new Error('Gesture attack evidence contradicts its sampled rate or declared gate.');
   return freezeData(value);
 }

@@ -504,6 +504,8 @@ function createPhysicalPlayback({ audio, getGraph, scoreTimeline, now, getScoreC
     materialPaletteState: () => materialPalettes?.state() || null,
     synchronizeLaneInstruments: async lanes => { materialPalettes?.synchronizeUsage(lanes); await materialPalettes?.ensure(lanes, { isCurrent: () => !disposed && getLanes() === lanes }); return laneInstruments?.synchronize(materialLaneSources(lanes)) || []; },
     retryLaneInstruments: async () => { const lanes = getLanes(); await materialPalettes?.retry(lanes, { isCurrent: () => !disposed && getLanes() === lanes }); return laneInstruments?.retry(materialLaneSources(lanes)) || []; },
+    preparedAssignment: laneId => !disposed && prepared && !routingUnavailable && permitted() && session?.getState().enabled
+      ? routed?.preparedAssignment(laneId) ?? null : null,
     pendingInstrumentCount: () => laneInstruments?.pendingCount() || 0,
     operationalState: () => Object.freeze({ prepared, routingUnavailable, accepted, degraded, rejected, pendingAdmissions, leaseFailures, audioEnabled: !!session?.getState().enabled, clock: clock.diagnostics() }),
     latencyState,

@@ -2998,6 +2998,13 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
       if (disposed || !resourceBudget || !legacy.local.audio) { status('Sound library resource ownership is unavailable.'); return; }
       return toolGate.open('Sound library', () => import('../../midi-ui/SoundContentLibrary.js'), ({ createSoundContentLibrary }) => {
         soundLibrary ||= createSoundContentLibrary({ document, window, audio: legacy.local.audio, resourceBudget, jobs: backgroundJobs, onSharedSpace: request => handlers.openQuarryEcho(request),
+          getPreparedGestureInstrument: () => {
+            const lane = selected(), reference = lane?.instrumentRef;
+            if (!reference) return null;
+            const prepared = physicalPlayback?.preparedAssignment?.(lane.id);
+            return prepared?.instrumentKey === reference.packHash + ':' + reference.definitionHash
+              ? { ...prepared, documentGeneration, execution: physicalPlayback.operationalState().clock.anchor?.executionEpoch ?? null } : null;
+          },
           getGestureTake: options => handlers.gestureSoundTake(options), getGestureTakeIdentity: () => handlers.gestureSoundTakeIdentity(),
           onApplyMaterialPalette: (request, options) => handlers.applyMaterialPalette(request, options), getMaterialTargetIdentity: () => JSON.stringify([documentGeneration, selected().id, selected().instrumentRef?.definitionHash || null, project.procgen.physicalGraph.revision]),
           onApply: (candidate, options) => handlers.applyInstalledInstrument(candidate, options), onStatus: status, monitor: handlers.openPrelistenMonitor() });

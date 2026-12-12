@@ -27,6 +27,23 @@ describe('voice-owned lane instrument replacement', () => {
   };
   const root = (backend, options = {}) => createRoutedInstrumentBackend({ defaultBackend: backend, getContext: () => context, getGeneration: () => 0, ...options });
   const onset = voiceId => ({ generation: 1, voiceId, laneId: 'lane-1' });
+  it('reports only the exact current, running and ready renderer to prepared-only search', () => {
+    const clock = { state: 'suspended' }, router = root(renderer().backend, { getContext: () => clock });
+    let readiness = 'audio-not-ready';
+    const child = { ...renderer().backend, renderDiagnostics: () => ({ readiness }) };
+    try {
+      const assignment = router.assign('lane-1', 'pack:definition', child);
+      expect(router.preparedAssignment('lane-1')).to.equal(null);
+      clock.state = 'running';
+      expect(router.preparedAssignment('lane-1')).to.equal(null);
+      readiness = 'ready';
+      expect(router.preparedAssignment('lane-1')).to.deep.equal({ laneId: 'lane-1', instrumentKey: 'pack:definition', revision: assignment.revision });
+      router.assign('lane-1', 'compact@requested:definition', renderer().backend, { instrumentKey: 'pack:definition' });
+      expect(router.preparedAssignment('lane-1')).to.equal(null);
+      router.block('lane-1','missing');
+      expect(router.preparedAssignment('lane-1')).to.equal(null);
+    } finally { router.dispose(); }
+  });
   it('accepts only an explicitly resolved current shared topology body and preserves its scheduled excitation evidence', async () => {
     const fallback = renderer(), receipts = []; let selected = null;
     const router = root(fallback.backend, { resolveSharedTopologyBody: () => selected, onTopologyBody: value => receipts.push(value) }), execution = router.backend.registerExecution({ generation: 1, executionEpoch: 'shared-body' }).execution;

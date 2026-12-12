@@ -33,11 +33,25 @@ export function createGestureSoundBrowserView({ document, jobs, resourceBudget, 
       let candidate = null;
       try { candidate = await jobs.compute({ kind: 'import-gesture-sound-descriptors', ownerId: 'sound-library-gesture-receipts', ownerEpoch: token.serial, sourceRevision: token.identity, inputBytes: file.size, maxBytes: 16 * 1048576, maxNodes: 1000000, estimatedPeakBytes: 192 * 1048576, deadlineMs: 60000,
         budgetAdapter: resourceBudget, signal: token.controller.signal, isCurrent: current, prepareInput: () => file.text() });
-      if (!current()) throw new Error('The staged content changed while importing gesture receipts.'); const accepted = retain(candidate); descriptors?.release(); descriptors = accepted; candidate = null; result?.release(); result = null; results.replaceChildren(); report('Local receipts imported. Search rechecks exact patch, renderer, quality and take coverage; imported evidence is not new render qualification.');
+      if (!current()) throw new Error('The staged content changed while importing gesture receipts.'); const accepted = retain(candidate); descriptors?.release(); descriptors = accepted; candidate = null; result?.release(); result = null; results.replaceChildren(); lessonStatus.textContent = ''; report('Local receipts imported. Search rechecks exact patch, renderer, quality and take coverage; imported evidence is not new render qualification.');
       } finally { candidate?.release(); }
     }).catch(error => report(error.message));
   });
   const optional = input => input.value.trim() ? Number(input.value) : null;
+  const lesson = node('details'), lessonStatus = node('p'), tryGate = node('button', 'Find a response for a 40 ms contact');
+  lesson.className = 'studio-gesture-example';
+  lesson.append(node('summary', 'Why does a short contact disappear?'),
+    node('p', 'Consider a slow pad that reaches the reference level after 80 ms. A 40 ms contact ends first. A sound reaching that level in 12 ms has 28 ms left inside the same contact. These are illustrative timings.'),
+    node('p', 'The search uses the first millisecond block reaching 25% of the measured peak. A quiet sound can still rise quickly. Check the measured gate and the level separately.'),
+    tryGate, lessonStatus);
+  tryGate.type = 'button';
+  tryGate.addEventListener('click', () => {
+    if (disposed || operation) return;
+    gesture.value = 'short-trigger'; gate.value = '0.04'; attack.value = '0.04';
+    resultIdentity = null;
+    lessonStatus.textContent = 'Checking a 40 ms gate with the other filters unchanged. The score and current sound stay in place.';
+    search.click();
+  });
   const search = node('button', 'Search staged exact revisions'), stop = node('button', 'Cancel gesture search'); search.type = stop.type = 'button'; stop.addEventListener('click', cancel);
   search.addEventListener('click', () => run(async (token, current) => {
     if (descriptors?.signal?.aborted) throw new Error('Import the retired gesture receipts again.');
@@ -54,15 +68,21 @@ export function createGestureSoundBrowserView({ document, jobs, resourceBudget, 
   }).catch(error => report(error.message)));
   for (const input of [gesture, attack, hold, gate, pitch, tags, take, bend, ready, sampleRate, maximumAssets, release, choke, velocity]) input.addEventListener('input', () => { cancel(); resultIdentity = null; paint(); });
   function paint() {
-    if (disposed) return; search.disabled = !!operation; stop.disabled = !operation; importInput.disabled = !!operation;
+    if (disposed) return; search.disabled = tryGate.disabled = !!operation; stop.disabled = !operation; importInput.disabled = !!operation;
     results.replaceChildren();
-    if (!result) return; const owner = result, stale = !!owner.signal?.aborted || resultIdentity !== getSourceIdentity(), response = owner.value;
+    if (!result) { if (!operation) lessonStatus.textContent = ''; return; } const owner = result, stale = !!owner.signal?.aborted || resultIdentity !== getSourceIdentity(), response = owner.value;
+    if (!stale && response.query?.gesture === 'short-trigger' && response.query.gateSeconds === 0.04) {
+      const match = response.candidates.find(row => ['measured-compatible', 'immutable-intent-compatible'].includes(row.state));
+      lessonStatus.textContent = match
+        ? match.name + ' reached the reference in ' + Number((match.evidence.attackMeasurements.timeToReferenceSeconds * 1000).toFixed(2)) + ' ms within a measured 40 ms gate. Select it explicitly to audition.'
+        : 'No demonstrated match for this 40 ms contact with the current filters. Import measured receipts or review the unknowns below.';
+    } else lessonStatus.textContent = '';
     for (const row of response.candidates) {
       const entry = node('li'), choose = node('button', 'Select ' + row.name + ' for explicit audition'); choose.type = 'button'; choose.disabled = stale || row.state === 'unsupported'; choose.addEventListener('click', () => { if (disposed || result !== owner || owner.signal?.aborted || resultIdentity !== getSourceIdentity()) { report('Search the changed content/take again before selecting this suggestion.'); return; } onSelect(row.identity, { schema: 'lemmings-gesture-compatibility-receipt/v1', requestHash: response.requestHash, descriptorHash: row.descriptorHash, state: row.state, patchReceipt: row.patchReceipt, take: response.take ? { takeId: response.take.takeId, revision: response.take.revision, canonicalHash: response.take.canonicalHash } : null, explanations: [...row.reasons, ...row.unknown, ...row.constraints].slice(0, 8).map(text => text.slice(0, 512)), scope: 'exact-query-source-and-local-report-reference;not-new-render-or-listening-acceptance' }); });
       entry.append(node('strong', row.name + ' · ' + row.state + (stale ? ' · STALE' : '')), node('p', [...row.reasons, ...row.unknown, ...row.constraints].join(' ')), node('p', 'Authored tag matches: ' + (row.subjectivePreference.matchedAuthoredTags.join(', ') || 'none') + '. Evidence ' + (row.descriptorHash || 'unknown') + '; assets ' + (row.assetBytes ?? 'unknown') + ' bytes.'), choose); results.append(entry);
     }
   }
-  element.append(node('p', 'Measurements describe exact tested gestures and renderer revisions. Authored adjectives express taste. Missing controls can require explicit reinterpretation or reconstruction; discovery never creates them or switches the live patch.'), controls, importInput, search, stop, status, results);
+  element.append(lesson, node('p', 'Measurements describe exact tested gestures and renderer revisions. Authored adjectives express taste. Missing controls can require explicit reinterpretation or reconstruction; discovery never creates them or switches the live patch.'), controls, importInput, search, stop, status, results);
   return Object.freeze({ element, refresh: paint, invalidate() { cancel(); resultIdentity = null; paint(); },
     dispose() { if (retirement.getReceipt()) return retirement.getReceipt(); disposed = true; cancel(); return retirement.retire([{ name: 'gesture-query-job', run: async () => { await operation?.completion.catch(() => {}); descriptors?.release(); result?.release(); descriptors = result = null; results.replaceChildren(); element.remove(); } }]); } });
 }

@@ -42,6 +42,40 @@ describe('gesture discovery uses sampled evidence and immutable take controls', 
     expect((await ask({ take, options: { maximumAttackSeconds: .005 } })).state).to.equal('measured-failure');
     await assert.rejects(ask({ changes: { findings: ['nonfinite-output'] } }), /Contradictory/);
   });
+  it('keeps a slow attack as measured counterevidence without confusing it with absent coverage', async () => {
+    const attackMeasurements = { status: 'measured', sampleRate: 48000, resolutionSeconds: 0.001, timeToReferenceSeconds: 0.08,
+      gateSeconds: 0.04, referenceWithinDeclaredGate: false };
+    const slow = await descriptor({ attackMeasurements }), fast = await descriptor();
+    const missed = await ask({ changes: { attackMeasurements } });
+    expect(missed.state).to.equal('measured-failure');
+    expect(missed.failedEvidence).to.deep.equal([{ descriptorHash: slow.descriptorHash, state: 'missed-query-constraint',
+      constraint: 'short-gate', limitSeconds: 0.04, sampleRate: 48000, timeToReferenceSeconds: 0.08 }]);
+    expect(missed.reasons.join(' ')).to.contain('exceeds the gate');
+    const other = await ask({ changes: { attackMeasurements }, options: { sampleRate: 44100 } });
+    expect(other.state).to.equal('unknown'); expect(other.failedEvidence).to.be.empty;
+    for (const descriptors of [[slow, fast], [fast, slow]]) {
+      const result = (await queryGestureSounds({ query, candidates: [candidate], descriptors })).candidates[0];
+      expect(result.descriptorHash).to.equal(fast.descriptorHash);
+      expect(result.failedEvidence).to.deep.equal(missed.failedEvidence);
+    }
+    for (const bad of [{ sampleRate: 96000 }, { gateSeconds: 0.05 }, { referenceWithinDeclaredGate: true }])
+      await assert.rejects(ask({ changes: { attackMeasurements: { ...attackMeasurements, ...bad } } }), /contradicts/);
+  });
+  it('separates preparation from a valid sampled response without treating missing readiness as a failed measurement', async () => {
+    const patch = { preparation: 'unknown' };
+    expect((await ask({ patch, options: { preparedOnly: false } })).state).to.equal('measured-compatible');
+    const row = await ask({ patch, options: { preparedOnly: true } });
+    expect(row.state).to.equal('unknown');
+    expect(row.unknown).to.deep.equal(['The candidate is not currently prepared.']);
+  });
+  it('keeps a short one-shot unknown for sixty seconds and refuses unavailable assets and unsupported pitch', async () => {
+    expect((await ask({ options: { gesture: 'held', minimumHoldSeconds: 60 } })).state).to.equal('unknown');
+    expect((await ask({ patch: { preparation: 'requirements-unavailable' } })).state).to.equal('unsupported');
+    expect((await ask({ options: { requirePerVoicePitch: true }, patch: { capabilities: { perVoicePitch: false } } })).state).to.equal('unsupported');
+    const other = { ...candidate, identity: 'tone@2', engineRequirement: { ...engineRequirement, engineVersion: 2 } };
+    const result = await queryGestureSounds({ candidates: [other, candidate], query, descriptors: [await descriptor()] });
+    expect(result.candidates.map(item => [item.identity, item.state])).to.deep.equal([['tone@1', 'measured-compatible'], ['tone@2', 'unknown']]);
+  });
   it('distinguishes a retained drag from a note-only take, missing topology and a censored inspection', async () => {
     const patch = { requiredSourceKinds: ['MotionCommitted'], requiredControls: [{ sourceKind: 'MotionCommitted', payloadField: 'displacementPixels', mode: 'continuous' }] };
     expect((await ask({ patch, take })).state).to.equal('requires-reinterpretation');

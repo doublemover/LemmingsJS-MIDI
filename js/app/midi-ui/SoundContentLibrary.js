@@ -36,7 +36,7 @@ const TACTILE_SOURCE = new URL('../../../content/sounds/tactile-contacts.json', 
 const SPECTRUM_SOURCE = NATIVE_SOUND_COLLECTIONS.find(entry => entry.id === 'liquid-drawbars').source;
 const failure = message => Object.assign(new Error(message), { name: 'SoundContentError' });
 
-export function createSoundContentLibrary({ document, window, audio, resourceBudget, jobs = backgroundJobService, onApply, onStatus = () => {}, monitor = null, targetLabel = 'selected lane', allowLivePreview = true, getGestureTake = null, getGestureTakeIdentity = () => null, onApplyMaterialPalette = null, onSharedSpace = null, getMaterialTargetIdentity = () => null } = {}) {
+export function createSoundContentLibrary({ document, window, audio, resourceBudget, jobs = backgroundJobService, onApply, onStatus = () => {}, monitor = null, targetLabel = 'selected lane', allowLivePreview = true, getGestureTake = null, getPreparedGestureInstrument = () => null, getGestureTakeIdentity = () => null, onApplyMaterialPalette = null, onSharedSpace = null, getMaterialTargetIdentity = () => null } = {}) {
   if (!document?.createElement || !resourceBudget || typeof onApply !== 'function') throw new TypeError('Invalid sound library surface.');
   const reader = createSoundContentReader({ resourceBudget, jobs }), archiver = createSoundContentArchiver({ resourceBudget, jobs });
   const registry = createSoundContentRegistry({ indexedDB: window.indexedDB, keyRange: window.IDBKeyRange, resourceBudget });
@@ -292,10 +292,10 @@ export function createSoundContentLibrary({ document, window, audio, resourceBud
   on(dialog, 'close', () => { gestureDiscovery.invalidate(); current?.controller.abort(failure('Sound library closed.')); installation.stop(); monitor?.mountHome(); });
   on(select, 'change', () => { selectedGestureReceipt = selectedGestureTakeIdentity = null; selection = select.value; rights.checked = false; render(); }); on(rights, 'change', () => render());
   const gestureDiscovery = createGestureSoundBrowserView({ document, jobs, resourceBudget, getTake: getGestureTake,
-    getSourceIdentity: () => JSON.stringify([stage?.metadata().contentHash || null, sequence, getGestureTakeIdentity()]),
+    getSourceIdentity: () => JSON.stringify([stage?.metadata().contentHash || null, sequence, getGestureTakeIdentity(), getPreparedGestureInstrument()]),
     getCandidates: async () => {
       if (!stage) throw new Error('Stage original or installed content before searching its exact revisions.');
-      const catalog = await getNativeInstrumentCatalog(), lease = stage.borrow();
+      const catalog = await getNativeInstrumentCatalog(), prepared = getPreparedGestureInstrument(), lease = stage.borrow();
       try { return lease.prepared.patches.map(patch => {
         const engine = catalog.descriptors.find(entry => entry.engineId === patch.engineRequirement.engineId && entry.engineVersion === patch.engineRequirement.engineVersion && entry.artifactHash === patch.engineRequirement.artifactHash && entry.parameterSchemaHash === patch.engineRequirement.parameterSchemaHash),
           plan = planSoundContentSelection(lease.prepared, [patch.identity], { availableHashes: lease.metadata.assetHashes, reviewRights }),
@@ -303,7 +303,8 @@ export function createSoundContentLibrary({ document, window, audio, resourceBud
         if (['worklet-friction', 'worklet-texture'].includes(definition.engineId) || definition.parameters.motionRequired === 1) required.push('MotionCommitted');
         return { identity: patch.identity, applicationBuildId: catalog.executionIdentity?.buildId ?? null, name: definition.name, packHash: lease.prepared.contentHash, definitionHash: patch.definitionHash, engineRequirement: patch.engineRequirement,
           capabilities: engine?.capabilities || {}, qualityRevision: engine ? engine.engineId + '@' + engine.engineVersion : 'unavailable',
-          preparation: !engine || plan.missingReferences.length || plan.missingAssetBytes.length && !installed ? 'requirements-unavailable' : 'unknown',
+          preparation: !engine || plan.missingReferences.length || plan.missingAssetBytes.length && !installed ? 'requirements-unavailable'
+            : prepared?.instrumentKey === lease.prepared.contentHash + ':' + patch.definitionHash ? 'ready' : 'unknown',
           assetBytes: plan.missingReferences.length ? null : plan.requiredBytes, requiredControls: (definition.causalBindings || []).filter(binding => binding.enabled !== false).map(({ sourceKind, payloadField, mode }) => ({ sourceKind, payloadField, mode })),
           requiredEvidence: [...(definition.parameters.sourceMode === 2 && definition.parameters.circularControlMode === 3 ? ['canonical-pickup-coordinate'] : []), ...(definition.parameters.sourceMode === 2 && definition.parameters.circularControlMode === 1 ? ['canonical-contact-coordinate'] : []), ...(definition.parameters.sourceMode === 2 && definition.parameters.circularControlMode === 2 ? ['retained-route-travel'] : []), ...(definition.parameters.frictionRequireSegments === 1 || definition.parameters.textureRequireSegments === 1 || definition.parameters.circularRequireSegments === 1 ? ['retained-motion-segments'] : [])], requiredSourceKinds: [...new Set(required)].sort(), tags: definition.tags || [] };
       }); } finally { lease.release(); }

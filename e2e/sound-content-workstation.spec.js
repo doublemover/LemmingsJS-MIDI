@@ -338,7 +338,7 @@ test('gesture search accepts a measured short trigger only for its current brows
   const selection = dialog.getByLabel('Saved instrument revision');
   await expect(selection.locator('option')).toHaveCount(4, { timeout: 30000 });
   const search = dialog.locator('.studio-gesture-sound-query');
-  await search.locator('summary').click();
+  await search.locator(':scope > summary').click();
   await search.getByLabel('Intersect selected saved physical take').uncheck();
   await search.getByLabel('Requested gesture').selectOption('short-trigger');
   const rate = search.getByLabel('Measured sample rate');
@@ -346,12 +346,17 @@ test('gesture search accepts a measured short trigger only for its current brows
   await search.locator('input[type=file]').setInputFiles(directory + '/gesture-descriptors.json');
   await expect(search.locator('output')).toContainText('Local receipts imported', { timeout: 15000 });
   const query = search.getByRole('button', { name: 'Search staged exact revisions' });
-  await query.click();
+  const lesson = search.locator('.studio-gesture-example'), priorSelection = await selection.inputValue();
+  await lesson.locator('summary').click();
+  await lesson.getByRole('button', { name: 'Find a response for a 40 ms contact' }).click();
+  await expect(lesson).toContainText('within a measured 40 ms gate', { timeout: 15000 });
+  await expect(selection).toHaveValue(priorSelection);
   const first = search.locator('ol li').first();
   await expect(first).toContainText('measured-compatible', { timeout: 15000 });
   await first.getByRole('button').click(); await expect(selection).toHaveValue('foundation.short-sine@3');
   await rate.selectOption('96000'); await expect(first.getByRole('button')).toBeDisabled();
   await query.click(); await expect(first).not.toContainText('STALE');
   await expect(search.locator('ol')).not.toContainText('measured-compatible');
+  await expect(lesson).toContainText('No demonstrated match');
   expect(await page.evaluate(() => JSON.stringify(window.__PROCGEN_STUDIO__.getProject()))).toBe(original);
 });
