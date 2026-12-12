@@ -179,7 +179,12 @@ export function createBackgroundJobService({ admission = backgroundWorkerAdmissi
       if (!retainInput) { input = null; releaseInput(); }
       const objectResult = result.value != null && typeof result.value === 'object';
       if (kind === 'verify-causal-source' && !Number.isSafeInteger(result.retainedBytes)) throw failure('invalid-result', 'Verified causal source omitted its result footprint.');
-      const inferredBytes = kind === 'verify-causal-source' && !retainInput ? 0 : (typeof result.value === 'string' ? result.value.length * 2 : 0) +
+      // The page encoder returns only compressed bytes and a bounded descriptor.
+      // Its source graph has already been released, and the worker has retired.
+      const encodedPage = kind === 'encode-recovery-page' && !retainInput;
+      if (encodedPage && (!(result.value?.bytes instanceof Uint8Array) || !Number.isSafeInteger(result.retainedBytes) ||
+          result.retainedBytes < result.value.bytes.byteLength + 4096)) throw failure('invalid-result', 'Recovery encoding omitted its retained byte inventory.');
+      const inferredBytes = encodedPage || kind === 'verify-causal-source' && !retainInput ? 0 : (typeof result.value === 'string' ? result.value.length * 2 : 0) +
         (retainInput || objectResult ? result.inputBytes * 2 + result.nodes * 64 : 0);
       const retainedBytes = Math.max(4096, result.retainedBytes ?? 0, inferredBytes, outputTransport.retainedEstimateBytes);
       if (retainedBytes > estimatedPeakBytes) throw failure('result-capacity', 'Computed result exceeds its admitted retained footprint.');

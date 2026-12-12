@@ -2,7 +2,7 @@ import { createProcgenProjectSummary } from './ProcgenProjectSummary.js';
 import { MAX_RECOVERY_REFERENCES, recoveryPartCount, recoveryReferenceKeys, storedRecoveryChunks, readRecoveryChunk } from './ProcgenRecoveryChunks.js';
 import { inspectBackgroundSnapshot } from '../../resources/BackgroundSnapshotPages.js';
 import { yieldBackgroundTask } from '../../resources/BackgroundTaskYield.js';
-import { encodeRecoveryProject, decodeRecoveryProject } from './ProcgenRecoveryProjectPages.js';
+import { createRecoveryLaneGroups, encodeRecoveryProject, decodeRecoveryProject } from './ProcgenRecoveryProjectPages.js';
 import { GENERATION_PIN_STORE, recoveryGenerationPin, withBrowserGenerationRetentionLock } from '../../../runtime/BrowserGenerationPins.js';
 import { requireSynchronousResourceAcknowledgement, retireBackgroundResult, resourceRetirementSummary } from '../../resources/ResourceRetirement.js';
 import { validateProcgenRecoveryJournalCooperative } from './ProcgenRecoveryJournal.js';
@@ -16,7 +16,7 @@ const validReference = ref => ref && typeof ref.key === 'string' && ref.key.star
 export function createProcgenRecoveryPageStore({ open, jobs, resourceBudget, isCurrent, validateSession }) {
   // Large graph nodes are immutable after publication. Sharing references
   // by their base object avoids slicing and encoding a second time.
-  const splitBases = new WeakMap();
+  const splitBases = new WeakMap(), groupLanes = createRecoveryLaneGroups();
   let cache = new WeakMap(); const entriesByKey = new Map(), controllers = new Set(); let serial = 0, retired = false, writing = false;
   const linked = source => {
     const controller = new AbortController(), abort = () => controller.abort(source.reason);
@@ -39,7 +39,12 @@ export function createProcgenRecoveryPageStore({ open, jobs, resourceBudget, isC
         // Size large continuation and manifest jobs by this boundary's data.
         // The wire and worker retain their independent hard admission checks.
         if (peak >= 64 * 1048576 && kind !== 'checkpoint') {
-          const inventory = await inspectBackgroundSnapshot(value, { maxBytes, signal, isCurrent: () => !retired && isCurrent() });
+          const inventory = await inspectBackgroundSnapshot(value, { maxBytes, signal, isCurrent: () => !retired && isCurrent(),
+            yieldTask: async () => {
+              check(signal);
+              if (globalThis.scheduler?.postTask) await globalThis.scheduler.postTask(() => {}, { priority: 'user-visible', signal });
+              else await yieldBackgroundTask({ signal });
+            } });
           peak = Math.min(peak, 1048576 + Math.max(inventory.retainedEstimateBytes, inventory.canonicalMaxBytes * 8 + inventory.nodes * 64));
         }
         let result;
@@ -74,7 +79,7 @@ export function createProcgenRecoveryPageStore({ open, jobs, resourceBudget, isC
         for (const page of session.recoveryJournal.pages) pages.push(await encode(page, 'journal', 1048576));
         const { world: _world, recoveryJournal: journal, project, patterns, physicalState, ...header } = session;
         const { pages: _pages, ...journalHeader } = journal;
-        const projectPages = await encodeRecoveryProject(project, encode);
+        const projectPages = await encodeRecoveryProject(project, encode, groupLanes);
         const patternsPage = patterns == null ? null : await encode(patterns, 'patterns', 16 * 1048576, 129 * 1048576, false);
         const physicalPage = physicalState == null ? null : await encode(physicalState, 'physical-state', 16 * 1048576, 129 * 1048576, false);
         const manifest = { schema: split ? 'procgen-paged-recovery/v3' : 'procgen-paged-recovery/v2', session: header, project: projectPages, patterns: patternsPage, physicalState: physicalPage, base, journal: { ...journalHeader, pages } };

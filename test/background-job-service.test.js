@@ -1,3 +1,4 @@
+import { createTestBackgroundJobs } from './helpers/background-worker.js';
 import { expect } from 'chai';
 import { createBackgroundJobService } from '../js/app/resources/BackgroundJobService.js';
 import { createBackgroundWorkerAdmission } from '../js/app/resources/BackgroundWorkerAdmission.js';
@@ -7,6 +8,21 @@ import { checksumProcgenRecovery } from '../js/app/procgen/workstation/ProcgenRe
 
 const rejects = async (work, text) => { let error; try { await work; } catch (failure) { error = failure; } expect(error).to.be.instanceOf(Error); expect(error.message).to.include(text); return error; };
 describe('owned pure background computations', () => {
+  it('charges retained recovery bytes independently of the retired encoder input and rejects incomplete receipts', async () => {
+    const input = { cells: Array.from({ length: 4096 }, (_, n) => n % 2) };
+    const request = { kind: 'encode-recovery-page', ownerId: 'page', ownerEpoch: 1, sourceRevision: 'page:1',
+      estimatedPeakBytes: 4 * 1048576, maxBytes: 1048576, prepareInput: () => input };
+    const jobs = createTestBackgroundJobs();
+    const page = await jobs.compute(request);
+    try {
+      expect(page.receipt.retainedBytes).to.be.at.least(page.value.bytes.byteLength + 4096);
+      expect(page.receipt.retainedBytes).to.be.below(page.receipt.nodes * 64);
+      expect(page.receipt.inputTransport.packets).to.be.greaterThan(1);
+    } finally { page.release(); jobs.dispose(); }
+    const broken = createTestBackgroundJobs({ kernel: async () => ({ value: { bytes: new Uint8Array(512) }, inputBytes: 100, nodes: 1, retainedBytes: 10 }) });
+    try { await rejects(broken.compute(request), 'retained byte inventory'); }
+    finally { broken.dispose(); }
+  });
   const specification = extra => ({ kind: 'parse-json', ownerId: 'import', ownerEpoch: 1, sourceRevision: 'doc:1', inputBytes: 100,
     estimatedPeakBytes: 1048576, prepareInput: () => '{"value":12}', ...extra });
   for (const kind of ['compose-sound-seed-components', 'qualify-original-shape-refinement', 'solve-shape-body', 'build-shape-body-content', 'render-shape-body-calibration', 'fit-sound-seed-modes', 'decompose-sound-seed', 'analyze-sound-seed-window', 'render-scene-rehearsal']) it('requires an admitted worker for ' + kind + ' even with a small request envelope', async () => {
