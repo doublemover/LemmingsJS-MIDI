@@ -636,7 +636,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     },
     onPosition(position) {
       if (disposed) return;
-      if (physicalAuthoringAbort && position.playing) { transport.pause(); return; }
+      if (position.playing && (physicalAuthoringAbort || causalWorkbench?.state().phase?.startsWith('loop-') && causalWorkbench.state().busy)) { transport.pause(); return; }
       if (position.playing !== lastPlaying) { lastPlaying = position.playing; legacy.setPaused(!position.playing); }
       if (!recordAcceptedCausalTransport(position)) {
         if (position.playing) transport.pause();
@@ -811,6 +811,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     return true;
   }
   const play = () => {
+    if (causalWorkbench?.state().phase?.startsWith('loop-') && causalWorkbench.state().busy) { status('Stop the physical loop before resuming live playback.'); return; }
     if (causalAudioRender?.state().realtimePrint?.active) { status('Finish or cancel the private real-time print before resuming live playback.'); return; }
     if (ownedCausalArm && !['complete', 'discarded', 'failed'].includes(ownedCausalArm.state().phase)) { status('Finish or discard the retained owned sound-state transaction before ordinary Play.'); return; }
     if (causalClockBlocked && causalTake) { status('Save or recover the stopped take before playing.'); return; }
@@ -881,15 +882,21 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     }
     return causalWorkbenchLoading;
   };
-  const openCausalWorkbench = async ({ throughSequence = null, branch = false, takeName = null } = {}) => {
-    if (causalTake || causalTakeStart || causalTakeStop || worldBusy) throw new Error('Finish the current take and world operation before comparing a stored take.');
+  const openCausalWorkbench = async ({ throughSequence = null, branch = false, takeName = null, loop = null } = {}) => {
+    if (causalTake || causalTakeStart || causalTakeStop || worldBusy || causalWorkbench?.state().busy) throw new Error('Finish the current take and world operation before comparing a stored take.');
     const takeId = selectedCausalTakeId || lastCausalTake?.takeId; if (!takeId) throw new Error('Select a stored take first.');
-    beforeRestart(); const sourceSerial = causalWorkbenchSourceSerial, persistenceHold = holdBackgroundPersistence();
+    if (loop && transport.getState().playing) throw new Error('Pause the live world before starting a physical loop.');
+    if (!loop) beforeRestart();
+    const sourceSerial = causalWorkbenchSourceSerial, persistenceHold = holdBackgroundPersistence();
     try {
       await persistenceHold.completion;
       if (disposed || sourceSerial !== causalWorkbenchSourceSerial) throw new Error('The selected take changed before comparison began.');
       const owner = await getCausalWorkbench();
       if (disposed || sourceSerial !== causalWorkbenchSourceSerial) throw new Error('The selected take changed before comparison began.');
+      if (loop) {
+        if (transport.getState().playing || causalTake || causalTakeStart || causalTakeStop || worldBusy) throw new Error('Live transport or recording changed during loop preparation.');
+        return owner.playLoop({ ...loop, takeId, audio: legacy.local.audio });
+      }
       const result = await owner.open({ takeId, throughSequence, takeName, branchTakeId: branch ? createProcgenDocumentId(window.crypto).replace(/^doc:/, 'take:') : null });
       if (!disposed && sourceSerial === causalWorkbenchSourceSerial) status(result.active ? 'Physical branch prepared paused. Step explicitly; the current project remains unchanged.' :
         describeCausalReperformance(result.receipt));
@@ -1173,6 +1180,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     return runOwnedCausalArm({ takeName });
   };
   const startCausalTake = async ({ takeName = 'Untitled take', ownedAudio = false } = {}) => {
+    if (causalWorkbench?.state().busy || causalWorkbenchLoading) throw new Error('Finish the take comparison or physical loop before recording.');
     if (causalTake || causalTakeStart || causalTakeStop) throw new Error('Finish the current causal take first.');
     if (simulationWorkbench?.state().active || simulationWorkbench?.state().busy || simulationWorkbench?.state().checkpointHeld) throw new Error('Close the isolated worker candidate/checkpoint before recording a live causal take.');
     if (worldBusy || !runtime()?.world || !physicalPlayback) throw new Error('Wait for the committed world before recording a causal take.');
@@ -2856,7 +2864,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     readPhysicalScore: safe(readPhysicalScore), inspectPhysicalScoreCause: safe(inspectPhysicalScoreCause),
     seekCausalHistory: safe(seekCausalHistory), closeCausalHistory: safe(() => causalWorkbench?.closeInspection()),
     causalHistoryProjection: () => causalWorkbench?.projection() || null, projectCausalHistory: safe(viewport => causalWorkbench?.projectViewport(viewport)), publishCausalBranch: safe(publishCausalBranch),
-    compareCausalTake: safe(openCausalWorkbench), prepareCausalBranch: safe(/** @param {Parameters<typeof openCausalWorkbench>[0]} options */ (options = {}) => openCausalWorkbench({ ...options, branch: true })),
+    playCausalLoop: safe(options => openCausalWorkbench({ loop: options })), compareCausalTake: safe(openCausalWorkbench), prepareCausalBranch: safe(/** @param {Parameters<typeof openCausalWorkbench>[0]} options */ (options = {}) => openCausalWorkbench({ ...options, branch: true })),
     armCausalBranchFeedback: safe(() => { if (!causalWorkbench) throw new Error('Prepare an explicit physical branch first.'); return causalWorkbench.armFeedback(); }),
     disarmCausalBranchFeedback: safe(() => causalWorkbench?.disarmFeedback()),
     advanceCausalBranch: safe(options => { if (!causalWorkbench) throw new Error('Prepare a physical branch first.'); return causalWorkbench.advance(options); }),

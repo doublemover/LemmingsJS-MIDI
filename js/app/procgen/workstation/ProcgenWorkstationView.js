@@ -837,6 +837,22 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
           if (!branch?.active) {
             const seek = button('Seek paused physical history', () => handlers.seekCausalHistory?.({ ...options(), viewport: { firstLane: getProject().procgen.lanes.findIndex(lane => lane.id === state.laneId) < 0 ? 0 : getProject().procgen.lanes.findIndex(lane => lane.id === state.laneId) } })); seek.disabled = !!branch?.busy; branchControls.append(seek);
             if (branch?.inspection) { const closeHistory = button('Return from history', () => handlers.closeCausalHistory?.()); closeHistory.disabled = !!branch.busy; branchControls.append(closeHistory); }
+            if (!branch?.inspection) {
+              const loopOptions = node('fieldset'); loopOptions.append(node('legend', 'Physical loop · reference tone on Prelisten'));
+              const draft = state.loopDraft ||= { mode: 'eventTape', heldVoicePolicy: 'release', firstTick: '', lastTick: '', iterations: 4 };
+              const mode = select([['eventTape', 'Recorded events'], ['resimulate', 'Resimulate each pass before cue'], ['reverse', 'Transformed · reverse events']], draft.mode, value => { draft.mode = value; }, 'Physical loop mode');
+              const held = select([['release', 'Release at wrap'], ['carry', 'Carry sustained gates'], ['retrigger', 'Retrigger at wrap']], draft.heldVoicePolicy, value => { draft.heldVoicePolicy = value; }, 'Held notes at loop wrap');
+              loopOptions.append(mode, held);
+              for (const [key, label] of [['firstTick', 'First physical tick'], ['lastTick', 'Last physical tick'], ['iterations', 'Iterations']]) {
+                const field = input(draft[key], value => { draft[key] = value; }, { type: 'number', nullable: key !== 'iterations', min: key === 'iterations' ? 1 : 0, step: 1 });
+                labeled(label, field, loopOptions);
+              }
+              const tick = value => value === '' || value == null ? null : Number(value);
+              loopOptions.append(node('p', 'Pause first. Empty ticks use the full take. Short release tails, up to 100 iterations. The live world stays paused.', 'studio-hint'),
+                button('Play physical loop', () => handlers.playCausalLoop?.({ firstTick: tick(draft.firstTick), lastTick: tick(draft.lastTick),
+                  iterations: Number(draft.iterations), heldVoicePolicy: draft.heldVoicePolicy, mode: draft.mode === 'reverse' ? 'eventTape' : draft.mode, reverse: draft.mode === 'reverse' })));
+              loopOptions.disabled = !!branch?.busy; branchControls.append(loopOptions);
+            }
             const compare = button('Compare in isolated world', () => handlers.compareCausalTake?.(options())); compare.disabled = !!branch?.busy;
             const prepare = button('Prepare physical branch', () => handlers.prepareCausalBranch?.(options())); prepare.disabled = !!branch?.busy; branchControls.append(compare, prepare);
           } else {
@@ -861,8 +877,13 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
           }
           if (take.publication) branchControls.append(node('p', 'Live world from branch ' + take.publication.takeId + ' at tick ' + take.publication.tick + '. Physical ancestry retained; output uses a fresh execution and semantic audio resume.', 'studio-hint'));
           branchControls.append(node('p', 'Branch adoption restores the physical world, mapping and timeline. Current patch, macro and lane mix choices remain; output stays disarmed and audio resumes semantically.', 'studio-hint'));
-          if (branch?.busy) branchControls.append(button('Cancel comparison / step', () => handlers.cancelCausalWorkbench?.()));
-          branchControls.append(node('p', branch?.active ? `${branch.active.takeId} · ${branch.phase} · tick ${branch.active.tick} · ${branch.active.completedBatches} new physical batches · output off` :
+          if (branch?.busy) branchControls.append(button(branch.phase.startsWith('loop-') ? 'Stop physical loop' : 'Cancel comparison / step', () => handlers.cancelCausalWorkbench?.()));
+          if (branch?.loop) {
+            const info = branch.loop;
+            branchControls.append(node('p', [info.direction, info.mode, 'ticks ' + info.firstTick + '–' + info.lastTick,
+              'iteration ' + (info.iteration ?? info.completedIterations) + '/' + info.iterations, info.heldVoicePolicy, 'short cue tails',
+              branch.phase === 'loop-preparing' ? 'Checking each pass before cue' : info.active ? 'Prelisten active' : 'Prelisten ended', 'live world paused'].join(' · '), 'studio-hint'));
+          } else branchControls.append(node('p', branch?.active ? `${branch.active.takeId} · ${branch.phase} · tick ${branch.active.tick} · ${branch.active.completedBatches} new physical batches · output off` :
             `${branch?.phase || 'idle'} · isolated current-runtime comparison · current project unchanged · output off`, 'studio-hint'));
           if (branch?.receipt?.firstDivergence) branchControls.append(node('p', 'First recorded divergence: ' + JSON.stringify(branch.receipt.firstDivergence).slice(0, 1024), 'studio-hint'));
           if (branch?.receipt) branchControls.append(node('p', describeCausalReperformance(branch.receipt), 'studio-causal-compatibility'));

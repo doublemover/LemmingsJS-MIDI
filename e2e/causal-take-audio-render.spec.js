@@ -122,3 +122,31 @@ test('a prepared real-time print realizes a frozen physical take in a silent pri
   expect(after.project).toBe(before.project); expect(after.tick).toBe(before.tick); expect(after.playing).toBe(false); expect(after.contexts).toBe(before.contexts + 1); expect(after.closed).toBe('closed'); expect(after.midi).toBe(0); expect(after.microphone).toBe(0); expect(after.faults).toBe(0);
   await testInfo.attach('private-real-time-print-receipt.json', { body: JSON.stringify(manifest), contentType: 'application/json' });
 });
+
+test('looping a recorded crossing uses Prelisten and leaves the paused project untouched', { tag: ['@boundary'] }, async ({ page }, testInfo) => {
+  await page.goto('/dist/browser/procgen.html?e2e=1&workstation=1&seed=42&lanes=1');
+  await page.waitForFunction(() => window.__PROCGEN_STUDIO__ && window.__PROCGEN_LANES__);
+  await page.evaluate(() => { window.__PROCGEN_STUDIO__.transport.pause(); window.__PROCGEN_LANES__.pause(); });
+  await inspectLane(page, 'Lane'); await page.getByRole('button', { name: 'Sound library…', exact: true }).click();
+  const library = page.getByRole('dialog', { name: 'Sound library', exact: true });
+  await library.getByRole('button', { name: 'Rehearsal on live output', exact: true }).click();
+  await library.getByRole('button', { name: 'Close', exact: true }).click();
+  await page.evaluate(() => { const studio = window.__PROCGEN_STUDIO__; studio.dispatch({ type: 'procgen/physicalGraph', graph: { version: 1, revision: studio.getProject().procgen.physicalGraph.revision + 1, instruments: [{ id: 'print-crossing', sourceKind: 'MotionCommitted', gateX: 40, crossingDirection: 'positive', pitchCents: 6012.34567, velocity01: 0.8, role: 'crossing', route: 'local' }] } }); });
+  await inspectLane(page, 'Physical'); await page.getByLabel('Take name', { exact: true }).fill('Loop source'); await page.getByLabel('Take name', { exact: true }).blur();
+  await page.getByRole('button', { name: 'Record causal take', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.causalTakeState().recording)).toBe(true);
+  await page.evaluate(() => { window.__PROCGEN_STUDIO__.play(); window.__PROCGEN_LANES__.pause(); window.__PROCGEN_LANES__.step(96); window.__PROCGEN_STUDIO__.transport.pause(); window.__PROCGEN_LANES__.pause(); });
+  await page.getByRole('button', { name: 'Stop causal take', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => !!window.__PROCGEN_STUDIO__.handlers.causalTakeState().last?.takeId)).toBe(true);
+  const snapshot = () => page.evaluate(() => ({ tick: window.__PROCGEN_LANES__.world.tickIndex,
+    project: JSON.stringify(window.__PROCGEN_STUDIO__.getProject()), takeId: window.__PROCGEN_STUDIO__.handlers.causalTakeState().last.takeId }));
+  const before = await snapshot();
+  await page.getByLabel('Iterations', { exact: true }).fill('2'); await page.getByLabel('Iterations', { exact: true }).blur();
+  await page.getByRole('button', { name: 'Play physical loop', exact: true }).click();
+  const state = () => page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.causalTakeState().workbench);
+  await expect.poll(async () => { const value = await state(); return value?.failure?.message || value?.phase; }, { timeout: 45000 }).toBe('loop-complete');
+  const result = await state();
+  expect(result.loop).toMatchObject({ active: false, completedIterations: 2, mode: 'eventTape', comparedIterations: 0, liveWorld: 'paused' });
+  expect(result.loop.scheduled).toBeGreaterThan(0); expect(await snapshot()).toEqual(before);
+  await testInfo.attach('physical-loop.json', { body: JSON.stringify(result.loop), contentType: 'application/json' });
+});

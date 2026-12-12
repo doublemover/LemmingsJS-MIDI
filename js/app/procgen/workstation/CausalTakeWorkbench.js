@@ -1,3 +1,4 @@
+import { runPerformanceLoop } from './CausalPerformanceLoop.js';
 import { captureProcgenPausedProjection } from '../ProcgenPausedProjection.js';
 import { createProcgenRetirementScope } from '../ProcgenRetirement.js';
 import { createCausalReperformance } from './CausalReperformance.js';
@@ -6,11 +7,11 @@ import { cloneJournalData, canonicalJournalText } from './CausalJournalCanonical
 
 export function createCausalTakeWorkbench({ journal, createWorld, getRuntimeIdentity, resourceBudget, onState = () => {} } = {}) {
   if (!journal?.openTake || typeof createWorld !== 'function' || typeof getRuntimeIdentity !== 'function' || typeof onState !== 'function') throw new TypeError('Invalid take workbench owner.');
-  const unknown = new Set(); let active = null, inspection = null, pending = null, last = null, failure = null, progress = null, retainedRuntime = null, disposed = false, closing = false, ordinal = 0, phase = 'idle';
-  const state = () => Object.freeze({ phase, busy: !!pending || closing && !disposed, active: active?.branch.status() || null, receipt: last,
+  const unknown = new Set(); let loop = null, active = null, inspection = null, pending = null, last = null, failure = null, progress = null, retainedRuntime = null, disposed = false, closing = false, ordinal = 0, phase = 'idle';
+  const state = () => Object.freeze({ phase, loop, busy: !!pending || closing && !disposed, active: active?.branch.status() || null, receipt: last,
     canStep: !!active && !pending && !closing && !unknown.size && active.branch.status().phase === 'paused', unknownRetirement: unknown.size,
     inspection: inspection ? { takeId: inspection.receipt.takeId, takeRevision: inspection.receipt.takeRevision, throughSequence: inspection.receipt.targetSequence, tick: inspection.session.world.tickIndex, generation: inspection.session.world.generation } : null,
-    checkpointCache: retainedRuntime?.runtime.cacheState() || null, failure, progress, paused: true, hardware: false, audio: false, thru: false });
+    checkpointCache: retainedRuntime?.runtime.cacheState() || null, failure, progress, paused: true, hardware: false, audio: loop?.active === true, thru: false });
   const retireRuntime = async runtime => {
     if (retainedRuntime?.runtime === runtime) retainedRuntime = null;
     const receipt = runtime.dispose(); await receipt?.completion;
@@ -40,7 +41,7 @@ export function createCausalTakeWorkbench({ journal, createWorld, getRuntimeIden
   const report = () => { try { onState(state()); } catch { /* UI state cannot publish a physical branch. */ } };
   const run = (nextPhase, work) => {
     if (disposed || closing || pending || unknown.size) return Promise.reject(new Error('The take workbench already owns an operation or unresolved retirement.'));
-    const operation = { controller: new AbortController() }; pending = operation; phase = nextPhase; failure = null; progress = null; report();
+    loop = null; const operation = { controller: new AbortController() }; pending = operation; phase = nextPhase; failure = null; progress = null; report();
     operation.promise = Promise.resolve().then(() => work(operation)).catch(error => {
       failure = Object.freeze({ code: String(error.code || error.name || 'take-operation').slice(0, 64), message: String(error.message || error).slice(0, 512),
         ...(typeof error.sourceId === 'string' ? { sourceId: error.sourceId.slice(0, 256) } : {}),
@@ -49,6 +50,26 @@ export function createCausalTakeWorkbench({ journal, createWorld, getRuntimeIden
     })
       .finally(() => { if (pending === operation) pending = null; report(); }); return operation.promise;
   };
+  const playLoop = ({ takeId, audio, ...options }) => run('loop-preparing', async operation => {
+    if (active || inspection) throw new Error('Close branch and history inspection before looping.');
+    const manifest = await journal.openTake(takeId, { signal: operation.controller.signal });
+    const runtime = options.mode === 'resimulate' ? await replayRuntime(manifest, getRuntimeIdentity(manifest)) : null;
+    try {
+      last = null;
+      loop = await runPerformanceLoop({ journal, manifest, runtime, audio, resourceBudget, controller: operation.controller,
+        options: { ...options, executionEpoch: 'loop-' + (++ordinal) }, onProgress(value) {
+          if (operation.controller.signal.aborted) return;
+          loop = Object.freeze(value); phase = value.active ? 'loop-playing' : 'loop-preparing'; report();
+        } });
+      phase = 'loop-complete'; return Object.freeze(loop);
+    } catch (error) {
+      if (error.retirement) unknown.add(error.retirement);
+      throw error;
+    } finally {
+      if (loop?.active) loop = Object.freeze({ ...loop, active: false });
+      if (runtime && retainedRuntime?.runtime !== runtime) await retireRuntime(runtime);
+    }
+  });
   const open = ({ takeId, throughSequence = null, branchTakeId = null, takeName = null } = {}) => run(branchTakeId ? 'preparing-branch' : 'comparing', async operation => {
     if (active) throw new Error('Finish and save the current branch first.');
     if (inspection && inspection.receipt.takeId !== takeId) throw new Error('Return from the current physical history before preparing another take.');
@@ -136,7 +157,7 @@ export function createCausalTakeWorkbench({ journal, createWorld, getRuntimeIden
     if (active || inspection || !retainedRuntime) return Promise.resolve(false);
     return run('releasing-comparison-cache', async () => { await retireRuntime(retainedRuntime.runtime); phase = last?.compatibilityMatch ? 'compared' : last ? 'unsupported' : 'idle'; return true; });
   };
-  return Object.freeze({ state, open, seek, closeInspection, projectViewport, publishBranch, projection: () => (active?.projection || inspection?.projection)?.read() || null, armFeedback, disarmFeedback, advance, enqueueIntervention, setPlayback, finish, releaseComparisonCache,
+  return Object.freeze({ state, open, playLoop, seek, closeInspection, projectViewport, publishBranch, projection: () => (active?.projection || inspection?.projection)?.read() || null, armFeedback, disarmFeedback, advance, enqueueIntervention, setPlayback, finish, releaseComparisonCache,
     cancel() { if (!pending) return false; phase = 'canceling'; pending.controller.abort(new Error('Take workbench canceled.')); report(); return true; },
     async dispose() {
       if (disposed) return; closing = true; phase = 'closing'; pending?.controller.abort(new Error('Take workbench retired.')); report();

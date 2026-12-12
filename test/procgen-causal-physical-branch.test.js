@@ -53,6 +53,26 @@ describe('replay-qualified physical branch orchestration', function() {
         takeId: 'take:branch', takeName: 'Alternate route', executionEpoch: 'branch:execution:1', ...options }) };
   };
 
+  it('restarts two physical loop passes from the original checkpoint without publishing the detached world', async () => {
+    const { journal, budget, reperformance } = await fixture();
+    const manifest = await journal.openTake('take:parent'), source = JSON.stringify(manifest);
+    const { records } = await journal.query({ takeId: manifest.takeId, kinds: ['physical-batch', 'musical-intents'] });
+    const { compilePerformanceLoop } = await import('../js/app/procgen/workstation/CausalPerformanceLoop.js');
+    const plan = compilePerformanceLoop({ manifest, records, executionEpoch: 'detached', mode: 'resimulate', iterations: 2 });
+    const results = [];
+    for (let index = 0; index < 2; index++) {
+      const { receipt } = await reperformance.reperform({ takeId: manifest.takeId, useValidatedCheckpoint: false,
+        executionEpoch: 'detached:' + index, throughSequence: plan.description.throughSequence });
+      expect(receipt).to.include({ compatibilityMatch: true, comparedBatches: 20, boundaryComplete: true,
+        sourceCanonicalHash: manifest.canonicalHash, fromCheckpointSequence: 0 });
+      results.push([receipt.comparedIntents, receipt.actualPhysicsHash, receipt.actualContinuationHash]);
+    }
+    expect(results[0]).to.deep.equal(results[1]);
+    expect(JSON.stringify(await journal.openTake('take:parent'))).to.equal(source);
+    await reperformance.dispose().completion; await journal.releaseQualifications().completion;
+    expect(budget.diagnostics().accountedBytes).to.equal(0);
+  });
+
   it('compares and steps an isolated workbench branch while preserving the original take', async () => {
     const { journal, budget, fork } = await fixture(), parent = await journal.openTake('take:parent'), original = JSON.stringify(parent), states = [];
     const workbench = createCausalTakeWorkbench({ journal, createWorld: make, resourceBudget: budget,
