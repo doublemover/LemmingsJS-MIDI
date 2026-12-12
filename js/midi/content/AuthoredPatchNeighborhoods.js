@@ -3,7 +3,7 @@ import { freezeData } from '../../core/CanonicalData.js';
 const axis = (id, name, unit, mappings) => ({ id, name, unit, minimum: -1, maximum: 1, default: 0, mappings });
 const octave = (parameter, span, unit) => ({ parameter, mode: 'octaves', span, unit });
 const offset = (parameter, span, unit) => ({ parameter, mode: 'offset', span, unit });
-const neighborhood = (id, name, engineId, axes, constraints = []) => ({ id, version: 1, name, engineId, engineVersion: 1,
+const neighborhood = (id, name, engineId, axes, constraints = []) => ({ id, version: ['native-modal', 'native-fm', 'worklet-sample'].includes(engineId) ? 2 : 1, name, engineId, engineVersion: 1,
   amount: { name: 'Variation amount', unit: 'normalized', minimum: 0, maximum: 1, default: 0.5, semantics: 'Scale both requested coordinates and a bounded quarter-axis seeded offset.' },
   axes, constraints, qualityRequirements: ['exact-engine-artifact', 'resource-admission', 'finite-reference-render', 'non-silent-reference-gesture'],
   qualification: 'authored-proposal-awaiting-listening-review' });
@@ -22,8 +22,8 @@ export const AUTHORED_PATCH_NEIGHBORHOODS = freezeData([
     axis('pick-material', 'Pick material', 'normalized', [offset('excitationBrightness01', 0.3, 'normalized'), offset('damping01', -0.2, 'normalized'), offset('pluckPosition01', -0.08, 'normalized')])
   ]),
   neighborhood('circuit.voice', 'Circuit Workshop voice', 'worklet-sample', [
-    axis('circuit-age', 'Circuit age', 'normalized', [octave('sampleLowpassHz', -0.6, 'Hz'), octave('releaseSeconds', 0.25, 's')]),
-    axis('circuit-snap', 'Circuit snap', 'normalized', [offset('sampleVelocityTone01', 0.2, 'normalized'), octave('attackSeconds', -0.75, 's')])
+    axis('circuit-age', 'Circuit age', 'normalized', [octave('sampleLowpassHz', -2.5, 'Hz'), octave('releaseSeconds', 0.5, 's'), offset('sampleLayer2Gain01', -1.2, 'amplitude-linear')]),
+    axis('circuit-snap', 'Circuit snap', 'normalized', [offset('sampleVelocityTone01', 0.6, 'normalized'), offset('sampleLayer1Gain01', 1.4, 'amplitude-linear'), offset('attackSeconds', -0.012, 's')])
   ]),
   neighborhood('wind.body', 'Wind and graft body', 'worklet-wind', [
     axis('tube-size', 'Tube size', 'octaves', [octave('acousticLengthRatio', 0.18, 'ratio'), octave('releaseSeconds', 0.3, 's')]),

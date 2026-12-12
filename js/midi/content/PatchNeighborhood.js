@@ -11,6 +11,28 @@ const fail = (code, message) => { throw Object.assign(new Error(message), { name
 const requireValue = (condition, code, message) => { if (!condition) fail(code, message); };
 const current = (signal, isCurrent) => { signal?.throwIfAborted(); if (!isCurrent()) fail('stale-source', 'The selected parent or generation changed.'); };
 
+// A replace macro overrides the stored scalar even when the player has
+// never moved it. Invert its authored curve for the new patch's default.
+// Keep stepped, compound and momentary controls under explicit player control.
+function resolveDefaults(definition, changes, mutations, locks) {
+  const defaults = [];
+  const macros = definition.macros.map(macro => {
+    if (macro.targets.length !== 1 || macro.momentary || locks.macros.includes(macro.id)) return macro;
+    const target = macro.targets[0], mutation = mutations.get(target.parameter);
+    if (!mutation || target.composition !== 'replace' || target.curve === 'step' || target.minimum === target.maximum ||
+        !changes.some(change => change.parameter === target.parameter)) return macro;
+    const low = target.minimum, high = target.maximum, log = target.curve === 'logarithmic';
+    const prior = log ? low * (high / low) ** macro.default01 : low + (high - low) * macro.default01;
+    const requested = prior * 2 ** mutation.octaves + mutation.offset;
+    const bounded = clamp(requested, Math.min(low, high), Math.max(low, high));
+    const value01 = clamp(log ? Math.log(bounded / low) / Math.log(high / low) : (bounded - low) / (high - low), 0, 1);
+    if (prior === requested || Math.abs(value01 - macro.default01) < 1e-12) return macro;
+    defaults.push({ id: macro.id, parameter: target.parameter, previous01: macro.default01, value01 });
+    return { ...macro, default01: value01 };
+  });
+  return { macros, defaults };
+}
+
 export async function generatePatchNeighborhood({ prepared, reference: rawReference, descriptor: rawDescriptor, neighborhoodId = null,
   seed = 0, coordinates: rawCoordinates = {}, amount01 = 0.5, locks: rawLocks = {}, count = 4, signal, isCurrent = () => true,
   compile = compileSoundContent, onCandidate = null } = {}) {
@@ -85,8 +107,11 @@ export async function generatePatchNeighborhood({ prepared, reference: rawRefere
           Math.sign(read(base, constraint.first) - read(base, constraint.second)), 'constraint-conflict',
         'The candidate would reverse the authored ' + constraint.first + '/' + constraint.second + ' contour; locks remain unchanged.');
       }
-      const provenance = { schema: PATCH_NEIGHBORHOOD_RECEIPT_SCHEMA, ...batchInput, slot, sampleCoordinates, changes };
-      const source = await createResolvedPatchRecipeSource({ prepared, reference, descriptor, candidateId, name, parameters: next, provenance, signal });
+      const { macros, defaults } = neighborhood.version >= 2 ? resolveDefaults(reference.definition, changes, mutations, pinnedLocks) :
+        { macros: reference.definition.macros, defaults: [] };
+      const provenance = { schema: PATCH_NEIGHBORHOOD_RECEIPT_SCHEMA, ...batchInput, slot, sampleCoordinates, changes,
+        ...(defaults.length ? { macroDefaults: defaults } : {}) };
+      const source = await createResolvedPatchRecipeSource({ prepared, reference, descriptor, candidateId, name, parameters: next, performanceMacros: macros, provenance, signal });
       current(signal, isCurrent);
       const compiled = await compile(source, { targets: [{ descriptor }], signal });
       current(signal, isCurrent);

@@ -64,7 +64,14 @@ describe('authored bounded patch neighborhoods', function() {
           hashes.add(JSON.stringify(candidate.reference.definition.parameters));
           expect(candidate.qualification).to.equal('compiled-data-not-render-qualified');
           expect(candidate.compiled.compilerRevision).to.equal('typed-recipes-v14');
-          expect(candidate.reference.definition.macros).to.deep.equal(parent.reference.definition.macros);
+          const defaults = candidate.provenance.macroDefaults || [];
+          expect(candidate.reference.definition.macros).to.deep.equal(parent.reference.definition.macros.map(macro => {
+            const change = defaults.find(row => row.id === macro.id);
+            if (!change) return macro;
+            expect(change.previous01).to.equal(macro.default01);
+            expect(change.value01).to.be.within(0, 1);
+            return { ...macro, default01: change.value01 };
+          }));
           expect(candidate.reference.definition.causalBindings).to.deep.equal(parent.reference.definition.causalBindings);
           expect(candidate.reference.definition.voicePolicy).to.deep.equal(parent.reference.definition.voicePolicy);
           expect(candidate.reference.definition.sampleMap).to.deep.equal(parent.reference.definition.sampleMap);
@@ -83,6 +90,24 @@ describe('authored bounded patch neighborhoods', function() {
       const a = await generatePatchNeighborhood({ ...parent, seed, count: 1, coordinates: { 'glass-size': 0.2, 'hammer-hardness': -0.3 } });
       const b = await generatePatchNeighborhood({ ...parent, seed, count: 4, coordinates: { 'hammer-hardness': -0.3, 'glass-size': 0.2 } });
       expect(a.candidates[0]).to.deep.equal(b.candidates[0]); expect(a.id).to.equal(b.id);
+    }
+  });
+  it('moves audible default values for linear and logarithmic targets while retaining locked and stepped controls', async () => {
+    for (const engine of ['native-fm', 'native-modal']) {
+      const parent = parents.get(engine), { candidates } = await generatePatchNeighborhood({ ...parent, seed: 7, count: 1 });
+      const candidate = candidates[0], receipt = candidate.provenance;
+      expect(receipt.neighborhoodVersion).to.equal(2);
+      expect(receipt.macroDefaults.length).to.be.greaterThan(0);
+      for (const change of receipt.macroDefaults) {
+        const macro = candidate.reference.definition.macros.find(row => row.id === change.id);
+        expect(macro.targets[0].curve).not.to.equal('step');
+        expect(macro.default01).to.equal(change.value01);
+      }
+      const changed = structuredClone(receipt);
+      changed.macroDefaults[0].value01 = -1;
+      expect(() => validatePatchNeighborhoodProvenance(changed)).to.throw();
+      const locked = await generatePatchNeighborhood({ ...parent, seed: 7, count: 1, locks: { macros: [receipt.macroDefaults[0].id] } });
+      expect((locked.candidates[0].provenance.macroDefaults || []).some(row => row.id === receipt.macroDefaults[0].id)).to.equal(false);
     }
   });
   it('keeps explicit and macro-target locks bit for bit and preserves intentionally duplicate-like candidates', async () => {

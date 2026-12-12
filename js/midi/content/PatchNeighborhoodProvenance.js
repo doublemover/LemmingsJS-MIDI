@@ -31,6 +31,20 @@ export function validatePatchNeighborhoodProvenance(raw, { definition = null, en
         definition && !Object.is(definition.parameters[change.parameter], change.value)) fail();
     changed.add(change.parameter);
   }
+  if (value.macroDefaults !== undefined) {
+    const entries = value.macroDefaults;
+    if (value.neighborhoodVersion < 2 || !Array.isArray(entries) || !entries.length || entries.length > 4 ||
+        new Set(entries.map(entry => entry?.id)).size !== entries.length) fail();
+    for (const entry of entries) {
+      if (!id(entry?.id) || !changed.has(entry.parameter) || !finite(entry.previous01, 0, 1) || !finite(entry.value01, 0, 1) ||
+          entry.previous01 === entry.value01 || value.locks.macros.includes(entry.id) || value.locks.parameters.includes(entry.parameter)) fail();
+      if (definition) {
+        const macro = definition.macros.find(m => m.id === entry.id), target = macro?.targets[0];
+        if (macro?.default01 !== entry.value01 || macro.momentary || macro.targets.length !== 1 ||
+            target.parameter !== entry.parameter || target.composition !== 'replace' || target.curve === 'step') fail();
+      }
+    }
+  }
   if (definition && value.locks.macros.some(macroId => !definition.macros.some(macro => macro.id === macroId))) fail();
   return freezeData(value);
 }
