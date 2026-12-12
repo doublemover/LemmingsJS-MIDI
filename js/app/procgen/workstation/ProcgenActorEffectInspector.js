@@ -1,5 +1,53 @@
 import { actorEffectChannels, actorEffectStrength, createActorEffectVisualPreset } from '../ActorEffectVisualProfile.js';
 
+// A visual binding can display one quantity while the renderer reports a
+// whole instrument. Read one complete packet without combining actors,
+// onsets, frame windows or superseded renderer revisions.
+const instrumentNodes = new Set(['worklet-pluck.voice-output', 'worklet-choir.voice-output',
+  'worklet-spectrum.voice-output', 'worklet-granular.voice-output']);
+export function instrumentReadout(records, now) {
+  let latest = null;
+  for (const row of records) {
+    if (!instrumentNodes.has(row.effectId) || row.sequence == null || row.windowLastFrame == null ||
+        row.presentationMs > now + 50 || !Number.isFinite(row.validUntilMs)) continue;
+    if (!latest || row.presentationMs > latest.presentationMs ||
+        row.presentationMs === latest.presentationMs && row.sequence > latest.sequence) latest = row;
+  }
+  if (!latest) return '';
+  const selected = records.filter(row => row.actorId === latest.actorId && row.voiceId === latest.voiceId &&
+    row.onsetId === latest.onsetId && row.effectId === latest.effectId && row.effectRevision === latest.effectRevision &&
+    row.sequence === latest.sequence && row.windowLastFrame === latest.windowLastFrame);
+  if (selected.length !== 12 || selected.some(row => row.rejected || row.pending || row.bypassed && !row.tail || row.coverage !== 'complete' ||
+      !['kernel-state', 'applied-parameter', 'measured'].includes(row.evidenceClass))) return 'Instrument data incomplete';
+  if (selected.some(row => now > row.validUntilMs)) return 'Instrument data expired';
+  const values = new Map(selected.map(row => [row.quantity, row.value]));
+  const value = key => values.get(key);
+  const number = (key, places = 2) => Number.isFinite(value(key)) ? String(Number(value(key).toFixed(places))) : '—';
+  const hz = key => number(key, 1) + ' Hz';
+  let summary;
+  if (latest.effectId === 'worklet-pluck.voice-output') {
+    summary = 'String · pick ' + number('initial-pluck-position') + ' · brightness ' + number('initial-excitation-brightness') +
+      ' · effective T60 ' + number('effective-string-t60', 3) + ' s · loop gain ' + number('loop-gain', 5) +
+      ' · lowpass mix ' + number('loop-lowpass-mix') + ' · body ' + number('body-readout-mix');
+  } else if (latest.effectId === 'worklet-choir.voice-output') {
+    summary = 'Choir · pitch ' + hz('frequency') + ' · formant frequency / state amplitude · ' +
+      [1, 2, 3].map(band => 'F' + band + ' ' + hz('formant-' + band) + ' / ' + number('formant-' + band + '-state-activity', 5)).join(' · ');
+  } else if (latest.effectId === 'worklet-granular.voice-output') {
+    summary = 'Cloud · grains ' + number('active-grain-children') + '/' + number('admitted-grain-child-cap') +
+      ' · requested ' + number('current-requested-grain-density') + '/s · admitted mean ' + number('mean-admitted-grain-density-since-onset') + '/s';
+  } else {
+    const mode = value('spectrum-mode');
+    summary = (mode === 2 ? 'Circular · ' + number('distance-spectral-phase', 3) + ' cycles' :
+      (mode === 1 ? 'Additive' : 'Wavetable') + ' · frame ' + number('prepared-frame')) +
+      (mode === 0 ? ' · harmonic limit ' + number('prepared-harmonic-limit') : ' · active partials ' + number('last-active-partials')) +
+      ' · support ' + number('partial-support-low', 1) + '–' + hz('partial-support-high') +
+      (mode === 2 ? ' · center ' + hz('spectral-envelope-center') : ' · cutoff ' + hz('source-filter-cutoff'));
+  }
+  if (summary.includes('—')) return 'Instrument data incomplete';
+  return summary + ' · frame ' + latest.windowLastFrame + (latest.tail ? ' · tail' : '') +
+    (latest.muted ? ' · muted' : latest.muted == null ? ' · route unknown' : ' · before output mix');
+}
+
 export function createProcgenActorEffectInspector({ renderer, document, parent }) {
   const manager = renderer.actorEffects; if (!manager) return null;
   const listeners = [], element = (tag, text) => { const node = document.createElement(tag); if (text != null) node.textContent = text; return node; };
@@ -35,7 +83,10 @@ export function createProcgenActorEffectInspector({ renderer, document, parent }
   const label = (text, control) => { const node = element('label', text); node.append(control); controls.append(node); };
   label('Visuals', enabled); label('Intensity', intensity); label('Source', source); label('Preset', preset); label('Quantity → channel', mapping); controls.append(add); label('Binding', bindingIndex); label('Exact gain', gain); label('Amplitude cap', cap); label('Source minimum', inputMin); label('Source maximum', inputMax); label('Curve', curve); label('Invert', invert); label('Link X/Y', linked); label('Synthetic strength', preview); controls.append(remove, apply, reset);
   const bindings = element('p'), policy = element('p', 'Presentation only. Live motion requires actor-owned applied samples; shared mix energy is not an actor measurement. Reduced motion keeps static accents.');
-  section.append(status, effective, precedence, controls, example, feedback, bindings, evidence, policy); parent.append(section);
+  const instrument = element('p'); instrument.className = 'studio-actor-instrument';
+  instrument.setAttribute('aria-label', 'Applied instrument state');
+  instrument.hidden = true;
+  section.append(status, instrument, effective, precedence, controls, example, feedback, bindings, evidence, policy); parent.append(section);
   let mappingKey = '', editOwner = '', selected = null, sourcesKey = '', evidenceKey = '', bindingKey = '', disposed = false;
   const selectedProfile = () => manager.getProfile(selected?.actorId);
   const save = patch => {
@@ -108,7 +159,7 @@ export function createProcgenActorEffectInspector({ renderer, document, parent }
   const refresh = selection => {
     if (disposed) return; selected = selection?.kind === 'actor' ? selection : null;
     manager.setInspectedActor(selected?.actorId ?? null);
-    const box = selected && manager.mailboxes.get(selected.actorId), records = box ? [...box.sources.values()] : [], identities = [...new Set(records.map(record => record.effectId))];
+    const box = selected && !selected.finalReason && manager.epoch?.worldId === selected.worldId && manager.epoch.generation === selected.generation && manager.mailboxes.get(selected.actorId), records = box ? [...box.sources.values()] : [], identities = [...new Set(records.map(record => record.effectId))];
     const sourceKey = JSON.stringify(identities);
     if (sourceKey !== sourcesKey) { sourcesKey = sourceKey; const previous = source.value; while (source.firstChild) source.removeChild(source.firstChild); for (const id of identities) { const option = element('option', id); option.value = id; source.append(option); } if (identities.includes(previous)) source.value = previous; }
     if (!identities.length) source.value = '';
@@ -132,7 +183,9 @@ export function createProcgenActorEffectInspector({ renderer, document, parent }
     for (const control of [source, preset, apply]) control.disabled = !editable || !identities.length;
     enabled.disabled = intensity.disabled = !editable;
     reset.disabled = !editable || scope !== 'actor';
-    const now = renderer._effectPresentationMs ?? renderer.window.performance?.now?.() ?? 0, state = selected ? manager.presented(selected.actorId) : null;
+    const now = renderer._effectPresentationMs ?? renderer.window.performance?.now?.() ?? 0, state = box ? manager.presented(selected.actorId) : null;
+    const reading = section.open && records.length ? instrumentReadout(records, now) : '';
+    if (instrument.textContent !== reading) { instrument.textContent = reading; instrument.hidden = !reading; }
     const effectiveText = state?.sources.length ? 'Displayed · X ' + state.x.toFixed(2) + ' px · Y ' + state.y.toFixed(2) +
       ' px · size ' + (100 * state.scale).toFixed(1) + '% · inner ' + state.inner.toFixed(2) + ' · outer ' + state.outer.toFixed(2) +
       ' · trails ' + state.trails.length : 'No displayed actor measurement.';
@@ -161,5 +214,6 @@ export function createProcgenActorEffectInspector({ renderer, document, parent }
     updateExample();
     bindings.textContent = profile.bindings.length ? profile.bindings.map(binding => `${binding.effectId}/${binding.quantity} → ${binding.channel} (gain ${binding.gain}${binding.invert ? ', inverted' : ''})`).join('; ') : 'No visual bindings. Global defaults, patch defaults and deliberate actor overrides are supported by the profile API.';
   };
+  on(section, 'toggle', () => refresh(selected));
   return { refresh, dispose() { if (disposed) return; disposed = true; manager.setInspectedActor(null); for (const stop of listeners) stop(); listeners.length = 0; section.remove?.(); if (section.parentNode) section.parentNode.removeChild(section); else section.parent?.removeChild(section); } };
 }

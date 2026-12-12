@@ -103,6 +103,20 @@ for (const deviceScaleFactor of [1, 2]) test.describe(`actor effect presentation
     const editor = page.locator('.studio-effect-look');
     await editor.locator('summary').click();
     await expect(editor.locator('.studio-effect-effective')).toContainText('Displayed');
+    await page.evaluate(() => {
+      const renderer = window.__PROCGEN_LANES__.renderer, manager = renderer.actorEffects;
+      const now = performance.now(), frame = Math.floor(now * 48);
+      // A different selected source never inherits the previous motion
+      // binding's data. Partial telemetry is explicitly unavailable.
+      const sample = { ...manager.epoch, scope: 'actorVoice', actorId: window.__effectTarget.actorId,
+        nodeId: 'worklet-choir.voice-output', voiceId: 'partial', onsetId: 'partial', sequence: 42,
+        appliedFrame: frame, windowStartFrame: frame - 128, windowEndFrame: frame, validUntilFrame: frame + 48000,
+        processingState: {}, routeState: { muted: false }, coverage: 'complete',
+        quantities: [{ name: 'formant-1', unit: 'Hz', value: 540, evidenceClass: 'applied-parameter' }] };
+      manager.ingestAudioDisplaySample(sample, { ...manager.epoch, audioFrame: frame, sampleRate: 48000, presentationMs: now, uncertaintyMs: 1 });
+      renderer.render(true); window.__PROCGEN_STUDIO__.getWorldInspector().refresh();
+    });
+    await expect(editor.locator('.studio-actor-instrument')).toContainText('Instrument data incomplete');
     const curve = editor.getByLabel('Visual binding curve');
     await curve.selectOption('square'); await expect(curve).toHaveValue('square');
     const min = editor.getByLabel('Visual source minimum');

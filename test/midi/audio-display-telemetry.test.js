@@ -1,3 +1,5 @@
+import { instrumentReadout } from '../../js/app/procgen/workstation/ProcgenActorEffectInspector.js';
+import { ProcgenActorEffectDisplay } from '../../js/app/procgen/ProcgenActorEffectDisplay.js';
 import { OWNED_SOURCE_IDS } from '../../js/app/midi-ui/OwnedSourceProfiles.js';
 import { expect } from 'chai';
 import { OwnedSineKernel, OwnedSineProcessor, WIDTH, BEGIN, UPDATE, END, PROTOCOL,
@@ -205,5 +207,35 @@ describe('granular live source-model readout (functional campaign deferred)', ()
       const incoming = packet(); incoming.sourceModelProtocol = 1; incoming.sourceModelData = new Float64Array(DISPLAY_VOICES * 6); incoming.sourceModelData.set(values); telemetry.consume(incoming);
     }
     expect(samples).to.have.length(0); expect(telemetry.diagnostics().rejected).to.equal(3); expect(messages.at(-1).type).to.equal('display-ack'); telemetry.dispose();
+  });
+});
+
+describe('selected actor instrument state', () => {
+  for (const [engineId, fields, expected] of [
+    ['worklet-choir', [400, 900, 2600, 0.1, 0.08, 0.03], ['pitch 440 Hz', 'F1 400 Hz / 0.1', 'F3 2600 Hz / 0.03']],
+    ['worklet-pluck', [0.21, 0.5, 1.25, 0.45, 0.997, 0.3], ['pick 0.21', 'T60 1.25 s', 'loop gain 0.997']],
+    ['worklet-spectrum', [1, 3.5, 7, 220, 1760, 4300], ['Additive', 'frame 3.5', '7', '220–1760 Hz']],
+    ['worklet-spectrum', [2, -3.5, 6, 120, 960, 320], ['Circular', '-3.5 cycles', 'center 320 Hz']],
+    ['worklet-spectrum', [0, 4, 12, 110, 1320, 3000], ['Wavetable', 'harmonic limit 12', 'cutoff 3000 Hz']],
+    ['worklet-granular', [2, 4, 24, 15, 0.5, 0], ['grains 2/4', 'requested 24/s', 'admitted mean 15/s']]
+  ]) it('shows a complete bounded packet for ' + expected[0], () => {
+    const manager = new ProcgenActorEffectDisplay(), { telemetry, context } = host({ engineId });
+    context.currentTime = 0;
+    manager.setEpoch({ ...identity, owner: 'owner' });
+    const stop = telemetry.observe(sample => manager.ingestAudioDisplaySample(sample, {
+      ...identity, presentationMs: 100, uncertaintyMs: 1, audioFrame: 2400, sampleRate: 48000
+    }), { identity });
+    try {
+      const incoming = packet(); incoming.sourceModelProtocol = 1;
+      incoming.sourceModelData = new Float64Array(DISPLAY_VOICES * 6); incoming.sourceModelData.set(fields);
+      telemetry.consume(incoming);
+      const records = [...manager.mailboxes.get(3).sources.values()];
+      expect(records.length).to.equal(12);
+      const text = instrumentReadout(records, 100);
+      for (const phrase of expected) expect(text).to.include(phrase);
+      expect(instrumentReadout(records, 601)).to.include('expired');
+      const mixed = records.map(row => row === records[6] ? { ...row, sequence: 2, onsetId: 'other' } : row);
+      expect(instrumentReadout(mixed, 100)).to.include('incomplete');
+    } finally { stop(); manager.dispose(); telemetry.dispose(); }
   });
 });
