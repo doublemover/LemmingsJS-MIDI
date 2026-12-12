@@ -5,13 +5,14 @@ import { measureSoundRender, compareSoundFeatures } from './SoundRenderAnalysis.
 import { comparePcmChannels } from '../../app/midi-ui/PcmEvidence.js';
 const fail = message => { throw new Error('Sound qualification: ' + message); };
 const bytesHash = async bytes => [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(value => value.toString(16).padStart(2, '0')).join('');
-const expectedRejection = (selected, error) => selected.role === 'negative-voice-budget' ? error.code === 'intent-voice-capacity' :
-  selected.role === 'negative-unsupported-control' ? /unknown macro|unsupported.*control/i.test(error.message) :
-    selected.role === 'negative-missing-asset' ? /material|asset|PCM|source payload/i.test(error.message) && !/backend|OfflineAudioContext/i.test(error.message) : false;
+const expectedRejection = (selected, error) => selected.role === 'negative-sample-range' ?
+  error.code === 'sample-onset-preflight' && error.message.includes('no authored zone covers') : selected.role === 'negative-voice-budget' ? error.code === 'intent-voice-capacity' :
+    selected.role === 'negative-unsupported-control' ? /unknown macro|unsupported.*control/i.test(error.message) :
+      selected.role === 'negative-missing-asset' ? /material|asset|PCM|source payload/i.test(error.message) && !/backend|OfflineAudioContext/i.test(error.message) : false;
 export async function runSoundQualification(plan, { renderer, writeArtifact, writeCase, signal, maximumCases = plan?.profile?.maximumCases,
   maximumRenderSeconds = plan?.profile?.maximumRenderSeconds, maximumOutputBytes = plan?.profile?.maximumOutputBytes, resourceBudget = null, onProgress = () => {} } = {}) {
   const { planHash, ...hashable } = plan || {};
-  if (plan?.schema !== 'lemmings-sound-qualification-plan/v1' || await hashData(hashable) !== planHash || typeof renderer?.render !== 'function' || typeof writeArtifact !== 'function' || typeof writeCase !== 'function' ||
+  if (plan?.schema !== 'lemmings-sound-qualification-plan/v1' || await hashData(hashable, { maxBytes: 16 * 1048576, maxNodes: 1000000 }) !== planHash || typeof renderer?.render !== 'function' || typeof writeArtifact !== 'function' || typeof writeCase !== 'function' ||
       !Number.isSafeInteger(maximumCases) || maximumCases < 1 || maximumCases > plan.profile.maximumCases || !Number.isFinite(maximumRenderSeconds) || maximumRenderSeconds <= 0 || maximumRenderSeconds > plan.profile.maximumRenderSeconds ||
       !Number.isSafeInteger(maximumOutputBytes) || maximumOutputBytes < 4096 || maximumOutputBytes > plan.profile.maximumOutputBytes) fail('invalid source-bound plan or artifact/coverage budget.');
   const reservation = createOwnedResourceReservation({ budget: resourceBudget, owner: 'sound-qualification-report:' + planHash, kind: 'qualification-report-and-repeat-pcm', category: 'audio', bytes: 64 * 1048576 });
@@ -106,7 +107,7 @@ export async function runSoundQualification(plan, { renderer, writeArtifact, wri
       return { ...macro, comparisons, qualifiedContinuum: false, listening: 'pending' };
     });
     const dynamics = [];
-    for (const rate of plan.profile.sampleRates) for (const note of plan.profile.notes) for (const gateSeconds of plan.profile.gatesSeconds) {
+    for (const rate of new Set(plan.cases.map(item => item.sampleRate))) for (const note of plan.profile.notes) for (const gateSeconds of plan.profile.gatesSeconds) {
       const rows = results.filter(row => row.case.sampleRate === rate && row.case.role === 'baseline' && plan.fixtures.some(f => f.id === row.case.fixtureId && f.note === note && f.gateSeconds === gateSeconds));
       if (!rows.length) continue; const measured = rows.filter(row => row.digitalReceipt).map(row => ({ velocity: plan.fixtures.find(f => f.id === row.case.fixtureId).velocity, rms: row.digitalReceipt.metrics.rms, clipping: row.digitalReceipt.metrics.clippedSamples })).sort((a, b) => a.velocity - b.velocity);
       dynamics.push({ sampleRate: rate, note, gateSeconds, values: measured, state: measured.length !== 3 ? 'incomplete' : measured.every(value => value.clipping) || measured.every(value => Math.abs(value.rms - measured[0].rms) < 1e-8) ? 'collapsed-or-clipped-plateau-review' : 'reference-relative-dynamics-observed-not-listening-qualified' });
@@ -117,6 +118,6 @@ export async function runSoundQualification(plan, { renderer, writeArtifact, wri
       budget: { maximumCases, maximumRenderSeconds, maximumOutputBytes, renderedSeconds, outputBytes, reportBytes },
       acceptance: { accepted: false, technicalFailures: results.filter(row => ['failed', 'degraded-backend', 'technical-review-required', 'cancelled'].includes(row.state)).length,
         requiredSeparateReceipts: ['backend-panic-conformance', 'human-matched-level-listening', 'source-bound-instrument-journeys'], automaticAcousticAcceptance: false } };
-    return Object.freeze({ ...result, reportHash: await hashData(result) });
+    return Object.freeze({ ...result, reportHash: await hashData(result, { maxBytes: 16 * 1048576, maxNodes: 1000000 }) });
   } finally { reservation.release(); }
 }

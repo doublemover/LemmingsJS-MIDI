@@ -49,10 +49,26 @@ describe('source-bound sound qualification tooling', () => {
     expect(measureSoundRender([new Float32Array(20)], 48000).spectralCentroidHz).to.equal(null);
     expect(measureSoundRender([burst(1500)], 48000).normalizedFeatures.spectrum).to.deep.equal(low.normalizedFeatures.spectrum);
   });
+  it('separates map refusals from broken assets and exercises actual overlapping kit limits without unowned variation', async () => {
+    const source = JSON.parse(await readFile(new URL('../../content/sounds/tactile-contacts.json', import.meta.url), 'utf8'));
+    const descriptors = await describeNativeInstrumentEngines(['native-sample', 'worklet-sample'].map(engineId => ({ engineId, engineVersion: 1, artifactHash: 'a'.repeat(64) })));
+    const compiled = await compileSoundContent(source, { targets: descriptors.map(descriptor => ({ descriptor })) });
+    for (const patch of compiled.prepared.patches) {
+      const plan = await createSoundQualificationPlan({ definition: patch.archivedDefinition, descriptor: descriptors.find(d => d.engineId === patch.definition.engineId),
+        applicationBuildId: 'b'.repeat(64), sampleRates: [48000], source: { patchIdentity: patch.identity, contentHash: compiled.prepared.contentHash, definitionHash: patch.definitionHash } });
+      expect(plan.cases.filter(c => c.role === 'negative-sample-range')).to.have.length(12);
+      expect(plan.cases.filter(c => c.role === 'baseline')).to.have.length(6);
+      const negative = plan.cases.find(c => c.role === 'negative-voice-budget');
+      const onsets = plan.fixtures.find(f => f.id === negative.fixtureId).revoice.intents.filter(i => i.kind === 'begin');
+      expect(new Set(onsets.map(i => i.sampleKitId)).size).to.equal(patch.definition.voicePolicy.maxVoices + 1);
+      expect(plan.cases.some(c => c.controls.variationAmount01 != null)).to.equal(false);
+    }
+  });
+
   it('enumerates all note/velocity/release combinations, actual macro endpoints, finite paired grids and negative/Panic/repeat cases', async () => {
     const plan = await fixture(), baseline = plan.cases.filter(value => value.role === 'baseline'); expect(baseline).to.have.length(18);
     expect(plan.coverage.missingPhysicalDensities).to.deep.equal(['sparse', 'medium', 'dense']);
-    expect(plan.profile.revision).to.equal(2); expect(plan.coverage.identityVariation).to.equal('requires-recorded-fixtures');
+    expect(plan.profile.revision).to.equal(3); expect(plan.coverage.identityVariation).to.equal('requires-recorded-fixtures');
     expect(plan.cases.some(value => value.role.startsWith('identity-'))).to.equal(false);
     expect(plan.cases.filter(value => value.role === 'macro-endpoint')).to.have.length(plan.definition.macros.length * 3);
     expect(plan.cases.filter(value => value.role === 'paired-macro-grid')).to.have.length(plan.definition.macros.length * (plan.definition.macros.length - 1) / 2 * 25);

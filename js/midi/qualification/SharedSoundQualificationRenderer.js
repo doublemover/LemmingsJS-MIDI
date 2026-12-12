@@ -21,15 +21,15 @@ export function createSharedSoundQualificationRenderer({ resourceBudget = null, 
       try {
         check();
         const fixture = plan.fixtures.find(value => value.id === selected.fixtureId);
-        if (!fixture || await hashData(fixture.revoice) !== selected.fixtureHash || plan.definitionHash !== await hashData(plan.definition)) throw new Error('Qualification source changed.');
+        if (!fixture || await hashData(fixture.revoice, { maxBytes: 4 * 1048576, maxNodes: 262144 }) !== selected.fixtureHash || plan.definitionHash !== await hashData(plan.definition)) throw new Error('Qualification source changed.');
         check();
         const maximumWorkingBytes = Math.ceil(fixture.durationSeconds * selected.sampleRate) * 8 * 8 + 32 * 1048576;
         if (maximumWorkingBytes > 512 * 1048576) throw new Error('Qualification fixture exceeds the shared render workspace.');
         workspace = resources.reserve({ kind: 'qualification-plan-encoding-analysis', owner: selected.id, bytes: maximumWorkingBytes, consumerOwned: true });
-        signal?.throwIfAborted(); assets = selected.variant === 'omit-assets' ? {} : await getAssets(plan.source, plan.definition, { signal }); check();
+        signal?.throwIfAborted(); assets = selected.variant === 'omit-assets' ? {} : await getAssets(plan.source, plan.definition, { signal, sampleRate: selected.sampleRate }); check();
         const input = { revoice: fixture.revoice, definition: plan.definition, descriptor: plan.descriptor, applicationBuildId: plan.applicationBuildId,
           ...(selected.role === 'panic' ? { panicFrame: Math.ceil(0.3 * selected.sampleRate / 128) * 128 } : {}), targetControls: selected.controls, sampleRate: selected.sampleRate, startSeconds: 0, endSeconds: fixture.durationSeconds, tail: { mode: 'exact-crop' },
-          ...(fixture.effectGraph ? { effectGraph: fixture.effectGraph } : {}), ...(assets.pcm ? { pcm: assets.pcm } : {}), ...(assets.nativeAssets ? { nativeAssets: assets.nativeAssets } : {}) };
+          ...(fixture.effectGraph ? { effectGraph: fixture.effectGraph } : {}), ...(assets.pcm ? { pcm: assets.pcm } : {}), ...(assets.nativeAssets ? { nativeAssets: assets.nativeAssets, materialDescriptor: assets.materialDescriptor } : {}) };
         const planned = await planCausalSourceRender(input), effective = [...planned.voices.values()].slice(0, 64).map(voice => ({ voiceId: voice.begin.voiceId, intentId: voice.begin.intentId,
           controls: voice.begin.performanceControls, values: voice.parameters, applyFrame: voice.start, evidence: 'admitted-render-inputs-not-independent-dsp-readback' }));
         check(); planningFinishedMs = performance.now();

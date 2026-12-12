@@ -25,7 +25,9 @@ export async function prepareCausalNativeRenderInput(input, { resources, signal,
   let indexLimitedOnsets = 0, omittedModes = 0;
   for (const voice of plan.voices.values()) { if (voice.nativeSourcePlan?.indexLimited) indexLimitedOnsets++; omittedModes += voice.nativeSourcePlan?.omittedModes?.length || 0; }
   for (const event of plan.events) {
-    if (event.frame >= plan.outputEnd) continue;
+    // NativeOfflineDriver schedules the paired release alongside each onset.
+    // A duplicate end can reach a sample that has already ended naturally or been choked.
+    if (event.kind === 'end' || event.frame >= plan.outputEnd) continue;
     const voice = event.voice, original = originals.get(event.intentId);
     events.push({ ...(materialReadout ? { sourceKey: voice.materialVariantKey || 'selected-source' } : {}), kind: event.kind, frame: event.frame, voiceId: voice.begin.voiceId, executionEpoch: 'offline-voice-' + voice.order, laneId: event.laneId ?? voice.laneId,
       intent: event.kind === 'begin' ? voice.begin : null, expression: event.kind === 'update' ? original.expression || {} : null,

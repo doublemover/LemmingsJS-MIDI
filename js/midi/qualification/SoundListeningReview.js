@@ -8,7 +8,7 @@ const reviewable = row => row?.state === 'listening-pending' && row.artifact && 
 const sourceDefaultsOnly = row => row?.state === 'technical-review-required' && row.artifact && row.digitalReceipt?.state === 'requires-review' &&
   Number.isSafeInteger(row.admissionReceipt?.physicalSourceCoverage?.missingOnsetBindings) && row.admissionReceipt.physicalSourceCoverage.missingOnsetBindings > 0 &&
   Array.isArray(row.digitalReceipt.findings) && row.digitalReceipt.findings.length > 0 && row.digitalReceipt.findings.every(value => value === 'missing-qualified-physical-control-source');
-async function verifiedReport(report) { const { reportHash, ...value } = report; if (!hash(reportHash) || await hashData(value) !== reportHash) fail('report changed after measurement.'); return report; }
+async function verifiedReport(report) { const { reportHash, ...value } = report; if (!hash(reportHash) || await hashData(value, { maxBytes: 16 * 1048576, maxNodes: 1000000 }) !== reportHash) fail('report changed after measurement.'); return report; }
 export async function findNearDuplicateSounds(reports, { maximumComparisons = 8192 } = {}) {
   if (!Array.isArray(reports) || reports.length < 2 || reports.length > 128 || !Number.isSafeInteger(maximumComparisons) || maximumComparisons < 1 || maximumComparisons > 8192) fail('comparison inventory exceeds its bound.');
   for (const report of reports) await verifiedReport(report);

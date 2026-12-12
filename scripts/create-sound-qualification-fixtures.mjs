@@ -16,7 +16,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const options = {};
 for (const arg of process.argv.slice(2)) { const match = /^--(out-dir|profile|name)=(.+)$/.exec(arg); if (!match || Object.hasOwn(options, match[1])) throw new Error('Unknown or repeated fixture option.'); options[match[1]] = match[2]; }
 const profile = options.profile || 'standard', agent = options.name || null;
-if (!options['out-dir'] || !['standard', 'identity64'].includes(profile) || agent != null && !/^[a-z][a-z0-9-]{0,31}$/.test(agent)) throw new Error('Explicit new --out-dir=temp/... and supported standard/identity64 profile required; this captures authored initial poses and real committed world steps, not acoustic validation.');
+if (!options['out-dir'] || !['standard', 'identity64', 'tactile'].includes(profile) || agent != null && !/^[a-z][a-z0-9-]{0,31}$/.test(agent)) throw new Error('Explicit new --out-dir=temp/... and supported standard/identity64/tactile profile required; this captures authored initial poses and real committed world steps, not acoustic validation.');
 const out = path.resolve(root, options['out-dir']); if (!out.startsWith(path.join(root, 'temp') + path.sep)) throw new Error('Fixture corpus must be a new temp subdirectory.');
 await fs.mkdir(path.dirname(out), { recursive: true }); const realParent = await fs.realpath(path.dirname(out)); if (!(realParent + path.sep).startsWith(path.join(await fs.realpath(root), 'temp') + path.sep)) throw new Error('Fixture output ancestor escapes temp.'); await fs.mkdir(out);
 const source = await collectRuntimeSourceClosure({ rootDir: root, entries: ['js/app/procgen/ProcgenLaneWorld.js', 'js/app/procgen/workstation/CausalMusicEngine.js'], maxBytes: 32 * 1048576 });
@@ -28,8 +28,9 @@ for (const [density, count] of [['sparse', 1], ['medium', 4], ['dense', profile 
       chunks.set(index, { solid, steel, topProfile: new Uint8Array(256).fill(72), gapWidth: 0, barrierWidth: 0 }); }
     return chunks.get(index);
   } };
-  const world = new ProcgenLaneWorld({ masks, terrain, worldId: 'sound-qualification-' + (profile === 'identity64' ? 'identity64-' : '') + density, seed: 701, assists: false, cohorts: true, laneCount: 1, maxActors: count }),
-    graph = profile === 'identity64' ? { version: 1, revision: 1, instruments: [{ id: 'identity-crossing', sourceKind: 'MotionCommitted', gateX: 352, crossingDirection: 'positive', pitchCents: 6000, velocity01: 0.6, role: 'crossing', route: 'local' }] } : createDefaultPhysicalGraph(701), clock = createProcgenPhysicalScoreClock();
+  const world = new ProcgenLaneWorld({ masks, terrain, worldId: 'sound-qualification-' + (profile === 'standard' ? '' : profile + '-') + density, seed: 701, assists: false, cohorts: true, laneCount: 1, maxActors: count }),
+    graph = profile === 'tactile' ? { ...createDefaultPhysicalGraph(701), instruments: createDefaultPhysicalGraph(701).instruments.map(instrument => ({ ...instrument, pitchCents: 6000 })) } :
+      profile === 'identity64' ? { version: 1, revision: 1, instruments: [{ id: 'identity-crossing', sourceKind: 'MotionCommitted', gateX: 352, crossingDirection: 'positive', pitchCents: 6000, velocity01: 0.6, role: 'crossing', route: 'local' }] } : createDefaultPhysicalGraph(701), clock = createProcgenPhysicalScoreClock();
   const engine = createCausalMusicEngine({ getGraph: () => graph, scoreTimeline: clock }), batches = [], intents = []; let captureError = null;
   try {
     for (let i = 0; i < count; i++) { const lane = 0, x = profile === 'identity64' ? 351 - i * 2 : 39 - i, actor = world._spawn(lane, false); if (!actor) throw new Error('Real actor admission rejected the fixture population.'); Object.assign(actor, { x, y: world.surfaceAt(lane, x), lookRight: true, furthestX: x, scout: false }); actor.setAction(world.actions[State.WALKING]); }

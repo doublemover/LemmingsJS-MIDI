@@ -187,3 +187,37 @@ test('production sample release children retain PCM across earlier ends, rebuild
     expect(result.childPlateau).toBeGreaterThan(0.001); expect(result.suspendedBatches).toBeGreaterThan(1); expect(result.retired).toBe(true);
   }
 });
+
+test('a native kit sample can finish before the captured gate closes without a duplicate release @boundary', async ({ page }) => {
+  test.setTimeout(120000); await page.goto('/README.md');
+  const receipt = await page.evaluate(async () => {
+    const { describeNativeInstrumentEngines } = await import('/js/app/midi-ui/NativeInstrumentSchema.js');
+    const { compileSoundContent } = await import('/js/midi/content/SoundContentCompiler.js');
+    const { createSoundQualificationPlan } = await import('/js/midi/qualification/SoundQualificationPlan.js');
+    const { createQualificationMaterial } = await import('/js/midi/qualification/QualificationMaterial.js');
+    const { createSharedSoundQualificationRenderer } = await import('/js/midi/qualification/SharedSoundQualificationRenderer.js');
+    const descriptors = await describeNativeInstrumentEngines(['native-sample', 'worklet-sample'].map(engineId => ({ engineId, engineVersion: 1, artifactHash: 'a'.repeat(64) })));
+    const recipe = await (await fetch('/content/sounds/tactile-contacts.json')).json();
+    const { prepared } = await compileSoundContent(recipe, { targets: descriptors.map(descriptor => ({ descriptor })) });
+    const patch = prepared.patches.find(p => p.definition.engineId === 'native-sample');
+    const plan = await createSoundQualificationPlan({ definition: patch.archivedDefinition, descriptor: descriptors.find(d => d.engineId === 'native-sample'),
+      applicationBuildId: 'b'.repeat(64), sampleRates: [48000], includeMacroGrid: false,
+      source: { patchIdentity: patch.identity, contentHash: prepared.contentHash, definitionHash: patch.definitionHash } });
+    const material = createQualificationMaterial({ prepared, patch, engineDescriptors: descriptors });
+    const renderer = createSharedSoundQualificationRenderer({ getAssets: material.getAssets });
+    let output;
+    try {
+      output = await renderer.render(plan, plan.cases.find(c => c.role === 'baseline' && c.fixtureId === 'note-60-velocity-64-gate-1.2-voices-1'));
+      return { commands: output.admissionReceipt.commands, audible: output.planes[0].some(value => Math.abs(value) > 0.001),
+        silentTail: output.planes[0].subarray(48000).every(value => value === 0) };
+    } finally {
+      output?.release();
+      for (const owner of [renderer, material]) {
+        const retirement = owner.dispose(); await retirement.completion;
+        if (retirement.outcome !== 'complete') throw new Error('Sample test retained source ownership');
+      }
+    }
+  });
+  expect(receipt.commands).toMatchObject({ capturedBegins: 1, capturedEnds: 1, scheduledNativeCalls: 2 });
+  expect(receipt.audible).toBe(true); expect(receipt.silentTail).toBe(true);
+});
