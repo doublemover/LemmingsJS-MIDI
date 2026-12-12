@@ -1,0 +1,306 @@
+{
+  "schema": "owned-echo-freeze/v1",
+  "agent": "rook",
+  "scope": "Offline effect DSP only, no hardware or listening claim.",
+  "source": {
+    "fixtureHash": "d25af72e5651f0b022752bccec224ac1a84bb694a2895ae2e92f7795ad3d7fc8",
+    "physicalTakeEvidence": true,
+    "begins": 38,
+    "updates": 0,
+    "ends": 38,
+    "sourceCanonicalHash": "90d8887a79de8e8f0eb961c4fd7b433b152baa201138f8d37f9378c2e15c10e8",
+    "patch": "forge.glass-rivet@7",
+    "build": "1fd620fd8ea0dbca28ddd3bd2cf35e2afe0db5b6ad16e88f9e4c81895df227c6",
+    "wavSha256": "a78e90f29e43c6b47e74f6db39a346d0739535f923bf5069f2082966cc42148d",
+    "sampleRate": 48000,
+    "frames": 691200
+  },
+  "impulses": [
+    {
+      "rate": 44100,
+      "feedback": 0.3,
+      "delay": 8820,
+      "repeats": [
+        {
+          "peak": 0.05000000074505806,
+          "peakFrame": 8820,
+          "power": 0.0025000000745058065,
+          "brightness": 2
+        },
+        {
+          "peak": 0.00371924159117043,
+          "peakFrame": 17640,
+          "power": 0.0000305436614996804,
+          "brightness": 0.5255992674344959
+        },
+        {
+          "peak": 0.00044616294326260686,
+          "peakFrame": 26462,
+          "power": 0.0000012728284071864003,
+          "brightness": 0.09272027043924037
+        },
+        {
+          "peak": 0.00008828831778373569,
+          "peakFrame": 35285,
+          "power": 7.728112309586081e-8,
+          "brightness": 0.036356412733994245
+        }
+      ]
+    },
+    {
+      "rate": 44100,
+      "feedback": 0.7,
+      "delay": 8820,
+      "repeats": [
+        {
+          "peak": 0.05000000074505806,
+          "peakFrame": 8820,
+          "power": 0.0025000000745058065,
+          "brightness": 2
+        },
+        {
+          "peak": 0.00867822952568531,
+          "peakFrame": 17640,
+          "power": 0.00016629325462736748,
+          "brightness": 0.5255991967968097
+        },
+        {
+          "peak": 0.0024291095323860645,
+          "peakFrame": 26462,
+          "power": 0.000037729146413246074,
+          "brightness": 0.09272027158308382
+        },
+        {
+          "peak": 0.0011215887498110533,
+          "peakFrame": 35285,
+          "power": 0.000012471943446047141,
+          "brightness": 0.036356414802230286
+        }
+      ]
+    },
+    {
+      "rate": 48000,
+      "feedback": 0.3,
+      "delay": 9600,
+      "repeats": [
+        {
+          "peak": 0.05000000074505806,
+          "peakFrame": 9600,
+          "power": 0.0025000000745058065,
+          "brightness": 2
+        },
+        {
+          "peak": 0.0034550190903246403,
+          "peakFrame": 19200,
+          "power": 0.00002805433970244262,
+          "brightness": 0.48824988515812756
+        },
+        {
+          "peak": 0.00040556033491156995,
+          "peakFrame": 28802,
+          "power": 0.0000011634457367769446,
+          "brightness": 0.0786976216479252
+        },
+        {
+          "peak": 0.0000812329089967534,
+          "peakFrame": 38405,
+          "power": 7.06063971778389e-8,
+          "brightness": 0.03055599109388634
+        }
+      ]
+    },
+    {
+      "rate": 48000,
+      "feedback": 0.7,
+      "delay": 9600,
+      "repeats": [
+        {
+          "peak": 0.05000000074505806,
+          "peakFrame": 9600,
+          "power": 0.0025000000745058065,
+          "brightness": 2
+        },
+        {
+          "peak": 0.008061710745096207,
+          "peakFrame": 19200,
+          "power": 0.00015274028642055473,
+          "brightness": 0.4882498480097147
+        },
+        {
+          "peak": 0.0022080508060753345,
+          "peakFrame": 28802,
+          "power": 0.00003448683092187057,
+          "brightness": 0.0786976183714307
+        },
+        {
+          "peak": 0.001031958730891347,
+          "peakFrame": 38405,
+          "power": 0.000011394748710959418,
+          "brightness": 0.03055599088074268
+        }
+      ]
+    },
+    {
+      "rate": 96000,
+      "feedback": 0.3,
+      "delay": 19200,
+      "repeats": [
+        {
+          "peak": 0.05000000074505806,
+          "peakFrame": 19200,
+          "power": 0.0025000000745058065,
+          "brightness": 2
+        },
+        {
+          "peak": 0.001840413548052311,
+          "peakFrame": 38400,
+          "power": 0.00001398089854205529,
+          "brightness": 0.2600750478470319
+        },
+        {
+          "peak": 0.00020186594338156283,
+          "peakFrame": 57606,
+          "power": 5.67101521886191e-7,
+          "brightness": 0.020125666390061726
+        },
+        {
+          "peak": 0.0000399299715354573,
+          "peakFrame": 76812,
+          "power": 3.428599936966964e-8,
+          "brightness": 0.00749622839091662
+        }
+      ]
+    },
+    {
+      "rate": 96000,
+      "feedback": 0.7,
+      "delay": 19200,
+      "repeats": [
+        {
+          "peak": 0.05000000074505806,
+          "peakFrame": 19200,
+          "power": 0.0025000000745058065,
+          "brightness": 2
+        },
+        {
+          "peak": 0.004294298123568296,
+          "peakFrame": 38400,
+          "power": 0.00007611822260640232,
+          "brightness": 0.26007503792999986
+        },
+        {
+          "peak": 0.0010990479495376348,
+          "peakFrame": 57606,
+          "power": 0.000016810009191963613,
+          "brightness": 0.020125666503887127
+        },
+        {
+          "peak": 0.000507258519064635,
+          "peakFrame": 76812,
+          "power": 0.000005533214491925958,
+          "brightness": 0.007496228325858525
+        }
+      ]
+    }
+  ],
+  "crowd": [
+    {
+      "age01": 0,
+      "peak": 0.37569528818130493,
+      "wetEnergy": 14456.259400153729,
+      "throws": 85,
+      "sweeps": 169,
+      "tailPeak": 0.03104258142411709,
+      "panicSilentFrames": 4096
+    },
+    {
+      "age01": 1,
+      "peak": 0.39484667778015137,
+      "wetEnergy": 14778.776562461899,
+      "throws": 85,
+      "sweeps": 169,
+      "tailPeak": 0.06084589287638664,
+      "panicSilentFrames": 4096
+    }
+  ],
+  "freezes": [
+    {
+      "fftSize": 512,
+      "blur01": 0,
+      "anchor": 477748,
+      "first": 477492,
+      "last": 478004,
+      "peak": 0.36357270508174594,
+      "maxError": 0,
+      "holdFrames": 1440000,
+      "latePeak": 0,
+      "captures": 33,
+      "panicSilentFrames": 4096
+    },
+    {
+      "fftSize": 512,
+      "blur01": 1,
+      "anchor": 477748,
+      "first": 477492,
+      "last": 478004,
+      "peak": 0.3617697208409687,
+      "maxError": 0,
+      "holdFrames": 1440000,
+      "latePeak": 0,
+      "captures": 33,
+      "panicSilentFrames": 4096
+    },
+    {
+      "fftSize": 1024,
+      "blur01": 0,
+      "anchor": 477748,
+      "first": 477236,
+      "last": 478260,
+      "peak": 0.3585796818005308,
+      "maxError": 0,
+      "holdFrames": 1440000,
+      "latePeak": 0,
+      "captures": 33,
+      "panicSilentFrames": 4096
+    },
+    {
+      "fftSize": 1024,
+      "blur01": 1,
+      "anchor": 477748,
+      "first": 477236,
+      "last": 478260,
+      "peak": 0.35509083250987145,
+      "maxError": 0,
+      "holdFrames": 1440000,
+      "latePeak": 0,
+      "captures": 33,
+      "panicSilentFrames": 4096
+    },
+    {
+      "fftSize": 2048,
+      "blur01": 0,
+      "anchor": 477748,
+      "first": 476724,
+      "last": 478772,
+      "peak": 0.34869028763827087,
+      "maxError": 0,
+      "holdFrames": 1440000,
+      "latePeak": 0,
+      "captures": 33,
+      "panicSilentFrames": 4096
+    },
+    {
+      "fftSize": 2048,
+      "blur01": 1,
+      "anchor": 477748,
+      "first": 476724,
+      "last": 478772,
+      "peak": 0.3425188414062607,
+      "maxError": 0,
+      "holdFrames": 1440000,
+      "latePeak": 0,
+      "captures": 33,
+      "panicSilentFrames": 4096
+    }
+  ]
+}

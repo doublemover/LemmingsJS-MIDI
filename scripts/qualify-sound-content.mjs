@@ -11,7 +11,8 @@ import { computeInstrumentArtifacts } from '../js/runtime/InstrumentArtifactMani
 import { canonicalDataText } from '../js/core/CanonicalData.js';
 import { launchAudioEvidenceBrowser } from './audio-evidence-browser.js';
 const root = fileURLToPath(new URL('../', import.meta.url)), args = process.argv.slice(2), options = {};
-for (const arg of args) { const match = /^--(input|patch|traces|out-dir|sample-rates|case-ids|engine-stack-only|browser-build|include-macro-grid|include-engine-stack|maximum-cases|maximum-render-seconds|maximum-output-bytes|browser|channel|executable)=(.+)$/.exec(arg); if (!match || options[match[1]]) throw new Error('Unknown or repeated sound qualification option.'); options[match[1]] = match[2]; }
+for (const arg of args) { const match = /^--(input|patch|traces|out-dir|sample-rates|control-profile|case-ids|engine-stack-only|browser-build|include-macro-grid|include-engine-stack|maximum-cases|maximum-render-seconds|maximum-output-bytes|browser|channel|executable)=(.+)$/.exec(arg); if (!match || options[match[1]]) throw new Error('Unknown or repeated sound qualification option.'); options[match[1]] = match[2]; }
+if (options['control-profile'] && (options['control-profile'] !== 'endpoints' || options['case-ids'] || options['include-engine-stack'] || options['include-macro-grid'] !== 'false' || !options.traces)) throw new Error('Control endpoints require physical traces and the paired grid disabled.');
 if (options['engine-stack-only'] && (options['engine-stack-only']!=='true' || options['case-ids'] || options['include-engine-stack']!=='true'))
   throw new Error('Select engine stack cases explicitly and independently of case IDs.');
 if (options['case-ids'] && (!/^\d{1,4}(?:,\d{1,4}){0,127}$/.test(options['case-ids']) ||
@@ -120,9 +121,12 @@ try {
       ...(options['sample-rates'] ? { sampleRates: options['sample-rates'].split(',').map(Number) } : {}), source: { packId: compiled.prepared.pack.id, packVersion: compiled.prepared.pack.version,
         contentHash: compiled.prepared.contentHash, patchIdentity: patch.definition.id + '@' + patch.definition.revision, definitionHash: patch.definitionHash, attribution: compiled.prepared.pack.attribution } });
     let plan = fullPlan;
-    if (options['case-ids'] || options['engine-stack-only']) {
+    if (options['case-ids'] || options['engine-stack-only'] || options['control-profile']) {
       const { planHash: parentPlanHash, ...data } = fullPlan;
-      const ids = new Set(options['engine-stack-only'] ? fullPlan.cases.flatMap((row,index)=>row.fixtureId.startsWith('engine-stack-')?[index]:[]) :
+      if (options['control-profile'] && !fullPlan.fixtures.some(f => f.physicalTakeEvidence && f.density === 'medium')) throw new Error('Missing medium physical fixture.');
+      const ids = new Set(options['control-profile'] ? fullPlan.cases.flatMap((row, index) =>
+        ['macro-endpoint', 'repeat', 'panic'].includes(row.role) || row.role === 'baseline' && fullPlan.fixtures.some(f => f.id === row.fixtureId && (f.note != null || f.density === 'medium')) ? [index] : []) :
+        options['engine-stack-only'] ? fullPlan.cases.flatMap((row,index)=>row.fixtureId.startsWith('engine-stack-')?[index]:[]) :
         options['case-ids'].split(',').map(Number));
       const cases = fullPlan.cases.filter((row, index) => ids.has(index));
       if (!cases.length || cases.length !== ids.size || cases.some(row => row.role === 'repeat' &&
@@ -149,7 +153,7 @@ try {
   }, { source, traces, artifacts, applicationBuildId, options });
   await fs.writeFile(path.join(output, 'report.json'), JSON.stringify({ report, environment, browserErrors: errors }, null, 2), { flag: 'wx' });
   console.log(JSON.stringify({ reportHash: report.reportHash, state: report.state, coverage: report.coverage, acceptance: report.acceptance, directory: path.relative(root, output) }, null, 2));
-  const incomplete = options['case-ids'] || options['engine-stack-only'] ? report.coverage.completedCases !== report.coverage.expectedCases : !report.coverage.complete;
+  const incomplete = options['case-ids'] || options['engine-stack-only'] || options['control-profile'] ? report.coverage.completedCases !== report.coverage.expectedCases : !report.coverage.complete;
   if (errors.length || incomplete || report.acceptance.technicalFailures) process.exitCode = 1;
 } finally {
   try { await context?.close(); await browser.close(); }
