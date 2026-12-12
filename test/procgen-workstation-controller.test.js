@@ -118,6 +118,20 @@ describe('ProcGen workstation orchestration', () => {
     await f.studio.dispose().completion; const count = f.statuses.length; midi.enabled = true; finish();
     expect(await pending).to.equal(false); expect(f.statuses).to.have.length(count);
   });
+  it('preserves a nonzero paused beat across audio suspension, freeze and history restoration', async () => {
+    let stop;
+    const audio = { ...createSilentPreparationAudio(), registerPerformanceStop(callback) { stop = callback; return () => {}; } };
+    const f = setup({ audio });
+    try {
+      f.studio.bindRuntime(); f.studio.transport.pause(); f.studio.transport.seek(3.75);
+      for (const reason of ['page-suspended','page-frozen','bfcache-revalidation']) {
+        await stop(reason);
+        expect(f.studio.transport.getState()).to.include({ playing:false, beat:3.75 });
+      }
+      f.studio.handlers.stopOutput();
+      expect(f.studio.transport.getState().beat).to.equal(0);
+    } finally { await f.studio.dispose().completion; }
+  });
   it('stops transport, controller recording and thru for cooperative browser performance retirement', async () => {
     let stop, removed = false; const audio = { ...createSilentPreparationAudio(), registerPerformanceStop(callback) { stop = callback; return () => { removed = true; }; } };
     const f = setup({ audio }); f.studio.bindRuntime(); f.studio.play(); f.studio.state.recording = true; f.studio.state.thru = true;
@@ -1776,6 +1790,33 @@ describe('ProcGen workstation orchestration', () => {
     expect(f.studio.getProject().procgen.lanes).to.have.length(1);
     expect(f.studio.getProject().procgen.lanes[0].patterns[0].steps[0].note).to.equal(84);
     await f.studio.handlers.undo(); expect(f.studio.getProject().procgen.lanes[0].patterns[0].steps[0].note).to.equal(60); f.studio.dispose();
+  });
+
+  it('keeps a pending durable save across suspension and captures later edits without an intervening Play', async () => {
+    let finish;
+    const gate = new Promise(resolve=>{finish=resolve;}), requests=[];
+    const storage={ close() {}, async saveRecovery(source,options) {
+      requests.push({source,options});
+      if (requests.length===1) await gate;
+      options.signal.throwIfAborted();
+      return { durable:true,generation:requests.length };
+    } };
+    const f=await setupRecovery({storageOverride:storage});
+    try {
+      f.studio.bindRuntime(); f.studio.transport.pause(); f.runtime.pause?.();
+      const save=f.studio.recover();
+      await waitForController(()=>requests.length===1);
+      f.window.emit('pagehide',{persisted:true});
+      expect(requests[0].options.signal.aborted).to.equal(false);
+      finish(); expect(await save).to.equal(true); await new Promise(resolve=>setImmediate(resolve));
+      expect(requests).to.have.length(1);
+      f.window.emit('pageshow',{persisted:true});
+      f.studio.dispatch({type:'procgen/lane',laneId:'lane-1',patch:{name:'Second suspension'}});
+      f.window.emit('pagehide',{persisted:true});
+      await waitForController(()=>requests.length===2);
+      expect(requests[1].source.project.procgen.lanes[0].name).to.equal('Second suspension');
+      expect(f.studio.transport.getState().playing).to.equal(false);
+    } finally { finish(); await f.studio.dispose().completion; }
   });
 
   it('completes source-bound recovery after suspension and leaves BFCache restoration paused and leaves BFCache restoration paused', async () => {

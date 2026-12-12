@@ -855,7 +855,9 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     nativeGestures?.disarm('World or transport retired.');
     macroGestures.cancelAll(); soundTransactions.cancel('The world or transport is being replaced.');
     physicalFeedback?.disarm();
-    recoveryAbort?.abort();
+    // Page suspension stops transport without replacing the source. Let a
+    // pending recovery finish before deciding if another boundary is needed.
+    if (!suspendOwned) recoveryAbort?.abort();
     if (causalTake) {
       const world = runtime()?.world, tick = Number.isSafeInteger(world?.tickIndex) && world.tickIndex >= 0 ? world.tickIndex : 0;
       const generation = Number.isSafeInteger(world?.generation) && world.generation >= 0 ? world.generation : 0;
@@ -1834,6 +1836,18 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
       if (physicalAuthoringAbort === controller) physicalAuthoringAbort = null; worldBusy = false; if (!disposed) { persist(); view?.render(); }
     }
   };
+  // Only reuse a durable paused capture on the very same world boundary.
+  // An editor or camera move can occur without advancing the document or tick.
+  let durablePausedBoundary = null;
+  const pausedBoundary = world => {
+    if (!world || transport.getState().playing) return null;
+    const { beat, bpm, baseBpm, gameSpeed, speedMode, linked, clockSource, nextPulse } = transport.snapshot();
+    const position = { beat, bpm, baseBpm, gameSpeed, speedMode, linked, clockSource, nextPulse };
+    return [documentId, documentRevision, world.worldId, world.generation,
+      world.tickIndex, world.terrainRevision, world.interventionState?.sequence, world.physicalJunctions?.revision,
+      JSON.stringify(renderer()?.camera?.getState?.()), JSON.stringify(position),
+      JSON.stringify({ ...state, hazardSpacing: acceptedWorldSettings.hazardSpacing, recording: false, thru: false, lastMidi: '', inputId: null, clockOutputId: null })];
+  };
   const recover = async () => {
     if (disposed || worldBusy || recoveryPending || recoveryOwnershipFailure || persistenceReadHolds.size || !runtime()?.world) return false;
     if (recoveryTimer != null) { window.clearTimeout?.(recoveryTimer); recoveryTimer = null; }
@@ -1844,6 +1858,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     let recoveryCleanupFailure = recoveryOwnershipFailure; recoveryCompletion = new Promise(resolve => { settleRecovery = resolve; });
     const sourceDocumentGeneration = documentGeneration;
     const pausedPreferences = preferenceWriter?.suspend();
+    let capturedPausedBoundary = null;
     let capturedRevision = editRevision, capturedTick = runtime().world.tickIndex ?? null, capturedDocumentId = documentId, capturedStoredRevision = documentRevision;
     try {
       if (pausedPreferences) await pausedPreferences.completion;
@@ -1881,6 +1896,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
           if (!journal && transport.getState().playing) throw continuationCaptureStale();
           const checkpoint = journal ? journal.checkpoint() : await captureProcgenCheckpointCooperative(sourceWorld, options);
           controller.signal.throwIfAborted(); if (!current()) throw continuationCaptureStale();
+          capturedPausedBoundary = pausedBoundary(sourceWorld);
           session = createProcgenSession({ name: savedName + ' (recovery)', project: sourceProject, settings: clone(settingsFor(sourceProject)),
             executionIdentity: continuationExecutionIdentity(),
             world: checkpoint, recoveryJournal: journal ? journal.snapshot() : null, transport: transport.snapshot(), patterns, physicalState,
@@ -1918,6 +1934,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
       if (recoveryRetirement?.status === 'unknown') {
         status('Recovery is durably saved; resource cleanup is unresolved. New large operations may remain blocked.');
       }
+      durablePausedBoundary = capturedPausedBoundary;
       durableRecoveryRevision = capturedRevision; durableRecoveryTick = capturedTick;
       durableRecoveryGeneration = receipt?.generation ?? durableRecoveryGeneration;
       recoveryState = editRevision === capturedRevision ? 'saved' : 'pending'; storageStatus();
@@ -3209,11 +3226,12 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     historyBusy: () => pendingHistory !== null,
     historyState: () => Object.freeze({ undo: undo.length, redo: redo.length,
       retainedBytes: retainedHistoryBytes(), physical: physicalHistory.diagnostics(), byteLimit: historyBytesLimit, dropped: historyDropped }),
-    stopOutput() {
+    stopOutput({ preservePosition = false } = {}) {
       nativeGestures?.disarm('Output stopped.');
       soundSeedLab?.suspend(); shapeFoundry?.suspend(); physicalFeedback?.disarm();
-      transport.stop(); pendingResume = false;
-      status('Transport stopped and output flushed.');
+      if (preservePosition) transport.pause(); else transport.stop();
+      pendingResume = false;
+      status(preservePosition ? 'Transport paused and output flushed.' : 'Transport stopped and output flushed.');
       return transport.getState();
     },
     stage: safe(async () => {
@@ -3632,7 +3650,8 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
   });
   if (typeof unsubscribeOutputState === 'function') listeners.push(unsubscribeOutputState);
   const unregisterPerformanceStop = legacy.local.audio?.registerPerformanceStop?.(async reason => {
-    handlers.stopOutput(); state.recording = false; state.thru = false; ports.configure({ recording: false, thru: false });
+    const suspended = ['page-suspended', 'page-frozen', 'bfcache-revalidation'].includes(reason);
+    handlers.stopOutput({ preservePosition: suspended }); state.recording = false; state.thru = false; ports.configure({ recording: false, thru: false });
     view?.recording?.(false, recordingViewState(ports.getState()));
     await stopCausalTake({ reason: reason === 'audio-runtime-change' ? 'audio-runtime-change' : 'cross-tab-performance-stop' });
     if (ports.getState().lastCleanup?.uncertain) throw new Error('Owned MIDI release is unconfirmed; performance takeover remains blocked.');
@@ -3673,7 +3692,21 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     if (workbench) void workbench.dispose().then(() => { if (causalWorkbench === workbench) causalWorkbench = null; }, error => status('Branch recovery: ' + error.message));
     state.thru = false; ports.configure({ recording: false, thru: false });
     beforeRestart({ suspendOwned: true }); ports.stopPerformance?.(reason); legacy.local.stop?.();
-    persist({ immediate: true }); recover();
+    const preferences = preferenceWriter?.state();
+    if (persistTimer != null || !preferences || preferences.durableRevision !== editRevision &&
+        preferences.pendingRevision !== editRevision) persist({ immediate: true });
+    const suspendedWorld = runtime()?.world, suspendedGeneration = documentGeneration;
+    const ensureRecovery = () => {
+      if (disposed || worldBusy || recoveryOwnershipFailure || suspendedGeneration !== documentGeneration ||
+          runtime()?.world !== suspendedWorld || transport.getState().playing) return;
+      const currentBoundary = pausedBoundary(suspendedWorld);
+      if (recoveryState === 'saved' && lastRecoveryCommit?.documentGeneration === suspendedGeneration &&
+          durableRecoveryRevision === editRevision && durableRecoveryTick === suspendedWorld?.tickIndex &&
+          durablePausedBoundary !== null && currentBoundary && durablePausedBoundary.every((v,i)=>v===currentBoundary[i])) return;
+      void recover();
+    };
+    if (recoveryPending) void recoveryCompletion.then(ensureRecovery);
+    else ensureRecovery();
     if (causalTake || causalTakeStart) void stopCausalTake({ reason }).catch(error => status('Causal take finalization: ' + error.message));
     status('Page suspended. Press Play after returning to resume.');
   }, restore: ({ paused }) => {
