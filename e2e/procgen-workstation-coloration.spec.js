@@ -70,3 +70,36 @@ test('Dust Echo keeps the held send owned across unrelated key releases and rest
   await expect(recipe).toHaveValue('dust');
   await expect(time).toHaveValue('220'); await expect(wet).toHaveValue('0.24');
 });
+
+for (const [mode, label, duration] of [['dust-loop', 'Dust Loop', '320'], ['breath-imprint', 'Breath Imprint', '160']])
+  test(label + ' captures only the selected digital source and saves transient-free defaults @boundary', async ({ page }) => {
+    test.setTimeout(90000);
+    await page.goto('/procgen.html?e2e=1&recipe=1&seed=42&lanes=1');
+    await pauseWorkstationWhenReady(page);
+    await page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.configureAudioRuntime({ preferredSampleRate: 48000 }));
+    await page.locator('#procgenListen').click();
+    await expect(page.locator('#procgenListen')).toHaveAttribute('aria-pressed','true');
+    await page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.openSpectralFreeze());
+    const dialog = page.getByRole('dialog', { name: 'Glass Hold' });
+    const button = name => dialog.getByRole('button', { name, exact: true });
+    await dialog.getByLabel('Freeze recipe').selectOption(mode);
+    await expect(dialog.getByLabel('Window · milliseconds')).toHaveValue(duration);
+    await dialog.getByRole('slider', { name: /SCAN/ }).press('Home');
+    await button('Prepare ' + label).click();
+    await expect(dialog).toContainText('Warming the real source window', { timeout: 15000 });
+    const latch = button('Latch current window');
+    await latch.press('Enter');
+    await expect(latch).toHaveAttribute('aria-pressed','true');
+    await expect.poll(async () => {
+      await button('Inspect capture').click();
+      return dialog.innerText();
+    }, { timeout: 8000 }).toContain('captured silence');
+    await button('Thaw').press('Enter');
+    await expect(latch).toHaveAttribute('aria-pressed','false');
+    await button('Save static defaults').click();
+    const saved = await page.evaluate(() => window.__PROCGEN_STUDIO__.getProject().procgen.effectRack);
+    expect(saved.graph.nodes.find(node => node.id === 'freeze').parameters).toMatchObject({ mode, windowMs: Number(duration), scan01: 0 });
+    expect(JSON.stringify(saved)).not.toMatch(/contentChecksum|capturedSilence|captureSerial/);
+    await button('Panic and neutral dry').press('Enter');
+    await expect(dialog).toContainText('Owned freeze history cleared');
+  });

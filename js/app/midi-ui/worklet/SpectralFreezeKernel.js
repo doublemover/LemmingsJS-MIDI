@@ -1,12 +1,17 @@
 import { prepareSpectralFreezeProfile, spectralFreezeIdentity } from '../../../midi/content/SpectralFreezeProfile.js';
+import { RollingGrainHold } from './RollingGrainHold.js';
 import { OwnedRadix2FFT } from './OwnedRadix2FFT.js';
 import { createOwnedEffectState } from './OwnedEffectState.js';
 
 const TAU = 2 * Math.PI, wrap = value => value - TAU * Math.floor((value + Math.PI) / TAU);
+export function createFreezeKernel(options) {
+  return options.parameters?.mode ? new RollingGrainHold(options) : new SpectralFreezeKernel(options);
+}
 export class SpectralFreezeKernel {
   constructor({ sampleRate = 48000, parameters = {}, startFrame = 0, sourceAvailable = true } = {}) {
     if (!Number.isSafeInteger(startFrame) || startFrame < 0 || typeof sourceAvailable !== 'boolean') throw new TypeError('Spectral state requires an exact frame and source presence.');
     this.profile = prepareSpectralFreezeProfile(parameters, sampleRate); this.parameters = this.profile.parameters; this.identity = spectralFreezeIdentity(this.profile);
+    if (this.profile.windowFrames) throw new TypeError('A rolling window requires the grain renderer.');
     const n = this.parameters.fftSize, b = this.profile.bins; this.fft = new OwnedRadix2FFT(n);
     this.input = new Float64Array(2 * n); this.overlap = new Float64Array(2 * n); this.real = new Float64Array(n); this.imaginary = new Float64Array(n); this.window = new Float64Array(n);
     this.previousPhase = new Float64Array(2 * b); this.magnitude = new Float64Array(2 * b); this.phase = new Float64Array(2 * b); this.advance = new Float64Array(2 * b); this.analysis = new Float64Array(2 * b); this.capturePeaks = new Float64Array(2); this.captureScales = new Float64Array(2); this.captureScales.fill(1);

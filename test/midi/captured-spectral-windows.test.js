@@ -2,8 +2,8 @@ import { createOwnerEffectGraphHost } from '../../js/app/midi-ui/OwnerEffectGrap
 import { createAudioResourceLeases } from '../../js/app/midi-ui/AudioResourceLeases.js';
 import { createProcgenRetirementScope } from '../../js/app/procgen/ProcgenRetirement.js';
 import { expect } from 'chai';
-import { SpectralFreezeKernel } from '../../js/app/midi-ui/worklet/SpectralFreezeKernel.js';
-import { createGlassHoldRecipe } from '../../js/midi/content/SpectralFreezeRecipes.js';
+import { createFreezeKernel, SpectralFreezeKernel } from '../../js/app/midi-ui/worklet/SpectralFreezeKernel.js';
+import { createFreezeRecipe, createGlassHoldRecipe } from '../../js/midi/content/SpectralFreezeRecipes.js';
 import { SPECTRAL_CAPTURE_POLICY, validateSpectralCaptureReceipt } from '../../js/midi/content/SpectralCaptureReceipt.js';
 import { validateEffectPerformance } from '../../js/midi/content/EffectPerformance.js';
 import { prepareEffectGraphRevision, effectGraphHash } from '../../js/midi/content/EffectGraphRevision.js';
@@ -13,10 +13,11 @@ import { createEffectPerformanceCapture } from '../../js/app/procgen/workstation
 
 const signal = frame => Math.fround(Math.sin(frame * 0.071) * 0.1 + Math.sin(frame * 0.017) * 0.04);
 const rejected = async work => { try { await work(); } catch (error) { return error; } throw new Error('Expected a covered-window rejection.'); };
-const fixture = async (sampleRate = 48000, fftSize = 512) => {
-  const definition = createGlassHoldRecipe({ fftSize, wetOnly: true }).graph, plan = prepareEffectGraphRevision(definition, { sampleRate }), hash = await effectGraphHash(plan), parameters = plan.nodes.find(node => node.id === 'freeze').parameters;
-  const requestFrame = fftSize + 88, captureEnd = (Math.floor(requestFrame / (fftSize / 4)) + 1) * (fftSize / 4), thaw = captureEnd + 512;
-  const kernel = new SpectralFreezeKernel({ sampleRate, parameters }); for (let frame = 0; frame < captureEnd + 32; frame++) kernel.sample(signal(frame), -signal(frame), frame >= requestFrame ? 1 : 0);
+const fixture = async (sampleRate = 48000, fftSize = 512, mode = null) => {
+  const definition = mode ? createFreezeRecipe({ mode, wetOnly: true, windowMs: 120 }).graph : createGlassHoldRecipe({ fftSize, wetOnly: true }).graph, plan = prepareEffectGraphRevision(definition, { sampleRate }), hash = await effectGraphHash(plan), parameters = plan.nodes.find(node => node.id === 'freeze').parameters;
+  const hop = mode ? 128 : fftSize / 4;
+  const requestFrame = (mode ? 5760 + 2048 : fftSize) + 88, captureEnd = (Math.floor(requestFrame / hop) + 1) * hop, thaw = captureEnd + 512;
+  const kernel = createFreezeKernel({ sampleRate, parameters }); for (let frame = 0; frame < captureEnd + 32; frame++) kernel.sample(signal(frame), -signal(frame), frame >= requestFrame ? 1 : 0);
   const capture = kernel.captureReceipt(), anchor = { intentId: 'first', sourceTargetFrame: 0, executionEpoch: 'epoch-one' }, base = { schema: 'lemmings-effect-performance/v1', status: 'accepted', stage: 'effect-performance-captured', streamId: 'spectral-one', ownerRouteRevision: 1, graphDefinitionHash: hash, sampleRate, executionEpoch: 'epoch-one', clockAnchor: anchor, sourceEventIds: [], acousticReceipt: false };
   const source = { version: 1, operation: 'sound-only-revoice', sourceCanonicalHash: 'a'.repeat(64), nextSequence: null, effectCoverage: { captured: true, gaps: [] }, boundary: { state: { sourceTimeMs: 0 } }, finalBoundaryState: { sourceTimeMs: 2000 }, intents: [{ version: 1, intentId: 'first', scoreTime: { sourceTimeMs: 0, subTick: 0 } }], effectEvents: [
     { ...base, operation: 'graph', sequence: 1, targetFrame: 0, definition, spectralCapturePolicy: SPECTRAL_CAPTURE_POLICY },
@@ -29,6 +30,25 @@ const fixture = async (sampleRate = 48000, fftSize = 512) => {
 
 describe('acknowledged spectral windows in owned captured revoice (PCM/browser qualification deferred)', function() {
   this.timeout(30000);
+  for (const mode of ['dust-loop','breath-imprint']) it('rejects changed stereo material in the same acknowledged ' + mode + ' interval', async () => {
+    const f = await fixture(48000, 512, mode);
+    const replay = await prepareCapturedEffectReplay(f.source, f.sampleRate, f.captureEnd + 1200);
+    for (const changed of [false, true]) {
+      const graph = await createOwnedEffectGraphKernel({ definition: f.definition, sampleRate: f.sampleRate, frameOrigin: replay.frameOrigin });
+      const driver = createCapturedEffectReplayDriver(replay, graph), input = new Float32Array(2), presence = new Uint8Array([1]);
+      const run = () => {
+        for (let frame = 0; frame < f.captureEnd + 256; frame++) {
+          input[0] = signal(frame); input[1] = changed && frame === f.captureEnd - 3 ? 0 : -signal(frame);
+          driver.sample(0, 0, frame, input, presence);
+        }
+      };
+      if (changed) expect(run).to.throw('complete original window');
+      else {
+        run();
+        expect(graph.diagnostics().spectralStates[0]).to.include({ captureSerial: 1, contentChecksum: f.capture.contentChecksum });
+      }
+    }
+  });
   for (const sampleRate of [44100, 48000, 96000]) for (const fftSize of [512, 1024, 2048]) it('retains the original window and matches a complete uninterrupted graph at ' + sampleRate + '/' + fftSize, async () => {
     const f = await fixture(sampleRate, fftSize), endFrame = f.captureEnd + 1200, strict = await prepareCapturedEffectReplay(f.source, sampleRate, endFrame), original = structuredClone(f.source);
     delete original.effectEvents[0].spectralCapturePolicy; original.effectEvents = original.effectEvents.filter(packet => packet.operation !== 'spectral-capture');

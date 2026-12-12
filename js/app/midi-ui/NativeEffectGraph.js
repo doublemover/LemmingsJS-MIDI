@@ -4,7 +4,7 @@ import { validateSpectralCaptureReceipt } from '../../midi/content/SpectralCaptu
 import { RECTANGULAR_MEMBRANE_REVISION, rectangularMembraneIdentity, MEMBRANE_LIVE_CONTROLS, membraneControlValid, membraneInitialControl, membraneTouchSupported, membraneControlTarget } from '../../midi/content/RectangularMembraneProfile.js';
 import { canonicalDataText, cloneData } from '../../core/CanonicalData.js';
 import { SYMPATHETIC_NETWORK_REVISION, sympatheticNetworkIdentity, NETWORK_LOSS_CONTROLS, NETWORK_PICKUP_CONTROLS } from '../../midi/content/SympatheticNetworkProfile.js';
-import { SPECTRAL_FREEZE_REVISION, spectralFreezeIdentity } from '../../midi/content/SpectralFreezeProfile.js';
+import { spectralFreezeIdentity } from '../../midi/content/SpectralFreezeProfile.js';
 import { ALLPASS_NOTCH_REVISION, allpassNotchIdentity } from '../../midi/content/AllpassNotchProfile.js';
 import { RING_MODULATOR_REVISION, ringModulatorIdentity } from '../../midi/content/RingModulatorProfile.js';
 import { validateEffectSourceBindings } from './EffectSourceBindings.js';
@@ -217,7 +217,7 @@ export async function prepareNativeEffectGraph(definition, { context, resources,
           parameterData: { couple: entry.parameters.couple01, damp: entry.parameters.damp01, ...Object.fromEntries(NETWORK_LOSS_CONTROLS.map(name => [name, 0])),
             ...Object.fromEntries(NETWORK_PICKUP_CONTROLS.map((name, index) => [name, entry.network.pickupGrid ? (index < 2 ? entry.network.pickupGrid.leftPosition : entry.network.pickupGrid.rightPosition)[index % 2 ? 'y01' : 'x01'] : 0.5])) }, processorOptions: { parameters: entry.parameters } });
       } else if (entry.kind === 'spectral-freeze') {
-        value = await prepareProcessor(entry, { processorName: 'lemmings-spectral-freeze-v1', revision: SPECTRAL_FREEZE_REVISION, configurationKey: spectralFreezeIdentity(entry.spectral),
+        value = await prepareProcessor(entry, { processorName: 'lemmings-spectral-freeze-v1', revision: entry.spectral.revision, configurationKey: spectralFreezeIdentity(entry.spectral),
           parameterData: { hold: 0 }, processorOptions: { parameters: entry.parameters, sourceEpoch: generation } });
       } else if (entry.kind === 'allpass-notch') {
         value = await prepareProcessor(entry, { processorName: 'lemmings-allpass-notch-v1', revision: ALLPASS_NOTCH_REVISION, configurationKey: allpassNotchIdentity(entry.allpass),

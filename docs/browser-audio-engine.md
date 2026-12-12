@@ -2156,3 +2156,25 @@ the isolated return on 3–4. It subtracts the return to check dry timing.
 Four irregular impulses share one spring. The same check runs with the
 tape preamp, 200 ms delay and maximum feedback. This comparison covers
 digital samples and resource release. It cannot establish perceived loudness.
+
+### Rolling capture in the freeze panel
+
+Select **Dust Loop** or **Breath Imprint**, choose the digital owner or lane,
+set the window, then Prepare. A held key or pointer requests one capture.
+Latch keeps that capture until thaw or its lifetime limit. If the source
+disappears during warming, request a new capture once the source is back.
+Inspect capture distinguishes a missing source from captured silence.
+
+Dust Loop uses 120–600 ms of stereo history and 48 ms grains. Breath Imprint
+uses 80–240 ms and 24 ms grains with a gradually darkening filter. SCAN
+selects the starting fraction and BLUR sets deterministic position jitter.
+Two linked readers use complementary Hann weights. At most 57,600 frames
+per channel are retained in each of the live and frozen windows. As the live
+ring wraps, the renderer saves each displaced frame into the frozen ring.
+Capture itself requires no full-window allocation or copy.
+
+The worklet and offline renderer use the same window interval, hop, recipe
+and snapshot layout. A 32-bit rolling checksum detects changed rendered
+samples on strict replay. It serves as a diagnostic and cannot establish unique content identity.
+Save defaults stores the recipe only. A digital capture cannot establish
+what reached the speakers.

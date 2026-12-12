@@ -275,6 +275,7 @@
         "js/app/midi-ui/worklet/ResonatorControlStrategy.js",
         "js/app/midi-ui/worklet/ResonatorMorphKernel.js",
         "js/app/midi-ui/worklet/RingModulatorKernel.js",
+        "js/app/midi-ui/worklet/RollingGrainHold.js",
         "js/app/midi-ui/worklet/SidechainProcessors.js",
         "js/app/midi-ui/worklet/SpatialTextureKernel.js",
         "js/app/midi-ui/worklet/SpectralFreezeKernel.js",
@@ -767,8 +768,8 @@
         "js/util/Range.js",
         "js/util/performanceInstrumentation.js"
       ],
-      "fileCount": 613,
-      "sha256": "e15ab723a69d84d11fe68d039d886e68f9c9fe3f4e9453c3ca5e06cf2b0cc050",
+      "fileCount": 614,
+      "sha256": "6ee03795fd6f6655bfbb8f1af23f5d1095a88b686f5b832df113b845781d150f",
       "inventoryScope": "first-party-artifact"
     },
     {
@@ -1036,6 +1037,7 @@
         "js/app/midi-ui/worklet/ResonatorControlStrategy.js",
         "js/app/midi-ui/worklet/ResonatorMorphKernel.js",
         "js/app/midi-ui/worklet/RingModulatorKernel.js",
+        "js/app/midi-ui/worklet/RollingGrainHold.js",
         "js/app/midi-ui/worklet/SidechainProcessors.js",
         "js/app/midi-ui/worklet/SpatialTextureKernel.js",
         "js/app/midi-ui/worklet/SpectralFreezeKernel.js",
@@ -1569,8 +1571,8 @@
         "js/util/Range.js",
         "js/util/performanceInstrumentation.js"
       ],
-      "fileCount": 649,
-      "sha256": "500123a7c426b0cd334a9c7a9fc9fcac9b269b074997a8b3236a6e2149e24b4a",
+      "fileCount": 650,
+      "sha256": "13f5c0b5997e467f3024eac5048dfb38c1221441ee67c24a85c7f241636eb280",
       "inventoryScope": "first-party-artifact"
     },
     {
@@ -1722,6 +1724,7 @@
         "js/app/midi-ui/worklet/ResonatorControlStrategy.js",
         "js/app/midi-ui/worklet/ResonatorMorphKernel.js",
         "js/app/midi-ui/worklet/RingModulatorKernel.js",
+        "js/app/midi-ui/worklet/RollingGrainHold.js",
         "js/app/midi-ui/worklet/SidechainProcessors.js",
         "js/app/midi-ui/worklet/SpatialTextureKernel.js",
         "js/app/midi-ui/worklet/SpectralFreezeKernel.js",
@@ -2212,8 +2215,8 @@
         "js/util/Range.js",
         "js/util/performanceInstrumentation.js"
       ],
-      "fileCount": 626,
-      "sha256": "54407507b6b249d3d9e89e106ef1b57f20be585735cf82ac89cf3ce25a056a94",
+      "fileCount": 627,
+      "sha256": "a9d4fb7c0b8fc1c7a5a6c08dd4d89a6e2ff36f7e43eb39dd42694a4808708ce9",
       "inventoryScope": "first-party-artifact"
     },
     {
@@ -2505,6 +2508,7 @@
         "js/app/midi-ui/worklet/ResonatorControlStrategy.js",
         "js/app/midi-ui/worklet/ResonatorMorphKernel.js",
         "js/app/midi-ui/worklet/RingModulatorKernel.js",
+        "js/app/midi-ui/worklet/RollingGrainHold.js",
         "js/app/midi-ui/worklet/SidechainProcessors.js",
         "js/app/midi-ui/worklet/SpatialTextureKernel.js",
         "js/app/midi-ui/worklet/SpectralFreezeKernel.js",
@@ -3017,8 +3021,8 @@
         "js/util/Range.js",
         "js/util/performanceInstrumentation.js"
       ],
-      "fileCount": 700,
-      "sha256": "d894f8c33a9672ab0ff891ffbaa423583d681ed85c035c7c48009852c60f31fd",
+      "fileCount": 701,
+      "sha256": "a2e945eb616dd5bc33e05f41ade2b5646e315c0332034a5dc4ce78dd304101bf",
       "inventoryScope": "first-party-artifact"
     }
   ]

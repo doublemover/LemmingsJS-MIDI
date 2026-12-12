@@ -1,6 +1,5 @@
 import { createOwnedEffectTransfer } from './OwnedEffectTransfer.js';
-import { SpectralFreezeKernel } from './SpectralFreezeKernel.js';
-import { SPECTRAL_FREEZE_REVISION } from '../../../midi/content/SpectralFreezeProfile.js';
+import { createFreezeKernel } from './SpectralFreezeKernel.js';
 import { OfflineEffectCompletion } from './OfflineEffectCompletion.js';
 
 const ProcessorBase = globalThis.AudioWorkletProcessor || class {};
@@ -8,10 +7,10 @@ export class SpectralFreezeProcessor extends ProcessorBase {
   static get parameterDescriptors() { return [{ name: 'hold', defaultValue: 0, minValue: 0, maxValue: 1, automationRate: 'a-rate' }]; }
   constructor(options) {
     super(); const p = options?.processorOptions || {};
-    this.kernel = new SpectralFreezeKernel({ sampleRate: globalThis.sampleRate, parameters: p.parameters, startFrame: globalThis.currentFrame || 0, sourceAvailable: p.sourceAvailable ?? true });
+    this.kernel = createFreezeKernel({ sampleRate: globalThis.sampleRate, parameters: p.parameters, startFrame: globalThis.currentFrame || 0, sourceAvailable: p.sourceAvailable ?? true });
     this.captureFlights = new Float64Array(4);
     this.started = false; this.disposed = false; this.sourceEpoch = p.sourceEpoch ?? 0; this.reportedFaults = this.reportedCapture = 0; this.inspectedAt = -Infinity;
-    this.faultMessage = { type: 'effect-fault', revision: SPECTRAL_FREEZE_REVISION, frame: 0, faults: 0 };
+    this.faultMessage = { type: 'effect-fault', revision: this.kernel.profile.revision, frame: 0, faults: 0 };
     this.port.onmessage = event => {
       if (this.effectTransfer?.consume(event.data)) return;
       if (this.effectTransfer?.fenced() && !['dispose', 'panic', 'spectral-capture-consumed'].includes(event.data?.type)) return;
@@ -23,9 +22,9 @@ export class SpectralFreezeProcessor extends ProcessorBase {
       else if (!this.disposed && message?.type === 'inspect' && this.kernel.frame - this.inspectedAt >= globalThis.sampleRate / 4) { this.inspectedAt = this.kernel.frame; this.port.postMessage({ type: 'effect-health', ...this.kernel.diagnostics() }); }
     };
     this.effectTransfer = createOwnedEffectTransfer(this, options, ['started', 'reportedCapture']);
-    this.offlineCompletion = new OfflineEffectCompletion({ endFrame: p.offlineEndFrame ?? null, sampleRate: globalThis.sampleRate, revision: SPECTRAL_FREEZE_REVISION,
+    this.offlineCompletion = new OfflineEffectCompletion({ endFrame: p.offlineEndFrame ?? null, sampleRate: globalThis.sampleRate, revision: this.kernel.profile.revision,
       stateBytes: this.kernel.profile.stateBytes, configurationKey: this.kernel.identity, port: this.port });
-    this.port.postMessage({ type: 'ready', ...this.effectTransfer.capabilities(), revision: SPECTRAL_FREEZE_REVISION, sampleRate: globalThis.sampleRate, stateBytes: this.kernel.profile.stateBytes, configurationKey: this.kernel.identity });
+    this.port.postMessage({ type: 'ready', ...this.effectTransfer.capabilities(), revision: this.kernel.profile.revision, sampleRate: globalThis.sampleRate, stateBytes: this.kernel.profile.stateBytes, configurationKey: this.kernel.identity });
   }
   process(inputs, outputs, parameters) {
     const left = outputs[0]?.[0], right = outputs[0]?.[1]; if (!left || !right) return true;

@@ -8,7 +8,7 @@ import { validateSpectralCaptureReceipt } from '../../midi/content/SpectralCaptu
 import { RectangularMembraneKernel } from './worklet/RectangularMembraneKernel.js';
 import { SympatheticNetworkKernel } from './worklet/SympatheticNetworkKernel.js';
 import { NETWORK_LOSS_CONTROLS, NETWORK_PICKUP_CONTROLS } from '../../midi/content/SympatheticNetworkProfile.js';
-import { SpectralFreezeKernel } from './worklet/SpectralFreezeKernel.js';
+import { createFreezeKernel } from './worklet/SpectralFreezeKernel.js';
 import { AllpassNotchKernel } from './worklet/AllpassNotchProcessor.js';
 import { RingModulatorKernel } from './worklet/RingModulatorKernel.js';
 import { VocoderBankKernel } from './worklet/VocoderBankKernel.js';
@@ -42,7 +42,7 @@ export async function createOwnedEffectGraphKernel({ definition, sampleRate = 48
     else if (entry.kind === 'rectangular-membrane') kernel = new RectangularMembraneKernel({ sampleRate, parameters: p });
     else if (['paired-modal-body', 'resonator-blend-body'].includes(entry.kind)) { controls[at] = p.morph01; kernel = new PairedModalBodyKernel({ sampleRate, parameters: p, strategy: entry.blendBody ? 'blend' : 'paired' }); }
     else if (entry.kind === 'sympathetic-network') { controls.set([p.couple01, p.damp01, 0, 0], at); kernel = new SympatheticNetworkKernel({ sampleRate, parameters: p }); }
-    else if (entry.kind === 'spectral-freeze') { controls[at] = 0; kernel = new SpectralFreezeKernel({ sampleRate, parameters: p, startFrame: frameOrigin }); }
+    else if (entry.kind === 'spectral-freeze') { controls[at] = 0; kernel = createFreezeKernel({ sampleRate, parameters: p, startFrame: frameOrigin }); }
     else if (entry.kind === 'allpass-notch') { controls.set([p.baseFrequencyHz, p.feedback, p.wet01, 0], at); kernel = new AllpassNotchKernel({ sampleRate, parameters: p }); }
     else if (entry.kind === 'ring-modulator') kernel = new RingModulatorKernel({ sampleRate, parameters: p });
     else if (entry.kind === 'multiband-vocoder') kernel = new VocoderBankKernel({ sampleRate, parameters: p });
@@ -248,7 +248,8 @@ export async function createOwnedEffectGraphKernel({ definition, sampleRate = 48
     validateSpectralCapture(nodeId, capture) { const record = records[indices.get(nodeId)]; if (!record?.entry.spectral) fail('effect-spectral-window-node', 'The captured window requires its exact spectral node.'); validateSpectralCaptureReceipt(capture, record.entry.spectral); return true; },
     assertSpectralCapture(nodeId, capture) {
       const record = records[indices.get(nodeId)], kernel = record?.entry.spectral && record.kernel;
-      if (!kernel || kernel.faults || kernel.captureSerial !== capture.serial || kernel.captureStartFrame !== capture.startFrame || kernel.captureEndFrame !== capture.endFrame) quarantine('effect-spectral-window-unavailable', 'The new realization could not analyze the complete original window at its exact acknowledged frontier.');
+      if (!kernel || kernel.faults || kernel.captureSerial !== capture.serial || kernel.captureStartFrame !== capture.startFrame || kernel.captureEndFrame !== capture.endFrame ||
+          capture.contentChecksum != null && kernel.captureHash !== capture.contentChecksum) quarantine('effect-spectral-window-unavailable', 'The new realization could not analyze the complete original window at its exact acknowledged frontier.');
       return true;
     },
     assertHealthy() {
