@@ -198,6 +198,34 @@ describe('simulation boundary intervention commands', () => {
     restored.dispose(); world.dispose();
   });
 
+  it('applies the release policy to actual next-cohort births, leaving existing slots unchanged', () => {
+    const run = cadence => {
+      const world = new ProcgenLaneWorld({ masks, cohorts: true, laneCount: 4, assists: false, maxActors: 16,
+        populationPolicy: { spawnSpreadTicks: 0 }, stallPolicy: { releaseIntervalTicks: 16 } });
+      const births = [], applied = [];
+      try {
+        world.soundEvents.onBatch.on(batch => {
+          for (const fact of batch.facts) {
+            if (fact.kind === 'ActorBorn') births.push([batch.tick, fact.laneId, fact.actorId, fact.birthCohortId]);
+            if (fact.kind === 'CommandApplied') applied.push([batch.tick, fact.commandId]);
+          }
+        });
+        world.step(0);
+        world.enqueueIntervention({ id: 'release', kind: 'set-release-policy', origin: 'manual',
+          target: { generation: world.generation }, parameters: { spawnSpreadTicks: 12, spawnBeatTicks: 16 } });
+        world.step(cadence);
+        expect(applied).to.deep.equal([[2,'release']]); expect(world.population.cohortSpreadTicks).to.equal(0);
+        const next = world.population.nextCohortTick;
+        while (world.tickIndex < next + 12) world.step(world.tickIndex * cadence);
+        expect(world.population.cohortSpreadTicks).to.equal(12);
+        expect(births.slice(0, 4).map(row => row[0])).to.deep.equal([1,1,1,1]);
+        expect(births.slice(4).map(row => row[0])).to.deep.equal([next,next + 4,next + 8,next + 8]);
+        expect(new Set(births.slice(4).map(row => row[1])).size).to.equal(4);
+        return births;
+      } finally { world.dispose(); }
+    };
+    expect(run(1000 / 15)).to.deep.equal(run(1000 / 120));
+  });
   it('coalesces 1000 same-boundary continuous samples with zero boundary error and preserves discrete commands', () => {
     const world = ready(), target = { generation: world.generation }, batches = [];
     world.soundEvents.onBatch.on(batch => batches.push(batch));

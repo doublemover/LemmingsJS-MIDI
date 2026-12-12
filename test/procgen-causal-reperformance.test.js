@@ -26,7 +26,7 @@ describe('isolated causal re-performance and checkpoint provenance', function() 
   let masks;
   before(async () => { masks = await loadProcgenMasks(); });
   const make = () => new ProcgenLaneWorld({ masks, laneCount: 2, seed: 42, assists: false });
-  const record = async ({ ticks = 40, unknownInput = false, forgedCheckpoint = false, forgedAuthoring = false, final = true, playbackAdmission = false, performanceInputs = false, transportClock = false, invalidTransportClock = false } = {}) => {
+  const record = async ({ ticks = 40, manualLaneStop = false, unknownInput = false, forgedCheckpoint = false, forgedAuthoring = false, final = true, playbackAdmission = false, performanceInputs = false, transportClock = false, invalidTransportClock = false } = {}) => {
     playbackAdmission ||= transportClock;
     const store = createMemoryCausalStore(), journal = createProcgenCausalJournal({ storage: store.storage }), world = make();
     let bpm = 120, playing = !playbackAdmission; const versions = { ...sourceVersions, ...(playbackAdmission ? { physicalPlaybackAdmission: 1 } : {}) };
@@ -45,6 +45,10 @@ describe('isolated causal re-performance and checkpoint provenance', function() 
     for (let tick = 1; tick <= ticks; tick++) {
       world.step(tick % 3 ? 1000 : 9000);
       const boundary = { tick: world.tickIndex, generation: world.generation };
+      if (manualLaneStop && tick === 8) {
+        const requested = { id: 'manual-lane-stop', kind: 'nuke-lane', origin: 'manual', target: { generation: world.generation, laneId: 1 }, parameters: {} };
+        expect(recorder.recordIntervention(requested, world.enqueueIntervention(requested), boundary).status).to.equal('accepted');
+      }
       if (tick === 10) { bpm = 90; recorder.recordTimeline({ version: 1, kind: 'tempo', bpm }, boundary); }
       if (tick === 12) { world.timer.speedFactor = 6; recorder.recordInput({ version: 1, kind: 'world-speed', speedFactor: 6 }, boundary); }
       if (tick === 15 && performance) {
@@ -140,6 +144,18 @@ describe('isolated causal re-performance and checkpoint provenance', function() 
     const result = await service.reperform({ takeId: source.takeId, executionEpoch: 'performance-inputs' });
     expect(result.receipt, JSON.stringify(result.receipt)).to.include({ compatibilityMatch: true, status: 'matched-current-runtime', exactQualified: false });
     await service.dispose().completion;
+  });
+
+  it('replays a captured manual lane stop once at the next physical boundary with identical terminal state', async () => {
+    const { journal, runtime, source } = await record({ ticks: 48, manualLaneStop: true });
+    const page = await journal.query({ takeId: source.takeId, kinds: ['physical-batch'] });
+    const accepted = page.records.flatMap(row => row.payload.facts).filter(fact => fact.kind === 'CommandApplied' && fact.commandId === 'manual-lane-stop');
+    expect(accepted.map(value => value.appliedTick)).to.deep.equal([9]);
+    const owner = runtime();
+    try {
+      const { receipt } = await owner.reperform({ takeId: source.takeId, executionEpoch: 'manual-stop-replay' });
+      expect(receipt, JSON.stringify(receipt.firstDivergence)).to.include({ compatibilityMatch: true, comparedBatches: 48, finalWorldParity: 'matched-at-captured-component-checkpoint' });
+    } finally { await owner.dispose().completion; await journal.releaseQualifications().completion; }
   });
 
   it('re-performs 10000 ticks, transfers, terrain work, tempo/speed and external inputs with exact retained state/fact/intent parity', async () => {

@@ -23,6 +23,22 @@ describe('completed physical event batches', () => {
     }
   });
 
+  it('joins dense interleaved command receipts to only their own facts in source order', () => {
+    const bus = new ProcgenSoundEventBus({ getGameTime: () => 0 }, 1), expected = new Map();
+    bus.onBatch.on(() => {}); bus.beginTick({ worldId: 'crowd', tick: 1, generation: 1, terrainRevisionBefore: 0 });
+    for (let i = 0; i < 256; i++) expected.set('command-' + i, []);
+    for (let round = 0; round < 6; round++) for (const [commandId, ids] of expected) {
+      const fact = bus.emitPhysicalFact({ kind: 'ActionEntered', commandId, actorId: round, action: 'walk' });
+      ids.push(fact.eventId);
+    }
+    for (const commandId of [...expected.keys()].reverse()) bus.emitPhysicalFact({ kind: 'CommandApplied', commandId });
+    const [batch] = bus.commitTick({ revision: 1 }, 0);
+    expect(batch.completeness.status).to.equal('complete');
+    const outcomes = batch.facts.filter(item => item.kind === 'CommandApplied');
+    expect(outcomes).to.have.length(256);
+    for (const outcome of outcomes) expect(outcome.physicalEventIds).to.deep.equal(expected.get(outcome.commandId));
+    bus.dispose();
+  });
   it('publishes two builder strikes after both actors and lane counts complete', () => {
     const world = new ProcgenLaneWorld({ masks, laneCount: 2, assists: false });
     for (const actor of world.actors) { actor.setAction(world.actions[State.BUILDING]); actor.frameIndex = 8; }
