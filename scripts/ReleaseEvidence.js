@@ -120,6 +120,15 @@ export function observeEngineRelease({ lifecycle, lifecycleBytes, raw, audio, cl
   'required native audio profiles or browser identities missing');
   return { lifecycle: { passed: result.passed, engines: result.engines.map(row => row.project) }, audio: measured };
 }
+export function observeIngress(probe, platform) {
+  requireEvidence(probe?.attempts === 16384 && probe.accepted === 8192 && probe.overflow === 8192 && probe.ordinaryNewCalls === 0 &&
+    probe.lateCallbackRefused === true && hash(probe.executableSha256) && Number.isSafeInteger(probe.p99Ns) && probe.p99Ns >= 0 &&
+    Number.isSafeInteger(probe.maximumNs) && probe.maximumNs >= probe.p99Ns &&
+    isDeepStrictEqual(probe.sanitizers, platform === 'linux' ? ['address', 'undefined'] : []), 'incomplete native callback evidence for ' + platform);
+  return { attempts: probe.attempts, accepted: probe.accepted, overflow: probe.overflow, ordinaryNewCalls: probe.ordinaryNewCalls,
+    maximumNs: probe.maximumNs, p99Ns: probe.p99Ns, sanitizers: probe.sanitizers };
+}
+
 export function observeCodec(report, platform, dependencies) {
   const corpus = createNativeMidiCodecCorpus(dependencies);
   requireEvidence(report.status === 'passed' && report.platform === platform && report.deviceIO === false && report.shippingTransportQualified === false &&
@@ -127,7 +136,7 @@ export function observeCodec(report, platform, dependencies) {
     report.corpus.inputSha256 === sha(corpus.map(row => row.line).join('\n') + '\n') && hash(report.corpus.outputSha256) &&
     hash(report.executable.sha256) && isDeepStrictEqual(report.protocolRejections.map(row => [row.name, row.exitCode]),
     ['line-capacity', 'embedded-nul', 'carriage-return', 'unterminated'].map(name => [name, 2])), 'incomplete native codec corpus for ' + platform);
-  return { commands: corpus.length, protocolRejections: report.protocolRejections.length, deviceIO: false };
+  return { commands: corpus.length, protocolRejections: report.protocolRejections.length, deviceIO: false, ingress: observeIngress(report.ingress, platform) };
 }
 export function observeBenchmarks(report) {
   const gate = evaluateSmokeResults(report.results, report.thresholds, { profile: 'smoke' });

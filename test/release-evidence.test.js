@@ -1,6 +1,6 @@
 import { expect } from 'chai';
 import { evaluateReleaseReadiness, REQUIRED_SECTIONS } from '../scripts/check-release-readiness.js';
-import { requireDocumentJourney, qualificationReceipt, releaseCategories, verifyLoadedBuild, verifyReleaseGate, observeBenchmarks } from '../scripts/ReleaseEvidence.js';
+import { requireDocumentJourney, qualificationReceipt, releaseCategories, verifyLoadedBuild, verifyReleaseGate, observeIngress, observeBenchmarks } from '../scripts/ReleaseEvidence.js';
 
 const head = 'a'.repeat(40), build = { buildId: 'b'.repeat(64), codeDigest: 'c'.repeat(64), assetDigest: 'd'.repeat(64),
   closureDigest: 'e'.repeat(64), harnessVersion: 'browser-survey-v1', identityRecipe: 'normalized-data-slot-v2-instruments' };
@@ -15,6 +15,14 @@ const evidence = () => {
 };
 
 describe('desktop release qualification', () => {
+  it('requires a saturated native callback probe with loss accounting, late refusal and target sanitizers', () => {
+    const probe = { attempts: 16384, accepted: 8192, overflow: 8192, ordinaryNewCalls: 0, maximumNs: 500, p99Ns: 100,
+      lateCallbackRefused: true, executableSha256: 'a'.repeat(64), sanitizers: ['address', 'undefined'] };
+    expect(observeIngress(probe, 'linux').accepted).to.equal(8192);
+    expect(observeIngress({ ...probe, sanitizers: [] }, 'win32').maximumNs).to.equal(500);
+    for (const patch of [{ sanitizers: [] }, { ordinaryNewCalls: 1 }, { lateCallbackRefused: false }, { maximumNs: 99 },
+      { overflow: 8191 }, { executableSha256: '' }]) expect(() => observeIngress({ ...probe, ...patch }, 'linux')).to.throw('callback evidence');
+  });
   it('rejects profile reuse, a late save that revives playback and truncated or substituted take reopens', () => {
     const startup = realmId => ({ mode: 'recipe', seed: 999, speed: 2, lanes: 3, projectLanes: 3, outputs: [null, null, null],
       execution: { ...build, realmId, activeExecution: 'bound', receiptVersion: 3, binding: 'immutable-application-generation', capabilityProfile: 'browser-survey-core' } });

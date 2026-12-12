@@ -9,7 +9,7 @@ import { createNativeMidiCodecCorpus } from './NativeMidiCodecCorpus.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const sourceFiles = ['native/midi-codec/dependencies.json', 'native/midi-codec/CMakeLists.txt', 'native/midi-codec/UmpBatchGuard.hpp', 'native/midi-companion/NativeBatch.hpp',
-  'native/midi-companion/IngressHandoff.hpp', 'native/midi-companion/RawIngress.hpp', 'native/midi-codec/peer.cpp',
+  'native/midi-companion/IngressHandoff.hpp', 'native/midi-companion/RawIngress.hpp', 'native/midi-codec/peer.cpp', 'native/midi-codec/ingress-probe.cpp',
   'scripts/NativeMidiCodecCorpus.js', 'scripts/qualify-native-midi-codec.js', 'js/midi/protocol/UmpPacketCodec.js', 'js/midi/protocol/MidiProtocolLowering.js'];
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const inventory = () => Promise.all(sourceFiles.map(async name => { const bytes = await fs.readFile(path.join(root, name)); return { path: name, bytes: bytes.length, sha256: sha256(bytes) }; }));
@@ -23,16 +23,24 @@ export async function qualifyNativeMidiCodec() {
   const output = path.join(root, '.tmp/native-midi-codec-qualification.json'); await fs.mkdir(path.dirname(output), { recursive: true });
   const build = path.join(root, 'node_modules/.cache/lemmings-native-midi', process.platform + '-' + process.arch);
   const receipt = { schema: 'lemmings-native-midi-codec-qualification/v1', status: 'failed', platform: process.platform, arch: process.arch, osRelease: os.release(),
-    node: process.version, scope: 'codec-and-synchronous-controlled-raw-sender-only', deviceIO: false, shippingTransportQualified: false };
+    node: process.version, scope: 'controlled codec, queue, raw callback and synchronous sender without device I/O', deviceIO: false, shippingTransportQualified: false };
   try {
     receipt.revision = execute('git', ['rev-parse', 'HEAD']).stdout.trim();
     receipt.source = await inventory(); receipt.dependencies = JSON.parse(await fs.readFile(path.join(root, sourceFiles[0]), 'utf8'));
     const compiler = process.env.CXX || (process.platform === 'win32' ? 'clang++' : 'c++');
     receipt.compiler = execute(compiler, ['--version']).stdout.trim(); receipt.cmake = execute('cmake', ['--version']).stdout.split('\n')[0];
     console.log('Configuring pinned native MIDI codec dependencies in the ignored dependency cache.');
-    execute('cmake', ['-S', path.join(root, 'native/midi-codec'), '-B', build, '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_CXX_COMPILER=' + compiler]);
+    const sanitizers = process.platform === 'linux';
+    execute('cmake', ['-S', path.join(root, 'native/midi-codec'), '-B', build, '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_CXX_COMPILER=' + compiler, '-DLEMMINGS_INGRESS_SANITIZERS=' + (sanitizers ? 'ON' : 'OFF')]);
     console.log('Building the application-owned peer and ni-midi2; native device transports remain disabled.');
-    execute('cmake', ['--build', build, '--target', 'lemmings-midi-codec', '--parallel', '2']);
+    execute('cmake', ['--build', build, '--target', 'lemmings-midi-codec', 'lemmings-ingress-probe', '--parallel', '2']);
+    const probe = path.join(build, 'lemmings-ingress-probe' + (process.platform === 'win32' ? '.exe' : ''));
+    const observed = JSON.parse(execute(probe, [], { timeout: 30000 }).stdout);
+    assert.equal(observed.attempts, 16384); assert.equal(observed.accepted, 8192); assert.equal(observed.overflow, 8192);
+    assert.equal(observed.lateCallbackRefused, true); assert.equal(observed.ordinaryNewCalls, 0);
+    assert.ok(Number.isSafeInteger(observed.p99Ns) && observed.p99Ns >= 0 && Number.isSafeInteger(observed.maximumNs) && observed.maximumNs >= observed.p99Ns);
+    receipt.ingress = { ...observed, sanitizers: sanitizers ? ['address', 'undefined'] : [], executableSha256: sha256(await fs.readFile(probe)),
+      scope: 'Queue push only, monotonic wall time including preemption, ordinary operator new/new[] only. Each burst is twice the queue capacity. No OS input, device, end-to-end timing or hard real-time guarantee.' };
     const executable = path.join(build, 'lemmings-midi-codec' + (process.platform === 'win32' ? '.exe' : ''));
     const bytes = await fs.readFile(executable); receipt.executable = { bytes: bytes.length, sha256: sha256(bytes) };
     const cases = createNativeMidiCodecCorpus(receipt.dependencies), input = cases.map(item => item.line).join('\n') + '\n';
