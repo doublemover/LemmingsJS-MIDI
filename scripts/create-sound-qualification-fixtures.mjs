@@ -16,7 +16,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const options = {};
 for (const arg of process.argv.slice(2)) { const match = /^--(out-dir|profile|name)=(.+)$/.exec(arg); if (!match || Object.hasOwn(options, match[1])) throw new Error('Unknown or repeated fixture option.'); options[match[1]] = match[2]; }
 const profile = options.profile || 'standard', agent = options.name || null;
-if (!options['out-dir'] || !['standard', 'identity64', 'tactile'].includes(profile) || agent != null && !/^[a-z][a-z0-9-]{0,31}$/.test(agent)) throw new Error('Explicit new --out-dir=temp/... and supported standard/identity64/tactile profile required; this captures authored initial poses and real committed world steps, not acoustic validation.');
+if (!options['out-dir'] || !['standard', 'identity64', 'tactile', 'controls'].includes(profile) || agent != null && !/^[a-z][a-z0-9-]{0,31}$/.test(agent)) throw new Error('Explicit new --out-dir=temp/... and supported standard/identity64/tactile/controls profile required; this captures authored initial poses and real committed world steps, not acoustic validation.');
 const out = path.resolve(root, options['out-dir']); if (!out.startsWith(path.join(root, 'temp') + path.sep)) throw new Error('Fixture corpus must be a new temp subdirectory.');
 await fs.mkdir(path.dirname(out), { recursive: true }); const realParent = await fs.realpath(path.dirname(out)); if (!(realParent + path.sep).startsWith(path.join(await fs.realpath(root), 'temp') + path.sep)) throw new Error('Fixture output ancestor escapes temp.'); await fs.mkdir(out);
 const source = await collectRuntimeSourceClosure({ rootDir: root, entries: ['js/app/procgen/ProcgenLaneWorld.js', 'js/app/procgen/workstation/CausalMusicEngine.js'], maxBytes: 32 * 1048576 });
@@ -28,16 +28,39 @@ for (const [density, count] of [['sparse', 1], ['medium', 4], ['dense', profile 
       chunks.set(index, { solid, steel, topProfile: new Uint8Array(256).fill(72), gapWidth: 0, barrierWidth: 0 }); }
     return chunks.get(index);
   } };
-  const world = new ProcgenLaneWorld({ masks, terrain, worldId: 'sound-qualification-' + (profile === 'standard' ? '' : profile + '-') + density, seed: 701, assists: false, cohorts: true, laneCount: 1, maxActors: count }),
-    graph = profile === 'tactile' ? { ...createDefaultPhysicalGraph(701), instruments: createDefaultPhysicalGraph(701).instruments.map(instrument => ({ ...instrument, pitchCents: 6000 })) } :
+  const population = profile === 'controls' ? count + 2 : count;
+  const world = new ProcgenLaneWorld({ masks, terrain, worldId: 'sound-qualification-' + (profile === 'standard' ? '' : profile + '-') + density, seed: 701, assists: false, cohorts: true, laneCount: 1, maxActors: population }),
+    graph = profile === 'controls' ? { version: 1, revision: 1, instruments: [
+      { id: 'crossing', sourceKind: 'MotionCommitted', gateX: 40, crossingDirection: 'positive', pitchCents: 6000, velocity01: .5, role: 'gate', route: 'local' },
+      { id: 'wall', sourceKind: 'ContactResolved', pitchCents: 6200, velocity01: .55, role: 'contact', route: 'local' },
+      { id: 'brick', sourceKind: 'TerrainWorkCommitted', operationKind: 'build', pitchCents: 6400, velocity01: .6, role: 'builder', route: 'local' },
+      { id: 'landing', sourceKind: 'FlightArc', response: { type: 'flightArc', mode: 'landing-height', sustain: false, landingStrike: true,
+        terminalStrike: false, updateEveryTicks: 1, deadbandCents: 0, landingGesture: 'safe-landing' }, pitchCents: 6000, velocity01: .6, role: 'flight', route: 'local' }
+    ] } : profile === 'tactile' ? { ...createDefaultPhysicalGraph(701), instruments: createDefaultPhysicalGraph(701).instruments.map(instrument => ({ ...instrument, pitchCents: 6000 })) } :
       profile === 'identity64' ? { version: 1, revision: 1, instruments: [{ id: 'identity-crossing', sourceKind: 'MotionCommitted', gateX: 352, crossingDirection: 'positive', pitchCents: 6000, velocity01: 0.6, role: 'crossing', route: 'local' }] } : createDefaultPhysicalGraph(701), clock = createProcgenPhysicalScoreClock();
   const engine = createCausalMusicEngine({ getGraph: () => graph, scoreTimeline: clock }), batches = [], intents = []; let captureError = null;
   try {
     for (let i = 0; i < count; i++) { const lane = 0, x = profile === 'identity64' ? 351 - i * 2 : 39 - i, actor = world._spawn(lane, false); if (!actor) throw new Error('Real actor admission rejected the fixture population.'); Object.assign(actor, { x, y: world.surfaceAt(lane, x), lookRight: true, furthestX: x, scout: false }); actor.setAction(world.actions[State.WALKING]); }
+    if (profile === 'controls') {
+      const builder = world._spawn(0, false), falling = world._spawn(0, false);
+      if (!builder || !falling) throw new Error('Missing physical control actors.');
+      Object.assign(builder, { x: 116, y: 72, furthestX: 116, lookRight: true, scout: false });
+      builder.setAction(world.actions[State.BUILDING]); builder.frameIndex = 8;
+      Object.assign(falling, { x: 184, y: 46, furthestX: 184, lookRight: true, scout: false });
+      falling.setAction(world.actions[State.FALLING]);
+    }
     const initial = captureProcgenCheckpoint(world), checkpointHash = await hashData(initial);
     world.soundEvents.onBatch.on(batch => { try { if (batch.completeness.status !== 'complete' || batch.completeness.dropped) throw new Error('Fixture has censored physical facts.'); clock.observe(batch, { bpm: 120 }); batches.push(batch); intents.push(...engine.processBatch(batch)); } catch (error) { captureError ||= error; } });
     for (let tick = 0; tick < 240; tick++) { world.step(); if (captureError) throw captureError; }
     if (!intents.some(intent => intent.kind === 'begin') || intents.length > 8192 || world.actors.some(actor => actor.failureReason || actor.terminalReason)) throw new Error('The real-world fixture did not retain complete surviving semantic activity.');
+    if (profile === 'controls') {
+      const sources = intents.filter(intent => intent.kind === 'begin').map(intent => intent.performanceCause);
+      for (const [kind, field] of [['MotionCommitted','displacementPixels'],['ContactResolved','stepHeightPixels'],
+        ['FlightArcEnded','descentFromPeakPixels'],['TerrainWorkCommitted','changedSolidCells']]) {
+        if (!sources.some(source => source?.sourceKind === kind && Number.isFinite(source.values?.[field]?.value)))
+          throw new Error('The live control corpus did not measure ' + kind + '.' + field);
+      }
+    }
     const final = captureProcgenCheckpoint(world), factHash = await hashData(batches, captureBounds), durationSeconds = batches.at(-1).sourceTimeMs / 1000;
     const sourceCanonicalHash = await hashData({ sourceHash, initial, graph, batches, intents, final }, captureBounds);
     const revoice = { version: 1, operation: 'sound-only-revoice', takeId: 'fixture:' + density + ':' + sourceCanonicalHash, takeRevision: 1, sourceCanonicalHash,
@@ -48,7 +71,7 @@ for (const [density, count] of [['sparse', 1], ['medium', 4], ['dense', profile 
     if (profile === 'identity64' && count === 64 && fixtures.at(-1).observed.distinctSoundingActors !== 64) throw new Error('Identity fixture did not record all64distinct real actor births.');
     const bytes = canonicalDataText({ initial, graph, batches, final, sourceHash }, captureBounds).bytes;
     await fs.writeFile(path.join(out, density + '-world-capture.json'), bytes, { flag: 'wx' });
-  } finally { world.dispose(); }
+  } finally { engine.dispose(); world.dispose(); }
 }
 const captureHarness = { path: 'scripts/create-sound-qualification-fixtures.mjs', sha256: createHash('sha256').update(await fs.readFile(fileURLToPath(import.meta.url))).digest('hex'), profile, agent };
 const bytes = canonicalDataText({ schema: 'lemmings-real-sound-fixture-corpus/v1', source, captureHarness, fixtures }, { maxBytes: 12 * 1048576, maxNodes: 1048576 }).bytes;

@@ -1,0 +1,1524 @@
+{
+  "schema": "physical-sound-binding-qualification/v1",
+  "sourceHash": "151b89d3f081878199db7f289ba914383acc25e3ea93efd094de358badb5d31e",
+  "corpusHash": "4155aff30bdbac96e7940c92b11c449438f82c4535a9d23e51edab22b3b492b8",
+  "captureHarness": {
+    "agent": "rook",
+    "path": "scripts/create-sound-qualification-fixtures.mjs",
+    "profile": "controls",
+    "sha256": "76f30b1f1f975dec62f089ca18f473e19005fa5ca9ffc6f11a2751df34723b4c"
+  },
+  "scope": "Measured control resolution against recorded world facts. No rendered sound, continuous gesture, hardware or listening verdict.",
+  "traces": [
+    {
+      "density": "sparse",
+      "onsets": 20,
+      "fixtureHash": "9a0b2c072a49c7ceeda172a87f2ff0ab37ad003631f16cf38dc313d5625eac36",
+      "factHash": "cfbb836d4d2cadb793d5f8eae259e74c2160d07a3b6acb7b60872b0a3991d697"
+    },
+    {
+      "density": "medium",
+      "onsets": 38,
+      "fixtureHash": "d25af72e5651f0b022752bccec224ac1a84bb694a2895ae2e92f7795ad3d7fc8",
+      "factHash": "70d8e7c6835e9a412522dedf73ebb85690a2600aec906edb9e01ec400941d0f6"
+    },
+    {
+      "density": "dense",
+      "onsets": 86,
+      "fixtureHash": "2db8ff9dfc93cdae6467a016c658daf8c486655d8e9b59ff0c61ac3847e16784",
+      "factHash": "41f6cad7785828e2f75c794764f2dde43b91df2c95827a087a09af46076399fc"
+    }
+  ],
+  "rows": [
+    {
+      "patchId": "choir.hollow-ooh",
+      "revision": 3,
+      "definitionHash": "0a019cca74b6e0f3cf8dcc1f32d37cd2bcff1f0dbde1a6c508b2e325a719087c",
+      "artifactHash": "c9f1bd689531e6ebee47e7c342ef337ac8f0e8c36218ec63f526b961df852b67",
+      "controls": [
+        {
+          "id": "motion-breath",
+          "sourceKind": "MotionCommitted",
+          "field": "displacementPixels",
+          "target": "breath01",
+          "unit": "world-pixel",
+          "runs": [
+            {
+              "density": "sparse",
+              "applied": 2,
+              "otherSource": 18,
+              "missing": 0,
+              "changed": 2,
+              "minimum": 0.06810133981658145,
+              "maximum": 0.06927546446048653
+            },
+            {
+              "density": "medium",
+              "applied": 8,
+              "otherSource": 30,
+              "missing": 0,
+              "changed": 8,
+              "minimum": 0.048629778989357865,
+              "maximum": 0.07532643590192309
+            },
+            {
+              "density": "dense",
+              "applied": 24,
+              "otherSource": 62,
+              "missing": 0,
+              "changed": 24,
+              "minimum": 0.048601631540106605,
+              "maximum": 0.0763445875821635
+            }
+          ]
+        },
+        {
+          "id": "step-vowel",
+          "sourceKind": "ContactResolved",
+          "field": "stepHeightPixels",
+          "target": "vowel01",
+          "unit": "world-pixel",
+          "runs": [
+            {
+              "density": "sparse",
+              "applied": 4,
+              "otherSource": 16,
+              "missing": 0,
+              "changed": 4,
+              "minimum": 0.15,
+              "maximum": 0.15
+            },
+            {
+              "density": "medium",
+              "applied": 16,
+              "otherSource": 22,
+              "missing": 0,
+              "changed": 16,
+              "minimum": 0.15,
+              "maximum": 0.15
+            },
+            {
+              "density": "dense",
+              "applied": 48,
+              "otherSource": 38,
+              "missing": 0,
+              "changed": 48,
+              "minimum": 0.15,
+              "maximum": 0.15
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "patchId": "choir.paper-aah",
+      "revision": 3,
+      "definitionHash": "bb1612343920bc9ab454693246626e291435df5ac7d3d170700c65840edf510e",
+      "artifactHash": "c9f1bd689531e6ebee47e7c342ef337ac8f0e8c36218ec63f526b961df852b67",
+      "controls": [
+        {
+          "id": "motion-breath",
+          "sourceKind": "MotionCommitted",
+          "field": "displacementPixels",
+          "target": "breath01",
+          "unit": "world-pixel",
+          "runs": [
+            {
+              "density": "sparse",
+              "applied": 2,
+              "otherSource": 18,
+              "missing": 0,
+              "changed": 2,
+              "minimum": 0.14971621460514142,
+              "maximum": 0.16253028733190147
+            },
+            {
+              "density": "medium",
+              "applied": 8,
+              "otherSource": 30,
+              "missing": 0,
+              "changed": 8,
+              "minimum": 0.13968965008994563,
+              "maximum": 0.16686025580391287
+            },
+            {
+              "density": "dense",
+              "applied": 24,
+              "otherSource": 62,
+              "missing": 0,
+              "changed": 24,
+              "minimum": 0.1395835743844509,
+              "maximum": 0.16990340518485753
+            }
+          ]
+        },
+        {
+          "id": "step-vowel",
+          "sourceKind": "ContactResolved",
+          "field": "stepHeightPixels",
+          "target": "vowel01",
+          "unit": "world-pixel",
+          "runs": [
+            {
+              "density": "sparse",
+              "applied": 4,
+              "otherSource": 16,
+              "missing": 0,
+              "changed": 4,
+              "minimum": 0.65,
+              "maximum": 0.65
+            },
+            {
+              "density": "medium",
+              "applied": 16,
+              "otherSource": 22,
+              "missing": 0,
+              "changed": 16,
+              "minimum": 0.65,
+              "maximum": 0.65
+            },
+            {
+              "density": "dense",
+              "applied": 48,
+              "otherSource": 38,
+              "missing": 0,
+              "changed": 48,
+              "minimum": 0.65,
+              "maximum": 0.65
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "patchId": "choir.robot-choir",
+      "revision": 3,
+      "definitionHash": "dd3420abd36e693f54d26397ebc274aab9881ac8b35927ba072389d2dcec0598",
+      "artifactHash": "c9f1bd689531e6ebee47e7c342ef337ac8f0e8c36218ec63f526b961df852b67",
+      "controls": [
+        {
+          "id": "motion-breath",
+          "sourceKind": "MotionCommitted",
+          "field": "displacementPixels",
+          "target": "breath01",
+          "unit": "world-pixel",
+          "runs": [
+            {
+              "density": "sparse",
+              "applied": 2,
+              "otherSource": 18,
+              "missing": 0,
+              "changed": 2,
+              "minimum": 0.03450780675839633,
+              "maximum": 0.04022173513821326
+            },
+            {
+              "density": "medium",
+              "applied": 8,
+              "otherSource": 30,
+              "missing": 0,
+              "changed": 8,
+              "minimum": 0.025712200027657672,
+              "maximum": 0.047623574727913356
+            },
+            {
+              "density": "dense",
+              "applied": 24,
+              "otherSource": 62,
+              "missing": 0,
+              "changed": 24,
+              "minimum": 0.023250215038424355,
+              "maximum": 0.051547007663408285
+            }
+          ]
+        },
+        {
+          "id": "step-vowel",
+          "sourceKind": "ContactResolved",
+          "field": "stepHeightPixels",
+          "target": "vowel01",
+          "unit": "world-pixel",
+          "runs": [
+            {
+              "density": "sparse",
+              "applied": 4,
+              "otherSource": 16,
+              "missing": 0,
+              "changed": 4,
+              "minimum": 0.65,
+              "maximum": 0.65
+            },
+            {
+              "density": "medium",
+              "applied": 16,
+              "otherSource": 22,
+              "missing": 0,
+              "changed": 16,
+              "minimum": 0.65,
+              "maximum": 0.65
+            },
+            {
+              "density": "dense",
+              "applied": 48,
+              "otherSource": 38,
+              "missing": 0,
+              "changed": 48,
+              "minimum": 0.65,
+              "maximum": 0.65
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "patchId": "choir.tiny-ee",
+      "revision": 4,
+      "definitionHash": "1cfaa86587870e68d09d6afc9a2905cbd8b92ddd023dae28108781ee9ed2d08a",
+      "artifactHash": "c9f1bd689531e6ebee47e7c342ef337ac8f0e8c36218ec63f526b961df852b67",
+      "controls": [
+        {
+          "id": "motion-breath",
+          "sourceKind": "MotionCommitted",
+          "field": "displacementPixels",
+          "target": "breath01",
+          "unit": "world-pixel",
+          "runs": [
+            {
+              "density": "sparse",
+              "applied": 2,
+              "otherSource": 18,
+              "missing": 0,
+              "changed": 2,
+              "minimum": 0.09620184837328269,
+              "maximum": 0.10429558569588697
+            },
+            {
+              "density": "medium",
+              "applied": 8,
+              "otherSource": 30,
+              "missing": 0,
+              "changed": 8,
+              "minimum": 0.07787798727839253,
+              "maximum": 0.1054999245123472
+            },
+            {
+              "density": "dense",
+              "applied": 24,
+              "otherSource": 62,
+              "missing": 0,
+              "changed": 24,
+              "minimum": 0.07842620853125117,
+              "maximum": 0.10727750714938154
+            }
+          ]
+        },
+        {
+          "id": "step-vowel",
+          "sourceKind": "ContactResolved",
+          "field": "stepHeightPixels",
+          "target": "vowel01",
+          "unit": "world-pixel",
+          "runs": [
+            {
+              "density": "sparse",
+              "applied": 4,
+              "otherSource": 16,
+              "missing": 0,
+              "changed": 4,
+              "minimum": 0.85,
+              "maximum": 0.85
+            },
+            {
+              "density": "medium",
+              "applied": 16,
+              "otherSource": 22,
+              "missing": 0,
+              "changed": 16,
+              "minimum": 0.85,
+              "maximum": 0.85
+            },
+            {
+              "density": "dense",
+              "applied": 48,
+              "otherSource": 38,
+              "missing": 0,
+              "changed": 48,
+              "minimum": 0.85,
+              "maximum": 0.85
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "patchId": "forge.alarm-bloom",
+      "revision": 6,
+      "definitionHash": "2f683d9e0c42b6dd821b354b5044afa96b652436b72e06a455d4803236b98452",
+      "artifactHash": "01d19d94910aeb45eac3f549ac83410964e66dda40c84cc7bee1456422a5dabd",
+      "controls": [
+        {
+          "id": "completed-work-color",
+          "sourceKind": "TerrainWorkCommitted",
+          "field": "changedSolidCells",
+          "target": "indexStart",
+          "unit": "cells",
+          "runs": [
+            {
+              "density": "sparse",
+              "applied": 12,
+              "otherSource": 8,
+              "missing": 0,
+              "changed": 12,
+              "minimum": 0.38868794999289097,
+              "maximum": 0.4182744491925405
+            },
+            {
+              "density": "medium",
+              "applied": 12,
+              "otherSource": 26,
+              "missing": 0,
+              "changed": 12,
+              "minimum": 0.38959779432625513,
+              "maximum": 0.4226609475874284
+            },
+            {
+              "density": "dense",
+              "applied": 12,
+              "otherSource": 74,
+              "missing": 0,
+              "changed": 12,
+              "minimum": 0.39055611770672843,
+              "maximum": 0.4237708464184834
+            }
+          ]
+        },
+        {
+          "id": "safe-landing-hardness",
+          "sourceKind": "FlightArcEnded",
+          "field": "descentFromPeakPixels",
+          "target": "indexStart",
+          "unit": "world-pixel",
+          "runs": [
+            {
+              "density": "sparse",
+              "applied": 2,
+              "otherSource": 18,
+              "missing": 0,
+              "changed": 2,
+              "minimum": 0.36869856286677527,
+              "maximum": 0.4798819511180045
+            },
+            {
+              "density": "medium",
+              "applied": 2,
+              "otherSource": 36,
+              "missing": 0,
+              "changed": 2,
+              "minimum": 0.38537490647257067,
+              "maximum": 0.48558296324379624
+            },
+            {
+              "density": "dense",
+              "applied": 2,
+              "otherSource": 84,
+              "missing": 0,
+              "changed": 2,
+              "minimum": 0.40512683183769693,
+              "maximum": 0.49841236175074294
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "patchId": "forge.copper-tine",
+      "revision": 6,
+      "definitionHash": "231d7d0e897d1bee0af1374f385730188e13b065604852b5a52bde62e8655afa",
+      "artifactHash": "01d19d94910aeb45eac3f549ac83410964e66dda40c84cc7bee1456422a5dabd",
+      "controls": [
+        {
+          "id": "completed-work-color",
+          "sourceKind": "TerrainWorkCommitted",
+          "field": "changedSolidCells",
+          "target": "indexStart",
+          "unit": "cells",
+          "runs": [
+            {
+              "density": "sparse",
+              "applied": 12,
+              "otherSource": 8,
+              "missing": 0,
+              "changed": 12,
+              "minimum": 1.2615765060461126,
+              "maximum": 1.3602304874220863
+            },
+            {
+              "density": "medium",
+              "applied": 12,
+              "otherSource": 26,
+              "missing": 0,
+              "changed": 12,
+              "minimum": 1.2371496642241255,
+              "maximum": 1.3568368397606538
+            },
+            {
+              "density": "dense",
+              "applied": 12,
+              "otherSource": 74,
+              "missing": 0,
+              "changed": 12,
+              "minimum": 1.2362675407063217,
+              "maximum": 1.3619912891136485
+            }
+          ]
+        },
+        {
+          "id": "safe-landing-hardness",
+          "sourceKind": "FlightArcEnded",
+          "field": "descentFromPeakPixels",
+          "target": "indexStart",
+          "unit": "world-pixel",
+          "runs": [
+            {
+              "density": "sparse",
+              "applied": 2,
+              "otherSource": 18,
+              "missing": 0,
+              "changed": 2,
+              "minimum": 1.2696436315076425,
+              "maximum": 1.628045381703414
+            },
+            {
+              "density": "medium",
+              "applied": 2,
+              "otherSource": 36,
+              "missing": 0,
+              "changed": 2,
+              "minimum": 1.2860812063710765,
+              "maximum": 1.5711790635886136
+            },
+            {
+              "density": "dense",
+              "applied": 2,
+              "otherSource": 84,
+              "missing": 0,
+              "changed": 2,
+              "minimum": 1.1791093868184834,
+              "maximum": 1.6150728146082258
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "patchId": "forge.glass-rivet",
+      "revision": 6,
+      "definitionHash": "0b5cd6788bab1de32b9c29ad17ca4bb74d5f6ee46ef1f2f06f9a185f7e78c044",
+      "artifactHash": "01d19d94910aeb45eac3f549ac83410964e66dda40c84cc7bee1456422a5dabd",
+      "controls": [
+        {
+          "id": "completed-work-color",
+          "sourceKind": "TerrainWorkCommitted",
+          "field": "changedSolidCells",
+          "target": "indexStart",
+          "unit": "cells",
+          "runs": [
+            {
+              "density": "sparse",
+              "applied": 12,
+              "otherSource": 8,
+              "missing": 0,
+              "changed": 12,
+              "minimum": 2.708153877298901,
+              "maximum": 2.974384168161487
+            },
+            {
+              "density": "medium",
+              "applied": 12,
+              "otherSource": 26,
+              "missing": 0,
+              "changed": 12,
+              "minimum": 2.738456785128801,
+              "maximum": 2.9688044010850714
+            },
+            {
+              "density": "dense",
+              "applied": 12,
+              "otherSource": 74,
+              "missing": 0,
+              "changed": 12,
+              "minimum": 2.719242103629222,
+              "maximum": 2.9717898048162166
+            }
+          ]
+        },
+        {
+          "id": "safe-landing-hardness",
+          "sourceKind": "FlightArcEnded",
+          "field": "descentFromPeakPixels",
+          "target": "indexStart",
+          "unit": "world-pixel",
+          "runs": [
+            {
+              "density": "sparse",
+              "applied": 2,
+              "otherSource": 18,
+              "missing": 0,
+              "changed": 2,
+              "minimum": 2.673217753085773,
+              "maximum": 3.5449070171535273
+            },
+            {
+              "density": "medium",
+              "applied": 2,
+              "otherSource": 36,
+              "missing": 0,
+              "changed": 2,
+              "minimum": 2.60093251373939,
+              "maximum": 3.390939636711992
+            },
+            {
+              "density": "dense",
+              "applied": 2,
+              "otherSource": 84,
+              "missing": 0,
+              "changed": 2,
+              "minimum": 2.706507043957535,
+              "maximum": 3.387000146619757
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "patchId": "forge.rubber-bolt",
+      "revision": 6,
+      "definitionHash": "d6d7b3e7bb9030d38269bffd787cf5ef22e817f1f4e19b89fd7e65a4100014d9",
+      "artifactHash": "01d19d94910aeb45eac3f549ac83410964e66dda40c84cc7bee1456422a5dabd",
+      "controls": [
+        {
+          "id": "completed-work-color",
+          "sourceKind": "TerrainWorkCommitted",
+          "field": "changedSolidCells",
+          "target": "indexStart",
+          "unit": "cells",
+          "runs": [
+            {
+              "density": "sparse",
+              "applied": 12,
+              "otherSource": 8,
+              "missing": 0,
+              "changed": 12,
+              "minimum": 3.1141511352558156,
+              "maximum": 3.408482378354529
+            },
+            {
+              "density": "medium",
+              "applied": 12,
+              "otherSource": 26,
+              "missing": 0,
+              "changed": 12,
+              "minimum": 3.1152942704327873,
+              "maximum": 3.4025788714701775
+            },
+            {
+              "density": "dense",
+              "applied": 12,
+              "otherSource": 74,
+              "missing": 0,
+              "changed": 12,
+              "minimum": 3.116238129755948,
+              "maximum": 3.3917449917644262
+            }
+          ]
+        },
+        {
+          "id": "safe-landing-hardness",
+          "sourceKind": "FlightArcEnded",
+          "field": "descentFromPeakPixels",
+          "target": "indexStart",
+          "unit": "world-pixel",
+          "runs": [
+            {
+              "density": "sparse",
+              "applied": 2,
+              "otherSource": 18,
+              "missing": 0,
+              "changed": 2,
+              "minimum": 3.1741079018427985,
+              "maximum": 3.9261239260481666
+            },
+            {
+              "density": "medium",
+              "applied": 2,
+              "otherSource": 36,
+              "missing": 0,
+              "changed": 2,
+              "minimum": 3.180865413341671,
+              "maximum": 3.8087528476840813
+            },
+            {
+              "density": "dense",
+              "applied": 2,
+              "otherSource": 84,
+              "missing": 0,
+              "changed": 2,
+              "minimum": 3.0705664982693266,
+              "maximum": 4.009214696091367
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "patchId": "pluck.burrow-thumb",
+      "revision": 1,
+      "definitionHash": "d09fc0184604ec06eee1d0394457e894357bd3e912f90b4fabd692f9488b8034",
+      "artifactHash": "6cf0a336e32d80e30a77a030ea77726f8ef3684bf45e52041e6f246bc636d07a",
+      "controls": [
+        {
+          "id": "completed-work-strength",
+          "sourceKind": "TerrainWorkCommitted",
+          "field": "changedSolidCells",
+          "target": "gain01",
+          "unit": "cells",
+          "runs": [
+            {
+              "density": "sparse",
+              "applied": 12,
+              "otherSource": 8,
+              "missing": 0,
+              "changed": 12,
+              "minimum": 0.365625,
+              "maximum": 0.365625
+            },
+            {
+              "density": "medium",
+              "applied": 12,
+              "otherSource": 26,
+              "missing": 0,
+              "changed": 12,
+              "minimum": 0.365625,
+              "maximum": 0.365625
+            },
+            {
+              "density": "dense",
+              "applied": 12,
+              "otherSource": 74,
+              "missing": 0,
+              "changed": 12,
+              "minimum": 0.365625,
+              "maximum": 0.365625
+            }
+          ]
+        },
+        {
+          "id": "held-motion-damping",
+          "sourceKind": "MotionCommitted",
+          "field": "displacementPixels",
+          "target": "damping01",
+          "unit": "world-pixel",
+          "runs": [
+            {
+              "density": "sparse",
+              "applied": 2,
+              "otherSource": 18,
+              "missing": 0,
+              "changed": 2,
+              "minimum": 0.74375,
+              "maximum": 0.74375
+            },
+            {
+              "density": "medium",
+              "applied": 8,
+              "otherSource": 30,
+              "missing": 0,
+              "changed": 8,
+              "minimum": 0.74375,
+              "maximum": 0.74375
+            },
+            {
+              "density": "dense",
+              "applied": 24,
+              "otherSource": 62,
+              "missing": 0,
+              "changed": 24,
+              "minimum": 0.74375,
+              "maximum": 0.74375
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "patchId": "pluck.moss-nylon",
+      "revision": 1,
+      "definitionHash": "34f4902b10ceb1b0cb38515932c3ddebe10d647b3f9aaa9877c326b3c890b17f",
+      "artifactHash": "6cf0a336e32d80e30a77a030ea77726f8ef3684bf45e52041e6f246bc636d07a",
+      "controls": [
+        {
+          "id": "completed-work-strength",
+          "sourceKind": "TerrainWorkCommitted",
+          "field": "changedSolidCells",
+          "target": "gain01",
+          "unit": "cells",
+          "runs": [
+            {
+              "density": "sparse",
+              "applied": 12,
+              "otherSource": 8,
+              "missing": 0,
+              "changed": 12,
+              "minimum": 0.365625,
+              "maximum": 0.365625
+            },
+            {
+              "density": "medium",
+              "applied": 12,
+              "otherSource": 26,
+              "missing": 0,
+              "changed": 12,
+              "minimum": 0.365625,
+              "maximum": 0.365625
+            },
+            {
+              "density": "dense",
+              "applied": 12,
+              "otherSource": 74,
+              "missing": 0,
+              "changed": 12,
+              "minimum": 0.365625,
+              "maximum": 0.365625
+            }
+          ]
+        },
+        {
+          "id": "held-motion-damping",
+          "sourceKind": "MotionCommitted",
+          "field": "displacementPixels",
+          "target": "damping01",
+          "unit": "world-pixel",
+          "runs": [
+            {
+              "density": "sparse",
+              "applied": 2,
+              "otherSource": 18,
+              "missing": 0,
+              "changed": 2,
+              "minimum": 0.74375,
+              "maximum": 0.74375
+            },
+            {
+              "density": "medium",
+              "applied": 8,
+              "otherSource": 30,
+              "missing": 0,
+              "changed": 8,
+              "minimum": 0.74375,
+              "maximum": 0.74375
+            },
+            {
+              "density": "dense",
+              "applied": 24,
+              "otherSource": 62,
+              "missing": 0,
+              "changed": 24,
+              "minimum": 0.74375,
+              "maximum": 0.74375
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "patchId": "pluck.suspended-zither",
+      "revision": 1,
+      "definitionHash": "24674be3f6e68ec176eb6ff1ed4283efe418768360c38a2d0b33cf21d0a35454",
+      "artifactHash": "6cf0a336e32d80e30a77a030ea77726f8ef3684bf45e52041e6f246bc636d07a",
+      "controls": [
+        {
+          "id": "completed-work-strength",
+          "sourceKind": "TerrainWorkCommitted",
+          "field": "changedSolidCells",
+          "target": "gain01",
+          "unit": "cells",
+          "runs": [
+            {
+              "density": "sparse",
+              "applied": 12,
+              "otherSource": 8,
+              "missing": 0,
+              "changed": 12,
+              "minimum": 0.365625,
+              "maximum": 0.365625
+            },
+            {
+              "density": "medium",
+              "applied": 12,
+              "otherSource": 26,
+              "missing": 0,
+              "changed": 12,
+              "minimum": 0.365625,
+              "maximum": 0.365625
+            },
+            {
+              "density": "dense",
+              "applied": 12,
+              "otherSource": 74,
+              "missing": 0,
+              "changed": 12,
+              "minimum": 0.365625,
+              "maximum": 0.365625
+            }
+          ]
+        },
+        {
+          "id": "held-motion-damping",
+          "sourceKind": "MotionCommitted",
+          "field": "displacementPixels",
+          "target": "damping01",
+          "unit": "world-pixel",
+          "runs": [
+            {
+              "density": "sparse",
+              "applied": 2,
+              "otherSource": 18,
+              "missing": 0,
+              "changed": 2,
+              "minimum": 0.74375,
+              "maximum": 0.74375
+            },
+            {
+              "density": "medium",
+              "applied": 8,
+              "otherSource": 30,
+              "missing": 0,
+              "changed": 8,
+              "minimum": 0.74375,
+              "maximum": 0.74375
+            },
+            {
+              "density": "dense",
+              "applied": 24,
+              "otherSource": 62,
+              "missing": 0,
+              "changed": 24,
+              "minimum": 0.74375,
+              "maximum": 0.74375
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "patchId": "pluck.wire-ladder",
+      "revision": 1,
+      "definitionHash": "338dc559c43a876ca6e23b6fe7f8bc0034853040115d61d403f5c630e0c07b50",
+      "artifactHash": "6cf0a336e32d80e30a77a030ea77726f8ef3684bf45e52041e6f246bc636d07a",
+      "controls": [
+        {
+          "id": "completed-work-strength",
+          "sourceKind": "TerrainWorkCommitted",
+          "field": "changedSolidCells",
+          "target": "gain01",
+          "unit": "cells",
+          "runs": [
+            {
+              "density": "sparse",
+              "applied": 12,
+              "otherSource": 8,
+              "missing": 0,
+              "changed": 12,
+              "minimum": 0.365625,
+              "maximum": 0.365625
+            },
+            {
+              "density": "medium",
+              "applied": 12,
+              "otherSource": 26,
+              "missing": 0,
+              "changed": 12,
+              "minimum": 0.365625,
+              "maximum": 0.365625
+            },
+            {
+              "density": "dense",
+              "applied": 12,
+              "otherSource": 74,
+              "missing": 0,
+              "changed": 12,
+              "minimum": 0.365625,
+              "maximum": 0.365625
+            }
+          ]
+        },
+        {
+          "id": "held-motion-damping",
+          "sourceKind": "MotionCommitted",
+          "field": "displacementPixels",
+          "target": "damping01",
+          "unit": "world-pixel",
+          "runs": [
+            {
+              "density": "sparse",
+              "applied": 2,
+              "otherSource": 18,
+              "missing": 0,
+              "changed": 2,
+              "minimum": 0.74375,
+              "maximum": 0.74375
+            },
+            {
+              "density": "medium",
+              "applied": 8,
+              "otherSource": 30,
+              "missing": 0,
+              "changed": 8,
+              "minimum": 0.74375,
+              "maximum": 0.74375
+            },
+            {
+              "density": "dense",
+              "applied": 24,
+              "otherSource": 62,
+              "missing": 0,
+              "changed": 24,
+              "minimum": 0.74375,
+              "maximum": 0.74375
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "patchId": "spectrum.acid-current-dry",
+      "revision": 2,
+      "definitionHash": "e65a48b90459770a8be496623fbc8b67bc626e42866b59626469ca416670a54a",
+      "artifactHash": "5ae0377e73dc4c31352f3c72ae3b7c1453eb06814245813780baa958c03fcb59",
+      "controls": [
+        {
+          "id": "completed-height-flow",
+          "sourceKind": "MotionCommitted",
+          "field": "positionYWorldPixels",
+          "target": "scan01",
+          "unit": "world-pixel",
+          "runs": [
+            {
+              "density": "sparse",
+              "applied": 2,
+              "otherSource": 18,
+              "missing": 0,
+              "changed": 2,
+              "minimum": 0.60625,
+              "maximum": 0.60625
+            },
+            {
+              "density": "medium",
+              "applied": 8,
+              "otherSource": 30,
+              "missing": 0,
+              "changed": 8,
+              "minimum": 0.60625,
+              "maximum": 0.60625
+            },
+            {
+              "density": "dense",
+              "applied": 24,
+              "otherSource": 62,
+              "missing": 0,
+              "changed": 24,
+              "minimum": 0.60625,
+              "maximum": 0.60625
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "patchId": "spectrum.acid-current",
+      "revision": 1,
+      "definitionHash": "aa07776c9b0592941823ae5baeb2d5d5e552ec2328310fb1fad82c54effbe6b8",
+      "artifactHash": "5ae0377e73dc4c31352f3c72ae3b7c1453eb06814245813780baa958c03fcb59",
+      "controls": [
+        {
+          "id": "completed-height-flow",
+          "sourceKind": "MotionCommitted",
+          "field": "positionYWorldPixels",
+          "target": "scan01",
+          "unit": "world-pixel",
+          "runs": [
+            {
+              "density": "sparse",
+              "applied": 2,
+              "otherSource": 18,
+              "missing": 0,
+              "changed": 2,
+              "minimum": 0.60625,
+              "maximum": 0.60625
+            },
+            {
+              "density": "medium",
+              "applied": 8,
+              "otherSource": 30,
+              "missing": 0,
+              "changed": 8,
+              "minimum": 0.60625,
+              "maximum": 0.60625
+            },
+            {
+              "density": "dense",
+              "applied": 24,
+              "otherSource": 62,
+              "missing": 0,
+              "changed": 24,
+              "minimum": 0.60625,
+              "maximum": 0.60625
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "patchId": "spectrum.bubble-reed",
+      "revision": 2,
+      "definitionHash": "85dc9af6bff87a4a499754f479ba64b35a0879f5760ff0f59626b52967751abe",
+      "artifactHash": "5ae0377e73dc4c31352f3c72ae3b7c1453eb06814245813780baa958c03fcb59",
+      "controls": [
+        {
+          "id": "completed-height-flow",
+          "sourceKind": "MotionCommitted",
+          "field": "positionYWorldPixels",
+          "target": "scan01",
+          "unit": "world-pixel",
+          "runs": [
+            {
+              "density": "sparse",
+              "applied": 2,
+              "otherSource": 18,
+              "missing": 0,
+              "changed": 2,
+              "minimum": 0.10624999999999998,
+              "maximum": 0.10624999999999998
+            },
+            {
+              "density": "medium",
+              "applied": 8,
+              "otherSource": 30,
+              "missing": 0,
+              "changed": 8,
+              "minimum": 0.10624999999999998,
+              "maximum": 0.10624999999999998
+            },
+            {
+              "density": "dense",
+              "applied": 24,
+              "otherSource": 62,
+              "missing": 0,
+              "changed": 24,
+              "minimum": 0.10624999999999998,
+              "maximum": 0.10624999999999998
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "patchId": "spectrum.falling-stars",
+      "revision": 3,
+      "definitionHash": "ae95ea5142e6b30021fc1323d6e69aede9978a569b7a6e818a97231a593389a9",
+      "artifactHash": "5ae0377e73dc4c31352f3c72ae3b7c1453eb06814245813780baa958c03fcb59",
+      "controls": [
+        {
+          "id": "completed-height-flow",
+          "sourceKind": "MotionCommitted",
+          "field": "positionYWorldPixels",
+          "target": "scan01",
+          "unit": "world-pixel",
+          "runs": [
+            {
+              "density": "sparse",
+              "applied": 2,
+              "otherSource": 18,
+              "missing": 0,
+              "changed": 2,
+              "minimum": 0.45624999999999993,
+              "maximum": 0.45624999999999993
+            },
+            {
+              "density": "medium",
+              "applied": 8,
+              "otherSource": 30,
+              "missing": 0,
+              "changed": 8,
+              "minimum": 0.45624999999999993,
+              "maximum": 0.45624999999999993
+            },
+            {
+              "density": "dense",
+              "applied": 24,
+              "otherSource": 62,
+              "missing": 0,
+              "changed": 24,
+              "minimum": 0.45624999999999993,
+              "maximum": 0.45624999999999993
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "patchId": "spectrum.glass-drawbars",
+      "revision": 4,
+      "definitionHash": "9886bedab45c810fc82f1ec7723d482cfcebe1248c3f427fd4998c738e3cef40",
+      "artifactHash": "5ae0377e73dc4c31352f3c72ae3b7c1453eb06814245813780baa958c03fcb59",
+      "controls": [
+        {
+          "id": "completed-height-flow",
+          "sourceKind": "MotionCommitted",
+          "field": "positionYWorldPixels",
+          "target": "scan01",
+          "unit": "world-pixel",
+          "runs": [
+            {
+              "density": "sparse",
+              "applied": 2,
+              "otherSource": 18,
+              "missing": 0,
+              "changed": 2,
+              "minimum": 0.65625,
+              "maximum": 0.65625
+            },
+            {
+              "density": "medium",
+              "applied": 8,
+              "otherSource": 30,
+              "missing": 0,
+              "changed": 8,
+              "minimum": 0.65625,
+              "maximum": 0.65625
+            },
+            {
+              "density": "dense",
+              "applied": 24,
+              "otherSource": 62,
+              "missing": 0,
+              "changed": 24,
+              "minimum": 0.65625,
+              "maximum": 0.65625
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "patchId": "spectrum.pipe-crew",
+      "revision": 4,
+      "definitionHash": "88a4ed2d746632094fd4b375db26163a5058a7ce8cbd831b1823a061d6fb374c",
+      "artifactHash": "5ae0377e73dc4c31352f3c72ae3b7c1453eb06814245813780baa958c03fcb59",
+      "controls": [
+        {
+          "id": "completed-height-flow",
+          "sourceKind": "MotionCommitted",
+          "field": "positionYWorldPixels",
+          "target": "scan01",
+          "unit": "world-pixel",
+          "runs": [
+            {
+              "density": "sparse",
+              "applied": 2,
+              "otherSource": 18,
+              "missing": 0,
+              "changed": 2,
+              "minimum": 0.15624999999999997,
+              "maximum": 0.15624999999999997
+            },
+            {
+              "density": "medium",
+              "applied": 8,
+              "otherSource": 30,
+              "missing": 0,
+              "changed": 8,
+              "minimum": 0.15624999999999997,
+              "maximum": 0.15624999999999997
+            },
+            {
+              "density": "dense",
+              "applied": 24,
+              "otherSource": 62,
+              "missing": 0,
+              "changed": 24,
+              "minimum": 0.15624999999999997,
+              "maximum": 0.15624999999999997
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "patchId": "spectrum.prism-pad",
+      "revision": 2,
+      "definitionHash": "4ae4eba3d4eb3a889c999f13085c5acb579ac996947ef41d60e70a9267b73a83",
+      "artifactHash": "5ae0377e73dc4c31352f3c72ae3b7c1453eb06814245813780baa958c03fcb59",
+      "controls": [
+        {
+          "id": "completed-height-flow",
+          "sourceKind": "MotionCommitted",
+          "field": "positionYWorldPixels",
+          "target": "scan01",
+          "unit": "world-pixel",
+          "runs": [
+            {
+              "density": "sparse",
+              "applied": 2,
+              "otherSource": 18,
+              "missing": 0,
+              "changed": 2,
+              "minimum": 0.40625,
+              "maximum": 0.40625
+            },
+            {
+              "density": "medium",
+              "applied": 8,
+              "otherSource": 30,
+              "missing": 0,
+              "changed": 8,
+              "minimum": 0.40625,
+              "maximum": 0.40625
+            },
+            {
+              "density": "dense",
+              "applied": 24,
+              "otherSource": 62,
+              "missing": 0,
+              "changed": 24,
+              "minimum": 0.40625,
+              "maximum": 0.40625
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "patchId": "material.glass",
+      "revision": 1,
+      "definitionHash": "6f17fa216f9d99f0234f18904165e3b51064f17f163b1f6a539707734c306688",
+      "artifactHash": "1dd73da8673e7287e82d3edbcb5bdc7c8d885770dfa9029833435b93ed7c4aac",
+      "controls": [
+        {
+          "id": "work-strength",
+          "sourceKind": "TerrainWorkCommitted",
+          "field": "changedSolidCells",
+          "target": "gain01",
+          "unit": "cells",
+          "runs": [
+            {
+              "density": "sparse",
+              "applied": 12,
+              "otherSource": 8,
+              "missing": 0,
+              "changed": 12,
+              "minimum": 0.26,
+              "maximum": 0.26
+            },
+            {
+              "density": "medium",
+              "applied": 12,
+              "otherSource": 26,
+              "missing": 0,
+              "changed": 12,
+              "minimum": 0.26,
+              "maximum": 0.26
+            },
+            {
+              "density": "dense",
+              "applied": 12,
+              "otherSource": 74,
+              "missing": 0,
+              "changed": 12,
+              "minimum": 0.26,
+              "maximum": 0.26
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "patchId": "material.sheet-metal",
+      "revision": 1,
+      "definitionHash": "4d991d8b26ec44db05b468ef7e5690f3063a20bb969bf45a108b1706de368cc5",
+      "artifactHash": "1dd73da8673e7287e82d3edbcb5bdc7c8d885770dfa9029833435b93ed7c4aac",
+      "controls": [
+        {
+          "id": "work-strength",
+          "sourceKind": "TerrainWorkCommitted",
+          "field": "changedSolidCells",
+          "target": "gain01",
+          "unit": "cells",
+          "runs": [
+            {
+              "density": "sparse",
+              "applied": 12,
+              "otherSource": 8,
+              "missing": 0,
+              "changed": 12,
+              "minimum": 0.26,
+              "maximum": 0.26
+            },
+            {
+              "density": "medium",
+              "applied": 12,
+              "otherSource": 26,
+              "missing": 0,
+              "changed": 12,
+              "minimum": 0.26,
+              "maximum": 0.26
+            },
+            {
+              "density": "dense",
+              "applied": 12,
+              "otherSource": 74,
+              "missing": 0,
+              "changed": 12,
+              "minimum": 0.26,
+              "maximum": 0.26
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "patchId": "material.slate",
+      "revision": 1,
+      "definitionHash": "6ce234fcda9ca26d64832a0e10b0c928d3c0fbe7222f799c5c8098c4c41fefc8",
+      "artifactHash": "1dd73da8673e7287e82d3edbcb5bdc7c8d885770dfa9029833435b93ed7c4aac",
+      "controls": [
+        {
+          "id": "work-strength",
+          "sourceKind": "TerrainWorkCommitted",
+          "field": "changedSolidCells",
+          "target": "gain01",
+          "unit": "cells",
+          "runs": [
+            {
+              "density": "sparse",
+              "applied": 12,
+              "otherSource": 8,
+              "missing": 0,
+              "changed": 12,
+              "minimum": 0.26,
+              "maximum": 0.26
+            },
+            {
+              "density": "medium",
+              "applied": 12,
+              "otherSource": 26,
+              "missing": 0,
+              "changed": 12,
+              "minimum": 0.26,
+              "maximum": 0.26
+            },
+            {
+              "density": "dense",
+              "applied": 12,
+              "otherSource": 74,
+              "missing": 0,
+              "changed": 12,
+              "minimum": 0.26,
+              "maximum": 0.26
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "patchId": "material.timber",
+      "revision": 1,
+      "definitionHash": "a140d672e8ec1a33a791368049ee47cef627a210271f6a7a44ec67ce59c7f58d",
+      "artifactHash": "1dd73da8673e7287e82d3edbcb5bdc7c8d885770dfa9029833435b93ed7c4aac",
+      "controls": [
+        {
+          "id": "work-strength",
+          "sourceKind": "TerrainWorkCommitted",
+          "field": "changedSolidCells",
+          "target": "gain01",
+          "unit": "cells",
+          "runs": [
+            {
+              "density": "sparse",
+              "applied": 12,
+              "otherSource": 8,
+              "missing": 0,
+              "changed": 12,
+              "minimum": 0.26,
+              "maximum": 0.26
+            },
+            {
+              "density": "medium",
+              "applied": 12,
+              "otherSource": 26,
+              "missing": 0,
+              "changed": 12,
+              "minimum": 0.26,
+              "maximum": 0.26
+            },
+            {
+              "density": "dense",
+              "applied": 12,
+              "otherSource": 74,
+              "missing": 0,
+              "changed": 12,
+              "minimum": 0.26,
+              "maximum": 0.26
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "patchId": "material.unclassified",
+      "revision": 1,
+      "definitionHash": "bc6a40f8f197bf5d720c20618bb002be9863bc327274c8b2ba7cd629dedc5eb1",
+      "artifactHash": "1dd73da8673e7287e82d3edbcb5bdc7c8d885770dfa9029833435b93ed7c4aac",
+      "controls": [
+        {
+          "id": "work-strength",
+          "sourceKind": "TerrainWorkCommitted",
+          "field": "changedSolidCells",
+          "target": "gain01",
+          "unit": "cells",
+          "runs": [
+            {
+              "density": "sparse",
+              "applied": 12,
+              "otherSource": 8,
+              "missing": 0,
+              "changed": 12,
+              "minimum": 0.26,
+              "maximum": 0.26
+            },
+            {
+              "density": "medium",
+              "applied": 12,
+              "otherSource": 26,
+              "missing": 0,
+              "changed": 12,
+              "minimum": 0.26,
+              "maximum": 0.26
+            },
+            {
+              "density": "dense",
+              "applied": 12,
+              "otherSource": 74,
+              "missing": 0,
+              "changed": 12,
+              "minimum": 0.26,
+              "maximum": 0.26
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "unresolved": [],
+  "passed": true
+}

@@ -2,7 +2,7 @@
   "schema": "lemmings-sound-recipes/v1",
   "pack": {
     "id": "lemmings.artificial-choir",
-    "version": "0.3.0",
+    "version": "0.3.1",
     "name": "Artificial choir",
     "author": "LemmingsJS-MIDI contributors",
     "sourceUrl": "https://github.com/doublemover/LemmingsJS-MIDI",
@@ -526,7 +526,7 @@
     },
     {
       "id": "choir.tiny-ee",
-      "revision": 3,
+      "revision": 4,
       "extends": "choir.base",
       "name": "Tiny Ee",
       "components": [
@@ -689,6 +689,40 @@
               "clamp": true
             }
           ]
+        }
+      ],
+      "causalBindings": [
+        {
+          "id": "motion-breath",
+          "sourceKind": "MotionCommitted",
+          "payloadField": "displacementPixels",
+          "target": "breath01",
+          "unit": "world-pixel",
+          "inputMin": 0,
+          "inputMax": 8,
+          "outputUnit": "ratio",
+          "outputMin": 0.7,
+          "outputMax": 1.3,
+          "curve": "linear",
+          "composition": "scale",
+          "mode": "continuous",
+          "smoothingMs": 24
+        },
+        {
+          "id": "step-vowel",
+          "sourceKind": "ContactResolved",
+          "payloadField": "stepHeightPixels",
+          "target": "vowel01",
+          "unit": "world-pixel",
+          "inputMin": -8,
+          "inputMax": 8,
+          "outputUnit": "normalized",
+          "outputMin": 0.15,
+          "outputMax": -0.15,
+          "curve": "linear",
+          "composition": "add",
+          "mode": "continuous",
+          "smoothingMs": 32
         }
       ]
     },
