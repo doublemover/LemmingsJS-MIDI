@@ -22,10 +22,15 @@ test('typed physical mapping Learn keeps its source, units and selected actor on
   const bindings = () => page.evaluate(() => window.__PROCGEN_STUDIO__.getProject().procgen.lanes[0].instrumentRef.definition.causalBindings || []);
   const original = await bindings();
   await open();
-  const search = dialog.getByRole('searchbox'), choices = dialog.getByRole('listbox');
+  const search = dialog.getByRole('searchbox', { name: 'Filter physical mappings' }), choices = dialog.getByRole('listbox');
   await button('Add mapping').click();
   await expect(choices).toHaveValue(/^mapping-/); const selected = await choices.inputValue();
   const source = dialog.getByLabel('Mapping source', { exact: true });
+  const filter = dialog.getByLabel('Search source names or units');
+  await filter.fill('flight');
+  await expect(source.locator('optgroup[label="flight"]')).toHaveJSProperty('hidden', false);
+  await expect(source.locator('optgroup[label="actor"]')).toHaveJSProperty('hidden', true);
+  await filter.clear();
   await expect(source.locator('option[value="FlightArcEnded.descentFromPeakPixels"]')).toHaveCount(1);
   await source.selectOption('MotionCommitted.positionXWorldPixels');
   await expect(dialog.getByLabel('Mapping target').locator('option[value="dualPair"]')).toHaveJSProperty('disabled', true);
@@ -57,6 +62,19 @@ test('typed physical mapping Learn keeps its source, units and selected actor on
   expect(restored).toBe(true); expect((await bindings()).find(row => row.id === id)).toEqual(saved);
   await open(); await choices.selectOption(id); await expect(source).toHaveValue('MotionCommitted.positionXWorldPixels');
   await expect(max).toHaveValue('4096'); await expect(dialog).toContainText('Exact actor ' + saved.sourceScope.actorId);
+  await dialog.evaluate(element => {
+    const add = [...element.querySelectorAll('button')].find(row => row.textContent === 'Add mapping');
+    for (let i = 0; i < 64; i++) add.click();
+  });
+  await expect(button('Add mapping')).toBeDisabled();
+  await expect(choices.locator('option')).toHaveCount(32);
+  await expect(dialog).toContainText('Shared target.');
+  const back = button('Previous'); if (await back.isEnabled()) await back.click();
+  await expect(button('More')).toBeEnabled(); await button('More').click();
+  await expect(button('More')).toBeDisabled(); await expect(choices.locator('option')).toHaveCount(32);
+  const anchor = await choices.locator('option').last().getAttribute('value');
+  await search.fill(anchor); await expect(choices.locator('option')).toHaveCount(1); await expect(choices.locator('option')).toHaveAttribute('value', anchor);
+  await button('Discard draft changes').click();
   await button('Close').click();
   await info.attach('learned-physical-binding', { body: JSON.stringify(saved), contentType: 'application/json' });
 });

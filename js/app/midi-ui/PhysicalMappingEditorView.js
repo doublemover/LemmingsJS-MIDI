@@ -18,6 +18,9 @@ export function createPhysicalMappingEditorView({ document, owner, displaySchedu
   for (const button of [previous, more, add, remove]) button.type = 'button';
   const navigation = node('div'); navigation.append(search, choices, previous, more, add, remove);
   const form = node('fieldset'), legend = node('legend', 'Selected mapping'); form.append(legend);
+  const filterSources = node('input');
+  filterSources.type = 'search'; filterSources.maxLength = 120; filterSources.setAttribute('aria-label', 'Search source names or units');
+  const filterLabel = node('label', 'Find physical source'); filterLabel.append(filterSources); form.append(filterLabel);
   const controls = {}, fields = ['source', 'target', 'mode', 'curve', 'composition'];
   for (const field of fields) { const label = node('label', field + ' '), select = node('select'); select.setAttribute('aria-label', 'Mapping ' + field); label.append(select); form.append(label); controls[field] = select; }
   const numericFields = [['inputMin', -1e9, 1e9], ['inputMax', -1e9, 1e9], ['outputMin', -1e6, 1e6], ['outputMax', -1e6, 1e6], ['deadZone01', 0, 0.49], ['smoothingMs', 0, 60000]];
@@ -49,6 +52,19 @@ export function createPhysicalMappingEditorView({ document, owner, displaySchedu
     try { owner.edit(state.bindings.map(binding => binding.id === selectedId ? { ...binding, ...patch } : binding)); renderedSerial = -1; surface.invalidate(); }
     catch (error) { say(error.message); } };
   const option = (value, label, disabled = false) => { const item = node('option', label); item.value = value; item.disabled = disabled; return item; };
+  const filterQuantities = () => {
+    const term = filterSources.value.trim().toLowerCase();
+    for (const group of controls.source.children) {
+      if (group.tagName !== 'OPTGROUP') continue;
+      let count = 0;
+      for (const option of group.children) {
+        option.hidden = !!term && !option.selected && !(group.label + ' ' + option.textContent).toLowerCase().includes(term);
+        if (!option.hidden) count++;
+      }
+      group.hidden = count === 0;
+    }
+  };
+  listen(filterSources, 'input', filterQuantities);
   const render = () => {
     if (disposed || !dialog.open) return;
     const state = owner.state();
@@ -93,6 +109,7 @@ export function createPhysicalMappingEditorView({ document, owner, displaySchedu
       if (control.tagName === 'SELECT' && ![...control.options].some(item => item.value === String(value))) control.append(option(String(value), 'Unavailable saved value: ' + value, true));
       control.value = String(value ?? '');
     }
+    if (filterSources.value) filterQuantities();
     controls.mode.querySelector('option[value="continuous"]').disabled = parameter?.causalLiveSafe !== true;
     enabled.checked = binding.enabled !== false; controls.smoothingMs.disabled = binding.mode !== 'continuous';
     unit.textContent = 'Input: ' + binding.unit + ' · contribution: ' + binding.outputUnit + ' · target: ' + (parameter?.unit || 'unavailable') + '. Scalar engine parameters are distinct from legacy velocity/gate automation.';
@@ -132,7 +149,7 @@ export function createPhysicalMappingEditorView({ document, owner, displaySchedu
   listen(previous, 'click', () => { if (!canNavigate()) return; owner.cancelLearn('Page changed.'); page = Math.max(0, page - 1); renderedSerial = -1; surface.invalidate(); });
   listen(more, 'click', () => { if (!canNavigate()) return; owner.cancelLearn('Page changed.'); page++; renderedSerial = -1; surface.invalidate(); });
   listen(add, 'click', () => {
-    const state = owner.state(), parameter = state.parameters.find(value => !value.discrete && !value.readOnly), source = state.quantities[0]; if (!parameter || !source || invalid()) return;
+    const state = owner.state(), parameter = state.parameters.find(value => !value.discrete && !value.readOnly), source = state.quantities[0]; if (!parameter || !source || invalid() || state.bindings.length >= 64) return;
     let bindingId; do { bindingId = 'mapping-' + (++rowSerial); } while (state.bindings.some(value => value.id === bindingId));
     search.value = ''; page = Math.floor(state.bindings.filter(row => row.id < bindingId).length / 32);
     selectedId = bindingId; owner.edit([...state.bindings, { id: bindingId, sourceKind: source.sourceKind, payloadField: source.payloadField, unit: source.unit, target: parameter.id,
@@ -160,7 +177,7 @@ export function createPhysicalMappingEditorView({ document, owner, displaySchedu
   listen(dialog, 'close', () => { if (dialog.open || disposed) return; owner.suspend(); previousFocus?.focus?.({ preventScroll: true }); });
   return Object.freeze({ invalidate: () => surface.invalidate(), open() { if (disposed || dialog.open) return; previousFocus = document.activeElement;
     for (const control of Object.values(controls)) control.removeAttribute('aria-invalid');
-    selectedId = null; search.value = ''; page = 0; renderedSerial = -1; dialog.showModal(); owner.prepare().then(() => surface.invalidate()).catch(error => { say(error.message); surface.invalidate(); }); },
+    selectedId = null; search.value = filterSources.value = ''; filterQuantities(); page = 0; renderedSerial = -1; dialog.showModal(); owner.prepare().then(() => surface.invalidate()).catch(error => { say(error.message); surface.invalidate(); }); },
   suspend() { owner.suspend(); if (dialog.open) dialog.close(); },
   dispose() { if (scope.getReceipt()) return scope.getReceipt(); disposed = true;
     return scope.retire([{ name: 'mapping-controls', run: () => { surface.dispose(); for (const unlisten of listeners) unlisten(); dialog.remove(); } },
