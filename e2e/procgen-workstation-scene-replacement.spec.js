@@ -124,6 +124,37 @@ test('keyboard lesson navigation and canceled reset preserve the project without
   expect(retained.document).toEqual(retained.original);
 });
 
+test('installed scores reopen offline and load the exact keyboard selection without enabling output @boundary', async ({ page, context }) => {
+  test.setTimeout(150000);
+  await ready(page);
+  const first = await prepare(page);
+  const firstProof = await page.evaluate(() => window.__PROCGEN_STUDIO__.getScenePreparationState().prepared.preflight.sceneHash);
+  await first.getByRole('button', { name: 'Close', exact: true }).press('Enter');
+  await context.setOffline(true);
+  try {
+    await page.reload();
+    await page.waitForFunction(() => window.__PROCGEN_STUDIO__ && window.__PROCGEN_LANES__?.world?.terrain);
+    await page.evaluate(() => { window.__PROCGEN_STUDIO__.transport.pause(); window.__PROCGEN_LANES__.pause(); });
+    await source(page);
+    await page.locator('#procgenStudioFooter').getByRole('button', { name: 'Scenes', exact: true }).press('Enter');
+    const scores = page.getByRole('dialog', { name: 'Playable physical scores' });
+    await scores.getByRole('searchbox').fill('One Foot, One Sound');
+    await scores.getByRole('option', { name: /One Foot, One Sound/ }).first().press('Enter');
+    const detail = scores.getByRole('region', { name: 'Selected physical score' });
+    await detail.locator('summary').press('Enter');
+    await expect(detail).toContainText('procgen-workstation-source');
+    await scores.getByRole('button', { name: 'Prepare fresh', exact: true }).press('Enter');
+    const load = scores.getByRole('button', { name: 'Load fresh · stopped replacement' });
+    await expect(load).toBeEnabled({ timeout: 60000 });
+    expect(await page.evaluate(() => window.__PROCGEN_STUDIO__.getScenePreparationState().prepared.preflight.sceneHash)).toEqual(firstProof);
+    expect(await unchanged(page)).toMatchObject({ world: true, project: true });
+    await load.press('Enter');
+    await review(page).getByRole('button', { name: /^(?:Discard changes and replace|Replace project)$/ }).press('Enter');
+    await expect.poll(() => page.evaluate(() => window.__PROCGEN_STUDIO__.getProject().procgen.sceneOrigin?.manifest.title)).toBe('One Foot, One Sound');
+    expect(await page.evaluate(() => window.__PROCGEN_STUDIO__.getPlaybackState().enabled)).toBe(false);
+  } finally { await context.setOffline(false); }
+});
+
 test('Stage retires old readiness on filtering and keeps only the final prepared score for GO @boundary', async ({ page }) => {
   test.setTimeout(180000);
   await ready(page); await source(page);

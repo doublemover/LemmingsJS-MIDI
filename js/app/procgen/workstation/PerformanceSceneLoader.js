@@ -14,8 +14,9 @@ const same = (a, b) => canonicalDataText(a).text === canonicalDataText(b).text;
 export function createPerformanceSceneLoader({ getBaseIdentity, resolveDependency, prepareCandidate, preparePreview = null, beforeCommit = async () => true, onState = () => {} } = {}) {
   if (typeof getBaseIdentity !== 'function' || typeof resolveDependency !== 'function' || typeof prepareCandidate !== 'function' || preparePreview !== null && typeof preparePreview !== 'function' || typeof beforeCommit !== 'function' || typeof onState !== 'function') throw new TypeError('Scene loading requires the existing document, dependency and candidate transaction owners.');
   const unresolved = new Set();
+  let stoppingPreview = null;
   let serial = 0, selected = null, pending = null, prepared = null, preview = null, retirement = Promise.resolve(), fault = null, disposed = false, phase = 'idle', lastError = null, current = null, applying = null;
-  const state = () => { let canApply = false; try { canApply = phase === 'ready' && !!prepared && !pending && !disposed && !fault && selected?.serial === prepared.operation.serial && getBaseIdentity() === prepared.baseIdentity; } catch {} return freezeData({ schema: 'lemmings-performance-scene-loader/v1', phase, disposed, selection: selected ? { id: selected.scene.id, version: selected.scene.version, title: selected.scene.title, variants: selected.variants } : null,
+  const state = () => { let canApply = false; try { canApply = phase === 'ready' && !stoppingPreview && !!prepared && !pending && !disposed && !fault && selected?.serial === prepared.operation.serial && getBaseIdentity() === prepared.baseIdentity; } catch {} return freezeData({ schema: 'lemmings-performance-scene-loader/v1', phase, disposed, selection: selected ? { id: selected.scene.id, version: selected.scene.version, title: selected.scene.title, variants: selected.variants } : null,
     current, canApply, previewAvailable: preparePreview !== null, pending: !!pending, prepared: prepared ? { operationId: prepared.operation.serial, preflight: prepared.preflight, baseIdentity: prepared.baseIdentity, policy: 'stopped-replacement', changedScope: ['world', 'sound', 'physical-mappings', 'transport-paused'] } : null,
     preview: preview ? { state: preview.ready ? 'isolated-local' : 'preparing', sceneHash: preview.sceneHash, playing: preview.ready ? preview.owner?.state?.().playing ?? true : false,
       renderRate: preview.owner?.renderRate ?? null, outputRate: preview.owner?.outputRate ?? null, authoredStations: preview.authoredStations, ...(preview.owner?.manifest?.effects?.spectrum ? { spectrum: preview.owner.manifest.effects.spectrum } : {}), ...(preview.owner?.manifest?.body ? { body: preview.owner.manifest.body } : {}), stations: preview.owner?.manifest?.privateStations || null, sourceHash: preview.owner?.manifest?.sourceHash || null, ticks: preview.owner?.manifest?.ticks || null, cueIncludedInMasterCapture: preview.owner?.monitorRoute?.cueIncludedInMasterCapture ?? null } : null, error: lastError, retirementUnknown: !!fault }); };
@@ -37,7 +38,7 @@ export function createPerformanceSceneLoader({ getBaseIdentity, resolveDependenc
     retirement.catch(() => {}); return retirement;
   };
   const cancel = async () => {
-    const canceledSerial = ++serial; selected = null; pending?.controller.abort(new Error('Scene selection canceled.')); phase = 'retiring'; report();
+    const canceledSerial = ++serial; selected = null; lastError = null; pending?.controller.abort(new Error('Scene selection canceled.')); phase = 'retiring'; report();
     const work = pending?.promise, retired = retirePrepared(); const results = await Promise.allSettled([retired, work]);
     if (results[0].status === 'rejected') throw results[0].reason; if (!disposed && serial === canceledSerial) phase = fault ? 'retirement-unknown' : 'idle'; report(); return state();
   };
@@ -54,7 +55,7 @@ export function createPerformanceSceneLoader({ getBaseIdentity, resolveDependenc
     const base = baseIdentity();
     selected = { ...selected, serial: ++serial };
     const previous = pending?.promise, operation = { ...selected, controller: new AbortController(), baseIdentity: base, promise: null };
-    pending?.controller.abort(new Error('Scene preparation replaced.')); retirePrepared(); pending = operation; phase = 'checking-requirements'; report();
+    pending?.controller.abort(new Error('Scene preparation replaced.')); retirePrepared(); pending = operation; phase = 'checking-requirements'; lastError = null;
     operation.promise = (async () => {
       let candidate = null;
       try {
@@ -70,27 +71,40 @@ export function createPerformanceSceneLoader({ getBaseIdentity, resolveDependenc
       } catch (error) {
         if (selected?.serial === operation.serial && !disposed) { phase = 'failed'; lastError = { code: error.code || 'scene-preparation-failed', message: error.message }; report(); } throw error;
       } finally { try { await retire(candidate); } finally { if (pending === operation) pending = null; report(); } }
-    })(); operation.promise.catch(() => {}); return operation.promise;
+    })(); operation.promise.catch(() => {}); report(); return operation.promise;
   };
-  const stopPreview = async () => {
-    const old = preview; preview = null; if (!old) return; old.controller.abort(new Error('Scene preview ended.')); await old.promise?.catch(() => {}); await retire(old.owner); report();
+  const stopPreview = () => {
+    if (stoppingPreview) return stoppingPreview;
+    const old = preview;
+    if (!old) return Promise.resolve();
+    preview = null;
+    // A simultaneous GO, selection change or disposal must join the same
+    // retirement, including a producer that returns after cancellation.
+    const stop = retirement.then(async () => {
+      await old.promise?.catch(() => {});
+      await retire(old.owner);
+    }).finally(() => { if (stoppingPreview === stop) stoppingPreview = null; report(); });
+    stoppingPreview = retirement = stop;
+    stop.catch(() => {});
+    old.controller.abort(new Error('Scene preview ended.')); report();
+    return stop;
   };
   const rehearse = async ({ authoredStations = false } = {}) => {
     if (typeof authoredStations !== 'boolean') throw failure('scene-preview-policy-unavailable', 'Choose an explicit private station rehearsal policy.');
     if (!preparePreview) throw failure('scene-preview-unavailable', 'An isolated local scene audition owner is unavailable.');
-    const source = prepared; if (!source || pending || preview) throw failure('scene-not-ready', 'Prepare the exact selected scene before rehearsal.'); check(source.operation);
+    const source = prepared; if (!source || pending || preview || applying || stoppingPreview) throw failure('scene-not-ready', 'Prepare the exact selected scene before rehearsal.'); check(source.operation);
     if (authoredStations && !inspectSceneStationRehearsal(source.operation.scene).available) throw failure('scene-preview-policy-unavailable', 'This score has no supported one-shot work stations.');
-    const operation = { controller: new AbortController(), owner: null, promise: null, sceneHash: source.preflight.sceneHash, authoredStations, ready: false }; lastError = null; preview = operation; report();
-    operation.promise = (async () => {
+    const operation = { controller: new AbortController(), owner: null, promise: null, sceneHash: source.preflight.sceneHash, authoredStations, ready: false }; lastError = null; preview = operation;
+    operation.promise = Promise.resolve().then(async () => {
       let candidate;
-      try { candidate = await preparePreview({ candidate: source.candidate, authoredStations, scene: source.operation.scene, preflight: source.preflight, signal: operation.controller.signal, isCurrent: () => preview === operation && prepared === source && !disposed && !operation.controller.signal.aborted && baseIdentity() === source.baseIdentity });
+      try { operation.controller.signal.throwIfAborted(); candidate = await preparePreview({ candidate: source.candidate, authoredStations, scene: source.operation.scene, preflight: source.preflight, signal: operation.controller.signal, isCurrent: () => preview === operation && prepared === source && !disposed && !operation.controller.signal.aborted && baseIdentity() === source.baseIdentity });
         check(source.operation); operation.controller.signal.throwIfAborted();
         if (preview !== operation || prepared !== source || candidate?.routing !== 'isolated-local' || candidate?.externalOutput !== false || typeof candidate?.retire !== 'function') throw failure('scene-preview-unbound', 'Preview requires an independent local owner and explicit external-output isolation.');
         operation.owner = candidate; candidate = null; operation.ready = true;
         operation.owner.completion?.then(receipt => { if (receipt?.outcome !== 'complete') { unresolved.add(operation.owner); fault ||= failure('scene-retirement-unknown', 'Rehearsal retirement remains unresolved.'); } if (preview === operation) report(); });
         report(); return state();
       } finally { await retire(candidate); }
-    })(); operation.promise.catch(() => {});
+    }); operation.promise.catch(() => {}); report();
     try { return await operation.promise; } catch (error) { if (preview === operation) { preview = null; lastError = { code: error.code || 'scene-preview-failed', message: error.message }; if (error.retirement && error.retirement.outcome !== 'complete') fault ||= error; } report(); throw error; }
   };
   /** @param {import('./ProcgenBoundaryContracts.js').SceneApplyOptions} options */

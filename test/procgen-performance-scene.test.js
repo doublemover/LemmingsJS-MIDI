@@ -75,9 +75,9 @@ describe('versioned physical scene content and complete dependency closure', () 
 });
 
 describe('scene candidates fence live state and own late resources', () => {
-  const setup = async ({ wait = null, confirmation = async () => true, resolveDependency = available } = {}) => {
+  const setup = async ({ wait = null, preparePreview = null, onState = () => {}, confirmation = async () => true, resolveDependency = available } = {}) => {
     let base = 'doc:1:routes:1', mutations = 0, retired = 0; const entered = deferred();
-    const loader = createPerformanceSceneLoader({ getBaseIdentity: () => base, resolveDependency, beforeCommit: confirmation,
+    const loader = createPerformanceSceneLoader({ getBaseIdentity: () => base, resolveDependency, preparePreview, onState, beforeCommit: confirmation,
       prepareCandidate: async ({ preflight, baseIdentity, isCurrent }) => { entered.resolve(); if (wait) await wait.promise; return { sceneHash: preflight.sceneHash, variants: preflight.variants, baseIdentity,
         admission: { status: 'admitted', world: true, sound: true, mapping: true }, commit({ isCurrent: fence }) { fence(); if (!isCurrent()) throw new Error('stale'); mutations++; return { status: 'committed', sceneHash: preflight.sceneHash, baseIdentity, policy: 'stopped-replacement', transportPlaying: false, externalOutputEnabledByScene: false, recordingArmedByScene: false, localAudioEnabledByScene: false }; }, retire() { retired++; return { outcome: 'complete' }; } }; } });
     loader.select(await scene()); return { loader, entered, setBase(value) { base = value; }, mutations: () => mutations, retired: () => retired };
@@ -138,6 +138,41 @@ describe('scene candidates fence live state and own late resources', () => {
     const f = await setup(); await f.loader.prepare(); let error;
     try { await f.loader.apply({ onCommitted() { throw new Error('Committed observation failed'); } }); } catch (value) { error = value; }
     expect(error.message).to.equal('Committed observation failed'); expect(f.mutations()).to.equal(1); expect(f.retired()).to.equal(1); expect(f.loader.state().phase).to.equal('active-observation-failed'); expect(f.loader.state().retirementUnknown).to.equal(false); await f.loader.dispose();
+  });
+  it('shares a pending preparation with a synchronous status listener', async () => {
+    let joined, loader;
+    const f = await setup({ onState: state => {
+      if (state.phase === 'checking-requirements' && loader) joined = loader.prepare();
+    } });
+    loader = f.loader;
+    const ready = loader.prepare();
+    expect(joined).to.equal(ready); expect((await ready).status).to.equal('ready');
+    await loader.dispose(); expect(f.retired()).to.equal(1);
+  });
+  for (const action of ['go', 'select', 'dispose']) it('joins late rehearsal retirement before ' + action, async () => {
+    const entered = deferred(), finish = deferred(), retiring = deferred(), release = deferred();
+    let retired = 0;
+    const f = await setup({ preparePreview: async () => {
+      entered.resolve(); await finish.promise;
+      return { routing: 'isolated-local', externalOutput: false, retire: async () => {
+        retired++; retiring.resolve(); await release.promise; return { outcome: 'complete' };
+      } };
+    } });
+    const loader = f.loader; await loader.prepare();
+    const preview = loader.rehearse().catch(error => error); await entered.promise;
+    const stop = loader.stopPreview();
+    expect(loader.stopPreview()).to.equal(stop); expect(loader.state().canApply).to.equal(false);
+    const next = action === 'select' ? await scene(8) : null;
+    if (next) loader.select(next);
+    let settled = false;
+    const result = (action === 'go' ? loader.apply() : next ? loader.prepare() : loader.dispose()).finally(() => { settled = true; });
+    finish.resolve(); await retiring.promise;
+    expect(f.mutations()).to.equal(0); expect(settled).to.equal(false);
+    expect(loader.state().preview).to.equal(null);
+    release.resolve(); await stop; expect(await preview).to.be.instanceOf(Error);
+    await result; expect(retired).to.equal(1); expect(f.mutations()).to.equal(action === 'go' ? 1 : 0);
+    if (next) { expect(loader.state().selection.id).to.equal(next.id); expect(loader.state().canApply).to.equal(true); }
+    if (action !== 'dispose') await loader.dispose();
   });
   it('retires a late canceled candidate and preserves the newer scene selection', async () => {
     const wait = deferred(), f = await setup({ wait }); const loading = f.loader.prepare();
