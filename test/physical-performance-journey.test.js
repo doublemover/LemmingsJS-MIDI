@@ -47,6 +47,19 @@ describe('recorded physical performance journey', function() {
       const sine = await render(first, 'worklet-sine'), pluck = await render(second, 'worklet-pluck');
       expect(sine.causalOnsets.total).to.be.greaterThan(0); expect(sine.causalOnsets).to.eql(pluck.causalOnsets);
       expect(sine.pcmHash).not.to.equal(pluck.pcmHash);
+      // The builder emits a one-shot with a same-tick semantic end. Its
+      // physical release is already captured, while the DSP is still ringing.
+      const end = first.intents.find(intent => intent.kind === 'end' && intent.terminationReason === 'one-shot');
+      expect(end).to.exist;
+      const endSeconds = (end.scoreTime.sourceTimeMs - first.boundary.state.sourceTimeMs + 1) / 1000;
+      const [descriptor] = await describeNativeInstrumentEngines([{ engineId: 'worklet-sine', engineVersion: 1, artifactHash: 'a'.repeat(64) }]);
+      const released = (await renderCausalOwnedTake({ revoice: first, definition: CAUSAL_RENDER_SOURCES.find(source => source.id === 'worklet-sine').definition,
+        descriptor, startSeconds: 0, endSeconds, sampleRate: 48000, tail: { mode: 'bounded-natural', maxSeconds: 1 } }, { yieldControl: async () => {} })).files[0];
+      const tail = decodeQualificationFloatWav(released.bytes).planes[0].subarray(Math.round(endSeconds * 48000));
+      expect(released.manifest.tail.derivedBoundaryReleases).to.equal(0);
+      expect(released.manifest).to.include({ takeId, sourceCanonicalHash: result.parentCanonicalHash });
+      expect(tail.some(sample => Math.abs(sample) > 1e-6)).to.equal(true);
+      expect(first.intents).to.deep.equal(second.intents);
       const emptyOnsets = first.intents.filter(i => i.kind === 'begin' && !i.sourceEventIds.length);
       expect(emptyOnsets).to.be.empty;
       const original = first.intents.map((intent, i) => ({ kind: 'musical-intents', sequence: i + 1, tick: intent.scoreTime.simTick, payload: intent }));

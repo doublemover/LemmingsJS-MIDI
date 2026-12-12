@@ -61,3 +61,28 @@ test('native lesson Skip and Close return focus without loading a world or enabl
   }
   await info.attach('native-lesson-skip-close-context', { body: JSON.stringify(await unchanged(page)), contentType: 'application/json' });
 });
+
+test('an active physical take excludes fresh scene preparation and remains recoverable after the refusal @boundary', async ({ page }) => {
+  test.setTimeout(120000); await ready(page); await source(page);
+  const takeId = await page.evaluate(async () => {
+    const studio = window.__PROCGEN_STUDIO__, take = await studio.handlers.startCausalTake({ takeName: 'Keep scene source' });
+    window.__PROCGEN_LANES__.step(2); return take.takeId;
+  });
+  expect(takeId).toBeTruthy();
+  await command(page, 'Scenes');
+  const dialog = page.getByRole('dialog', { name: 'Playable physical scores', exact: true });
+  await dialog.getByRole('searchbox').fill('One Foot, One Sound');
+  await dialog.getByRole('listbox', { name: 'Scene versions' }).getByRole('option').first().click();
+  await dialog.getByRole('button', { name: 'Prepare fresh', exact: true }).click();
+  await expect(dialog).toContainText(/Finish active world, history and recording operations|finish.*recording/i, { timeout: 15000 });
+  await expect(dialog.getByRole('button', { name: 'Load fresh · stopped replacement', exact: true })).toBeDisabled();
+  const state = await page.evaluate(async () => {
+    const studio = window.__PROCGEN_STUDIO__, api = studio.handlers, active = api.causalTakeState().active;
+    const stopped = await studio.stopCausalTake();
+    return { active: active?.takeId, stopped, recording: api.causalTakeState().recording, midi: studio.getMidiRecordingState().recording,
+      thru: studio.getMidiRecordingState().thru, playing: studio.transport.getState().playing };
+  });
+  expect(state).toMatchObject({ active: takeId, stopped: { takeId, complete: true }, recording: false, midi: false, thru: false, playing: false });
+  expect(state.stopped.durableSequence).toBe(state.stopped.admittedSequence);
+  const result = await unchanged(page); expect(result.world && result.project).toBe(true);
+});
