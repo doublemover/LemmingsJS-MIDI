@@ -37,3 +37,48 @@ test('actual formation harmony follows physical spread and removal while desktop
   expect(receipt.display).toMatchObject({ state: 'ready', width: 1920, height: 1080 }); for (const pause of receipt.pauses) { expect(pause.before).toBe(16); expect(pause.after).toBe(16); }
   expect(receipt.liveProjectUnchanged).toBe(true); expect(receipt.audioContexts).toBe(0); expect(receipt.midiRequests).toBe(0);
 });
+
+test('desktop harmony presents the same voices and causes without color and keeps pitch controls equivalent', { tag: ['@boundary', '@workstation-physical-music'] }, async ({ page }) => {
+  await page.goto('/dist/browser/procgen.html?e2e=1&workstation=1&seed=42&lanes=2');
+  await page.waitForFunction(() => window.__PROCGEN_STUDIO__ && window.__PROCGEN_LANES__?.world?.terrain);
+  await page.evaluate(async () => {
+    window.__PROCGEN_STUDIO__.transport.pause(); window.__PROCGEN_LANES__.pause();
+    const { createHarmonySnapshotOwner } = await import(new URL('js/app/procgen/workstation/HarmonySnapshot.js', location.href));
+    const { createPhysicalHarmonyView } = await import(new URL('js/app/procgen/workstation/PhysicalHarmonyView.js', location.href));
+    const graph = { instruments: [{ id: 'Crossing', route: 'local', pitchCents: 6900 }] };
+    const owner = createHarmonySnapshotOwner({ getGraph: () => graph, resolveLane: id => id,
+      inspectRenderVoices: () => [{ generation: 1, voiceId: 'tail', state: 'release' }] });
+    const voices = ['held', 'tail', 'between', 'unknown'].map((voiceId, actorId) => ({ generation: 1, voiceId, actorId,
+      kind: 'begin', laneId: 0, mappingId: 'Crossing', pitch: actorId === 3 ? null : { cents: actorId === 2 ? 6913.37 : 6900, referenceHz: 440 },
+      expression: {}, sourceEventIds: ['gate-' + actorId] }));
+    owner.selectLane(0); owner.observe(voices); owner.observe([{ ...voices[1], kind: 'end' }]);
+    const changes = [], selected = [], before = JSON.stringify(owner.snapshot());
+    const view = createPhysicalHarmonyView({ document, readSnapshot: owner.snapshot, getGraph: () => graph, getLaneIndex: () => 0,
+      onPitch: (id, cents) => changes.push([id, cents]), onSelectActor: value => selected.push(value.actorId) });
+    const dialog = document.createElement('dialog'); dialog.style.filter = 'grayscale(1)'; dialog.append(view.element);
+    document.body.append(dialog); dialog.showModal(); view.render();
+    window.harmonyFixture = { owner, view, changes, selected, before, dialog };
+  });
+  const panel = page.getByRole('region', { name: 'Physical harmony · actors and pitch' });
+  const list = panel.getByRole('list'), rows = list.getByRole('listitem');
+  await expect(rows).toHaveCount(4);
+  for (const [i, term] of ['held', 'released-tail', '6913.37 cents', 'pitch unavailable'].entries()) {
+    await expect(rows.nth(i)).toContainText(term); await expect(rows.nth(i)).toContainText('gate-' + i);
+  }
+  const svg = panel.locator('svg');
+  await expect(svg.locator('circle')).toHaveCount(2); await expect(svg.locator('rect')).toHaveCount(1);
+  const x = Number(await svg.locator('circle').first().getAttribute('cx'));
+  expect(Number(await svg.locator('rect').getAttribute('x')) + 5).toBeCloseTo(x, 8);
+  await expect(svg).toContainText('?'); await svg.evaluate(value => { value.style.display = 'none'; });
+  await list.getByRole('button', { name: 'Actor 1', exact: true }).click();
+  const field = panel.getByLabel('Crossing onset pitch in cents');
+  await field.fill('7000'); await field.press('Tab'); await page.evaluate(() => window.harmonyFixture.view.render());
+  await panel.getByRole('button', { name: '+100 c', exact: true }).click();
+  const receipt = await page.evaluate(() => {
+    const { owner, view, changes, selected, before, dialog } = window.harmonyFixture;
+    const unchanged = JSON.stringify(owner.snapshot()) === before;
+    view.dispose(); owner.dispose(); dialog.close(); dialog.remove(); delete window.harmonyFixture;
+    return { changes, selected, unchanged };
+  });
+  expect(receipt).toEqual({ changes: [['Crossing', 7000], ['Crossing', 7000]], selected: [1], unchanged: true });
+});

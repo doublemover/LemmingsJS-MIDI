@@ -13,20 +13,31 @@ export function createHarmonySnapshotOwner({ resourceBudget = null, getGraph, re
     if (id !== null) storage ||= createOwnedResourceReservation({ budget: resourceBudget, owner: 'physical-harmony-view', kind: 'bounded-voice-cause-inspection', category: 'graphics', bytes: 4 * 1048576 });
     voices.clear(); laneId = id; omitted = 0; revision++;
     if (id === null) { storage?.release(); storage = null; return; }
-    for (const seed of seeds.slice(0, 512)) if (resolveLane(seed.laneId) === id) voices.set(keyFor(seed), { ...seed, state: 'held', expression: { pitchOffsetCents: seed.pitchOffsetCents || 0 },
-      causeIds: causes(seed.sourceEventIds), causeCoverage: seed.causeCoverage || (seed.sourceEventIds ? seed.sourceEventIds.length <= 8 ? 'complete' : 'capped' : 'unavailable'), missingReads: 0 });
+    // The engine snapshot spans all lanes. Apply the inspection cap only
+    // after filtering, so later lanes cannot disappear behind the first 512.
+    for (const seed of seeds) {
+      if (resolveLane(seed.laneId) !== id) continue;
+      const key = keyFor(seed);
+      if (voices.size >= 512 && !voices.has(key)) { omitted++; continue; }
+      voices.set(key, { ...seed, state: 'held', expression: { pitchOffsetCents: seed.pitchOffsetCents || 0 },
+        causeIds: causes(seed.sourceEventIds), causeCoverage: seed.causeCoverage || (seed.sourceEventIds ? seed.sourceEventIds.length <= 8 ? 'complete' : 'capped' : 'unavailable'), missingReads: 0 });
+    }
   };
   const observe = (intents, receipts = []) => {
     if (disposed || laneId === null) return;
     const outcomes = new Map(receipts.filter(row => row.sinkId === 'physical-browser-audio').map(row => [row.intentId, row.status]));
     for (const intent of intents) {
-      if (resolveLane(intent.laneId) !== laneId) continue;
       const key = keyFor(intent), previous = voices.get(key);
+      if (resolveLane(intent.laneId) !== laneId) {
+        if (previous && intent.kind === 'end') { previous.state = 'semantic-end'; revision++; }
+        else if (previous && intent.kind === 'update' && intent.laneId != null) { voices.delete(key); revision++; }
+        continue;
+      }
       if (intent.kind === 'begin') {
         if (!previous && voices.size >= 512) { omitted++; continue; }
         voices.set(key, { worldId: intent.worldId, generation: intent.generation, voiceId: intent.voiceId, actorId: intent.actorId, laneId: intent.laneId,
           instrumentId: intent.mappingId, role: intent.role, pitch: intent.pitch, tonalState: intent.tonalState || null, expression: intent.expression,
-          causeIds: causes(intent.sourceEventIds), causeCoverage: intent.sourceEventIds.length <= 8 ? 'complete' : 'capped', state: 'held',
+          causeIds: causes(intent.sourceEventIds), causeCoverage: !intent.sourceEventIds?.length ? 'unavailable' : intent.sourceEventIds.length <= 8 ? 'complete' : 'capped', state: 'held',
           admission: outcomes.get(intent.intentId) || 'unobserved', missingReads: 0 });
       } else if (previous) {
         if (intent.kind === 'end') previous.state = 'semantic-end';
@@ -46,7 +57,8 @@ export function createHarmonySnapshotOwner({ resourceBudget = null, getGraph, re
     const activeVoices = [], tuningIds = new Set(), actorBindings = [], causeIds = new Set();
     for (const [key, voice] of voices) {
       const sources = renderIndex.get(key) || [], ended = voice.state === 'semantic-end';
-      if (ended && !sources.length && ++voice.missingReads > 2) { voices.delete(key); continue; }
+      if (sources.length) voice.missingReads = 0;
+      if (ended && !sources.length && ++voice.missingReads > 2) { voices.delete(key); revision++; continue; }
       const pitch = voice.pitch, knownPitch = Number.isFinite(pitch?.cents) && Number.isFinite(pitch?.referenceHz) && pitch.referenceHz > 0;
       const cents = knownPitch ? pitch.cents + (voice.expression?.pitchOffsetCents || 0) : null;
       const hz = knownPitch ? pitch.referenceHz * 2 ** ((cents - 6900) / 1200) : null;
@@ -67,9 +79,9 @@ export function createHarmonySnapshotOwner({ resourceBudget = null, getGraph, re
       actorBindings.push(Object.freeze({ actorId: voice.actorId, voiceId: voice.voiceId, generation: voice.generation }));
       activeVoices.push(Object.freeze({ voiceId: voice.voiceId, generation: voice.generation, actorId: voice.actorId, instrumentId: voice.instrumentId, role: voice.role || null,
         pitchCents: cents, axisPitchCents, pitchHz: hz, referenceHz: knownPitch ? pitch.referenceHz : null, tuningId, tuningStatus: definition ? 'current-definition-available' : tuningId ? 'historical-definition-unavailable' : 'unknown',
-        membership, nearestTuningCents: nearest?.cents ?? null, quantizedTargetCents: tuningId ? voice.tonalState?.quantizedPitch?.cents ?? pitch.cents : null,
+        membership, nearestTuningCents: nearest?.cents ?? null, quantizedTargetCents: voice.tonalState?.quantizedPitch?.cents ?? null,
         originalContinuousPitchCents: voice.tonalState?.originalContinuousPitch?.cents ?? null, originalContinuousReferenceHz: voice.tonalState?.originalContinuousPitch?.referenceHz ?? null,
-        quantizedTargetReferenceHz: tuningId ? voice.tonalState?.quantizedPitch?.referenceHz ?? pitch.referenceHz : null,
+        quantizedTargetReferenceHz: voice.tonalState?.quantizedPitch?.referenceHz ?? null,
         state, sources: sourceStates, realizationCount: sources.length, causeIds: voice.causeIds, causeCoverage: voice.causeCoverage,
         fieldId: voice.tonalState?.fieldId || null, formationId: voice.tonalState?.formationId || null }));
     }

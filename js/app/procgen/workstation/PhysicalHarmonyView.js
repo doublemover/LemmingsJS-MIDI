@@ -9,7 +9,7 @@ export function createPhysicalHarmonyView({ document, resourceBudget = null, rea
   const element = document.createElement('section'); element.className = 'studio-physical-harmony'; element.setAttribute('aria-label', 'Physical harmony · actors and pitch');
   const node = (tag, text = '') => { const value = document.createElement(tag); value.textContent = text; return value; };
   const svgNode = (tag, attributes = {}) => { const value = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [key, item] of Object.entries(attributes)) value.setAttribute(key, String(item)); return value; };
-  const summary = node('p'), axes = node('p', 'Horizontal: sounding pitch in cents relative to A4 = 440 Hz at 6900 cents. Source references stay explicit in the list. Vertical: distinct logical voices, ordered by pitch. A shared x-position means unison; row spacing has no musical duration or distance.');
+  const summary = node('p'), axes = node('p', 'The horizontal axis shows pitch in cents relative to A4 (440 Hz at 6900 cents). Each row represents a voice. Shared positions indicate unison. Squares show released tails. A question mark indicates an unavailable pitch.');
   const graph = svgNode('svg', { role: 'img', 'aria-label': 'Pitch diagram; every mark is also described in the voice list', viewBox: '0 0 640 160', preserveAspectRatio: 'none' });
   const plot = node('div'); plot.className = 'studio-harmony-plot'; plot.append(graph);
   const list = node('ol'), mapping = node('div'), help = node('p', 'Tuning membership, original continuous pitch and quantized target are separate. Unknown tuning stays unknown. Source ownership and modeled release are not proof of acoustic sound.');
@@ -41,12 +41,15 @@ export function createPhysicalHarmonyView({ document, resourceBudget = null, rea
       row.value = voice; row.select.textContent = 'Actor ' + (voice.actorId ?? 'unassigned'); row.select.disabled = voice.actorId == null;
       row.detail.textContent = ' · ' + voice.voiceId + ' · ' + (voice.role || 'role unknown') + ' · ' + centsText(voice.pitchCents) + referenceText(voice.referenceHz) +
         (Number.isFinite(voice.pitchHz) ? ' / ' + voice.pitchHz.toFixed(2) + ' Hz' : '') + ' · ' + voice.state +
-        ' · tuning ' + (voice.tuningId || 'unknown') + ' (' + voice.membership + ')' +
+        ' · tuning ' + (voice.tuningId || 'unknown') + ' (' + voice.membership + ', ' + voice.tuningStatus + ')' +
         ' · continuous input ' + centsText(voice.originalContinuousPitchCents) + referenceText(voice.originalContinuousReferenceHz) + ' · quantized target ' + centsText(voice.quantizedTargetCents) + referenceText(voice.quantizedTargetReferenceHz) +
         ' · ' + voice.realizationCount + ' local source realization(s) · causes [' + voice.causeIds.join(', ') + '] (' + voice.causeCoverage + ')';
       if (list.children[index] !== row.item) list.insertBefore(row.item, list.children[index] || null);
       const y = 42 + index * 30, x = Number.isFinite(voice.axisPitchCents) ? 120 + (voice.axisPitchCents - low) / (high - low) * 500 : 120;
       const label = svgNode('text', { x: 2, y: y + 4 }); label.textContent = 'Actor ' + (voice.actorId ?? '?') + ' · ' + (index + 1);
+      if (!Number.isFinite(voice.axisPitchCents)) {
+        const missing = svgNode('text', { x: 104, y: y + 4 }); missing.textContent = '?'; graph.append(label, missing); return;
+      }
       graph.append(label, svgNode(voice.state === 'released-tail' ? 'rect' : 'circle', voice.state === 'released-tail' ?
         { x: x - 5, y: y - 5, width: 10, height: 10, fill: 'none', stroke: 'currentColor' } : { cx: x, cy: y, r: 5, fill: voice.realizationCount ? 'currentColor' : 'none', stroke: 'currentColor' }));
       const title = svgNode('title'); title.textContent = voice.voiceId + ' · ' + centsText(voice.pitchCents) + ' · ' + voice.state; graph.lastChild.append(title);
@@ -59,7 +62,7 @@ export function createPhysicalHarmonyView({ document, resourceBudget = null, rea
     for (const instrument of selected) {
       const key = 'instrument:' + instrument.id; mappingKeys.add(key); let control = controls.get(key);
       if (!control) {
-        const commit = amount => { if (Number.isFinite(amount)) onPitch(instrument.id, amount); };
+        const commit = amount => { if (!disposed && Number.isFinite(amount) && amount >= -24000 && amount <= 24000) onPitch(instrument.id, amount); };
         const label = node('label', instrument.id + ' · authored onset pitch '), value = makePitchInput ? makePitchInput(instrument.id, instrument.pitchCents, commit) : node('input'), lower = node('button', '−100 c'), raise = node('button', '+100 c');
         value.type = 'number'; value.min = '-24000'; value.max = '24000'; value.step = '0.01'; value.setAttribute('aria-label', instrument.id + ' onset pitch in cents');
         lower.type = raise.type = 'button';
