@@ -156,7 +156,7 @@ export function createNativeMidiRoutes({ client = new NativeMidiBridgeClient(), 
   const dataTransfer = createNativeDataTransfer({ routes: {
     client, grantState: grant => grants.get(grant), isGrantActive: grant => api.isGrantActive(grant),
     allocateExecutionEpoch: () => api.allocateExecutionEpoch(), prepareOutput: grant => api.prepareOutput(grant),
-    recordSubmission: row => api.recordSubmission(row)
+    recordSubmission: row => api.recordSubmission(row), quarantineDeviceState: (grant, reason) => api.quarantineDeviceState(grant, reason)
   }, onChange: notify });
   const api = Object.freeze({
     client, input: ingress, outputCapture, dataTransfer,

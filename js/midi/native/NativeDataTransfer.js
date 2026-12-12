@@ -38,11 +38,11 @@ export function* data128Packets({ kind, group, id, data, manufacturerId, deviceI
 export function createNativeDataTransfer({ routes, yieldControl = () => new Promise(resolve => setTimeout(resolve, 0)), onChange = () => {} }) {
   let pending = null, latest = null, disposed = false;
   const publish = (job, status, reason = null) => {
-    latest = Object.freeze({ schema: 'lemmings-data128-ramp/v1', kind: job.kind, grant: job.grant, group: job.group,
+    const receipt = latest = Object.freeze({ schema: 'lemmings-data128-ramp/v1', kind: job.kind, grant: job.grant, group: job.group,
       direction: 'output', connectionEpoch: job.session, manufacturerId: 125, id: 0, execution: job.execution,
       requestedBytes: job.requested, submittedBytes: job.sent, confirmedBytes: null, status, reason });
     try { onChange(latest); } catch { /* Consumers cannot control the transfer. */ }
-    return latest;
+    return receipt;
   };
   const run = async (job, owner, data) => {
     const current = () => !disposed && !job.cancelled && routes.client.session === job.session && routes.grantState(job.grant) === owner;
@@ -54,11 +54,20 @@ export function createNativeDataTransfer({ routes, yieldControl = () => new Prom
         check();
         const provenance = publish(job, 'sending'); check();
         submitted = true;
-        const receipt = await routes.client.sendBatch({ grant: job.grant, execution: job.execution, words: part.words,
-          priority: 2, targetTimeMs: routes.client.now() + 10, provenance });
+        let receipt;
+        try {
+          receipt = await routes.client.sendBatch({ grant: job.grant, execution: job.execution, words: part.words,
+            priority: 2, targetTimeMs: routes.client.now() + 10, provenance });
+        } catch (error) {
+          const failure = error.receipt || { session: job.session, grant: job.grant, execution: job.execution,
+            kind: 'error', acceptedWords: 0, acceptedPackets: 0, failedPacketUnconfirmed: error.notSubmitted !== true,
+            submissionExtent: error.notSubmitted === true ? 'observed-prefix' : 'unobserved-batch', reason: error.message };
+          routes.recordSubmission({ receipt: failure, words: part.words, provenance });
+          throw error;
+        }
         routes.recordSubmission({ receipt, words: part.words, provenance });
         if (receipt.session !== job.session || receipt.execution !== job.execution || receipt.grant !== job.grant ||
-            receipt.kind !== 'driver-submitted' || receipt.acceptedWords !== 4) throw new Error('Native data packet was not fully submitted. Transfer stopped without retry.');
+            receipt.kind !== 'driver-submitted' || receipt.acceptedWords !== 4 || receipt.failedPacketUnconfirmed) throw new Error('Native data packet was not fully submitted. Transfer stopped without retry.');
         job.sent += part.bytes;
         await yieldControl(); check();
       }
@@ -68,7 +77,7 @@ export function createNativeDataTransfer({ routes, yieldControl = () => new Prom
         const receipt = await routes.client.cancelExecution(job.grant, job.execution);
         if (receipt.kind !== 'cancelled-execution' || receipt.cleanupUnconfirmedNotes || receipt.cleanupUnconfirmedControls)
           throw new Error('Transfer retirement is unconfirmed.');
-      } catch (error) { status = 'failed'; reason = error.message; }
+      } catch (error) { status = 'failed'; reason = error.message; routes.quarantineDeviceState?.(job.grant, reason); }
     }
     if (status === 'submitted' && !current()) { status = 'cancelled'; reason = 'Transfer retired before completion.'; }
     pending = null; return publish(job, status, reason);

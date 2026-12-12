@@ -119,7 +119,7 @@ describe('native Data128 payload ownership', () => {
 });
 
 describe('explicit virtual Data128 transmission', () => {
-  const fixture = ({ fault = -1 } = {}) => {
+  const fixture = ({ fault = -1, onChange, throwAt = -1 } = {}) => {
     const owner = { virtual: true, direction: 'output', permissions: 1, wireFormat: 'ump', groupMask: 1, connectionEpoch: 4 };
     let submitting = 0, callbacks = 0, retired = 0;
     const packets = [], receipts = [], states = [];
@@ -129,12 +129,13 @@ describe('explicit virtual Data128 transmission', () => {
         if (submitting++) throw new Error('Concurrent packet admission');
         packets.push(row);
         await Promise.resolve(); submitting--;
+        if (packets.length === throwAt) throw new Error('Driver failed after submission');
         const accepted = packets.length !== fault;
         return { kind: accepted ? 'driver-submitted' : 'partial', acceptedWords: accepted ? 4 : 0,
           session: 4, grant: row.grant, execution: row.execution };
       }, async cancelExecution() { retired++; return { kind: 'cancelled-execution' }; } }
     };
-    const sender = createNativeDataTransfer({ routes, yieldControl: async () => { callbacks++; }, onChange: state => states.push(state) });
+    const sender = createNativeDataTransfer({ routes, yieldControl: async () => { callbacks++; }, onChange: state => { states.push(state); onChange?.(state); } });
     return { owner, sender, packets, receipts, states, counts: () => ({ callbacks, retired }) };
   };
   for (const kind of ['sysex8', 'mixed-data-set']) it('sends only the confirmed virtual ' + kind + ' ramp, one control packet per turn', async () => {
@@ -150,6 +151,19 @@ describe('explicit virtual Data128 transmission', () => {
       expect(row.priority).to.equal(2); expect(row.words).to.have.length(4); loop.send(decodeUmpPacket(row.words));
     }
     expect(loop.received()[0].message.payload.slice(-256)).to.deep.equal([...ramp(256)]);
+  });
+  it('retains the failed prefix and reports the correct source if a listener immediately starts another transfer', async () => {
+    const request = { grant: 1, group: 0, confirmed: true };
+    let retry;
+    const d = fixture({ throwAt: 3, onChange(state) {
+      if (state.status === 'failed' && !retry) retry = d.sender.start({ ...request, kind: 'sysex8' });
+    } });
+    const result = await d.sender.start({ ...request, kind: 'mixed-data-set' });
+    expect(result).to.include({ kind: 'mixed-data-set', status: 'failed', submittedBytes: 14, confirmedBytes: null });
+    expect(d.receipts[2].receipt).to.include({ failedPacketUnconfirmed: true, submissionExtent: 'unobserved-batch' });
+    expect(await retry).to.include({ kind: 'sysex8', status: 'submitted', submittedBytes: 258 });
+    expect(d.counts().retired).to.equal(2);
+    await d.sender.dispose();
   });
   it('stops before submitting queued work after cancel and never replays a failed prefix', async () => {
     const d = fixture({ fault: 3 }), request = { grant: 1, group: 0, kind: 'mixed-data-set', confirmed: true };
