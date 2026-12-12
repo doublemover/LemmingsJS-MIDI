@@ -6,6 +6,17 @@ import { captureProcgenCheckpoint, restoreProcgenCheckpoint } from '../js/app/pr
 import { loadProcgenMasks } from '../scripts/bench-procgen-lanes.js';
 const world = () => ({ laneCount: 1, _stepping: false, _disposed: false });
 describe('physical authoring checkpoint history ownership', () => {
+  it('reserves dense continuation metadata inside the existing capsule limit', async () => {
+    let graphLimit;
+    const history=createPhysicalAuthoringHistory({captureCheckpoint:async (_world,options)=>{
+      graphLimit=options.maxGraphBytes; return {};
+    }});
+    const capsule=await history.capture({...world(),laneCount:1024},{},()=>({lanes:Array(1024).fill('x'.repeat(512))}),{isCurrent:()=>true});
+    expect(capsule.bytes).to.equal(16*1048576);
+    expect(graphLimit).to.be.at.most(capsule.bytes-1048576);
+    expect(capsule.discard()).to.equal(true);
+    await history.dispose();
+  });
   it('reserves before capture and pins a real capsule until its history key retires', async () => {
     const budget = createResourceBudget({ limitBytes: 64 * 1048576 }), history = createPhysicalAuthoringHistory({ resourceBudget: budget, captureCheckpoint: async () => ({ checkpoint: true }) }), project = {};
     const capsule = await history.capture(world(), project, (checkpoint, project) => ({ world: checkpoint, project }), { isCurrent: () => true });

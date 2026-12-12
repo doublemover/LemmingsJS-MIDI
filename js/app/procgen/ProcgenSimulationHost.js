@@ -27,7 +27,7 @@ export async function prepareWorkerProcgenSimulationHost({ manifest: input, reso
       generation: manifest.ownerEpoch, kind: 'worker-world-semantic-state-and-transfer-overlap', category: 'candidate', bytes: profile.aggregateBytes });
   activeHosts++;
   const scope = createProcgenRetirementScope({ deadlineMs: 15000 }), requests = new Map(), projections = new Set(), controller = new AbortController();
-  let worker = null, consumer = null, retired = false, confirmed = false, disposed = false, failure = null, latestState = null, requestSerial = 0,
+  let preparation = null, worker = null, consumer = null, retired = false, confirmed = false, disposed = false, failure = null, latestState = null, requestSerial = 0,
     inputAck = null, checkpointReceiver = null, checkpointRequestId = null, checkpointTransfer = null, inputProducer = null, terminateError = null, portsTransferred = false, readyResolve, readyReject, retiredResolve, liveViewport = null, viewportSerial = 0, viewportFailure = null;
   const ready = new Promise((resolve, reject) => { readyResolve = resolve; readyReject = reject; }); ready.catch(() => {});
   const retirementAck = new Promise(resolve => { retiredResolve = resolve; });
@@ -106,6 +106,7 @@ export async function prepareWorkerProcgenSimulationHost({ manifest: input, reso
       if (message.type === 'suspended') { publish(Object.freeze({ ...latestState, paused: true, phase: 'suspended-paused', reason: message.reason })); return; }
       if (message.type === 'ready') {
         if (!compareActiveExecutionIdentity(message.executionIdentity).matched) throw simulationFailure('worker-build-mismatch', 'The simulation worker executes a different application generation.');
+        preparation = message.preparation ? Object.freeze({ ...message.preparation }) : null;
         publish(message.state); readyResolve(message); return;
       }
       const pending = requests.get(message.requestId);
@@ -139,7 +140,7 @@ export async function prepareWorkerProcgenSimulationHost({ manifest: input, reso
     const producerRetirement = (async () => {
       if (inputProducer) await Promise.allSettled([inputProducer]);
       if (worker) {
-        try { send('dispose'); await timeout(retirementAck, 10000, 'The worker retirement acknowledgment expired.'); } catch {}
+        if (portsTransferred) try { send('dispose'); await timeout(retirementAck, 10000, 'The worker retirement acknowledgment expired.'); } catch {}
         try { worker.terminate(); terminationConfirmed = true; } catch (error) { terminateError = error; throw error; }
       } else terminationConfirmed = true;
     })(); producerRetirement.catch(() => {});
@@ -205,7 +206,7 @@ export async function prepareWorkerProcgenSimulationHost({ manifest: input, reso
     return Object.freeze({ mode: 'worker', identity: Object.freeze({ ...manifest }), state: () => latestState, pause: () => request('pause'), resume: () => request('resume'),
       watchViewport, stopViewport, liveProjection: () => liveViewport?.frame || null, releaseLiveProjection: () => liveViewport?.frame?.release() || false, viewportState: () => liveViewport ? { active: liveViewport.phase === 'watching', phase: liveViewport.phase, failure: liveViewport.failure, sequence: liveViewport.sequence, frameHeld: !!liveViewport.frame, maximumCaptureMs: liveViewport.maximumCaptureMs } : { active: false, phase: 'off', failure: viewportFailure },
       project, detachCheckpoint, captureRecoveryCheckpoint, advance: steps => request('advance', { steps }), submit: command => request('command', { command }), checkpoint: () => request('checkpoint'),
-      diagnostics: () => Object.freeze({ state: latestState, activeHosts, requiredConsumers: requiredPorts.length + (consume ? 1 : 0), mainConsumer: consumer?.state() || null, retainedProjections: projections.size, liveViewport: liveViewport ? { phase: liveViewport.phase, sequence: liveViewport.sequence, failure: liveViewport.failure } : null, checkpointHandoff: checkpointTransfer ? checkpointTransfer.released ? 'released' : checkpointTransfer.published ? 'independently-owned' : 'waiting-for-producer-retirement' : null,
+      diagnostics: () => Object.freeze({ state: latestState, preparation, activeHosts, requiredConsumers: requiredPorts.length + (consume ? 1 : 0), mainConsumer: consumer?.state() || null, retainedProjections: projections.size, liveViewport: liveViewport ? { phase: liveViewport.phase, sequence: liveViewport.sequence, failure: liveViewport.failure } : null, checkpointHandoff: checkpointTransfer ? checkpointTransfer.released ? 'released' : checkpointTransfer.published ? 'independently-owned' : 'waiting-for-producer-retirement' : null,
         buildId: execution.buildId, resourceProfile: profile, defaultEnabled: false, performanceQualification: 'required-before-default', reservation: reservation.receipt() }), dispose });
   } catch (error) { const receipt = dispose(); await receipt.completion; if (receipt.outcome !== 'complete') error.retirement = receipt; throw error; }
 }

@@ -16,7 +16,7 @@ export function createPhysicalAuthoringHistory({ resourceBudget = null, maxBytes
       if (disposed || typeof isCurrent !== 'function' || !isCurrent() || world._stepping || world._disposed) throw new Error('Physical history needs an exclusive paused source.');
       const available = maxBytes - bytes, allocation = Math.min(available, Math.floor(maxBytes / 2), Math.max(524288, 8 * 1048576 + world.laneCount * 65536));
       if (allocation < 524288) throw new Error('Physical history is full; discard old physical history before authoring.');
-      const metadataBudget = Math.min(524288, Math.floor(allocation / 4));
+      const metadataBudget = Math.min(524288 + Math.max(0, world.laneCount - 128) * 2048, Math.floor(allocation / 4));
       const controller = new AbortController(), cancel = () => controller.abort(signal?.reason); signal?.addEventListener('abort', cancel, { once: true }); if (signal?.aborted) cancel();
       let complete; const completion = new Promise(resolve => { complete = resolve; });
       const record = { token: {}, bytes: allocation, session: null, retirementError: null, pending: true, controller, completion }; try { resourceBudget?.reserve({ token: record.token, owner: 'physical-authoring-history', category: 'checkpoint', bytes: allocation, pinned: true, reloadable: false }); } catch (error) { signal?.removeEventListener('abort', cancel); complete(); throw error; }

@@ -143,14 +143,19 @@ export function createProcgenSimulationWorkerEndpoint({ postMessage, close, time
       if (phase === 'receiving') {
         if (request.type === 'input-page') { const receipt = receiver.push(request.packet); inputSequence = receipt.sequence; send('input-ack', { sequence: inputSequence }); return; }
         if (request.type !== 'input-end' || request.sequence !== inputSequence) throw simulationFailure('manifest-incomplete', 'Complete all owned initialization pages before world preparation.');
+        const receivedBytes = receiver.diagnostics().retainedEstimateBytes;
         const input = receiver.finish(request.sequence); receiver = null; validateSimulationManifest(input); if (procgenSimulationProfile(input.resourceProfile).id !== profile.id) throw simulationFailure('resource-profile-stale', 'The received source changed its admitted worker memory profile.');
         if (!isSimulationEnvelope(simulationEnvelope(input, 'identity'), manifest)) throw simulationFailure('manifest-stale', 'The initialization manifest changed its admitted owner.');
+        // Release unused staging within the admitted cap once transfer ends.
+        // Keep up to two representations and 8 MiB of restore workspace.
+        const restoreBytes = Math.min(profile.inputReservationBytes, 8 * 1048576 + 2 * receivedBytes);
+        inputStorage.resize(restoreBytes);
         manifest = input; phase = 'preparing';
         preparingWork = Promise.resolve().then(() => prepare({ manifest, resourceBudget: budget, signal: controller.signal, requiredConsumer: deliver,
           onState: publishState })).then(prepared => { host = prepared.host; return prepared; });
         const prepared = await preparingWork; controller.signal.throwIfAborted(); inputStorage.release(); inputStorage = null;
         manifest = { ...manifest, checkpoint: { clock: { speedFactor: manifest.checkpoint.clock.speedFactor } }, semantic: null, graph: null, performance: null, timeline: null };
-        phase = 'ready'; send('ready', { state: host.state(), restoredContinuationHash: prepared.restoredContinuationHash, executionIdentity: identity() }); return;
+        phase = 'ready'; send('ready', { state: host.state(), preparation: { inputPackets: inputSequence, receivedBytes, restoreBytes, peakAccountedBytes: budget.diagnostics().peakAccountedBytes, workerLimitBytes: profile.workerLimitBytes }, restoredContinuationHash: prepared.restoredContinuationHash, executionIdentity: identity() }); return;
       }
       if (phase !== 'ready' && phase !== 'failed-paused') throw simulationFailure('host-not-ready', 'The authoritative simulation is still preparing.');
       if (request.type === 'pause') { pauseTimer(); const state = host.pause(); send('response', { requestId: request.requestId, value: state }); return; }

@@ -28,6 +28,29 @@ describe('bounded single-lane independent simulation profile (#1291)', () => {
     expect(() => encodeSimulationPacket(packet, new ArrayBuffer(8 * 1048576), profile.packetBytes)).to.throw('pool buffer');
     expect(() => encodeSimulationPacket({ ...packet, text: 'é'.repeat(profile.packetBytes) }, buffer, profile.packetBytes)).to.throw('transfer capacity');
   });
+  it('keeps dense standalone measurements outside default workstation admission', () => {
+    const profile=procgenSimulationProfile('dense-v1'), budget=createResourceBudget();
+    expect(profile.workerLimitBytes+profile.checkpointPeakBytes).to.equal(profile.aggregateBytes);
+    expect(()=>budget.reserve({token:{},owner:'dense',category:'candidate',bytes:profile.aggregateBytes})).to.throw('available');
+    expect(budget.diagnostics().accountedBytes).to.equal(0);
+  });
+  it('fits 128 lanes and a separate UI consumer under the shared desktop limit', () => {
+    const profile = procgenSimulationProfile('ensemble-v1'), budget = createResourceBudget();
+    const manifest = {schema:'lemmings-authoritative-simulation/v1',ownerId:'ensemble',ownerEpoch:1,documentRevision:0,
+      resourceProfile:profile.id,checkpoint:{version:2,laneCount:128},semantic:{version:1},rootPath:'/',graph:{},bpm:120,playing:true,scoreTimeline:true};
+    expect(validateSimulationManifest(manifest)).to.equal(manifest);
+    expect(()=>validateSimulationManifest({...manifest,checkpoint:{version:2,laneCount:129}})).to.throw('completed world');
+    expect(profile.workerLimitBytes+profile.checkpointPeakBytes).to.be.at.most(profile.aggregateBytes);
+    expect(profile.inputReservationBytes).to.be.at.least(profile.inputPeakBytes);
+    const tokens=[];
+    for (const [owner,category,bytes] of [['retained-world-and-capsule','checkpoint',190*1048576],
+      ['candidate','candidate',profile.aggregateBytes],['consumer','live',4*profile.packetBytes],['views','checkpoint',8*1048576]]) {
+      const token={}; tokens.push(token); budget.reserve({token,owner,category,bytes});
+    }
+    expect(budget.diagnostics().accountedBytes).to.equal(506*1048576);
+    for (const token of tokens) budget.release({token});
+    expect(budget.diagnostics().accountedBytes).to.equal(0);
+  });
   it('refuses a larger lane source before worker creation', () => {
     const manifest = { schema: 'lemmings-authoritative-simulation/v1', ownerId: 'single-lane', ownerEpoch: 1, documentRevision: 0, resourceProfile: 'single-lane-v1', checkpoint: { version: 2, laneCount: 1 }, semantic: { version: 1 }, rootPath: '/', graph: {}, bpm: 120, playing: true, scoreTimeline: true };
     expect(validateSimulationManifest(manifest)).to.equal(manifest);
