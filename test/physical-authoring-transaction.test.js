@@ -14,6 +14,21 @@ const command = (world, id = 'author:1') => ({ id, transactionId: id, kind: 'phy
 describe('one-boundary physical authoring publication', () => {
   let masks; before(async () => { masks = await loadProcgenMasks(); });
   const ready = () => { const world = new ProcgenLaneWorld({ masks, assists: false }); world.configurePhysicalAuthoring({ version: 1, revision: 1, instruments: [] }); world.soundEvents.onBatch.on(() => {}); return world; };
+  it('rebinds canonical journal key order without accepting a changed same-revision graph', () => {
+    const world = ready();
+    try {
+      const authored = graph(2); world.configurePhysicalAuthoring(authored);
+      const before = world.physicalAuthoring.graph;
+      const canonical = JSON.parse(JSON.stringify(before, (_key, value) => value && typeof value === 'object' && !Array.isArray(value)
+        ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]])) : value));
+      world.physicalAuthoring.graph = canonical;
+      expect(world.configurePhysicalAuthoring(authored)).to.equal(false);
+      expect(world.physicalAuthoring.graph).to.equal(canonical);
+      const changed = graph(2); changed.pickups[0].geometry.points[0].x++;
+      expect(() => world.configurePhysicalAuthoring(changed)).to.throw('newer revision');
+      expect(world.physicalAuthoring.graph).to.equal(canonical);
+    } finally { world.dispose(); }
+  });
   it('translates three mixed-pitch gates atomically and refuses obsolete, missing, protected or incompatible targets', async () => {
     const { preparePickupEdit, pickupEditSource } = await import('../js/app/procgen/workstation/PhysicalGateEdit.js');
     const world = new ProcgenLaneWorld({ masks, assists: false, laneCount: 3 });

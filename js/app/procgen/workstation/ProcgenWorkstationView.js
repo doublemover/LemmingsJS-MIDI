@@ -1062,7 +1062,10 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
               'Play the durable parent prefix and the branch through its current paused tick with a private reference tone');
             auditionBranch.disabled = !branch.canStep || !branch.active.completedBatches; branchControls.append(auditionBranch);
             const finish = button('Save and close branch', () => handlers.finishCausalBranch?.()); finish.disabled = !!branch.busy;
-            const publish = button('Use branch as live world · paused', () => handlers.publishCausalBranch?.(), 'Adopt this physical checkpoint with undo history; audio resumes semantically only after explicit Play'); publish.disabled = !branch.canStep; branchControls.append(step, finish, publish);
+            const publish = button('Use branch as live world · paused', () => handlers.publishCausalBranch?.(), 'Adopt this physical checkpoint with undo history; audio resumes semantically only after explicit Play'); publish.disabled = !branch.canStep || !take.canPublishBranch; branchControls.append(step, finish, publish);
+            if (branch.canStep && !take.canPublishBranch) branchControls.append(node('p',
+              take.publication?.takeId === branch.active.takeId ? 'Already applied. Save this branch before reviewing another change.' :
+                'The live project changed. Save the branch and review it again before applying.', 'studio-hint'));
             const feedback = button(branch.active.inspection?.physicalLayers ? 'Disarm branch feedback' : 'Regenerate physical feedback', () => branch.active.inspection?.physicalLayers ? handlers.disarmCausalBranchFeedback?.() : handlers.armCausalBranchFeedback?.()); feedback.disabled = !branch.canStep; branchControls.append(feedback);
             if (branch.active.playbackAdmission) {
               const interpretation = button(branch.active.interpretationPlaying ? 'Pause branch interpretation' : 'Enable branch interpretation', () => handlers.setCausalBranchPlayback?.(!branch.active.interpretationPlaying));

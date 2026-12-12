@@ -894,7 +894,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     physicalRecoveryRequired: physicalPlayback?.engine.diagnostics().recoveryRequired === true,
     scoreInterpretation: physicalScore && causalAudioRender?.scoreInterpretation?.(physicalScore.takeId, physicalScore.takeRevision, physicalScore.sourceCanonicalHash),
     commandPage, liveMaster: takeAudio(linkedMasterId), active: causalTake?.status() || null, last: lastCausalTake, inspection: lastCausalInspection,
-    publication: lastCausalBranchPublication, selectedTakeId: selectedCausalTakeId, takePage: causalTakePage, takePageNumber: causalTakeBack.length + 1,
+    canPublishBranch: canPublishBranch(), publication: lastCausalBranchPublication, selectedTakeId: selectedCausalTakeId, takePage: causalTakePage, takePageNumber: causalTakeBack.length + 1,
     hasPreviousTakePage: causalTakeBack.length > 0, physicalScore, physicalScoreParent, scoreWindowTicks: physicalScoreQuery?.windowTicks ?? 64, scoreActor: physicalScoreQuery?.actorId ?? null,
     scoreRetirement: scoreViewRetirement?.outcome === 'partial' ? { state: scoreViewRetirement.state, outcome: scoreViewRetirement.outcome } : null,
     branchAvailable: typeof prepareInspectionWorld === 'function' && !!resourceBudget,
@@ -915,11 +915,19 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     }
     return causalWorkbenchLoading;
   };
+  let branchBase = null;
+  const branchBoundary = () => {
+    const world = runtime()?.world;
+    return JSON.stringify([documentGeneration, projectRevision, editRevision, world?.worldId, world?.generation, world?.tickIndex,
+      world?.terrainRevision, world?.sourceEditRevision, transport.getState().playing]);
+  };
+  const canPublishBranch = () => !!branchBase && branchBase === branchBoundary();
   const openCausalWorkbench = async ({ throughSequence = null, branch = false, takeName = null, loop = null } = {}) => {
     if (causalTake || causalTakeStart || causalTakeStop || worldBusy || causalWorkbench?.state().busy) throw new Error('Finish the current take and world operation before comparing a stored take.');
     const takeId = selectedCausalTakeId || lastCausalTake?.takeId; if (!takeId) throw new Error('Select a stored take first.');
     if (loop && transport.getState().playing) throw new Error('Pause the live world before starting a physical loop.');
     if (!loop) beforeRestart();
+    const reviewedBase = branch ? branchBoundary() : null;
     const sourceSerial = causalWorkbenchSourceSerial, persistenceHold = holdBackgroundPersistence();
     try {
       await persistenceHold.completion;
@@ -932,6 +940,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
         return owner.playLoop({ ...loop, takeId: opened?.takeId || takeId, audio: legacy.local.audio });
       }
       const result = await owner.open({ takeId, throughSequence, takeName, branchTakeId: branch ? createProcgenDocumentId(window.crypto).replace(/^doc:/, 'take:') : null });
+      if (branch && result.active && !disposed && sourceSerial === causalWorkbenchSourceSerial) { branchBase = reviewedBase; view?.renderInspector?.(); }
       if (!disposed && sourceSerial === causalWorkbenchSourceSerial) status(result.active ? 'Physical branch prepared paused. Step explicitly; the current project remains unchanged.' :
         describeCausalReperformance(result.receipt));
       return result;
@@ -1000,9 +1009,14 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
   };
   const publishCausalBranch = async () => {
     if (!causalWorkbench?.state().canStep) throw new Error('Prepare a paused physical branch first.');
-    const published = await causalWorkbench.publishBranch((snapshot, { signal }) => adoptPhysicalContinuation(snapshot, { signal,
-      branchOrigin: { takeId: snapshot.ancestry.takeId, parentTakeId: snapshot.ancestry.parentTakeId, tick: snapshot.ancestry.branchTick, generation: snapshot.ancestry.branchGeneration,
-        sourceCanonicalHash: snapshot.ancestry.qualification.sourceCanonicalHash, actualPhysicsHash: snapshot.ancestry.qualification.actualPhysicsHash, mode: 'paused-current-runtime-physical-branch;semantic-audio-resume' } }));
+    if (!canPublishBranch()) throw new Error('The live project changed after this branch was prepared. Save the branch and review it against the current project.');
+    const published = await causalWorkbench.publishBranch((snapshot, { signal }) => {
+      if (!canPublishBranch()) throw new Error('The live project changed during branch preparation.');
+      return adoptPhysicalContinuation(snapshot, { signal,
+        branchOrigin: { takeId: snapshot.ancestry.takeId, parentTakeId: snapshot.ancestry.parentTakeId, tick: snapshot.ancestry.branchTick, generation: snapshot.ancestry.branchGeneration,
+          sourceCanonicalHash: snapshot.ancestry.qualification.sourceCanonicalHash, actualPhysicsHash: snapshot.ancestry.qualification.actualPhysicsHash, mode: 'paused-current-runtime-physical-branch;semantic-audio-resume' } });
+    });
+    if (published) branchBase = null;
     if (published) status('Physical branch adopted paused with undo history. Save the branch take, then press Play explicitly to start fresh output.'); return published;
   };
   const publishWorkerContinuation = async () => {
@@ -1016,7 +1030,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     if (!causalWorkbench?.state().active) throw new Error('No physical branch is open.');
     if (discard && !window.confirm?.('Permanently discard only the unsaved branch tail? The durable prefix and omitted range will remain recorded.')) return false;
     const result = await causalWorkbench.finish({ discardPendingReason: discard ? 'performer-discarded-undurable-branch-tail' : null });
-    invalidateInspection(); selectedCausalTakeId = result.takeId; lastCausalTake = result;
+    branchBase = null; invalidateInspection(); selectedCausalTakeId = result.takeId; lastCausalTake = result;
     physicalScoreAbort?.abort(); physicalScoreSerial++; retirePhysicalScoreViews();
     status(result.complete ? 'Physical branch saved. The current live project is unchanged.' : 'Physical branch saved as partial. Inspect its recorded coverage.');
     view?.renderInspector?.(); return result;

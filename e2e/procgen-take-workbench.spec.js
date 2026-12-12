@@ -61,10 +61,59 @@ test('stored-take comparison and explicit branch stepping use real detached worl
     disposed: window.__PROCGEN_LANES__.world._disposed === true, branch: window.__PROCGEN_STUDIO__.handlers.causalTakeState().workbench.active }));
   expect(stepped.project).toBe(before.project); expect(stepped.tick).toBe(before.tick); expect(stepped.disposed).toBe(false);
   expect(stepped.branch.tick).toBe(before.tick + 32); expect(stepped.branch.interpretationPlaying).toBe(false);
+  const publish = page.getByRole('button', { name: 'Use branch as live world · paused', exact: true });
+  await expect(publish).toBeEnabled();
+  await page.evaluate(() => {
+    const studio = window.__PROCGEN_STUDIO__, lane = studio.getProject().procgen.lanes[0];
+    studio.dispatch({ type: 'procgen/lane', laneId: lane.id, patch: { gain: 0.625 } });
+  });
+  expect(await page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.publishCausalBranch())).toBe(false);
+  const edited = await page.evaluate(() => JSON.stringify(window.__PROCGEN_STUDIO__.getProject()));
+  expect(edited).not.toBe(before.project);
   await page.getByRole('button', { name: 'Save and close branch', exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.causalTakeState().workbench?.phase)).toBe('saved');
   const after = await page.evaluate(() => ({ saved: window.__PROCGEN_STUDIO__.handlers.causalTakeState().last,
     project: JSON.stringify(window.__PROCGEN_STUDIO__.getProject()), tick: window.__PROCGEN_LANES__.world.tickIndex, audio: window.takeAudioOpens, midi: window.takeMidiRequests }));
-  expect(after.saved.takeId).not.toBe(before.takeId); expect(after.project).toBe(before.project); expect(after.tick).toBe(before.tick);
+  expect(after.saved.takeId).not.toBe(before.takeId); expect(after.project).toBe(edited); expect(after.tick).toBe(before.tick);
   expect(after.audio).toBe(0); expect(after.midi).toBe(0);
+});
+
+test('a reviewed branch publishes once, with a paused reversible world and no output resurrection @boundary', async ({ page }) => {
+  await page.goto('/procgen.html?e2e=1&workstation=1&seed=42&lanes=1');
+  await page.waitForFunction(() => window.__PROCGEN_STUDIO__ && window.__PROCGEN_LANES__?.world?.terrain);
+  const source = await page.evaluate(async () => {
+    const studio = window.__PROCGEN_STUDIO__, api = studio.handlers, live = window.__PROCGEN_LANES__;
+    studio.transport.pause(); live.pause();
+    const original = await api.startCausalTake({ takeName: 'Source' }); live.step(12);
+    await studio.stopCausalTake();
+    return { takeId: original.takeId, tick: live.world.tickIndex, undo: api.historyState().undo };
+  });
+  await inspectLane(page, 'Physical');
+  await page.getByRole('button', { name: 'Prepare physical branch', exact: true }).click();
+  const step = page.getByRole('button', { name: 'Step branch 32 ticks', exact: true });
+  await expect(step).toBeEnabled({ timeout: 30000 }); await step.click();
+  const state = () => page.evaluate(() => {
+    const studio = window.__PROCGEN_STUDIO__, api = studio.handlers, take = api.causalTakeState();
+    return { activeTick: take.workbench?.active?.tick, published: take.publication, tick: window.__PROCGEN_LANES__.world.tickIndex,
+      playing: studio.transport.getState().playing, output: studio.getPlaybackState().enabled, midi: studio.getMidiRecordingState().recording,
+      thru: studio.getMidiRecordingState().thru, history: api.historyState(), dirty: studio.getDocumentState().dirty };
+  });
+  await expect.poll(async () => (await state()).activeTick).toBe(source.tick + 32);
+  const publish = page.getByRole('button', { name: 'Use branch as live world · paused', exact: true });
+  await expect(publish).toBeEnabled(); await publish.click();
+  await expect.poll(state, { timeout: 30000 }).toMatchObject({ tick: source.tick + 32, playing: false, output: false, midi: false, thru: false,
+    published: { parentTakeId: source.takeId }, dirty: true, history: { undo: source.undo + 1 } });
+  await expect(publish).toBeDisabled();
+  expect(await page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.publishCausalBranch())).toBe(false);
+  await page.getByRole('button', { name: 'Save and close branch', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.causalTakeState().workbench?.phase)).toBe('saved');
+  expect(await page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.undo())).toBe(true);
+  expect(await state()).toMatchObject({ tick: source.tick, playing: false, output: false, history: { undo: source.undo, redo: 1 } });
+  const replay = await page.evaluate(async () => {
+    const studio = window.__PROCGEN_STUDIO__;
+    const ok = await studio.handlers.redo();
+    return { ok, diagnostics: ok ? [] : studio.getNoticeState().entries.slice(-5).map(entry => [entry.message, entry.detail]) };
+  });
+  expect(replay.ok, JSON.stringify(replay.diagnostics)).toBe(true);
+  expect(await state()).toMatchObject({ tick: source.tick + 32, playing: false, output: false, history: { redo: 0 } });
 });
