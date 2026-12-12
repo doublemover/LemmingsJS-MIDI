@@ -44,7 +44,7 @@ export function createNativeMidiRoutes({ client = new NativeMidiBridgeClient(), 
   const groupInvalidations = new Map(), exportArtifacts = new Set(), nativeRetirements = new Map(), reconnectReviews = new WeakMap(), fingerprintCache = new WeakMap();
   const endpointRegistries = new Map(), patchCatalogs = new Map(), patchClaims = new Map(), propertyClients = new Map(), profileClaims = new Map(), profileSessions = new Map(), deviceInvalidations = new Map();
   const reportSessions = new Map(), performanceOwners = new Set(), observationHolds = new Map(), ciSessions = new Set(), grants = new Map(), routes = new Map(), listeners = new Set(), trace = [];
-  let disposal = null, notificationPending = false, executionSequence = 0, revision = 0, traceWords = 0, omittedTrace = 0, disposed = false, inventory = null;
+  let disposal = null, notificationPending = false, executionSequence = 0, revision = 0, traceWords = 0, omittedTrace = 0, disposed = false, inventory = null, inventoryRequest = 0;
   const controllerPolicies = createNativeControllerPolicies({ client, isGrantActive: grant => !disposed && grants.get(grant)?.connectionEpoch === client.session, onFailure: (grant, reason) => api.quarantineDeviceState(grant, reason) });
   const notify = () => { revision++; if (notificationPending) return; notificationPending = true; queueMicrotask(() => { notificationPending = false; if (disposed) return; for (const listener of listeners) { try { listener(); } catch {} } }); };
   const current = route => route && (route.groupRevisions || [[route.group, 0]]).every(([group, revision]) => (grants.get(route.grant)?.groupMask & 1 << group) && (grants.get(route.grant)?.groupRevisions?.[group] || 0) === revision) && (!patchClaims.has(route.outputId) || patchClaims.get(route.outputId).current()) && (!profileClaims.has(route.outputId) || profileClaims.get(route.outputId).current()) && grants.has(route.grant) && route.connectionEpoch === client.session && route.deviceRevision === grants.get(route.grant)?.deviceRevision && client.state === 'connected';
@@ -67,10 +67,10 @@ export function createNativeMidiRoutes({ client = new NativeMidiBridgeClient(), 
     if (event.event === 'grant-retired') { nativeRetirements.set(event.grant, Object.freeze({ grant: event.grant, reason: event.reason, nativeCloseConfirmed: event.nativeCloseConfirmed === true, cleanupUnconfirmedNotes: event.cleanupUnconfirmedNotes ?? null, cleanupUnconfirmedControls: event.cleanupUnconfirmedControls ?? null, hostOwnership: 'retiring' })); while (nativeRetirements.size > 128) nativeRetirements.delete(nativeRetirements.keys().next().value);
       void Promise.allSettled([...performanceOwners].map(owner => owner.invalidateGrant?.(event.grant, event))).then(results => { const failed = results.filter(row => row.status === 'rejected'); const current = nativeRetirements.get(event.grant); if (current) nativeRetirements.set(event.grant, Object.freeze({ ...current, hostOwnership: failed.length ? 'unconfirmed' : 'retired', failure: failed.map(row => String(row.reason?.message || row.reason)).join('; ') || null })); notify(); });
       if (outputCapture.state().capture?.grant === event.grant) outputCapture.stop({ reason: event.reason || 'captured-grant-retired', hostTimeMs: client.now() }); ingress.revoke(event.grant, event.reason); controllerPolicies.forget(event.grant); grants.delete(event.grant); for (const [id, route] of routes) if (route.grant === event.grant) { routes.delete(id); profileClaims.delete(id); patchClaims.delete(id); } forgetControllerChanges(event.grant); for (const session of ciSessions) if (session.state().outputGrant === event.grant) session.invalidate(event.reason || 'CI output grant retired'); notify(); }
-    else if (event.event === 'state' && event.state === 'disconnected') { outputCapture.stop({ reason: 'native-connection-retired', hostTimeMs: client.now() }); ingress.clearGrants(); controllerPolicies.forget(); grants.clear(); controllerChanges.clear(); groupInvalidations.clear(); receivedContexts.clear(); inventory = null; notify(); }
+    else if (event.event === 'state' && event.state === 'disconnected') { outputCapture.stop({ reason: 'native-connection-retired', hostTimeMs: client.now() }); ingress.clearGrants(); controllerPolicies.forget(); grants.clear(); controllerChanges.clear(); groupInvalidations.clear(); receivedContexts.clear(); inventoryRequest++; inventory = null; notify(); }
     else if (event.event === 'clock-epoch-retired') { for (const owner of grants.values()) if (owner.direction === 'output') void api.invalidateDeviceState(owner.grant, event.reason || 'native-clock-epoch-retired').catch(error => api.quarantineDeviceState(owner.grant, error.message)); notify(); }
     else if (event.event === 'clock-updated') notify();
-    else if (event.event === 'ports-changed') { inventory = null; notify(); }
+    else if (event.event === 'ports-changed') { inventoryRequest++; inventory = null; notify(); }
     else if (event.event === 'grant-groups-retired' || event.event === 'receipt' && event.kind === 'revalidated-groups') updateGrantGroups(event);
     else if (event.event === 'native-driver-observation') acceptDriverObservation(event);
     else if (event.event === 'ingress') ingress.acceptColumns(event);
@@ -203,6 +203,9 @@ export function createNativeMidiRoutes({ client = new NativeMidiBridgeClient(), 
     async applyReconnect(plan, getCurrentLanes, publishAssignments) {
       const review = reconnectReviews.get(plan);
       if (!review || grants.get(plan.grant) !== review.owner || client.session !== plan.connectionEpoch || client.now() > review.expiresMs || (typeof publishAssignments !== 'function' || typeof getCurrentLanes !== 'function')) throw new Error('Prepare a fresh reconnect review for this owned output');
+      // Consume once before the first await. A competing Apply must not
+      // publish this review twice, including from a synchronous UI callback.
+      reconnectReviews.delete(plan);
       await api.prepareOutput(plan.grant);
       const identity = await reconnectIdentity(review.owner), indexed = new Map(getCurrentLanes().map(lane => [lane.id, lane]));
       if (grants.get(plan.grant) !== review.owner || identity.deviceFingerprint !== plan.deviceFingerprint || client.now() > review.expiresMs || [...performanceOwners].some(owner => owner.isQuiescent(plan.grant) !== true)) throw new Error('Output identity, metadata or stopped boundary changed during reconnect review');
@@ -214,9 +217,12 @@ export function createNativeMidiRoutes({ client = new NativeMidiBridgeClient(), 
         staged.set(route.outputId, route); assignments.push({ laneId: lane.id, status: 'assigned', route: Object.freeze({ ...route, reconnectIntent: intent }) });
       }
       if (!assignments.length) throw new Error('No saved routes can be restored on this selected output');
-      publishAssignments(Object.freeze(assignments)); reconnectReviews.delete(plan);
+      const published = assignments.map(row => Object.freeze({ ...row, route: Object.freeze({
+        ...staged.get(row.route.outputId), reconnectIntent: row.route.reconnectIntent
+      }) }));
+      publishAssignments(Object.freeze(published));
       for (const row of assignments) { const route = staged.get(row.route.outputId); routes.set(route.outputId, route); profileClaims.delete(route.outputId); patchClaims.delete(route.outputId); }
-      revision = nextRevision; notify(); return Object.freeze(assignments);
+      revision = nextRevision; notify(); return Object.freeze(published);
     },
     registerPerformanceOwner(owner) { if (disposed || performanceOwners.size >= 8 || typeof owner?.isQuiescent !== 'function') throw new Error('Native performance owner capacity'); performanceOwners.add(owner); return () => performanceOwners.delete(owner); },
     allowsPerformance(grant) { return !disposed && !unsupportedTiming(grants.get(grant)) && !observationHolds.has(grant) && !deviceInvalidations.has(grant); },
@@ -317,7 +323,12 @@ export function createNativeMidiRoutes({ client = new NativeMidiBridgeClient(), 
     allocateExecutionEpoch() { if (disposed || executionSequence >= 0xffffffff) throw new Error('Native execution identity exhausted'); return ++executionSequence; },
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
     async connect(options) { if (disposed) throw new Error('Native routing owner retired'); await client.connect(options); notify(); return client.capabilities; },
-    async enumerate() { const result = await client.enumerate(); if (disposed) throw new Error('Native routing owner retired'); inventory = result; notify(); return result; },
+    async enumerate() {
+      if (disposed) throw new Error('Native routing owner retired');
+      const request = ++inventoryRequest, session = client.session, result = await client.enumerate();
+      if (disposed || request !== inventoryRequest || session !== client.session) throw new Error('Endpoint inventory changed while reading. Refresh the current devices.');
+      inventory = result; notify(); return result;
+    },
     async open(options) {
       if (disposed || !inventory || inventory.inventoryEpoch !== options.inventoryEpoch) throw new Error('Refresh and select a current native endpoint');
       const endpoint = inventory.endpoints.find(row => row.endpointToken === options.endpointToken);
@@ -460,7 +471,7 @@ export function createNativeMidiRoutes({ client = new NativeMidiBridgeClient(), 
     receivedScoreContext({ grant, group }) { return Object.freeze([...receivedContexts.values()].filter(row => row.grant === grant && row.group === group)); },
     wireTrace() { return Object.freeze({ schema: 'lemmings-native-wire-trace/v1', claim: 'native-driver-submitted-prefix-not-receiver-or-acoustic', omittedRecords: omittedTrace, records: Object.freeze([...trace]) }); },
     async closeGrant(grant) { if (dataTransfer.state()?.grant === grant) dataTransfer.cancel(); const receipt = await client.closeGrant(grant); if (receipt.nativeCloseConfirmed !== true || (receipt.cleanupUnconfirmedNotes || receipt.cleanupUnconfirmedControls)) throw new Error('Native closure or owned-note cleanup is unconfirmed'); grants.delete(grant); forgetControllerChanges(grant); for (const [id, route] of routes) if (route.grant === grant) { routes.delete(id); profileClaims.delete(id); patchClaims.delete(id); } notify(); return receipt; },
-    disconnect() { dataTransfer.cancel(); client.disconnect(); ingress.clearGrants(); grants.clear(); inventory = null; notify(); },
+    disconnect() { dataTransfer.cancel(); client.disconnect(); ingress.clearGrants(); grants.clear(); inventoryRequest++; inventory = null; notify(); },
     dispose() { if (disposal) return disposal; disposed = true; unsubscribe(); unsubscribeInput(); for (const scopes of profileSessions.values()) for (const profile of scopes.values()) profile.dispose(); profileSessions.clear(); for (const report of reportSessions.values()) report.dispose(); reportSessions.clear(); ingress.dispose(); disposal = (async () => { const capture = await Promise.allSettled([dataTransfer.dispose(), Promise.resolve().then(() => outputCapture.dispose()), ...[...exportArtifacts].map(artifact => Promise.resolve().then(() => artifact.release()))]); await Promise.allSettled([...parameterCatalogs.values()].flatMap(peers => [...peers.values()]).map(catalog => catalog.dispose())); parameterCatalogs.clear(); const endpoints = await Promise.allSettled([...endpointRegistries.values()].map(registry => registry.dispose())); endpointRegistries.clear(); const patches = await Promise.allSettled([...patchCatalogs.values()].flatMap(peers => [...peers.values()]).map(catalog => catalog.dispose())); patchCatalogs.clear(); const properties = await Promise.allSettled([...propertyClients.values()].flatMap(peers => [...peers.values()]).map(client => client.dispose())); propertyClients.clear(); const ci = await Promise.allSettled([...ciSessions].map(session => session.dispose())); const devices = await Promise.allSettled([...grants.keys()].map(async grant => { const receipt = await client.closeGrant(grant); if (receipt.nativeCloseConfirmed !== true || (receipt.cleanupUnconfirmedNotes || receipt.cleanupUnconfirmedControls)) throw new Error('Native closure or cleanup remains unconfirmed'); })); client.disconnect(); controllerPolicies.dispose(); const failures = [...capture, ...endpoints, ...patches, ...properties, ...ci, ...devices].filter(result => result.status === 'rejected'); if (failures.length) throw new AggregateError(failures.map(result => result.reason), 'Native MIDI retirement has ' + failures.length + ' unconfirmed resources'); ciSessions.clear(); grants.clear(); routes.clear(); auxiliaryRoutes.clear(); controllerChanges.clear(); groupInvalidations.clear(); receivedContexts.clear(); profileClaims.clear(); patchClaims.clear(); listeners.clear(); trace.length = traceWords = 0; })(); return disposal; }
   });
   return api;

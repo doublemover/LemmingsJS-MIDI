@@ -24,18 +24,18 @@ export function createMidiEndpointRegistry({ routes, inputGrant, outputGrant, no
     finishDiscovery({ status: 'stale', reason: why }); finishConfiguration({ status: 'stale', reason: why, receiverState: 'unknown' });
     mutation.cancel(); receive.length = queueBytes = 0; invalidateRoutes(why); emit();
   };
-  const validateBlock = value => {
+  const validateBlock = (value, os = false) => {
     if (!Number.isInteger(value.number) || value.number < 0 || value.number > 31 || typeof value.active !== 'boolean' ||
         !Number.isInteger(value.direction) || value.direction < 0 || value.direction > 3 || !Number.isInteger(value.midi1) || value.midi1 < 0 || value.midi1 > 2 ||
         !Number.isInteger(value.firstGroup) || !Number.isInteger(value.groupCount) || !Number.isInteger(value.ciVersion) || value.ciVersion < 0 || value.ciVersion > 127 ||
         !Number.isInteger(value.maximumSysex8Streams) || value.maximumSysex8Streams < 0 || value.maximumSysex8Streams > 255 ||
         value.active && (!value.direction || value.firstGroup < 0 || value.firstGroup > 15 || value.groupCount < 1 || value.groupCount > 16 || value.firstGroup + value.groupCount > 16 || value.midi1 && value.groupCount !== 1)) throw new Error('Malformed endpoint function-block metadata');
     return Object.freeze({ number: value.number, active: value.active, direction: value.direction, midi1: value.midi1, uiHint: value.uiHint ?? 0,
-      firstGroup: value.firstGroup, groupCount: value.groupCount, ciVersion: value.ciVersion, maximumSysex8Streams: value.maximumSysex8Streams, name: names.get(value.number) || value.name || null });
+      firstGroup: value.firstGroup, groupCount: value.groupCount, ciVersion: value.ciVersion, maximumSysex8Streams: value.maximumSysex8Streams, name: os ? value.name || null : names.get(value.number) || value.name || null });
   };
-  const complete = () => info && configuration && blocks.size === info.functionBlockCount;
+  const complete = () => current() && info && configuration && blocks.size === info.functionBlockCount;
   const onMetadata = () => { revision++; if (discovery && complete()) finishDiscovery({ status: 'ok', evidence: info.source, functionBlocks: blocks.size }); emit(); };
-  const setInfo = (value, source) => {
+  const setInfo = (value, source, publish = true) => {
     if (!Number.isInteger(value.umpMajor) || !Number.isInteger(value.umpMinor) || !Number.isInteger(value.functionBlockCount) || value.functionBlockCount < 0 || value.functionBlockCount > 32 ||
         typeof value.staticFunctionBlocks !== 'boolean' || !Number.isInteger(value.supportedProtocols) || value.supportedProtocols < 1 || value.supportedProtocols > 3 ||
         !Number.isInteger(value.jrCapabilities) || value.jrCapabilities < 0 || value.jrCapabilities > 3) throw new Error('Malformed endpoint capability metadata');
@@ -46,12 +46,13 @@ export function createMidiEndpointRegistry({ routes, inputGrant, outputGrant, no
     info = next;
     let removedGroups = 0; for (const number of blocks.keys()) if (number >= next.functionBlockCount) { removedGroups |= mask(blocks.get(number)); blocks.delete(number); names.delete(number); }
     if (removedGroups && !changed) invalidateRoutes('function-blocks-removed', removedGroups);
-    if (changed) invalidateRoutes('endpoint-capabilities-changed'); onMetadata();
+    if (changed) invalidateRoutes('endpoint-capabilities-changed'); if (publish) onMetadata();
   };
   const setConfiguration = (protocol, extensions, source) => {
     if (![1, 2].includes(protocol) || !Number.isInteger(extensions) || extensions < 0 || extensions > 3 || info && !(info.supportedProtocols & protocol)) throw new Error('Unsupported or malformed active Stream configuration');
     const changed = configuration && (configuration.protocol !== protocol || configuration.extensions !== extensions);
-    timingReady = false;
+    if (!configuration || changed) timingReady = false;
+    if (configuration && !changed && !pendingConfiguration) return;
     configuration = Object.freeze({ protocol, extensions, jrSends: !!(extensions & 1), jrReceives: !!(extensions & 2), source, observedHostMs: now() });
     routes.input.configureJr(inputGrant, configuration.jrSends, source);
     if (pendingConfiguration) finishConfiguration({ status: pendingConfiguration.protocol === protocol && pendingConfiguration.extensions === extensions ? 'ok' : 'refused',
@@ -107,8 +108,15 @@ export function createMidiEndpointRegistry({ routes, inputGrant, outputGrant, no
   const applyOsMetadata = seed => {
     if (seed?.source !== 'windows-midi-services-declared' || !Array.isArray(seed.functionBlocks) || seed.functionBlocks.length > 32) throw new Error('OS function-block metadata is unavailable or excessive');
     const next = new Map();
-    for (const row of seed.functionBlocks) { const block = validateBlock(row); if (next.has(block.number)) throw new Error('Duplicate OS function block'); next.set(block.number, block); }
-    if (seed.umpMajor != null) setInfo(seed, seed.source);
+    for (const row of seed.functionBlocks) { const block = validateBlock(row, true); if (next.has(block.number)) throw new Error('Duplicate OS function block'); next.set(block.number, block); }
+    // Validate the whole snapshot before publishing any of its parts.
+    const declared = seed.umpMajor != null ? seed : info;
+    if (declared && [...next.values()].some(block => block.number >= declared.functionBlockCount ||
+        declared.staticFunctionBlocks && !block.active)) throw new Error('OS function block contradicts its endpoint declaration');
+    if (seed.activeProtocol != null && (![1, 2].includes(seed.activeProtocol) ||
+        declared && !(declared.supportedProtocols & seed.activeProtocol) || !Number.isInteger(seed.activeExtensions) ||
+        seed.activeExtensions < 0 || seed.activeExtensions > 3)) throw new Error('Malformed OS stream configuration');
+    if (seed.umpMajor != null) setInfo(seed, seed.source, false);
     let affected = 0;
     for (const [number, old] of blocks) { const replacement = next.get(number); if (!replacement || semanticBlock(old) !== semanticBlock(replacement)) affected |= mask(old) | (replacement ? mask(replacement) : 0); }
     blocks.clear(); names.clear(); for (const [number, block] of next) { blocks.set(number, block); if (block.name) names.set(number, block.name); }
@@ -147,6 +155,7 @@ export function createMidiEndpointRegistry({ routes, inputGrant, outputGrant, no
     },
     refreshMetadata(seed) { if (!current()) return; try { applyOsMetadata(seed); } catch (error) { reason = error.message; emit(); } },
     async discover() {
+      if (!current()) return Object.freeze({ status: 'stale', reason: 'Endpoint discovery scope retired' });
       if (routes.client.capabilities?.endpointDiscoveryOwner === 'os') return Object.freeze({ status: complete() ? 'ok' : 'incomplete', evidence: info?.source || 'os-managed', reason: complete() ? null : 'Windows endpoint metadata is incomplete; refresh native devices when its discovery completes' });
       if (!current() || discovery || now() - lastDiscoveryMs < 2000 || routes.client.capabilities?.umpStreamCodecVersion !== 1) return Object.freeze({ status: 'rejected', reason: 'Endpoint discovery is stale, busy or rate limited' });
       lastDiscoveryMs = now(); const wireExecution = routes.allocateExecutionEpoch(); let resolve;
@@ -189,10 +198,11 @@ export function createMidiEndpointRegistry({ routes, inputGrant, outputGrant, no
         evidence: info.source, endpointAssociation: input.endpointAssociationToken && input.endpointAssociationToken === output.endpointAssociationToken ? 'OS-associated-endpoint' : 'user-selected-input-output-pair' });
     },
     allowsAddress({ group, protocol }) {
+      if (!Number.isInteger(group) || group < 0 || group > 15 || !(output.groupMask & 1 << group) || !['midi1-in-ump', 'midi2'].includes(protocol)) return false;
       if (!current() || configuration?.jrReceives && !timingReady) return false; const requested = protocol === 'midi2' ? 2 : 1;
       if (info && !(info.supportedProtocols & requested)) return false;
       const destinations = [...blocks.values()].filter(block => block.active && block.direction & 1 && mask(block) & 1 << group);
-      if (info && blocks.size === info.functionBlockCount && !destinations.length) return false;
+      if (info && info.functionBlockCount > 0 && !destinations.length) return false;
       if (configuration && configuration.protocol !== requested && !(configuration.protocol === 2 && requested === 1 && destinations.some(block => block.midi1))) return false;
       return true;
     },
@@ -201,7 +211,7 @@ export function createMidiEndpointRegistry({ routes, inputGrant, outputGrant, no
       nativeTimingReady: timingReady, discoveryPending: !!discovery, configurationPending: !!pendingConfiguration, reason, mutation: mutation.state(), queuedPackets: receive.length, queueBytes }),
     subscribe(listener) { if (disposed || listeners.size >= 8 || typeof listener !== 'function') throw new Error('Endpoint registry observer capacity'); listeners.add(listener); return () => listeners.delete(listener); },
     cancel() { finishDiscovery({ status: 'cancelled', reason: 'Endpoint discovery cancelled' }); finishConfiguration({ status: 'cancelled', reason: 'Stream request cancelled', receiverState: 'unknown' }); mutation.cancel(); },
-    dispose() { if (disposal) return disposal; api.cancel(); disposed = true; epoch++; unsubscribe(); receive.length = queueBytes = 0; disposal = Promise.allSettled([sendTail, receiveTail, mutation.dispose()]).then(() => { listeners.clear(); blocks.clear(); names.clear(); productInstanceId = null; }); return disposal; }
+    dispose() { if (disposal) return disposal; api.cancel(); disposed = true; epoch++; unsubscribe(); receive.length = queueBytes = 0; disposal = Promise.allSettled([sendTail, receiveTail, preparingTiming, mutation.dispose()]).then(() => { listeners.clear(); blocks.clear(); names.clear(); productInstanceId = null; }); return disposal; }
   });
   const removeMutation = mutation.subscribe(emit); const originalDispose = api.dispose;
   return Object.freeze({ ...api, dispose() { removeMutation(); return originalDispose(); } });
