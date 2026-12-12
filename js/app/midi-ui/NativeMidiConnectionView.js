@@ -8,10 +8,11 @@ import { createNativeMidiPercussionView } from './NativeMidiPercussionView.js';
 import { createNativeMidiParameterView } from './NativeMidiParameterView.js';
 import { createNativeMidiEndpointView } from './NativeMidiEndpointView.js';
 import { createNativeMidiPatchView } from './NativeMidiPatchView.js';
+import { createNativePhysicalGestures } from '../procgen/workstation/NativePhysicalGestures.js';
 import { createNativeMidiPropertyView } from './NativeMidiPropertyView.js';
 
 const element = (document, tag, text, className) => { const node = document.createElement(tag); if (text) node.textContent = text; if (className) node.className = className; return node; };
-export function createNativeMidiConnectionView({ document, container, disclosure = null, routes, getLanes, getSelectedLaneId, onAssign, onAssignMany, onRequestPatch, onBindPatch, onSaveParameterMappings, onSavePercussion, onSaveArticulation, onSavePiano, onSavePianoControls, onSaveOrgan, onSaveOrganControls, onSaveScoreContext, onStatus = () => {} }) {
+export function createNativeMidiConnectionView({ connectPhysicalInput = null, document, container, disclosure = null, routes, getLanes, getSelectedLaneId, onAssign, onAssignMany, onRequestPatch, onBindPatch, onSaveParameterMappings, onSavePercussion, onSaveArticulation, onSavePiano, onSavePianoControls, onSaveOrgan, onSaveOrganControls, onSaveScoreContext, onStatus = () => {} }) {
   if (!container) return { render() {}, dispose() {} };
   const root = disclosure || element(document, 'details', '', 'midi-preset-panel native-midi-connection'); root.id = 'midiNativeConnection';
   if (!disclosure) root.append(element(document, 'summary', 'Native MIDI / DAW'));
@@ -280,6 +281,44 @@ export function createNativeMidiConnectionView({ document, container, disclosure
   };
   const captureView = createNativeMidiCaptureView({ document, container: root, routes, getGrant: () => Number(active.value), getGroup: () => Number(group.value), onStatus });
   const scoreContextView = createNativeMidiScoreContextView({ document, container: root, routes, getLane: () => getLanes().find(row => row.id === lane.value), getReceiveScope: () => ({ grant: Number(ciInput.value), group: Number(group.value) }), onSave: onSaveScoreContext, onStatus });
+  let gestures=null, gestureTimer=null, showGesture=()=>{};
+  if (connectPhysicalInput) {
+    const group=element(document,'fieldset','','midi-control-group');
+    group.append(element(document,'legend','Physical input · local commands only'),
+      element(document,'p','Choose an owned input with Thru off and no native outputs. Learn a note for a skill or single cell, or a controller for release timing. Edits apply at the next tick. Close this panel to disarm. Committed edits remain in the world.','midi-help'));
+    const target=select('Physical command',group);
+    for (const [kind,label] of [['spawnBeatTicks','Release gap · ticks'],['spawnSpreadTicks','Release spread · ticks'],
+      ['builders','Builder'],['miners','Miner'],['diggers','Digger'],['bashers','Basher'],['addSolid','Add solid cell'],['removeSolid','Remove solid cell']]) {
+      const option=element(document,'option',label); option.value=kind; target.append(option);
+    }
+    const actor=input('Target actor ID','','number',group),x=input('Cell X','','number',group),y=input('Cell Y','','number',group);
+    const min=input('Minimum ticks','1','number',group),max=input('Maximum ticks','48','number',group);
+    const deadband=input('Deadband fraction','0','number',group),smoothing=input('Smoothing fraction','0','number',group);
+    const step=input('Ticks per relative increment','1','number',group),pickup=input('Wait for pickup','','checkbox',group);
+    for (const field of [min,max,deadband,smoothing,step]) field.step='any';
+    const notice=element(document,'p','','midi-help'); notice.setAttribute('aria-label','Physical input evidence');
+    const learn=button('Learn next input',()=>gestures.learn(Number(active.value)),group);
+    const bind=button('Bind physical command',()=>gestures.bind({grant:Number(active.value),target:target.value,actorId:actor.valueAsNumber,
+      x:x.valueAsNumber,y:y.valueAsNumber,min:min.valueAsNumber,max:max.valueAsNumber,pickup:pickup.checked,
+      relativeStep:step.valueAsNumber,deadband:deadband.valueAsNumber,smoothing:smoothing.valueAsNumber}),group);
+    const stop=button('Disarm physical input',()=>gestures.disarm(),group,true);
+    group.append(notice); root.append(group);
+    showGesture=()=>{
+      if (disposed || !gestures) return;
+      gestures.revalidate();
+      const state=gestures.state(),source=state.learned||state.last?.source;
+      learn.disabled=busy || !routes.input.scope(Number(active.value));
+      bind.disabled=busy || !state.learned || state.grant!==Number(active.value);
+      stop.disabled=state.grant==null;
+      const label=source ? ' · '+source.status+' · group '+(source.group+1)+' · channel '+(source.channel+1)+
+        (source.note!=null?' · note '+source.note:'')+(source.controller!=null?' · controller '+source.controller:'')+
+        (source.bank!=null?' · bank '+source.bank+' index '+source.index:'')+' · '+source.value+' ('+source.bits+'-bit carrier, source precision unknown) · '+source.sourceTimestampNs+' ns' : '';
+      notice.textContent=state.notice+' · '+state.active+' mappings · '+state.held+' held'+label+(state.last?.id?' · '+state.last.id:'');
+    };
+    gestures=connectPhysicalInput(createNativePhysicalGestures,()=>{
+      if (!disposed && root.open && gestureTimer===null) gestureTimer=setTimeout(()=>{ gestureTimer=null; showGesture(); },80);
+    });
+  }
   function render() {
     if (disposed) return;
     if (!root.open) return;
@@ -315,7 +354,7 @@ export function createNativeMidiConnectionView({ document, container, disclosure
     open.disabled ||= network && !networkReview.checked;
     options(active, state.grants.map(row => [row.grant, (row.endpoint?.name || 'Published ' + row.direction) + ' · connection #' + row.grant + ' · ' + row.direction]), 'Choose an owned connection');
     if (selectedGrant && state.grants.some(row => row.grant === selectedGrant)) active.value = String(selectedGrant);
-    showPressure();
+    showPressure(); showGesture();
     const lanes = getLanes(), signature = lanes.map(value => value.id + ':' + value.name).join('|');
     if (signature !== laneSignature) { laneSignature = signature; options(lane, lanes.map(value => [value.id, value.name || value.id]), 'Choose a lane'); if (!lane.value) lane.value = getSelectedLaneId(); }
     const nextPitchScope = JSON.stringify([state.connectionEpoch, active.value, lane.value, group.value, channel.value, protocol.value, sharing.value]);
@@ -323,15 +362,15 @@ export function createNativeMidiConnectionView({ document, container, disclosure
     bendRange.disabled = busy || !writable || protocol.value !== 'midi2' || sharing.value !== 'dedicated';
     endpointView.render(); propertyView.render(); patchView.render(); parameterView.render(); percussionView.render(); articulationView.render(); pianoView.render(); organView.render(); scoreContextView.render(); captureView.render();
   }
-  bindEvent(root, 'toggle', () => { if (root.open) render(); });
+  bindEvent(root, 'toggle', () => { if (root.open) render(); else gestures?.disarm('Panel closed.'); });
   bindEvent(endpoint, 'change', render); bindEvent(networkReview, 'change', render);
-  bindEvent(active, 'change', () => { selectedGrant = Number(active.value) || null; reconnectPlan = null; reconnectPage = 0; render(); });
+  bindEvent(active, 'change', () => { gestures?.disarm('Input selection changed.'); selectedGrant = Number(active.value) || null; reconnectPlan = null; reconnectPage = 0; render(); });
   for (const picker of [lane, group, channel, protocol, ciInput, ciPeer]) bindEvent(picker, 'change', render);
   let pressureTimer=null;
   const removePressure=routes.client.subscribe?.(event=>{
     if (disposed || !root.open || event.event!=='receipt' || pressureTimer!=null) return;
     pressureTimer=setTimeout(()=>{ pressureTimer=null; if (!disposed && root.open) showPressure(); },100);
   });
-  const unsubscribe = routes.subscribe(event => { if (!root.open) return; if (!event) render(); else if (inputTimer == null) inputTimer = setTimeout(() => { inputTimer = null; if (root.open) { renderInput(); scoreContextView.render(); exportInput.disabled = busy || !routes.input.state().receivedPackets; } }, 50); }); render();
-  return { render, dispose() { if (disposed) return; disposed = true; operationSerial++; unsubscribe(); removePressure?.(); clearTimeout(pressureTimer); endpointView.dispose(); propertyView.dispose(); patchView.dispose(); parameterView.dispose(); percussionView.dispose(); articulationView.dispose(); pianoView.dispose(); organView.dispose(); scoreContextView.dispose(); captureView.dispose(); profileUnsubscribe?.(); profileUnsubscribe = null; ciUnsubscribe?.(); ciUnsubscribe = null; reportUnsubscribe?.(); reportUnsubscribe = null; clearTimeout(inputTimer); inputTimer = null; for (const remove of removers) remove(); root.remove(); } };
+  const unsubscribe = routes.subscribe(event => { if (!event) gestures?.revalidate(); if (!root.open) return; if (!event) render(); else if (inputTimer == null) inputTimer = setTimeout(() => { inputTimer = null; if (root.open) { renderInput(); scoreContextView.render(); exportInput.disabled = busy || !routes.input.state().receivedPackets; } }, 50); }); render();
+  return { render, dispose() { if (disposed) return; disposed = true; operationSerial++; unsubscribe(); gestures?.dispose(); clearTimeout(gestureTimer); removePressure?.(); clearTimeout(pressureTimer); endpointView.dispose(); propertyView.dispose(); patchView.dispose(); parameterView.dispose(); percussionView.dispose(); articulationView.dispose(); pianoView.dispose(); organView.dispose(); scoreContextView.dispose(); captureView.dispose(); profileUnsubscribe?.(); profileUnsubscribe = null; ciUnsubscribe?.(); ciUnsubscribe = null; reportUnsubscribe?.(); reportUnsubscribe = null; clearTimeout(inputTimer); inputTimer = null; for (const remove of removers) remove(); root.remove(); } };
 }

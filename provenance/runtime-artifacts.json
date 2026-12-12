@@ -830,6 +830,7 @@
         "js/app/midi-ui/NativeMidiPropertyView.js",
         "js/app/midi-ui/NativeMidiScoreContextView.js",
         "js/app/procgen/workstation/CausalNativeMidiSink.js",
+        "js/app/procgen/workstation/NativePhysicalGestures.js",
         "js/app/resources/OwnedResourceReservation.js",
         "js/midi/content/OrchestralArticulationIntent.js",
         "js/midi/content/OrganRotaryIntent.js",
@@ -896,8 +897,8 @@
         "scripts/native-midi/NativeMidiBridgeServer.js",
         "scripts/native-midi/NativeMidiProcess.js"
       ],
-      "fileCount": 79,
-      "sha256": "c5db789282c7e2819f20acb9d292057199f38b422da649769692a28ceaeddb5f",
+      "fileCount": 80,
+      "sha256": "d93c7b09e71944c4665105f347a02320e77625da1bd2faaff67406cc82968629",
       "inventoryScope": "first-party-artifact"
     },
     {
@@ -1556,7 +1557,7 @@
         "js/util/performanceInstrumentation.js"
       ],
       "fileCount": 643,
-      "sha256": "085594df459d7a1c58d7fcb8e7990641e3c6de4c2900fd658eae931bcf48e231",
+      "sha256": "408fbf2f4baced10c8e36442fde300461f0478ca90b63ee137cf59811c08d9e9",
       "inventoryScope": "first-party-artifact"
     },
     {
@@ -2281,7 +2282,7 @@
         "js/runtime/ActiveExecutionIdentity.js"
       ],
       "fileCount": 71,
-      "sha256": "a182afa320a94786bb60ab1ed7a77daa9939a545fa551d154fc29d5c9cdda687",
+      "sha256": "edb6ac0f77243aa639b41a9f557c07fa025260fce0170198f2b26557676b89d1",
       "inventoryScope": "first-party-artifact"
     },
     {

@@ -218,6 +218,7 @@ const createProcgenUiController = ({ document, window, getRuntime, restart, reso
     panel.classList.toggle('is-open', open); byId('procgenPanel')?.classList.toggle('is-open', open); panel.inert = !open;
     tab.setAttribute('aria-expanded', String(open)); tab.textContent = open ? 'Close workspace' : 'Music & world';
     tab.setAttribute('aria-label', open ? 'Hide music and world controls' : 'Show music and world controls'); tab.title = tab.getAttribute('aria-label');
+    if (!open) physicalControlOwner?.closeInputPanel?.();
     if (!open && panel.contains(document.activeElement)) tab.focus();
   };
   let dragStart = null, pulledOpen = false;

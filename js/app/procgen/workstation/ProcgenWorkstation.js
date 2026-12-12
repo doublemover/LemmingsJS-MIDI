@@ -152,8 +152,8 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
   const operationalExecution = getActiveExecutionIdentity('browser-native-audio');
   let operationalLessonAvailable = operationalExecution.activeExecution === 'bound' && ['worklet-sine', 'worklet-pluck'].every(id => operationalExecution.instrumentArtifacts?.some(artifact => artifact.engineId === id));
   let view = null, disposed = false, boundRuntime = null, boundSession = null, unhookRouter = null, unhookWorld = null;
-  const nativeMidiRoutes = createNativeMidiRoutes({ resourceBudget, canObserveInput: () => !ports?.getOperationalState().inputId });
-  let nativeMidiView = null;
+  const nativeMidiRoutes = createNativeMidiRoutes({ resourceBudget, canObserveInput: () => !ports?.getOperationalState().inputId && nativeGestures?.state().grant == null });
+  let nativeMidiView = null, nativeGestures = null;
   const sessionIdentities = new WeakMap(), sessionAdoptions = new WeakMap();
   let ports, engine, lastPlaying = false, lastLegacySpeed = legacy.settings.speed, pendingResume = false, lastTempo = null;
   let recoveredDocument = null;
@@ -701,6 +701,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     createOutputAdmission: () => legacy.local.createOutputAdmission?.(), canActivate: () => !stageSession?.active() && !worldBusy, canActivateInput: () => nativeMidiRoutes.allowsOrdinaryInput(),
     onMonitor(event) { const endpoint = ports?.getState(); if (endpoint?.inputId) macroGestures.observeController(event, { endpointId: endpoint.inputId, endpointEpoch: endpoint.inputLiveness.connectionEpoch }); state.lastMidi = event.type === 'system' ? `MIDI ${event.data[0].toString(16).toUpperCase()}` : `${event.type} · ch ${event.channel} · ${event.note ?? event.controller ?? ''} ${event.velocity ?? event.value ?? ''}`; view?.midi?.(state.lastMidi); },
     onState(midiState) {
+      if (midiState.inputId || midiState.thru) nativeGestures?.disarm('MIDI input routing changed.');
       const endpoint = { id: midiState.inputId, epoch: midiState.inputLiveness.connectionEpoch }, prior = macroInputEndpoint; macroInputEndpoint = endpoint;
       if (prior?.id && (prior.id !== endpoint.id || prior.epoch !== endpoint.epoch)) { try { macroGestures.disconnect(prior.id, prior.epoch); } catch (error) { status('Controller disconnected; its final macro value was not committed: ' + error.message); } }
       if (inputLease && midiState.inputLiveness.connectionEpoch !== inputLease.inputEndpointEpoch) cancelInputEdits('input changed');
@@ -851,6 +852,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     if (ownedCausalArm && !['complete', 'discarded', 'failed'].includes(ownedCausalArm.state().phase)) { if (!suspendOwned) throw new Error('Finish or discard retained owned sound before replacing the world or transport.'); ownedCausalArm.cancel(); }
     midiConnectSerial++;
     toolGate.cancel();
+    nativeGestures?.disarm('World or transport retired.');
     macroGestures.cancelAll(); soundTransactions.cancel('The world or transport is being replaced.');
     physicalFeedback?.disarm();
     recoveryAbort?.abort();
@@ -1491,6 +1493,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
         catch (error) { status('Causal take coverage gap could not be written: ' + error.message); }
       };
       const onPhysicalBatch = batch => {
+        nativeGestures?.observe(batch);
         const applied = Array.isArray(batch?.facts) ? batch.facts.findLast(fact => fact.kind === 'CommandApplied' && fact.terrain?.authoring) : null;
         if (applied) {
           const authored = next.world.physicalAuthoring;
@@ -3207,6 +3210,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     historyState: () => Object.freeze({ undo: undo.length, redo: redo.length,
       retainedBytes: retainedHistoryBytes(), physical: physicalHistory.diagnostics(), byteLimit: historyBytesLimit, dropped: historyDropped }),
     stopOutput() {
+      nativeGestures?.disarm('Output stopped.');
       soundSeedLab?.suspend(); shapeFoundry?.suspend(); physicalFeedback?.disarm();
       transport.stop(); pendingResume = false;
       status('Transport stopped and output flushed.');
@@ -3220,7 +3224,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     }),
     stageExit: safe(async () => { const result = await stageSession?.exit(); legacy.refreshShortcutHints?.(); return result; }), stageGo: safe(() => stageSession?.go()),
     stagePlay: () => play(), stagePause() { transport.pause(); },
-    panicOutput() { stopPhysicalAudition(); if (simulationWorkbench?.state().output !== undefined && simulationWorkbench.state().output !== 'off') void simulationWorkbench.close({ urgent: true }).then(() => status('Independent worker execution and output closure confirmed.'), error => status('Independent worker Panic: ' + error.message)); else if (nativeSimulationWorkbench) { const receipt = nativeSimulationWorkbench.dispose(); receipt.completion.then(() => { if (receipt.outcome !== 'complete') status('Native worker device cleanup remains unconfirmed.'); }); } midiConnectSerial++; soundSeedLab?.suspend(); shapeFoundry?.suspend(); physicalFeedback?.disarm(); ports.panic(); physicalPlayback?.stop(); physicalPlayback?.setEffectBypass?.('panic'); status('Owned output Panic requested; native device closure is reported separately.'); },
+    panicOutput() { nativeGestures?.disarm('Panic'); stopPhysicalAudition(); if (simulationWorkbench?.state().output !== undefined && simulationWorkbench.state().output !== 'off') void simulationWorkbench.close({ urgent: true }).then(() => status('Independent worker execution and output closure confirmed.'), error => status('Independent worker Panic: ' + error.message)); else if (nativeSimulationWorkbench) { const receipt = nativeSimulationWorkbench.dispose(); receipt.completion.then(() => { if (receipt.outcome !== 'complete') status('Native worker device cleanup remains unconfirmed.'); }); } midiConnectSerial++; soundSeedLab?.suspend(); shapeFoundry?.suspend(); physicalFeedback?.disarm(); ports.panic(); physicalPlayback?.stop(); physicalPlayback?.setEffectBypass?.('panic'); status('Owned output Panic requested; native device closure is reported separately.'); },
     scenes: safe(openPerformanceScenes),
     transport(patch) { configureTransport(patch); if (patch.gameSpeed != null) legacy.setSpeed(patch.gameSpeed, { owned: true }); editRevision++; storageStatus(); persist(); if (!transport.getState().playing) scheduleRecovery(); },
     addLane: safe(async () => { if (!await rebuild({ projectNext: reduceMidiProject(project, { type: 'procgen/addLane' }) })) return false; state.laneId = project.procgen.lanes.at(-1).id; view.render(); return true; }),
@@ -3274,7 +3278,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     input(id) { cancelInputEdits('input changed'); state.inputId = id || null; syncPorts(); view.renderInspector(); persist(); },
     clockOutput(id) { state.clockOutputId = id || null; syncPorts({ rearmClock: true }); persist(); },
     activateClockOutput() { syncPorts({ rearmClock: true }); },
-    thru(value) { state.thru = !!value; ports.configure({ thru: state.thru }); },
+    thru(value) { if (value) nativeGestures?.disarm('Thru enabled.'); state.thru = !!value; ports.configure({ thru: state.thru }); },
     connect: safe(async () => {
       const request = ++midiConnectSerial, generation = documentGeneration, world = runtime()?.world;
       const current = () => !disposed && request === midiConnectSerial && generation === documentGeneration && world === runtime()?.world;
@@ -3575,6 +3579,28 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
   };
   const nativeHost = document.getElementById?.('procgenNativeMidiHost') || document.getElementById?.('midiDevicesView');
   if (nativeHost) nativeMidiView = createNativeMidiDisclosure({ document, container: nativeHost, routes: nativeMidiRoutes,
+    connectPhysicalInput(create, onChange) {
+      if (disposed) throw new Error('The physical instrument has retired.');
+      const owner = create({input:nativeMidiRoutes.input,getWorld:()=>runtime()?.world,onChange,
+        canMap:()=>!disposed && !document.hidden && !state.thru && !ports.getOperationalState().inputId && nativeMidiRoutes.allowsPhysicalInput() &&
+          !worldBusy && !pendingHistory && !physicalAuthoringAbort && !causalTakeStart && !causalTakeStop && !simulationWorkbench?.state().active,
+        submit(world,command,source) {
+          if (world!==runtime()?.world || world._stepping) throw new Error('Wait for a completed physical boundary.');
+          const proposal=world.prepareIntervention(command);
+          if (causalTake) {
+            const boundary={tick:world.tickIndex,generation:world.generation};
+            const observation={version:1,kind:'external-observation',effect:'observation-only',
+              sourceId:command.id+'@'+source.sourceTimestampNs+'ns/arrival-'+source.arrivalMonoUs+'us',timestamp:source.observedHostMs,
+              bytes:source.words.flatMap(word=>[word>>>24,(word>>>16)&255,(word>>>8)&255,word&255])};
+            if (causalTake.recordInput(observation,boundary).status!=='accepted' ||
+                causalTake.recordIntervention(command,proposal.outcome,boundary).status!=='accepted')
+              throw new Error('The take refused this native gesture.');
+          }
+          return proposal.commit();
+        }
+      });
+      nativeGestures=owner; return owner;
+    },
     getLanes: () => project.procgen.lanes, getSelectedLaneId: () => state.laneId, onStatus: status,
     onAssign(laneId, route) { const result = dispatch({ type: 'procgen/lane', laneId, patch: { outputId: route.outputId, channel: route.channel + 1, ...(route.reconnectIntent ? { nativeRouteIntent: route.reconnectIntent } : procgenLane(project.procgen.lanes, laneId)?.outputId !== route.outputId ? { nativeRouteIntent: null } : {}) } }); if (result === false) throw new Error('Finish the current operation before changing lane routes'); },
     onSaveOrgan(laneId, organ) { const result = dispatch({ type: 'procgen/lane', laneId, patch: { organ, ...(organ.routeMode === 'primary' ? { piano: null, orchestral: null, percussion: null, externalPercussion: false } : {}) } }); if (result === false) throw new Error('Finish the current operation before changing organ/rotary policy'); },
@@ -3676,6 +3702,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     presentOutputLabel: label => !disposed && view?.presentOutputLabel?.(label) === true,
     getRecipeSpeed: () => transport.getState().gameSpeed, canActivateOutput: () => !stageSession?.active(), canShortcut: canWorldShortcut,
     getShareExportDescriptor, prepareShareExport, revealPreparedExport: () => view?.revealPreparedExport?.(),
+    closeInputPanel: () => nativeGestures?.disarm('Panel closed.'),
     canRestart: () => !stageSession?.active() || stageSession.reject(), outputChanged: refreshSceneCue, operationalChanged: () => view?.refreshOperational?.(),
     speed(value) { configureTransport({ gameSpeed: value }); legacy.setSpeed(value, { owned: true }); lastLegacySpeed = legacy.settings.speed; persist(); refreshSceneCue(); return value; },
     step() {
@@ -3806,6 +3833,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
         { name: 'prelisten-monitor', run: () => prelistenMonitor?.dispose() },
         { name: 'transport', run: () => transport.dispose()?.completion },
         { name: 'midi-ports', run: () => ports.dispose() },
+        { name: 'native-physical-gestures', run: () => nativeGestures?.dispose() },
         { name: 'native-midi-view', run: () => nativeMidiView?.dispose() },
         { name: 'native-midi-routes', run: () => afterProcgenRetirement([physicalPlayback?.dispose()], () => nativeMidiRoutes.dispose()) },
         { name: 'midi-parameter-evidence', run: () => midiParameterEvidence.dispose() },
