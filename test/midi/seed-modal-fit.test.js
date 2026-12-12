@@ -1,3 +1,5 @@
+import { createTimbreTuningFromModalFit } from '../../js/midi/content/TimbreTuningModalFit.js';
+import { verifyTimbreTuningSet } from '../../js/midi/content/TimbreTuningSet.js';
 import { expect } from 'chai';
 import { fitSoundSeedModes } from '../../js/app/resources/SeedModalFit.js';
 import { createSoundSeedModalRecipe } from '../../js/midi/content/SoundSeedModalRecipe.js';
@@ -32,6 +34,26 @@ describe('inspectable stereo modal estimation (numerical and listening qualifica
     expect(result.estimate.neutralComplementMaximumError).to.be.lessThan(1e-6); expect(result.estimate.relativeModelRmsError).to.be.lessThan(0.4);
     expect(result.recipe).to.include({ observationFrames: 32768, fftSize: 65536, zeroPaddingFrames: 32768, rootPitch: 'not-inferred' });
     expect(result.components.map(component => component.kind)).to.deep.equal(['modal-reconstruction', 'modal-residual']);
+  });
+  it('keeps the exact selected estimates, observation window, confidence and residual through paired reopen', async () => {
+    const { input } = fixture({ frequencies: [440, 880], decays: [.65, .48], noise: .0001 });
+    const result = (await analyze(input)).value;
+    const fit = { ...result, parentAssetHash: result.recipe.parentAssetHash,
+      components: result.components.map(({ kind, assetHash }) => ({ kind, assetHash })) };
+    const ids = fit.estimate.modes.slice(0,2).map(mode => mode.id);
+    expect(ids).to.have.length(2);
+    const set = await createTimbreTuningFromModalFit({ fit, modeIds: ids, referenceHz: 220, selectionRevision: 7 });
+    expect(await verifyTimbreTuningSet(structuredClone(set))).to.deep.equal(set);
+    expect(set.fitSources[0].residualAssetHash).to.equal(fit.components[1].assetHash);
+    for (const alter of [value => value.fitSources[0].selectionRevision++, value => value.fitSources[0].sourceRate++,
+      value => value.fitSources[0].fftSize *= 2, value => value.fitSources[0].observationFrames--,
+      value => value.partialProvenance[0].confidence = 'fabricated', value => value.partialProvenance[0].pinned = !value.partialProvenance[0].pinned,
+      value => value.partialProvenance[1] = value.partialProvenance[0]]) {
+      const changed = structuredClone(set); alter(changed);
+      await rejected(verifyTimbreTuningSet(changed),'');
+    }
+    const stale = structuredClone(fit); stale.estimate.spectrum.observationFrames--;
+    await rejected(createTimbreTuningFromModalFit({ fit: stale, referenceHz: 220 }), 'current reviewed');
   });
   it('reports unresolved observation limits independently of FFT padding', async () => {
     const { input } = fixture({ frequencies: [440, 446], decays: [4, 3] }); input.options = { observationFrames: 2048, fftSize: 65536, maxModes: 8 };

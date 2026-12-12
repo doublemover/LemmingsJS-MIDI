@@ -22,13 +22,29 @@ export function validateTimbreTuningSet(raw) {
       !Number.isSafeInteger(source.observationFrames) || source.observationFrames < 64 || !Number.isSafeInteger(source.fftSize) || source.fftSize < source.observationFrames ||
       !Array.isArray(source.selectedModeIds) || !source.selectedModeIds.length || source.selectedModeIds.length > 16 || source.selectedModeIds.some(mode => typeof mode !== 'string' || mode.length > 64) ||
       Object.keys(source).some(key => !['fitRef', 'parentAssetHash', 'recipeHash', 'residualAssetHash', 'reconstructionAssetHash', 'receiptHash', 'receipt', 'selectionRevision', 'sourceRate', 'observationFrames', 'fftSize', 'selectedModeIds', 'evidence'].includes(key)))) fail('A fitted spectrum retains its exact source asset, reconstruction/residual, recipe/selection and observation/padding receipt.');
+  const seenSources = new Set();
+  for (const source of fitSources) {
+    const receipt = source.receipt;
+    if (!receipt || seenSources.has(source.fitRef.hash) || source.fitRef.hash !== source.receiptHash ||
+        source.fitRef.revision !== source.selectionRevision ||
+        ['sourceRate', 'selectionRevision', 'observationFrames', 'fftSize', 'parentAssetHash', 'recipeHash', 'residualAssetHash', 'reconstructionAssetHash'].some(key => receipt[key] !== source[key]) ||
+        !Array.isArray(receipt.selectedModes) || !Array.isArray(receipt.selectedModeIds) ||
+        receipt.selectedModes.length !== source.selectedModeIds.length || receipt.selectedModeIds.length !== source.selectedModeIds.length ||
+        new Set(source.selectedModeIds).size !== source.selectedModeIds.length ||
+        receipt.selectedModes.some((mode, index) => !mode || mode.id !== source.selectedModeIds[index] || mode.id !== receipt.selectedModeIds[index] ||
+          !Number.isFinite(mode.amplitude) || mode.amplitude < 0)) fail('The fitted mode selection differs from its reviewed observation and residual.');
+    seenSources.add(source.fitRef.hash);
+    const selected = value.partialProvenance.filter(item => item.kind === 'estimated' && item.fitRef.hash === source.fitRef.hash);
+    if (selected.length !== source.selectedModeIds.length || new Set(selected.map(item => item.modeId)).size !== selected.length)
+      fail('A paired fitted selection must retain each selected mode exactly once.');
+  }
   for (const [index, provenance] of value.partialProvenance.entries()) if (provenance.kind === 'estimated') {
     const source = fitSources.find(source => source.fitRef.hash === provenance.fitRef.hash), mode = source?.receipt?.selectedModes?.find(mode => mode.id === provenance.modeId), total = source?.receipt?.selectedModes?.reduce((sum, mode) => sum + mode.amplitude, 0);
-    if (!mode || !finite(source.receipt.referenceHz, 20, 2000) || mode.frequencyHz / source.receipt.referenceHz !== value.partialRatios[index] || mode.amplitude / total !== value.partialGains[index] || mode.t60Seconds !== value.partialT60Seconds[index]) fail('Edit, remove or refit estimated modes through the exact source-fit selection before offering a revised spectrum.');
+    if (!mode || provenance.confidence !== (mode.confidence?.level || 'unreported-confidence;not-inferred-certainty') ||
+        provenance.pinned !== (mode.pinned === true) || !finite(source.receipt.referenceHz, 20, 2000) || mode.frequencyHz / source.receipt.referenceHz !== value.partialRatios[index] || mode.amplitude / total !== value.partialGains[index] || mode.t60Seconds !== value.partialT60Seconds[index]) fail('Edit, remove or refit estimated modes through the exact source-fit selection before offering a revised spectrum.');
     if (!fitSources.some(source => source.fitRef.hash === provenance.fitRef.hash && source.fitRef.revision === provenance.fitRef.revision && source.fitRef.id === provenance.fitRef.id && source.selectedModeIds.includes(provenance.modeId)) ||
         typeof provenance.confidence !== 'string' || provenance.confidence.length > 256 || typeof provenance.pinned !== 'boolean') fail('Estimated partials require their exact selected source-fit revision and uncertainty.');
   }
-  for (const source of fitSources) if (source.selectedModeIds.length !== value.partialProvenance.filter(provenance => provenance.kind === 'estimated' && provenance.fitRef.hash === source.fitRef.hash).length) fail('A paired fitted selection must retain exactly its reviewed source mode set.');
   if (!finite(value.periodRatio, 1 + 1e-9, 16) || !finite(value.referenceHz, 20, 2000) || !finite(value.referenceCents, -24000, 24000) ||
       !Array.isArray(value.degreeRatios) || !value.degreeRatios.length || value.degreeRatios.length > 128 || value.degreeRatios[0] !== 1 ||
       value.degreeRatios.some((ratio, index) => !finite(ratio, 1, value.periodRatio) || ratio >= value.periodRatio || index && ratio <= value.degreeRatios[index - 1]) ||

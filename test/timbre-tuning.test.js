@@ -1,3 +1,4 @@
+import { prepareTimbreTuningReadout } from '../js/app/midi-ui/TimbreTuningTakeReadout.js';
 import { strict as assert } from 'node:assert';
 import { createTimbreTuningRecipe, stampTimbreTuningSet, verifyTimbreTuningSet, validateTimbreTuningBinding } from '../js/midi/content/TimbreTuningSet.js';
 import { compileTimbreTuningSet } from '../js/midi/content/TimbreTuningCompiler.js';
@@ -68,7 +69,8 @@ describe('paired spectrum and tuning', function() {
       try {
         world.configurePhysicalAuthoring(scene.causalMappings); world.soundEvents.onBatch.on(collect);
         for (let tick = 0; tick < 180; tick++) world.step();
-        const starts = batches.flatMap(batch => engine.processBatch(batch)).filter(value => value.kind === 'begin');
+        const intents = batches.flatMap(batch => engine.processBatch(batch));
+        const starts = intents.filter(value => value.kind === 'begin');
         assert.ok(starts.length >= 4); assert.equal(new Set(starts.map(value => value.mappingId)).size,4);
         const pitches = [...scene.patchRefs[0].timbreTuningSet.degreeRatios, scene.patchRefs[0].timbreTuningSet.periodRatio];
         for (const onset of starts) {
@@ -76,7 +78,7 @@ describe('paired spectrum and tuning', function() {
           assert.ok(Math.abs(onset.pitch.cents - (6900 + 1200 * Math.log2(pitches[index]))) < 1e-7);
           assert.equal(onset.pitch.referenceHz,220);
         }
-        comparisons.push({ causes: starts.map(value => [value.scoreTime.simTick,value.actorId,value.sourceEventIds]), pitches: starts.map(value => value.pitch.cents) });
+        comparisons.push({ intents, causes: starts.map(value => [value.scoreTime.simTick,value.actorId,value.sourceEventIds]), pitches: starts.map(value => value.pitch.cents) });
       } finally { world.soundEvents.onBatch.off(collect); engine.dispose(); await owner.dispose(); }
       const patch = scene.patchRefs[0], lane = { id: patch.laneId, instrumentRef: patch.reference, timbreTuningSet: patch.timbreTuningSet, timbreTuningFieldId: patch.timbreTuningFieldId };
       const project = createProcgenWorkstationProject({}, { physicalGraph: scene.causalMappings, lanes: [lane] });
@@ -86,6 +88,14 @@ describe('paired spectrum and tuning', function() {
       assert.throws(() => reduceCanonicalProcgenProject(project,{ type: 'procgen/physicalGraph',graph: { ...data.physicalGraph, revision: data.physicalGraph.revision + 1 } }),/one exact/);
     }
     assert.deepEqual(comparisons[0].causes, comparisons[1].causes); assert.notDeepEqual(comparisons[0].pitches, comparisons[1].pitches);
+    const original = comparisons[0].intents, unchanged = structuredClone(original);
+    const readout = target => prepareTimbreTuningReadout({ descriptor, definition: target.reference.definition, revoice: { intents: original },
+      timbreTuningReadout: { sourceSet: scores[0].scene.patchRefs[0].timbreTuningSet, targetSet: target.timbreTuningSet } });
+    const [a,b] = await Promise.all(scores.map(({ scene }) => readout(scene.patchRefs[0])));
+    assert.deepEqual(original,unchanged);
+    assert.equal(a.timbreTuningReadoutReceipt.onsetIdentityHash,b.timbreTuningReadoutReceipt.onsetIdentityHash);
+    assert.notEqual(a.timbreTuningReadoutReceipt.readoutIntentHash,b.timbreTuningReadoutReceipt.readoutIntentHash);
+    assert.deepEqual(b.revoice.intents.filter(item => item.kind === 'begin').map(value => value.pitch.cents),comparisons[1].pitches);
   });
 });
 

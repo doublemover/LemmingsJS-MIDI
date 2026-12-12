@@ -4,6 +4,7 @@ import { createTimbreTuningRecipe, stampTimbreTuningSet } from './TimbreTuningSe
 export async function createTimbreTuningFromModalFit({ fit, modeIds = [], referenceHz, selectionRevision = 1 } = {}) {
   canonicalDataText(fit, { maxBytes: 2 * 1048576, maxNodes: 131072 });
   if (fit?.schema !== 'lemmings-seed-modal-fit/v1' || fit.parentAssetHash !== fit.recipe?.parentAssetHash || await hashData(fit.recipe) !== fit.recipeHash ||
+      fit.estimate?.spectrum?.observationFrames !== fit.recipe.observationFrames || fit.estimate?.spectrum?.fftSize !== fit.recipe.fftSize ||
       fit.estimate?.schema !== 'lemmings-modal-estimate/v1' || !Array.isArray(fit.estimate.modes) || !Array.isArray(fit.components) ||
       !Number.isFinite(referenceHz) || referenceHz < 20 || referenceHz > 2000 || !Number.isSafeInteger(selectionRevision) || selectionRevision < 1 ||
       !Array.isArray(modeIds) || modeIds.length > 16 || new Set(modeIds).size !== modeIds.length || modeIds.some(id => !fit.estimate.modes.some(mode => mode.id === id))) throw new Error('Offer a current reviewed source fit, explicit selected modes and an independently declared20–2000Hz reference.');
@@ -20,7 +21,7 @@ export async function createTimbreTuningFromModalFit({ fit, modeIds = [], refere
   draft.partialRatios = selected.map(mode => mode.frequencyHz / referenceHz); draft.partialGains = selected.map(mode => mode.amplitude / total); draft.partialT60Seconds = selected.map(mode => mode.t60Seconds);
   draft.partialProvenance = selected.map(mode => ({ kind: 'estimated', modeId: mode.id, confidence: mode.confidence?.level || 'unreported-confidence;not-inferred-certainty', pinned: mode.pinned === true, fitRef }));
   draft.fitSources = [{ fitRef, parentAssetHash: fit.parentAssetHash, recipeHash: fit.recipeHash, residualAssetHash, reconstructionAssetHash, receiptHash, receipt, selectionRevision,
-    sourceRate: fit.recipe.sampleRate ?? fit.recipe.sourceRate, observationFrames: receipt.observationFrames, fftSize: receipt.fftSize, selectedModeIds: receipt.selectedModeIds,
+    sourceRate: receipt.sourceRate, observationFrames: receipt.observationFrames, fftSize: receipt.fftSize, selectedModeIds: receipt.selectedModeIds,
     evidence: 'reviewed-damped-sinusoid-estimate;original-and-actual-residual-unchanged;new-sparse-excitation-not-original-phase-or-material' }];
   draft.coupledMorph.linked = false; draft.analysisReceipt = null;
   return stampTimbreTuningSet(draft);
