@@ -192,10 +192,13 @@ export async function prepareNativeEffectGraph(definition, { context, resources,
         if (typeof getMaterialProvider !== 'function' || typeof context.createConvolver !== 'function') throw failure('convolution-unavailable', 'This owner cannot prepare its exact native impulse response.');
         const material = await prepareNativeImpulseMaterial(entry.impulse, { provider: getMaterialProvider(), resources, context, owner, generation, signal, isCurrent, jobs });
         const record = { material, convolver: null, nodeId: entry.id }; impulses.push(record); guard();
-        value = node(context.createGain()); value.gain.setValueAtTime(entry.impulse.referenceGain01, context.currentTime);
+        // Browser RMS calibration differs between native implementations.
+        // Apply the exact scale that passed the worker's gain-bound check.
+        value = node(context.createGain());
+        value.gain.setValueAtTime(entry.impulse.referenceGain01 * material.analysis.normalizationScale, context.currentTime);
         const convolver = node(context.createConvolver()); record.convolver = convolver;
         convolver.channelCount = 2; convolver.channelCountMode = 'clamped-max'; convolver.channelInterpretation = 'speakers';
-        convolver.normalize = entry.impulse.normalizationMode === 'native-rms'; convolver.buffer = material.pin.buffer;
+        convolver.normalize = false; convolver.buffer = material.pin.buffer;
         if (entry.impulse.predelaySeconds) { const predelay = node(context.createDelay(0.1));
           // Keep the delayed stereo tail when the last input disconnects.
           predelay.channelCount = 2; predelay.channelCountMode = 'explicit'; predelay.delayTime.setValueAtTime(entry.impulse.predelaySeconds, context.currentTime); value.connect(predelay); predelay.connect(convolver); }

@@ -1,4 +1,4 @@
-import { validateImpulseResponseDescriptor } from '../../midi/content/ImpulseResponseDescriptor.js';
+import { impulseResponseGain, validateImpulseResponseDescriptor } from '../../midi/content/ImpulseResponseDescriptor.js';
 import { cloneData, freezeData } from '../../core/CanonicalData.js';
 import { backgroundJobService } from '../resources/BackgroundJobService.js';
 import { createProcgenRetirementScope } from '../procgen/ProcgenRetirement.js';
@@ -36,6 +36,9 @@ export async function prepareNativeImpulseMaterial(input, { provider, resources,
         !Number.isFinite(value.linearGainBound) || value.linearGainBound < 0 || value.linearGainBound > descriptor.maximumLinearGain + 1e-9 ||
         !Array.isArray(value.planeByteHashes) || value.planeByteHashes.length !== ref.channels || value.planeByteHashes.some(hash => !/^[a-f0-9]{64}$/.test(hash)))
       throw failure('impulse-analysis-mismatch', 'Impulse analysis did not retain its immutable source, layout and gain contract.');
+    const checked = impulseResponseGain(descriptor, context.sampleRate, value.rms, value.absoluteSums);
+    if (checked.normalizationScale !== value.normalizationScale || checked.linearGainBound !== value.linearGainBound)
+      throw failure('impulse-analysis-mismatch', 'The impulse calibration differs from its measured channel gains.');
     analysis = freezeData(cloneData(value, { maxBytes: 65536, maxNodes: 1024 }));
   } catch (error) {
     if (error.backgroundRetirementCompletion) error.backgroundRetirement = await error.backgroundRetirementCompletion;

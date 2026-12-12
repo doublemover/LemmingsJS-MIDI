@@ -1,4 +1,4 @@
-import { validateImpulseResponseDescriptor } from '../../midi/content/ImpulseResponseDescriptor.js';
+import { impulseResponseGain, validateImpulseResponseDescriptor } from '../../midi/content/ImpulseResponseDescriptor.js';
 import { DECODER_VERSION } from '../midi-ui/AudioAssetRef.js';
 
 const fail = message => { throw Object.assign(new Error(message), { name: 'ImpulseAnalysisError', code: 'invalid-impulse-analysis' }); };
@@ -26,11 +26,7 @@ export async function analyzeImpulseResponse(input, { signal, current = () => tr
     planeByteHashes.push([...new Uint8Array(digest)].map(value => value.toString(16).padStart(2, '0')).join(''));
   }
   const rms = Math.sqrt(squares / (channels * frames));
-  const normalizationScale = descriptor.normalizationMode === 'none' ? 1 : 0.00125 / Math.max(0.000125, rms) * 44100 / sampleRate * (channels === 4 ? 0.5 : 1);
-  // Summing every true-stereo path is conservative for either output row and
-  // avoids treating a four-channel IR as four unrelated audible source lanes.
-  const coefficientBound = channels === 1 ? absoluteSums[0] : channels === 2 ? Math.max(...absoluteSums) : absoluteSums.reduce((sum, value) => sum + value, 0);
-  const linearGainBound = coefficientBound * normalizationScale * descriptor.referenceGain01;
+  const { normalizationScale, linearGainBound } = impulseResponseGain(descriptor, sampleRate, rms, absoluteSums);
   if (!Number.isFinite(linearGainBound) || linearGainBound > descriptor.maximumLinearGain + 1e-9) fail('The decoded impulse exceeds its declared convolution headroom.');
   const endian = new Uint32Array([0x01020304]);
   return Object.freeze({ schema: 'lemmings-impulse-analysis/v1', assetHash: descriptor.asset.contentHash, decoderVersion, sampleRate, frames, channels, bytes,

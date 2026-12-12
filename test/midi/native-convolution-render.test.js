@@ -109,7 +109,8 @@ describe('native shared convolution rendering (API/codec fixtures, no acoustic q
         getMaterialProvider: () => owner.provider, jobs: owner.jobs, OfflineAudioContext: owner.OfflineDouble });
       expect(rendered.channels).to.equal(6); expect(owner.pins()).to.equal(0);
       expect(owner.events).to.include('predelay:2:explicit');
-      expect(owner.events.indexOf('normalize:true')).to.be.lessThan(owner.events.indexOf('buffer-set'));
+      expect(owner.events).to.include('normalize:false');
+      expect(owner.events.indexOf('normalize:false')).to.be.lessThan(owner.events.indexOf('buffer-set'));
       expect(owner.events.indexOf('render')).to.be.lessThan(owner.events.indexOf('buffer-clear'));
       expect(owner.events.indexOf('buffer-clear')).to.be.lessThan(owner.events.indexOf('pin-release'));
       const plan = prepareEffectRenderPlan(owner.definition, rate, ['body'], { nativeConvolution: true }), hash = await effectGraphHash(plan);

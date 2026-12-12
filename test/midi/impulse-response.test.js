@@ -49,20 +49,20 @@ describe('shared native impulse-response contracts (deferred qualification)', ()
     expect(plan.latencyFrames).to.equal(null); expect(plan.alignment).to.equal('disabled-unknown-native-latency'); expect(plan.impulseCount).to.equal(1);
     expect(() => prepareEffectGraphRevision({ ...source, latencyPolicy: 'align-declared', maximumLatencyFrames: 0 }, { sampleRate: 44100 })).to.throw('Unmeasured');
   });
-  it('sets normalization before assigning the native buffer and retains independent pins until native disposal', async () => {
+  it('sets analyzed gain and disables implicit scaling before assigning the native buffer and retains independent pins until native disposal', async () => {
     const resources = createAudioResourceLeases(), events = [], ref = validateAudioAssetRef(descriptor().asset); let pins = 0;
     const buffer = { length: 4, sampleRate: 44100, numberOfChannels: 1, getChannelData: () => new Float32Array([1, 0, 0, 0]) };
     const makePin = () => { pins++; let active = true; return { ref, variant: { decoderVersion: DECODER_VERSION, targetSampleRate: 44100 }, buffer,
       isActive: () => active, retain: makePin, release() { if (active) { active = false; pins--; events.push('pin-release'); } } }; };
     const pin = makePin(), scope = createProcgenRetirementScope(), provider = { acquireImpulse: async () => ({ assets: [pin], release: () => scope.retire([{ name: 'base-pin', run: () => pin.release() }]) }) };
-    const node = () => ({ gain: { setValueAtTime() {} }, connect() {}, disconnect() {} });
+    const gains = [], node = () => ({ gain: { setValueAtTime(value) { gains.push(value); } }, connect() {}, disconnect() {} });
     const context = { state: 'running', sampleRate: 44100, currentTime: 0, createGain: node, createConvolver() {
       return { ...node(), set normalize(value) { events.push('normalize:' + value); }, set buffer(value) { events.push(value ? 'buffer-assigned' : 'buffer-cleared'); } };
     } };
     const jobs = { async compute(options) { let phase = 'ready'; const value = await analyzeImpulseResponse(options.prepareInput(), { estimatedPeakBytes: options.estimatedPeakBytes });
       return { value, receipt: { method: 'dedicated-worker', executionIdentity: { activeExecution: 'bound' } }, release() { phase = 'released'; }, retirementState: () => ({ phase }) }; } };
     const prepared = await prepareNativeEffectGraph(graph(descriptor()), { context, resources, owner: 'fixture', getMaterialProvider: () => provider, jobs });
-    expect(events.slice(0, 2)).to.deep.equal(['normalize:true', 'buffer-assigned']); expect(pins).to.equal(2);
+    expect(events.slice(0, 2)).to.deep.equal(['normalize:false', 'buffer-assigned']); expect(gains).to.include(0.0025); expect(pins).to.equal(2);
     await prepared.dispose().completion; expect(events.indexOf('buffer-cleared')).to.be.lessThan(events.indexOf('pin-release')); expect(pins).to.equal(0);
     expect(resources.diagnostics().reservations).to.equal(0); await resources.dispose().completion;
   });

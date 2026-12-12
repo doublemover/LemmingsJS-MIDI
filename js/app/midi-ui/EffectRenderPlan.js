@@ -1,3 +1,4 @@
+import { impulseResponseGain } from '../../midi/content/ImpulseResponseDescriptor.js';
 import { resonatorBlendBodyIdentity } from '../../midi/content/ResonatorBlendProfile.js';
 import { pairedModalBodyIdentity } from '../../midi/content/PairedModalBodyProfile.js';
 import { rectangularMembraneIdentity } from '../../midi/content/RectangularMembraneProfile.js';
@@ -83,8 +84,7 @@ export function validateNativeEffectRenderReceipt(plan, receipt, graphHash, retu
         analysis.measuredLatencyFrames !== null || !['little-endian', 'big-endian'].includes(analysis.planeHashByteOrder) ||
         !Array.isArray(analysis.planeByteHashes) || analysis.planeByteHashes.length !== analysis.channels || analysis.planeByteHashes.some(hash => !/^[a-f0-9]{64}$/.test(hash)))
       fail('native-convolution-asset-mismatch', 'Native convolution PCM is not bound to its declared layout, decoded coefficients and normalization.');
-    const scale = descriptor.normalizationMode === 'none' ? 1 : 0.00125 / Math.max(0.000125, analysis.rms) * 44100 / plan.sampleRate * (analysis.channels === 4 ? 0.5 : 1);
-    const bound = (analysis.channels === 1 ? analysis.absoluteSums[0] : analysis.channels === 2 ? Math.max(...analysis.absoluteSums) : analysis.absoluteSums.reduce((sum, value) => sum + value, 0)) * scale * descriptor.referenceGain01;
+    const { normalizationScale: scale, linearGainBound: bound } = impulseResponseGain(descriptor, plan.sampleRate, analysis.rms, analysis.absoluteSums);
     if (analysis.normalizationScale !== scale || analysis.linearGainBound !== bound) fail('native-convolution-normalization-mismatch', 'Convolution normalization or matrix gain does not match its analyzed coefficients.');
     seen.add(node.id);
   }

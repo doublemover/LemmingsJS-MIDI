@@ -580,8 +580,11 @@ Native convolution graph nodes consume `lemmings-impulse-response/v1` descriptor
 They identify exact encoded assets, mono/stereo/native true-stereo layout,
 normalization mode, authored calibration gain and a conservative maximum linear
 gain. The shared material cache supports four channels specifically for IRs.
-Worker analysis verifies the actual decoded PCM gain bound before activation;
-normalization is set before assigning a native buffer. Every body owns an
+Worker analysis verifies the decoded PCM gain bound before activation.
+For `native-rms`, the input gain includes the analyzed RMS scale and the
+authored reference gain. For `none`, only the reference gain applies. Browser
+normalization is disabled before assigning the buffer so a browser-specific
+calibration cannot change the admitted scale. Every body owns an
 independent pin until the native convolver has been cleared and disconnected.
 
 Unmeasured native latency is null. Such graphs require the explicit
