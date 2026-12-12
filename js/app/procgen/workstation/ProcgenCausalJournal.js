@@ -268,6 +268,7 @@ const createProcgenCausalJournal = ({ storage, maxRecordBytes = 1048576, maxChun
     if (signal?.aborted) throw journalError('cancelled', 'Causal take qualification canceled.');
     if (ancestors.has(takeId) || ancestors.size >= 32) throw journalError('prefix-divergence', 'Causal lineage is cyclic or exceeds its depth budget.');
     const head = storage.loadCausalTakeHead ? await storage.loadCausalTakeHead(takeId) : null;
+    signal?.throwIfAborted();
     const fingerprint = head ? canonicalJournalText(head, { maxBytes: 8 * 1048576 }).text : null;
     const cached = qualified.get(takeId);
     if (!force && fingerprint && !cached?.retiring && cached?.fingerprint === fingerprint) {
@@ -275,6 +276,7 @@ const createProcgenCausalJournal = ({ storage, maxRecordBytes = 1048576, maxChun
     }
     forgetQualification(takeId);
     const manifest = await storage.loadCausalTake(takeId, { signal, maxIndexRows: maxChunks + 4096 });
+    signal?.throwIfAborted();
     if (manifest?.prefix?.version === 2) {
       const lineage = manifest.prefix;
       const parent = (await qualifyTake(lineage.takeId, { signal, force, ancestors: new Set([...ancestors, takeId]) })).manifest;
@@ -287,6 +289,7 @@ const createProcgenCausalJournal = ({ storage, maxRecordBytes = 1048576, maxChun
       manifest.prefix = { ...lineage, chunks: refs };
     }
     const verified = await verifyManifestHashes(manifest, { maxChunks });
+    signal?.throwIfAborted();
     const encoded = canonicalJournalText(manifest, { maxBytes: 8 * 1048576 });
     const indexCount = (manifest.prefix?.chunks?.length || 0) + manifest.chunks.length;
     const entry = { fingerprint, bytes: encoded.bytes.byteLength * 2 + encoded.nodes * 64 + indexCount * (8 * 96 + 16) + 65536, manifest: freezeJournalData({ ...manifest,

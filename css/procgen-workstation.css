@@ -207,6 +207,13 @@ body.procgen-workstation {
 .studio-causal-take-page { display: grid; gap: 4px; flex-basis: 100%; max-height: 220px; overflow: auto; }
 .studio-causal-take-page button { text-align: left; }
 .studio-physical-score { display: grid; gap: 4px; flex-basis: 100%; max-height: 270px; overflow: auto; }
+.studio-score-ribbon { margin: 0; padding: 6px; overflow: auto; max-height: 230px; border: 1px solid currentColor; }
+.studio-score-ribbon svg { display: block; color: inherit; width: 100%; min-width: 580px; }
+.studio-score-ribbon text { font: 11px ui-monospace, monospace; fill: currentColor; }
+.studio-score-ribbon :is(summary, figcaption) { padding-block: 4px; }
+.studio-score-ribbon [data-selected=true] { color: var(--studio-accent, currentColor); }
+.studio-score-navigation { display: flex; gap: 6px; flex-wrap: wrap; }
+.studio-physical-score button[aria-pressed=true] { outline: 2px solid currentColor; outline-offset: -2px; }
 .studio-physical-score button { text-align: left; font: 10px/1.5 ui-monospace, monospace; }
 .studio-physical-instrument .studio-field { grid-template-columns: minmax(108px, 1fr) minmax(0, 1fr); }
 .studio-inspector-fields > button { margin: 4px 4px 4px 0; }

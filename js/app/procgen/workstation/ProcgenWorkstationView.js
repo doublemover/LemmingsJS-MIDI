@@ -1,3 +1,4 @@
+import { createScoreRibbon } from './PhysicalScoreRibbon.js';
 import { createPhysicalMusicComposeView } from './PhysicalMusicComposeView.js';
 import { createPhysicalCounterfactualView } from './PhysicalCounterfactualView.js';
 import { createTimbreTuningBenchView } from './TimbreTuningBenchView.js';
@@ -869,7 +870,7 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
           if (take.takePage.nextCursor) page.append(button('More takes', () => handlers.browseCausalTakes?.('next')));
           controls.append(page);
         }
-        if (take.inspection) controls.append(node('p', `${take.inspection.takeName} · ${take.inspection.status} · ticks ${take.inspection.firstTick ?? 'unknown'}–${take.inspection.lastTick ?? 'unknown'} · ${take.inspection.gaps} coverage gaps · opens paused`, 'studio-hint'));
+        if (take.inspection) controls.append(node('p', `${take.inspection.takeName} · revision ${take.inspection.revision} · ${take.inspection.status} · ticks ${take.inspection.firstTick ?? 'unknown'}–${take.inspection.lastTick ?? 'unknown'} · ${take.inspection.gaps} coverage gaps · opens paused`, 'studio-hint'));
         if (take.branchAvailable && !take.recording && !take.recovering && (take.selectedTakeId || take.last)) {
           const branch = take.workbench, branchControls = node('fieldset', null, 'studio-causal-branch'); branchControls.append(node('legend', 'Take comparison and branch'));
           const boundary = input(state.branchSequenceDraft ?? '', value => { state.branchSequenceDraft = value; }, { type: 'number', min: 0, step: 1, nullable: true });
@@ -949,16 +950,37 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
           const coordinatePreview = node('output', 'Choose a recorded cause to compare its captured coordinates.', 'studio-axis-conversion'); coordinatePreview.setAttribute('role', 'status'); coordinatePreview.setAttribute('aria-live', 'polite'); coordinatePreview.setAttribute('aria-label', 'Recorded coordinate correspondence'); scoreList.append(coordinatePreview);
           const showCoordinates = glyph => { const sample = describeCapturedCoordinateSample(glyph); coordinatePreview.textContent = sample.text; coordinatePreview.dataset.sourceEventId = sample.sourceEventId || ''; coordinatePreview.dataset.conversionMethod = sample.method; };
           if (scoreAxisSelection?.documentIdentity === getDocumentIdentity() && scoreAxisSelection.takeId === score.takeId && scoreAxisSelection.revision === score.takeRevision) { const glyph = score.glyphs.find(value => value.glyphId === scoreAxisSelection.eventId); if (glyph) showCoordinates(glyph); }
+          if (score.axis && document.createElementNS) {
+            scoreList.append(createScoreRibbon(document, score, take.physicalScoreParent?.eventId));
+          }
           for (const glyph of score.glyphs) {
             const axis = glyph.axis.status === 'known' ? `${glyph.axis.value} ${glyph.axis.unit}${glyph.axis.epoch ? ' · epoch ' + glyph.axis.epoch : ''}` : `${glyph.axis.unit} unavailable`;
             const outcomes = glyph.intents.flatMap(intent => intent.sinkEvidence);
             const evidence = outcomes.length ? outcomes.map(outcome => outcome.status).join(', ') : 'output unknown';
-            scoreList.append(button(`Tick ${glyph.source.tick} · ${glyph.factKind} · actor ${glyph.actorId ?? 'world'} · ${axis} · ${glyph.intents.length} intents · ${evidence}`,
+            const row = button(`Tick ${glyph.source.tick} · ${glyph.factKind} · actor ${glyph.actorId ?? 'world'} · ${axis} · ${glyph.intents.length} intents · ${evidence}`,
               () => { scoreAxisSelection = { documentIdentity: getDocumentIdentity(), takeId: score.takeId, revision: score.takeRevision, eventId: glyph.glyphId }; showCoordinates(glyph); return handlers.inspectPhysicalScoreCause?.({ sourceSequence: glyph.source.sequence, eventId: glyph.glyphId }); },
-              'Inspect the exact recorded causal parent of this source fact'));
+              'Inspect the exact recorded causal parent of this source fact');
+            row.dataset.eventId = glyph.glyphId;
+            row.dataset.controlKey = 'recorded-event:' + score.takeId + ':' + score.takeRevision + ':' + glyph.glyphId;
+            row.setAttribute('aria-pressed', String(take.physicalScoreParent?.eventId === glyph.glyphId));
+            scoreList.append(row);
           }
           if (score.continuation) scoreList.append(button('More source glyphs', () => handlers.readPhysicalScore?.({ timeDomain: state.scoreTimeDomain, more: true })));
           if (take.physicalScoreParent) scoreList.append(node('p', `${take.physicalScoreParent.eventId} · parents ${take.physicalScoreParent.parentCauseIds.join(', ') || 'none recorded'} · command ${take.physicalScoreParent.commandId || 'none recorded'}`, 'studio-hint'));
+          const recorded = take.physicalScoreParent?.recordedActor;
+          if (recorded) scoreList.append(node('p', 'Frozen actor #' + recorded.actorId + ' · tick ' + recorded.tick + ' · lane ' +
+            (recorded.laneId + 1) + ' · world (' + recorded.x + ', ' + recorded.y + ')', 'studio-hint'));
+          const range = score.sourceCoverage?.sourceRange, start = score.requestedCoverage.firstTick;
+          if (range) {
+            const jump = tick => handlers.readPhysicalScore?.({ timeDomain: score.timeDomain, firstTick: tick });
+            const previous = button('Previous 64 ticks', () => jump(Math.max(range.firstTick, start - 64)));
+            const next = button('Next 64 ticks', () => jump(score.requestedCoverage.lastTick + 1));
+            previous.disabled = start <= range.firstTick; next.disabled = score.requestedCoverage.lastTick >= range.lastTick;
+            const navigation = node('div', null, 'studio-score-navigation');
+            navigation.append(previous, next);
+            labeled('Start score at tick', input(start, jump, { min: range.firstTick, max: range.lastTick, step: 1 }), navigation);
+            scoreList.append(navigation);
+          }
           controls.append(scoreList);
         }
         nextFields.append(controls);

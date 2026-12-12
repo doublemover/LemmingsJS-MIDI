@@ -13,6 +13,40 @@ const deferred = () => {
 const turn = () => new Promise(resolve => setImmediate(resolve));
 
 describe('workstation replay persistence ownership', () => {
+  for (const phase of ['switch', 'return', 'reverse', 'dispose']) it('retires a delayed take verification on ' + phase, async () => {
+    const memory = createMemoryCausalStore(), entered = deferred(), release = deferred();
+    let closed = false, held = null;
+    const storage = { ...memory.storage, close() { closed = true; },
+      async loadCausalTake(id) {
+        if (held === id) { held = null; entered.resolve(); await release.promise; }
+        return memory.storage.loadCausalTake(id);
+      },
+      async listCausalTakes() { return { items: [...memory.manifests.values()].map(({ takeId, revision, takeName }) => ({ takeId, revision, takeName })), nextCursor: null }; }
+    };
+    const f = setup({ storageOverride: storage }); f.studio.bindRuntime();
+    const api = f.studio.handlers;
+    const record = async takeName => { const { takeId } = await api.startCausalTake({ takeName }); await f.studio.stopCausalTake(); return takeId; };
+    try {
+      const a = await record('First'), b = await record('Second');
+      await api.browseCausalTakes(); await api.selectCausalTake(a);
+      expect((await api.inspectLastCausalTake()).takeId).to.equal(a);
+      held = a; const late = api.inspectLastCausalTake(); await entered.promise;
+      if (phase === 'dispose') {
+        f.studio.dispose(); await turn(); expect(closed).to.equal(false);
+      } else {
+        await api.selectCausalTake(b); expect(api.causalTakeState().inspection).to.equal(null);
+        if (phase === 'return') await api.selectCausalTake(a);
+        if (phase === 'reverse') {
+          const current = await api.inspectLastCausalTake();
+          expect(current).to.include({ takeId: b, revision: memory.manifests.get(b).revision });
+        }
+      }
+      release.resolve(); expect(await late).to.include({ status: 'superseded', takeId: a });
+      if (phase === 'reverse') expect(api.causalTakeState().inspection.takeId).to.equal(b);
+      else if (phase !== 'dispose') expect(api.causalTakeState().inspection).to.equal(null);
+    } finally { release.resolve(); await f.studio.dispose().completion; }
+    expect(closed).to.equal(true);
+  });
   it('retains an unknown durable-write retirement acknowledged after disposal', async () => {
     const entered = deferred(), written = deferred();
     const f = setup({ windowTimers: { setTimeout() { return 1; }, clearTimeout() {} },

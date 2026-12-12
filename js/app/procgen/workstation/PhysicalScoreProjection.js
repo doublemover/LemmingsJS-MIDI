@@ -10,7 +10,11 @@ const AXES = new Set(['physical-source-time', 'causal-order', 'musical-score-tim
 const SCORE_KINDS = ['physical-batch', 'musical-intents', 'sink-outcome', 'timeline', 'intervention', 'marker'];
 const glyphKind = fact => {
   if (fact.kind === 'TerrainWorkCommitted') return 'work-cycle';
-  if (fact.kind === 'ContactResolved') return 'encounter';
+  if (['ContactResolved', 'EncounterBegan', 'EncounterEnded', 'RendezvousCompleted'].includes(fact.kind)) return 'encounter';
+  if (fact.kind === 'ActorLaneTransferred') return 'transfer';
+  if (fact.kind === 'RestStarted' || fact.kind === 'RestEnded') return 'rest';
+  if (fact.kind?.startsWith('FlightArc')) return 'flight';
+  if (fact.kind === 'PickupCrossing') return 'crossing';
   if (fact.kind?.startsWith('ContactSpan')) return 'contact-span';
   if (fact.kind === 'ActionEntered' || fact.kind === 'ActionExited') return 'action-span';
   if (fact.kind === 'MotionCommitted') return ['falling', 'jumping', 'floating', 'flying'].includes(fact.action) ? 'flight' : 'travel';
@@ -232,8 +236,10 @@ const createPhysicalScoreProjection = ({ journal, maxRecords = 4096, maxSourceFa
         kinds: ['physical-batch'], limit: 1, signal });
       request.check();
       const record = page.records[0], fact = record?.payload.facts.find(value => value.eventId === eventId);
+      const actor = fact?.actorId == null ? null : record?.payload.snapshot?.actors?.find(row => row.actorId === fact.actorId);
       return await workspace.publish({ schema: 'lemmings-causal-parent', version: 1, takeId, takeRevision: page.takeRevision, eventId, sourceCanonicalHash: manifest.canonicalHash,
         status: fact ? 'found' : 'unavailable-at-pointer', sourceSequence, fact: fact || null,
+        ...(actor ? { recordedActor: { actorId: actor.actorId, laneId: actor.laneId, x: actor.x, y: actor.y, tick: record.tick } } : {}),
         parentCauseIds: fact?.parentCauseIds || [], commandId: fact?.commandId || null,
         inspection: { paused: true, hardware: false, recording: false } }, { sourceRevision: manifest.canonicalHash, maxBytes });
     } catch (error) { operationError = error; throw error; }

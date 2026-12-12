@@ -1,3 +1,4 @@
+import { scoreMarks } from '../js/app/procgen/workstation/PhysicalScoreRibbon.js';
 import { expect } from 'chai';
 import { createProcgenCausalJournal } from '../js/app/procgen/workstation/ProcgenCausalJournal.js';
 import { createCausalTakeRecorder } from '../js/app/procgen/workstation/CausalTake.js';
@@ -172,6 +173,23 @@ describe('read-only PhysicalScore projection', function() {
     expect(results[0].status).to.equal('rejected'); expect(results[0].reason.code).to.equal('cancelled'); expect(results[1].status).to.equal('fulfilled');
   });
 
+  it('keeps vector marks in textual order, distinguishes dropped output and does bounded work at the 30-minute frontier', async () => {
+    const { request, queryPhysicalScore } = await fixture({ ticks: 32 });
+    const score = await queryPhysicalScore(request), marks = scoreMarks(score);
+    expect(marks.points.map(point => point.id)).to.deep.equal(score.glyphs.map(glyph => glyph.glyphId));
+    expect(marks.points.filter(point => point.dropped).map(point => point.id)).to.deep.equal(['work:3']);
+    expect(marks.rows).to.equal(2); expect(marks.points).to.have.length(64);
+    let total = 0;
+    for (let tick = 0; tick < 90000; tick += 32) {
+      const offset = tick * 20;
+      const window = { ...score, axis: { ...score.axis, origin: score.axis.origin + offset },
+        glyphs: score.glyphs.map(glyph => ({ ...glyph, axis: { ...glyph.axis, value: glyph.axis.value + offset } })) };
+      const page = scoreMarks(window); total += page.points.length;
+      if (page.points.length !== 64 || page.counts.size > 64 || page.points[63].x !== marks.points[63].x) throw new Error('Unbounded score page');
+    }
+    expect(total).to.equal(64 * Math.ceil(90000 / 32));
+    expect(() => scoreMarks({ ...score, glyphs: [...score.glyphs, score.glyphs[0]] })).to.throw('64');
+  });
   it('reads only intersecting chunks for a small generation-filtered window', async () => {
     const { journal, request, chunks } = await fixture({ ticks: 1000 });
     let reads = 0;
