@@ -21,6 +21,35 @@ describe('bounded owned background snapshot pages', () => {
     expect(measured.canonicalMaxBytes).to.be.at.least(canonical.bytes.length); expect(measured.nodes).to.equal(canonical.nodes);
     expect(measured.retainedEstimateBytes).to.equal(receipt.retainedEstimateBytes); expect(yields).to.be.greaterThan(1); receiver.dispose();
   });
+  it('bounds recovery field runs while preserving scalar identity, order and expanded admission', async () => {
+    const fields = Object.fromEntries(Array.from({ length: 65 }, (_, i) => ['k' + i, i]));
+    const input = { ...fields, rest: null, gain: -0, muted: false, note: undefined, nested: { x: 'Δ' },
+      empty: {}, tail: 'x'.repeat(4096), ['y'.repeat(4096)]: 'z'.repeat(4096), last: true };
+    const standard = await inspectBackgroundSnapshot(input, limits);
+    const opts = { ...limits, recoverySteps: true };
+    const packed = await inspectBackgroundSnapshot(input, opts);
+    expect(packed).to.deep.equal(standard);
+    const packets = [];
+    for await (const packet of encodeBackgroundSnapshotPages(input, { ...opts, now: () => 0 })) packets.push(packet);
+    const runs = packets.flatMap(p => p.operations).filter(([type]) => type === 'recovery-fields');
+    expect(runs.length).to.be.within(4, 7);
+    expect(runs.every(([, pairs]) => pairs.length <= 64)).to.equal(true);
+    const receiver = createBackgroundSnapshotReceiver(opts);
+    for (const packet of packets) receiver.push(structuredClone(packet));
+    const restored = receiver.finish(packets.length);
+    expect(restored).to.deep.equal(input); expect(Object.keys(restored)).to.deep.equal(Object.keys(input));
+    expect(Object.is(restored.gain, -0)).to.equal(true);
+    for (const options of [limits, { ...opts, maxNodes: packed.nodes - 1 }, { ...opts, estimatedPeakBytes: packed.retainedEstimateBytes - 1 }]) {
+      const refused = createBackgroundSnapshotReceiver(options);
+      expect(() => packets.forEach(packet => refused.push(packet))).to.throw();
+    }
+    for (const corrupt of [pairs => { pairs[2] = pairs[0]; }, pairs => { pairs[0] = '__proto__'; },
+      pairs => { pairs[1] = {}; }, pairs => pairs.pop(), pairs => pairs.push('extra', 1)]) {
+      const bad = structuredClone(packets[0]);
+      corrupt(bad.operations.find(([kind]) => kind === 'recovery-fields')[1]);
+      expect(() => createBackgroundSnapshotReceiver(opts).push(bad)).to.throw();
+    }
+  });
   it('charges expanded step blocks and reconstructs independent values without changing the persisted format',async()=>{
     const input=sealMidiProjectSnapshot(Array.from({length:64},(_,i)=>sanitizeProcgenStep({
       degree:i%3,chord:i%2?null:{degrees:[0,2,4]},probability:.45
@@ -41,7 +70,7 @@ describe('bounded owned background snapshot pages', () => {
     expect(output[6].chord.degrees[0]).to.equal(0);
     const custom=structuredClone(input); custom[3].condition={kind:'bar',value:'special'};
     sealMidiProjectSnapshot(custom);
-    const fallback=await roundTrip(custom,{recoverySteps:true});
+    const fallback=await roundTrip(custom,{recoverySteps:true,receiverOptions:{recoverySteps:true}});
     expect(fallback.value).to.deep.equal(custom);
   });
   it('packs scalar fields within the same byte, depth, key and node limits', async () => {

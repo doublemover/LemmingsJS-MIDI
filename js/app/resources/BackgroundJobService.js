@@ -173,26 +173,26 @@ export function createBackgroundJobService({ admission = backgroundWorkerAdmissi
             const started = now(); await send({ type: 'input-start', sequence: 0, kind, limits, requiredIdentity: identity });
             // Acknowledging a window commits its entire checked sequence prefix.
             const windowed=kind==='encode-recovery-page';
-            let pages=[], pending = [], turnStart = now();
+            let pages=[], pending = [], turnStart = now(), windowBytes = 0;
             const transmit=async()=>{
               if (pages.length) {
                 const sequence=pages.at(-1).sequence;
                 await send({type:'recovery-window',sequence,pages},pages.flatMap(backgroundSnapshotTransfers));
                 pages=[];
               } else await Promise.all(pending);
-              pending=[]; turnStart=now();
+              pending=[]; windowBytes = 0; turnStart=now();
             };
             for await (const packet of encodeBackgroundSnapshotPages(input, { ...limits, recoverySteps:kind==='encode-recovery-page', signal: controller.signal, isCurrent, yieldTask: afterWorkerAcknowledgment, now, sliceMs: windowSize > 1 ? 1 : 3,
               onSlice: slice => { packetSliceMs = slice.durationMs; } })) {
               check(); const sequence = packet.sequence; inputTransport.packets++; inputTransport.operations += packet.operations.length; inputTransport.bytes += packet.bytes;
-              if (windowed) pages.push(packet);
+              if (windowed) { pages.push(packet); windowBytes += packet.bytes; }
               else {
                 const ack = send({ type: 'input-page', sequence, packet }, backgroundSnapshotTransfers(packet));
                 ack.catch(() => {}); pending.push(ack);
               }
               const duration = Math.max(0, now() - turnStart);
               inputTransport.maximumSliceMs = Math.max(inputTransport.maximumSliceMs, duration);
-              if (pending.length+pages.length>=windowSize || duration>=1) {
+              if (pending.length+pages.length>=windowSize || windowBytes >= 3 * BACKGROUND_SNAPSHOT_PACKET_BYTES || duration>=1) {
                 packetSliceMs=duration;
                 await transmit();
               }

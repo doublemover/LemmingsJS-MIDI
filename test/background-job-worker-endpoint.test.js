@@ -39,6 +39,26 @@ describe('background snapshot stream owner lifecycle', () => {
     const rejected = createBackgroundJobWorkerEndpoint({ postMessage: value => messages.push(value), close() {} });
     await rejected.receive({ ...envelope, type: 'input-start', sequence: 0, kind: 'parse-json', limits }); await rejected.receive({ ...envelope, ownerEpoch: 2, type: 'input-end', sequence: 0 }); expect(messages.at(-1).type).to.equal('failed');
   });
+  it('stops a heavy recovery window on byte pressure before the eight-packet limit', async () => {
+    const controller = new AbortController();
+    const windows = [];
+    class Worker {
+      postMessage(message) {
+        if (message.type === 'input-start') queueMicrotask(() => this.onmessage({ data: { ...message, type: 'input-ack' } }));
+        else { windows.push(message.pages); controller.abort(new Error('Window observed')); }
+      }
+      terminate() {}
+    }
+    const admission = createBackgroundWorkerAdmission(), jobs = createBackgroundJobService({ admission, Worker, now: () => 0 });
+    try {
+      const pending = jobs.compute({ kind: 'encode-recovery-page', ownerId: 'recovery', ownerEpoch: 1, sourceRevision: 'v1', signal: controller.signal,
+        estimatedPeakBytes: 16 * 1048576, maxBytes: 1048576, prepareInput: () => Array(100).fill('z'.repeat(4096)) });
+      await pending.catch(() => {});
+      expect(windows).to.have.length(1);
+      expect(windows[0].length).to.be.lessThan(8);
+      expect(windows[0].reduce((total, page) => total + page.bytes, 0)).to.be.within(3 * 65536, 4 * 65536 - 1);
+    } finally { jobs.dispose(); admission.dispose(); }
+  });
   for (const outcome of ['reverse', 'abort']) it('bounds storage input ahead of acknowledgment and retires every pending packet on ' + outcome, async () => {
     let worker, full, released = 0, stopped = 0;
     const gate = new Promise(resolve => { full = resolve; }), controller = new AbortController();

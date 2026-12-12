@@ -18,7 +18,25 @@ const scalar = value => value === null || value === undefined || typeof value ==
 const inlineText = value => typeof value === 'string' && value.length <= TEXT_UNITS;
 const scalarBytes = value => typeof value === 'string' ? value.length * 2 : 8;
 const canonicalScalarBytes = value => typeof value === 'string' ? value.length * 6 + 2 : Object.is(value,-0) ? 2 : String(value).length;
-const operationBytes = operation => 64 + operation.reduce((sum, value) => sum + (typeof value === 'string' ? value.length * 2 : value instanceof ArrayBuffer ? operation[0] === 'owned-binary' ? 8 : value.byteLength : 8), 0);
+// Fold adjacent recovery fields into one structured-clone record. Keep the
+// original scalar values (including undefined and -0) and charge the same
+// expanded footprint on both sides. Other jobs keep their original protocol.
+const MAX_FIELD_PAIRS = 32, FIELD_RUN_LIMIT = 16384;
+const fieldBytes = (key, value) => key.length * 2 + 16 + scalarBytes(value);
+function fieldRunBytes(fields) {
+  if (!Array.isArray(fields) || fields.length < 2 || fields.length > MAX_FIELD_PAIRS * 2 || fields.length % 2)
+    throw fail('Invalid recovery field run.');
+  let bytes = 0;
+  for (let i = 0; i < fields.length; i += 2) {
+    const key = fields[i], value = fields[i + 1];
+    if (typeof key !== 'string' || key.length > TEXT_UNITS || unsafe(key) || (!scalar(value) && !inlineText(value)))
+      throw fail('Invalid recovery field.');
+    bytes += fieldBytes(key, value);
+  }
+  if (bytes > FIELD_RUN_LIMIT) throw fail('Oversized recovery field run.');
+  return bytes;
+}
+const operationBytes = operation => operation[0] === 'recovery-fields' ? 96 + fieldRunBytes(operation[1]) : 64 + operation.reduce((sum, value) => sum + (typeof value === 'string' ? value.length * 2 : value instanceof ArrayBuffer ? operation[0] === 'owned-binary' ? 8 : value.byteLength : 8), 0);
 function* snapshotOperations(value, limits) {
   const active = new WeakSet(), transferred = new WeakSet(); let nodes = 0, dataBytes = 0, nativeModules = 0;
   const claim = (bytes = 0) => { dataBytes += bytes; if (dataBytes > limits.maxBytes * 2 || dataBytes * 2 + nodes * 64 > limits.estimatedPeakBytes) throw fail('Snapshot transport exceeds its admitted footprint.'); };
@@ -69,15 +87,26 @@ function* snapshotOperations(value, limits) {
         for (let index = 0; index < length; index++) { if (input.length !== length) throw fail('Owned snapshot array changed during transfer.'); yield* visit(own(input, index), depth + 1); }
       } else {
         yield ['object'];
+        let fields = null, runSize = 0;
         for (const key in input) if (Object.hasOwn(input, key)) {
           if (unsafe(key) || key.length > TEXT_UNITS) throw fail('Unsafe or oversized snapshot property.');
           claim(key.length * 2 + 16);
           const child = own(input,key);
           if (scalar(child) || inlineText(child)) {
             if (++nodes > limits.maxNodes || depth >= 48) throw fail('Snapshot transport exceeds its structural bound.');
-            claim(scalarBytes(child)); yield ['field',key,child];
-          } else { yield ['key',key]; yield* visit(child,depth+1); }
+            claim(scalarBytes(child));
+            const size = fieldBytes(key, child);
+            if (fields && (fields.length >= MAX_FIELD_PAIRS * 2 || runSize + size > FIELD_RUN_LIMIT)) {
+              yield ['recovery-fields', fields]; fields = null; runSize = 0;
+            }
+            if (!limits.recoverySteps || size > FIELD_RUN_LIMIT) yield ['field',key,child];
+            else { (fields ??= []).push(key, child); runSize += size; }
+          } else {
+            if (fields) { yield ['recovery-fields', fields]; fields = null; runSize = 0; }
+            yield ['key',key]; yield* visit(child,depth+1);
+          }
         }
+        if (fields) yield ['recovery-fields', fields];
       }
       yield ['end'];
     } finally { active.delete(input); }
@@ -104,6 +133,8 @@ export async function inspectBackgroundSnapshot(value, { maxBytes, maxNodes = 40
         const lengths = unique.map(step => JSON.stringify(step).length);
         canonicalBytes += 1 + indices.length;
         for (const index of indices) canonicalBytes += lengths[index];
+      } else if (kind === 'recovery-fields') {
+        for (let i = 0; i < data.length; i += 2) canonicalBytes += data[i].length * 6 + 4 + canonicalScalarBytes(data[i + 1]);
       } else if (kind === 'field') {
         canonicalBytes += data.length * 6 + 4 + canonicalScalarBytes(extra);
       } else if (kind === 'value' || kind === 'literal') {
@@ -113,7 +144,7 @@ export async function inspectBackgroundSnapshot(value, { maxBytes, maxNodes = 40
       else if (kind === 'array') canonicalBytes += Math.max(0, data - 1) + 2;
       else if (kind === 'object') canonicalBytes += 2;
       else if (!['text', 'string-end', 'end'].includes(kind)) throw fail('Canonical snapshots require JSON data.');
-      if (++units % 2048 === 0 || (units & 15) === 0 && now() - started >= 2) { check(); await yieldTask({ signal }); check(); started = now(); }
+      if (++units % 2048 === 0 || ((units & 15) === 0 || kind === 'recovery-fields') && now() - started >= 2) { check(); await yieldTask({ signal }); check(); started = now(); }
       next = iterator.next();
     }
   } finally { iterator.return(); }
@@ -129,7 +160,7 @@ export async function* encodeBackgroundSnapshotPages(value, { maxBytes = 64 * 10
   try {
     for (let next = iterator.next(); !next.done; next = iterator.next()) {
       const operation = next.value, size = operationBytes(operation); if (size > BACKGROUND_SNAPSHOT_PACKET_BYTES) throw fail('Snapshot operation exceeds packet capacity.');
-      if (operations.length && (bytes + size > BACKGROUND_SNAPSHOT_PACKET_BYTES || operations.length >= BACKGROUND_SNAPSHOT_PACKET_OPERATIONS || (operations.length & 15) === 0 && now() - started >= sliceMs)) {
+      if (operations.length && (bytes + size > BACKGROUND_SNAPSHOT_PACKET_BYTES || operations.length >= BACKGROUND_SNAPSHOT_PACKET_OPERATIONS || ((operations.length & 15) === 0 || operation[0] === 'recovery-fields') && now() - started >= sliceMs)) {
         onSlice({ durationMs: Math.max(0, now() - started), operations: operations.length, packetBytes: bytes }); check();
         yield { schema: BACKGROUND_SNAPSHOT_SCHEMA, sequence: ++sequence, operations, bytes };
         operations = []; bytes = 0; await yieldTask({ signal }); check(); started = now();
@@ -156,7 +187,17 @@ export function createBackgroundSnapshotReceiver({ maxBytes = 64 * 1048576, maxN
   const consume = operation => {
     if (!Array.isArray(operation) || typeof operation[0] !== 'string') throw fail('Invalid snapshot operation.'); const [kind, value, extra] = operation, parent = stack.at(-1);
     if (['literal', 'value', 'object', 'array', 'string', 'binary', 'owned-binary', 'owned-wasm-module'].includes(kind) && (nodes >= maxNodes || stack.length > 48 || parent && !(parent.kind === 'object' && parent.key !== null || parent.kind === 'array' && parent.index < parent.length) || !parent && hasRoot)) throw fail('Snapshot has no bounded writable value slot.');
-    if (kind==='recovery-steps' && operation.length===2 && recoverySteps) {
+    if (kind === 'recovery-fields' && operation.length === 2 && recoverySteps) {
+      // validatePacket has already checked the width, keys, types and byte cost.
+      if (parent?.kind !== 'object' || parent.key !== null || stack.length > 48 || nodes + value.length / 2 > maxNodes)
+        throw fail('Recovery fields exceed the current container or node bound.');
+      for (let i = 0; i < value.length; i += 2) {
+        const key = value[i], child = value[i + 1];
+        if (Object.hasOwn(parent.value, key)) throw fail('Repeated recovery field.');
+        nodes++; claim(fieldBytes(key, child));
+        Object.defineProperty(parent.value, key, { value: child, enumerable: true, configurable: true, writable: true });
+      }
+    } else if (kind==='recovery-steps' && operation.length===2 && recoverySteps) {
       if (stack.length>44) throw fail('Recovery step block exceeds the depth bound.');
       const steps=unpackRecoverySteps(value), inventory=stepInventory(steps);
       nodes+=inventory.nodes-1; claim(inventory.bytes,true); attach(steps);
