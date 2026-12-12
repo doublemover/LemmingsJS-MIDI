@@ -264,6 +264,7 @@ export function createWorkletInstrumentBackend(preview, owner = null, { leadSeco
         counters.applied++; inFlight.delete(serial);
         if (voice) {
           voice.appliedFrame = frame; voice.lastAppliedSequence = serial;
+          if (original?.opcode === BEGIN) voice.appliedBeginFrame = frame;
           if (original?.opcode === BEGIN || original?.opcode === LEASE) {
             voice.effectiveLeaseEndFrame = Math.max(voice.effectiveLeaseEndFrame || 0, original.data[16]);
             voice.pendingLeases.delete(serial); reconcileLease(voice);
@@ -272,6 +273,7 @@ export function createWorkletInstrumentBackend(preview, owner = null, { leadSeco
       } else if (code === ENDED || code === FAULTED) {
         counters.ended++; if (code === FAULTED) counters.faults++;
         if (voice) { voice.kernelEnded = true; voice.appliedFrame = frame;
+          preview._rememberFreezeSource?.(voice, frame);
           preview._destroyVoice(voice, reasonName || 'worklet-source-ended'); slots[slot] = null; }
         inFlight.delete(serial);
       } else if (code === REJECTED || code === CANCELLED) {
@@ -768,7 +770,7 @@ export function createWorkletInstrumentBackend(preview, owner = null, { leadSeco
       try { laneToken = laneRegistry.laneToken(laneId); } catch { return reject('lane-source-identity-capacity', voiceId); }
     }
     const outcome = command(MIX, frame, voice, { 6: laneToken, 7: mix.gain, 9: mix.pan, 14: fade });
-    if (outcome.status === 'accepted' && transferred) { voice.audioLaneId = laneId; voice.laneTransferUntil = frame + fade; }
+    if (outcome.status === 'accepted' && transferred) { voice.freezeLaneChanged = true; voice.audioLaneId = laneId; voice.laneTransferUntil = frame + fade; }
     return outcome;
   };
   const end = (voiceId, release, targetFrame, executionEpoch = 'live') => {

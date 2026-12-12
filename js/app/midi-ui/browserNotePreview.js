@@ -1,3 +1,4 @@
+import { describeFreezeWindow, rememberFreezeSource } from './FreezeWindowSources.js';
 import { readBrowserRuntimeCapabilities } from '../../runtime/BrowserDeploymentPolicy.js';
 import { normalizeAudioRuntimeConfig, audioRuntimeContextOptions, audioRuntimeSinkMatches } from './AudioRuntimeConfig.js';
 import { createAudioRuntimeObservation } from './AudioRuntimeObservation.js';
@@ -302,7 +303,7 @@ class BrowserNotePreview {
     session.closeMeter = closeMeter;
     session.cancel = () => {
       session.audioOperation?.controller.abort(new Error('The audio owner stopped during continuation transfer.'));
-      session.generation++; session.enabled = false; session.starting = false;
+      session.freezeHistory = null; session.generation++; session.enabled = false; session.starting = false;
       const operation = session.enableOperation; session.enableOperation = null; session.enablePromise = null;
       operation?.resolve(false);
       for (const cancel of session.pending) cancel(); session.pending.clear();
@@ -525,9 +526,23 @@ class BrowserNotePreview {
             return { node: request.tap === 'pre-fader' ? channel.sourceInput : channel.effectInput, context, owner: id, generation, sourceBusId: 'owner', tap: request.tap,
               layout: 'audioStereo', stage: 'upstream-owner-effects', isActive: () => !session.disposed && generation === session.generation && context === this._context && context.state !== 'closed', release() {} };
           },
-          onEffectReceipt: receipt => { for (const listener of session.effectListeners) { try { listener(receipt); } catch {} } },
+          onEffectReceipt: receipt => {
+            if (session.disposed || session.generation !== generation || context !== this._context) return;
+            const history = session.freezeHistory;
+            if (history && receipt.spectralCapture && history.revision === receipt.ownerRouteRevision && history.hash === receipt.graphDefinitionHash) {
+              history.window = describeFreezeWindow({ voices: this._voices, recent: history.rows, receipt, definition: history.definition });
+              if (history.window) receipt = Object.freeze({ ...receipt, windowSources: history.window });
+            }
+            for (const listener of session.effectListeners) { try { listener(receipt); } catch {} }
+          },
           onBodyReceipt: receipt => { for (const listener of session.bodyListeners) { try { listener(receipt); } catch {} } }, onChange: () => session.report() });
-        return channel.effects.prepare(definition, { ...options, isCurrent: () => generation === session.generation && !session.disposed && (!options.isCurrent || options.isCurrent()) });
+        const prepared = await channel.effects.prepare(definition, { ...options, isCurrent: () => generation === session.generation && !session.disposed && (!options.isCurrent || options.isCurrent()) });
+        const active = channel.effects?.performanceSnapshot();
+        if (active && session.generation === generation && !session.disposed && active.ownerRouteRevision === prepared.revision) {
+          session.freezeHistory = active.definition.nodes.some(node => node.kind === 'spectral-freeze') ?
+            { revision: active.ownerRouteRevision, hash: active.graphDefinitionHash, definition: active.definition, rows: [], cursor: 0, window: null } : null;
+        }
+        return prepared;
       },
       updateEffectGraph: (nodeId, values, frame, expected) => {
         if (session.disposed || !this._ownerReady(id)) throw new Error('This local effect owner is not active.');
@@ -545,7 +560,11 @@ class BrowserNotePreview {
         const effects = this._channels.get(id + ':0')?.effects; if (!effects) throw new Error('The prepared body owner is unavailable.'); return effects.updatePreparedBody(nodeId, values, frame, expected);
       },
       panicPreparedBody: (nodeId, expected) => { const effects = this._channels.get(id + ':0')?.effects; if (!effects) throw new Error('The prepared body owner is unavailable.'); return effects.panicPreparedBody(nodeId, expected); },
-      setEffectBypass: (mode, expected) => this._channels.get(id + ':0')?.effects?.bypass(mode, expected) || null,
+      setEffectBypass: (mode, expected) => {
+        const result = this._channels.get(id + ':0')?.effects?.bypass(mode, expected) || null;
+        if (mode !== 'mute') session.freezeHistory = null;
+        return result;
+      },
       isSourceVoiceAvailable: member => this._laneSourceBuses.get(id)?.buses.hasVoice(member) || false,
       inspectSourceVoiceStates: () => {
         const now = this._context?.currentTime ?? 0, result = [];
@@ -574,7 +593,12 @@ class BrowserNotePreview {
       },
       getEffectPerformanceState: () => this._channels.get(id + ':0')?.effects?.performanceSnapshot() || null,
       getEffectLatencyState: () => this._channels.get(id + ':0')?.effects?.latencyState() || Object.freeze({ latencyFrames: session.disposed ? null : 0, routes: 0, unresolved: session.disposed }),
-      inspectEffectGraph: ({ requestHealth = false } = {}) => { const effects = this._channels.get(id + ':0')?.effects; if (requestHealth) effects?.requestInspection(); return effects?.state() || null; },
+      inspectEffectGraph: ({ requestHealth = false } = {}) => {
+        const effects = this._channels.get(id + ':0')?.effects; if (requestHealth) effects?.requestInspection();
+        const state = effects?.state(), sources = session.freezeHistory?.window;
+        return sources && state?.revision === sources.ownerRouteRevision && state.activeGraph?.hash === sources.graphDefinitionHash ?
+          Object.freeze({ ...state, windowSources: sources }) : state || null;
+      },
       preview: (notes, options) => { if (session.audioOperation) throw new Error('This owner is transferring an audio continuation.'); return this.preview(notes, { ...options, owner: id }); },
       setMasterVolume: value => this.setMasterVolume(value),
       setCapture: (capture, context) => { if (!session.disposed) this.setCapture(capture, context, id); },
@@ -1321,6 +1345,11 @@ class BrowserNotePreview {
   _renderVoiceCount(voices = this._voices) { return nativeRenderVoiceCount.call(this, voices); }
 
   _release(voice, time, force = false, reason = 'note-off') { return releaseNativeVoice.call(this, voice, time, force, reason); }
+
+  _rememberFreezeSource(voice, frame) {
+    const history = this._sessions.get(voice.owner)?.freezeHistory;
+    if (history) rememberFreezeSource(history, voice, frame);
+  }
 
   _destroyVoice(voice, reason = 'source-ended') { return destroyNativeVoice.call(this, voice, reason); }
 

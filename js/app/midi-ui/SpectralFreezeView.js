@@ -55,10 +55,20 @@ export function createSpectralFreezeView({ document, window, getPlayback, getLan
   const latch = button('Latch current window', () => { if (latched) { release(true); latch.setAttribute('aria-pressed', 'false'); return; } update(1); held = null; latched = true; latch.setAttribute('aria-pressed', 'true'); say('Latch owns this digital window for up to twelve seconds. Thaw, closing or Panic releases it.'); }); latch.setAttribute('aria-pressed', 'false');
   button('Thaw', () => { release(true); latch.setAttribute('aria-pressed', 'false'); });
   button('Inspect capture', () => {
-    const graph = getPlayback()?.inspectEffectGraph?.({ requestHealth: true })?.activeGraph;
+    const inspection = getPlayback()?.inspectEffectGraph?.({ requestHealth: true }), graph = inspection?.activeGraph;
     if (!committed || !expected || graph?.hash !== expected.graphDefinitionHash) throw new Error('The prepared freeze route is no longer active.');
     const receipt = graph.processors.find(entry => entry.nodeId === 'freeze')?.health;
     const captured = receipt?.lastCapture;
+    const sources = inspection.windowSources;
+    if (sources && sources.serial === (captured?.serial ?? receipt?.captureSerial)) {
+      const actors = sources.sources.slice(0, 4).map(row => 'Actor ' + (row.actorId ?? 'unknown') + ' · lane ' + (row.laneId ?? 'unknown'));
+      const detail = sources.evidence === 'captured-silence' ? 'captured silence' : actors.length ?
+        'Overlapping applied voices · ' + actors.join(' / ') + (sources.sources.length > 4 || sources.omitted ? ' · more voices' : '') :
+        'No matching worklet onset observed';
+      say(sources.sourceBusId + ' · ' + sources.tap + ' · ' + (receipt?.state || 'captured') + ' · frames ' +
+        sources.startFrame + '–' + sources.endFrame + ' · ' + detail + '. Transient capture. Individual signal contributions are unmeasured.');
+      return;
+    }
     if (captured && !receipt.captureSerial) {
       say(committed.sourceBusId + ' · captured frames ' + captured.startFrame + '–' + captured.endFrame +
         (captured.capturedSilence ? ' · captured silence' : '') + ' · inspect again for current playback state.');

@@ -169,7 +169,11 @@ function createPhysicalPlayback({ audio, getGraph, scoreTimeline, now, getScoreC
   const captureEffect = effectCapture.capture;
   let unsubscribeEffectReceipts = null;
   const observeEffectReceipt = receipt => {
-    if (!disposed && receipt.status === 'accepted' && receipt.stage === 'spectral-capture-applied') captureEffect('spectral-capture', receipt, { nodeId: receipt.nodeId, spectralCapture: receipt.spectralCapture, spectralFrameOffset: receipt.spectralFrameOffset ?? 0 });
+    if (disposed || receipt.status !== 'accepted' || receipt.stage !== 'spectral-capture-applied') return;
+    const sources = receipt.windowSources;
+    const current = sources?.sources.length && sources.sources.every(row => row.executionEpoch === executionEpoch);
+    captureEffect('spectral-capture', receipt, { nodeId: receipt.nodeId, spectralCapture: receipt.spectralCapture,
+      spectralFrameOffset: receipt.spectralFrameOffset ?? 0, sourceEventIds: current ? sources.sourceEventIds : [] });
   };
   const prepareEffectGraph = async (definition, options) => { if (!session?.prepareEffectGraph) throw new Error('Physical owner effects are unavailable.');
     // Listen arms the document while a paused transport may have stopped

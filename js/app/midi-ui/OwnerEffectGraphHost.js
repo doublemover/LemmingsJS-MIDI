@@ -101,7 +101,7 @@ export function createOwnerEffectGraphHost({ context, input, dry, destination, r
         } }); ownedGraph = graph; check();
         await graph.confirmReady(); check(); graph.checkPublication?.();
         if (graph.plan.inputs.length !== 1 || graph.plan.outputs.length !== 1) throw failure('effect-route-boundary', 'This owner rack requires exactly one stereo source bus and one output bus.');
-        lease = resources.reserve({ kind: 'effect-route-arm', owner, generation, estimateBytes: 16384, consumerOwned: true });
+        lease = resources.reserve({ kind: 'effect-route-arm', owner, generation, estimateBytes: 16384 + (graph.plan.nodes?.some(row => row.spectral) ? 2 * 1048576 : 0), consumerOwned: true });
         arm = { graph, input: null, output: null, lease, retireAt: Infinity, retirement: null, connectedSource: false, inAutomation: null }; arms.add(arm);
         arm.input = context.createGain(); arm.output = context.createGain(); arm.input.gain.setValueAtTime(0, context.currentTime); arm.output.gain.setValueAtTime(0, context.currentTime);
         arm.inAutomation = createSmoothedAudioParameter({ param: arm.input.gain, initialValue: 0, startTime: context.currentTime, smoothingSeconds: transitionSeconds, maxEvents: 32, valueMinimum: 0, valueMaximum: 1 });

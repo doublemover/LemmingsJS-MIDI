@@ -769,7 +769,7 @@
         "js/util/performanceInstrumentation.js"
       ],
       "fileCount": 614,
-      "sha256": "6ee03795fd6f6655bfbb8f1af23f5d1095a88b686f5b832df113b845781d150f",
+      "sha256": "22937a5eb6d58e272f9e9088dae41781e31cdba642768755b98e759e669337ee",
       "inventoryScope": "first-party-artifact"
     },
     {
@@ -1572,7 +1572,7 @@
         "js/util/performanceInstrumentation.js"
       ],
       "fileCount": 650,
-      "sha256": "13f5c0b5997e467f3024eac5048dfb38c1221441ee67c24a85c7f241636eb280",
+      "sha256": "a517ab2bb8d2ce07a7a1a355ba1a040bdd112a4d05cd82304d783ac96b2054a7",
       "inventoryScope": "first-party-artifact"
     },
     {
@@ -2216,7 +2216,7 @@
         "js/util/performanceInstrumentation.js"
       ],
       "fileCount": 627,
-      "sha256": "a9d4fb7c0b8fc1c7a5a6c08dd4d89a6e2ff36f7e43eb39dd42694a4808708ce9",
+      "sha256": "bbef680b48a50fafbae4224fabc0d79e5a962e20ba589118c0b79054e1a44dc4",
       "inventoryScope": "first-party-artifact"
     },
     {
@@ -2389,6 +2389,7 @@
         "js/app/midi-ui/EffectRenderPlan.js",
         "js/app/midi-ui/EffectSourceBindings.js",
         "js/app/midi-ui/ForegroundAuditionOwner.js",
+        "js/app/midi-ui/FreezeWindowSources.js",
         "js/app/midi-ui/InstrumentExecutionLifecycle.js",
         "js/app/midi-ui/LaneSignalMeter.js",
         "js/app/midi-ui/LiveInputWarpOwner.js",
@@ -3021,8 +3022,8 @@
         "js/util/Range.js",
         "js/util/performanceInstrumentation.js"
       ],
-      "fileCount": 701,
-      "sha256": "a2e945eb616dd5bc33e05f41ade2b5646e315c0332034a5dc4ce78dd304101bf",
+      "fileCount": 702,
+      "sha256": "b05245f110eb71cf182f028914f8d711c6938d83fe90c3e229fe1f23b1025c53",
       "inventoryScope": "first-party-artifact"
     }
   ]
