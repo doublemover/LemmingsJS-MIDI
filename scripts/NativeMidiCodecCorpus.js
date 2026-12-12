@@ -16,6 +16,9 @@ export function createNativeMidiCodecCorpus(lock) {
     row.rows.forEach((item, type) => assert.deepEqual(item, { type, guard: UMP_WORD_COUNTS[type], ni: UMP_WORD_COUNTS[type],
       cmidi2: cmidi[type], libremidi: lib[type], libremidiIterator: lib[type], niRoundtrip: true }));
   });
+  add('native raw callback copy, saturation and concurrent producer isolation', 'R', row => {
+    assert.deepEqual(row, { kind: 'ingress', packets: 5, words: 9, callbacks: 1, drained: 64, concurrentAttempts: 4096 });
+  });
   add('native queue release priority under Data128 pressure', 'Q', row => {
     assert.deepEqual(row, { kind: 'queue', onsets: 1024, releases: 1024, bulkPackets: 36, pendingWords: 0 });
   });

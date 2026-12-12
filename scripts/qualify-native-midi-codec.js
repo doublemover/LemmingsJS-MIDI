@@ -8,7 +8,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createNativeMidiCodecCorpus } from './NativeMidiCodecCorpus.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const sourceFiles = ['native/midi-codec/dependencies.json', 'native/midi-codec/CMakeLists.txt', 'native/midi-codec/UmpBatchGuard.hpp', 'native/midi-companion/NativeBatch.hpp', 'native/midi-codec/peer.cpp',
+const sourceFiles = ['native/midi-codec/dependencies.json', 'native/midi-codec/CMakeLists.txt', 'native/midi-codec/UmpBatchGuard.hpp', 'native/midi-companion/NativeBatch.hpp',
+  'native/midi-companion/IngressHandoff.hpp', 'native/midi-companion/RawIngress.hpp', 'native/midi-codec/peer.cpp',
   'scripts/NativeMidiCodecCorpus.js', 'scripts/qualify-native-midi-codec.js', 'js/midi/protocol/UmpPacketCodec.js', 'js/midi/protocol/MidiProtocolLowering.js'];
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const inventory = () => Promise.all(sourceFiles.map(async name => { const bytes = await fs.readFile(path.join(root, name)); return { path: name, bytes: bytes.length, sha256: sha256(bytes) }; }));

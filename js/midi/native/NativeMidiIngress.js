@@ -25,8 +25,15 @@ const permitted = (packet, owner) => {
 };
 export function createNativeMidiIngress({ now = () => performance.now(), maximumGrants = 64, maximumTraceWords = 8192 } = {}) {
   const grants = new Map(), listeners = new Set(), history = [];
+  let subscribers = [];
   let traceWords = 0, received = 0, losses = 0, omitted = 0, retired = false, lastObservation = null, lastTransfer = null;
-  const emit = value => { for (const listener of listeners) { try { listener(Object.freeze(value)); } catch {} } };
+  const emit = (value, current = null) => {
+    const message = Object.freeze(value);
+    for (const listener of subscribers) {
+      if (current && !current()) break;
+      if (listeners.has(listener)) try { listener(message); } catch {}
+    }
+  };
   const transfer = (owner, message, status, reason = null) => {
     lastTransfer = Object.freeze({ grant: owner.grant, connectionEpoch: owner.session, ingressEpoch: owner.epoch,
       group: message.group, kind: message.kind, streamId: message.streamId ?? null, dataSetId: message.dataSetId ?? null,
@@ -69,15 +76,16 @@ export function createNativeMidiIngress({ now = () => performance.now(), maximum
       owner.transfer = null; transfer(owner, identity, 'cancelled'); return true;
     },
     configureJr(grant, enabled, evidence) { const owner = grants.get(grant); if (!owner) throw new Error('Choose a current incoming JR scope'); owner.jr.configure(enabled, evidence); },
-    revoke(grant, reason = 'input-grant-retired') { const owner = grants.get(grant); if (!owner) return; loss(owner, reason); grants.delete(grant); },
-    clearGrants(reason = 'native-connection-retired') { for (const owner of grants.values()) loss(owner, reason); grants.clear(); },
-    markLoss({ grant, session, reason = 'native-input-loss' }) { const owner = grants.get(grant); if (owner && owner.session === session) { owner.nextSequence = null; loss(owner, reason); } },
+    revoke(grant, reason = 'input-grant-retired') { const owner = grants.get(grant); if (!owner) return; grants.delete(grant); loss(owner, reason); },
+    clearGrants(reason = 'native-connection-retired') { const previous = [...grants.values()]; grants.clear(); for (const owner of previous) loss(owner, reason); },
+    markLoss({ grant, session, reason = 'native-input-loss' }) { const owner = grants.get(grant); if (owner && owner.session === session) { loss(owner, reason); } },
     acceptColumns(row) {
       const owner = grants.get(row.grant); if (retired || !owner || row.session !== owner.session) return false;
+      if (owner.delivering) { owner.interrupted = true; return false; }
       let prepared;
       try {
         const count = row.sourceTimestampNs?.length;
-        if (!Array.isArray(row.sourceTimestampNs) || !safe(row.firstSequence) || !Number.isInteger(count) || count < 1 || count > 64 || !Array.isArray(row.words) || row.words.length > 256 ||
+        if (!Array.isArray(row.sourceTimestampNs) || !safe(row.firstSequence) || !safe(row.firstSequence + count) || !Number.isInteger(count) || count < 1 || count > 64 || !Array.isArray(row.words) || row.words.length > 256 ||
             !Array.isArray(row.offsets) || row.offsets.length !== count + 1 || row.offsets[0] !== 0 || row.offsets[count] !== row.words.length ||
             !Array.isArray(row.arrivalMonoUs) || row.arrivalMonoUs.length !== count || !Array.isArray(row.dispatchable) || row.dispatchable.length !== count) throw new Error('Native ingress column capacity or shape');
         prepared = [];
@@ -87,43 +95,63 @@ export function createNativeMidiIngress({ now = () => performance.now(), maximum
           const packet = decodeUmpPacket(row.words.slice(start, end)); if (!permitted(packet, owner)) throw new Error('Native packet exceeds input grant');
           prepared.push({ packet, sourceTimestampNs: signedTimestamp(row.sourceTimestampNs[index]), arrivalMonoUs: row.arrivalMonoUs[index], dispatchable: !!row.dispatchable[index] && packet.dispatchable });
         }
-      } catch (error) { owner.nextSequence = null; loss(owner, error.message); return false; }
-      if (owner.nextSequence != null && row.firstSequence !== owner.nextSequence) loss(owner, 'native-packet-sequence-gap');
-      owner.nextSequence = row.firstSequence + prepared.length;
-      for (let index = 0; index < prepared.length; index++) {
-        if (retired || grants.get(row.grant) !== owner) break;
-        const entry = prepared[index], category = entry.dispatchable ? classification(entry.packet) : 'framing-only';
-        const jrTiming = owner.jr.observe(entry.packet, entry.arrivalMonoUs);
-        const event = Object.freeze({ event: 'native-packet', session: owner.session, grant: owner.grant, ingressEpoch: owner.epoch, sequence: row.firstSequence + index, packet: entry.packet,
-          category, dispatchable: entry.dispatchable, playable: false, sourcePrecision: 'unknown', backendConversion: 'not-proven-unmodified',
-          sourceTimestampNs: entry.sourceTimestampNs, sourceClockDomain: owner.timestampMode || 'backend-unqualified', arrivalMonoUs: entry.arrivalMonoUs,
-          arrivalClockDomain: 'companion-steady-microseconds', jrTiming, observedHostMs: now() });
-        received++; lastObservation = Object.freeze({ grant: owner.grant, sequence: event.sequence, category, sourceTimestampNs: event.sourceTimestampNs, sourceClockDomain: event.sourceClockDomain, jrTiming: jrTiming ? Object.freeze({ status: jrTiming.status, reason: jrTiming.reason, epoch: jrTiming.epoch }) : null }); retain(event);
-        if (entry.dispatchable && (category === 'control-plane' || entry.packet.kind === 'flex-data' && [1, 2].includes(entry.packet.bank) || entry.packet.kind === 'stream' && [3, 4, 18].includes(entry.packet.status))) {
-          try {
-            const complete = owner.collector.accept(entry.packet);
-            if (entry.packet.messageType === 5) {
-              owner.transfer = complete.status === 'partial' ? complete : null;
-              transfer(owner, complete, complete.status === 'complete' ? 'received' : complete.status === 'partial' ? 'receiving' : 'cancelled');
-              if (owner.epoch !== event.ingressEpoch) continue;
-            }
-            if (complete.status === 'complete') emit({ event: 'native-payload', session: owner.session, grant: owner.grant, ingressEpoch: owner.epoch, category,
-              sourceTimestampNs: event.sourceTimestampNs, arrivalMonoUs: event.arrivalMonoUs, jrTiming: event.jrTiming, message: Object.freeze({ ...complete, payload: Object.freeze(Array.from(complete.payload)) }), playable: false });
-          } catch (error) {
-            if (entry.packet.messageType === 5) {
-              owner.transfer = null; transfer(owner, entry.packet, 'failed', error.message);
-            } else loss(owner, error.message);
-            continue;
-          }
+      } catch (error) { loss(owner, error.message); return false; }
+      // A repeated or overlapping transport batch must never replay attacks.
+      if (owner.nextSequence != null && row.firstSequence < owner.nextSequence) {
+        if (row.firstSequence + prepared.length > owner.nextSequence) {
+          owner.nextSequence = row.firstSequence + prepared.length;
+          loss(owner, 'native-packet-sequence-overlap');
         }
-        if (owner.epoch !== event.ingressEpoch) continue;
-        if (owner.isolatedLossMask & 1 << entry.packet.group && (category === 'channel-observation' || entry.packet.kind === 'system')) continue;
-        if (owner.claim && owner.claim.groupMask & 1 << entry.packet.group && (category === 'channel-observation' || entry.packet.kind === 'system' && ['quarterFrame', 'songPosition', 'songSelect'].includes(entry.packet.status))) {
-          const claim = owner.claim; if (now() > claim.deadline || ++claim.packets > claim.maximumPackets) loss(owner, 'isolated-observation-capacity-or-timeout');
-          else { try { claim.consume(Object.freeze({ ...event, category: 'isolated-state-observation', observationToken: claim.token })); } catch { loss(owner, 'isolated-observation-consumer-failed'); } }
-        } else emit(event);
+        return false;
       }
-      return true;
+      owner.delivering = true;
+      try {
+        if (owner.nextSequence != null && row.firstSequence !== owner.nextSequence) loss(owner, 'native-packet-sequence-gap');
+        owner.nextSequence = row.firstSequence + prepared.length;
+        const epoch = owner.epoch, current = () => !retired && !owner.interrupted && grants.get(row.grant) === owner && owner.epoch === epoch;
+        for (let index = 0; index < prepared.length; index++) {
+          if (!current()) return false;
+          const entry = prepared[index];
+          if (!permitted(entry.packet, owner)) { loss(owner, 'native-grant-changed-during-delivery'); return false; }
+          const category = entry.dispatchable ? classification(entry.packet) : 'framing-only';
+          const jrTiming = owner.jr.observe(entry.packet, entry.arrivalMonoUs);
+          const event = Object.freeze({ event: 'native-packet', session: owner.session, grant: owner.grant, ingressEpoch: owner.epoch, sequence: row.firstSequence + index, packet: entry.packet,
+            category, dispatchable: entry.dispatchable, playable: false, sourcePrecision: 'unknown', backendConversion: 'not-proven-unmodified',
+            sourceTimestampNs: entry.sourceTimestampNs, sourceClockDomain: owner.timestampMode || 'backend-unqualified', arrivalMonoUs: entry.arrivalMonoUs,
+            arrivalClockDomain: 'companion-steady-microseconds', jrTiming, observedHostMs: now() });
+          received++; lastObservation = Object.freeze({ grant: owner.grant, sequence: event.sequence, category, sourceTimestampNs: event.sourceTimestampNs, sourceClockDomain: event.sourceClockDomain, jrTiming: jrTiming ? Object.freeze({ status: jrTiming.status, reason: jrTiming.reason, epoch: jrTiming.epoch }) : null }); retain(event);
+          if (entry.dispatchable && (category === 'control-plane' || entry.packet.kind === 'flex-data' && [1, 2].includes(entry.packet.bank) || entry.packet.kind === 'stream' && [3, 4, 18].includes(entry.packet.status))) {
+            try {
+              const complete = owner.collector.accept(entry.packet);
+              if (entry.packet.messageType === 5) {
+                owner.transfer = complete.status === 'partial' ? complete : null;
+                transfer(owner, complete, complete.status === 'complete' ? 'received' : complete.status === 'partial' ? 'receiving' : 'cancelled');
+                if (!current()) return false;
+              }
+              if (complete.status === 'complete') emit({ event: 'native-payload', session: owner.session, grant: owner.grant, ingressEpoch: owner.epoch, category,
+                sourceTimestampNs: event.sourceTimestampNs, arrivalMonoUs: event.arrivalMonoUs, jrTiming: event.jrTiming, message: Object.freeze({ ...complete, payload: Object.freeze(Array.from(complete.payload)) }), playable: false }, current);
+            } catch (error) {
+              if (entry.packet.messageType === 5) {
+                owner.transfer = null; transfer(owner, entry.packet, 'failed', error.message);
+              } else loss(owner, error.message);
+              continue;
+            }
+          }
+          if (!current()) return false;
+          if (owner.isolatedLossMask & 1 << entry.packet.group && (category === 'channel-observation' || entry.packet.kind === 'system')) continue;
+          if (owner.claim && owner.claim.groupMask & 1 << entry.packet.group && (category === 'channel-observation' || entry.packet.kind === 'system' && ['quarterFrame', 'songPosition', 'songSelect'].includes(entry.packet.status))) {
+            const claim = owner.claim; if (now() > claim.deadline || ++claim.packets > claim.maximumPackets) loss(owner, 'isolated-observation-capacity-or-timeout');
+            else { try { claim.consume(Object.freeze({ ...event, category: 'isolated-state-observation', observationToken: claim.token })); } catch { loss(owner, 'isolated-observation-consumer-failed'); } }
+          } else emit(event, current);
+        }
+        return !owner.interrupted;
+      } finally {
+        owner.delivering = false;
+        if (owner.interrupted) {
+          owner.interrupted = false;
+          if (grants.get(row.grant) === owner) loss(owner, 'native-input-delivery-interrupted');
+        }
+      }
     },
     claimObservations(grant, { token, consume, quiescent, timeoutMs = 2000, maximumPackets = 1024, groupMask = 65535 }) {
       const owner = grants.get(grant);
@@ -140,9 +168,9 @@ export function createNativeMidiIngress({ now = () => performance.now(), maximum
         if (owner.collector.sweep()) loss(owner, 'multipart-input-timeout');
       }
     },
-    subscribe(listener) { if (retired || typeof listener !== 'function' || listeners.size >= 32) throw new Error('Native input listener capacity'); listeners.add(listener); return () => listeners.delete(listener); },
+    subscribe(listener) { if (retired || typeof listener !== 'function' || listeners.size >= 32) throw new Error('Native input listener capacity'); listeners.add(listener); subscribers = [...listeners]; return () => { if (listeners.delete(listener)) subscribers = [...listeners]; }; },
     state: () => Object.freeze({ grants: grants.size, receivedPackets: received, losses, traceWords, omittedRecords: omitted, lastObservation, lastTransfer }),
     trace: () => Object.freeze({ schema: 'lemmings-native-input-trace/v1', sourcePrecision: 'unknown', timeMapping: 'original-native-domains-unmapped-to-score', jrInterpretation: 'bounded-read-only-sender-context-native-estimate-unqualified', omittedRecords: omitted, records: Object.freeze([...history]) }),
-    dispose() { if (retired) return; retired = true; for (const owner of grants.values()) loss(owner, 'native-input-owner-retired'); grants.clear(); listeners.clear(); history.length = traceWords = 0; }
+    dispose() { if (retired) return; retired = true; for (const owner of grants.values()) loss(owner, 'native-input-owner-retired'); grants.clear(); listeners.clear(); subscribers = []; history.length = traceWords = 0; }
   });
 }

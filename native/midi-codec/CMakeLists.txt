@@ -5,6 +5,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 include(FetchContent)
 find_package(Git REQUIRED)
+find_package(Threads REQUIRED)
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/dependencies.json" dependency_lock)
 
 foreach(dependency IN ITEMS ni_midi2 cmidi2 libremidi)
@@ -44,7 +45,7 @@ foreach(dependency IN ITEMS ni_midi2 cmidi2 libremidi)
 endforeach()
 
 add_executable(lemmings-midi-codec peer.cpp)
-target_link_libraries(lemmings-midi-codec PRIVATE ni::midi2)
+target_link_libraries(lemmings-midi-codec PRIVATE ni::midi2 Threads::Threads)
 target_include_directories(lemmings-midi-codec SYSTEM PRIVATE
   "${cmidi2_SOURCE_DIR}" "${libremidi_SOURCE_DIR}/include" "${ni_midi2_SOURCE_DIR}/inc")
 target_compile_definitions(lemmings-midi-codec PRIVATE

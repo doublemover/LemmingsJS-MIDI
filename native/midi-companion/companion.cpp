@@ -1,5 +1,6 @@
 #include "CommandReader.hpp"
 #include "IngressHandoff.hpp"
+#include "RawIngress.hpp"
 #include "MidiCiCodec.hpp"
 #include "UmpStreamCodec.hpp"
 #include "NativeBatch.hpp"
@@ -642,21 +643,7 @@ class Companion {
       } else
 #endif
           if (input) {
-        libremidi::ump_input_configuration configuration;
-        const auto fence = owner.fence;
-        const auto handoff = handoff_;
-        configuration.ignore_sysex = false;
-        configuration.ignore_timing = false;
-        configuration.ignore_sensing = false;
-        configuration.midi1_channel_events_to_midi2 = false;
-        configuration.timestamps = libremidi::timestamp_mode::SystemMonotonic;
-        configuration.on_raw_data =
-            [fence, handoff](std::span<const std::uint32_t> words,
-                             libremidi::timestamp time) {
-              handoff->push(fence, words, time, now_us());
-            };
-        configuration.on_error = [fence](auto &&...) { fence->fault = true; };
-        configuration.on_warning = configuration.on_error;
+        const auto configuration = raw_ingress(owner.fence, handoff_, now_us);
         owner.in = std::make_unique<libremidi::midi_in>(configuration, api_);
         if (owner.in->get_current_api() != api_)
           throw std::runtime_error("native-backend-fallback-refused");
@@ -968,6 +955,18 @@ class Companion {
          false);
     report_.words_used = report_.packets = 0;
   }
+  void report_ingress_loss(Grant &owner, std::uint64_t generation) {
+    auto &frame = owner.framer;
+    if (frame.loss_generation != generation) {
+      flush_ingress();
+      frame.size = frame.wanted = 0;
+      frame.loss_generation = generation;
+      emit("{\"event\":\"ingress-loss\",\"session\":" +
+           std::to_string(owner.session) +
+           ",\"grant\":" + std::to_string(owner.id) + ",\"lossGeneration\":" +
+           std::to_string(frame.loss_generation) + "}");
+    }
+  }
   void receive() {
     std::size_t consumed = 0;
     while (consumed < 8192 && handoff_->pop(incoming_)) {
@@ -975,19 +974,12 @@ class Companion {
       const auto found = grants_.find(incoming_.grant);
       if (found == grants_.end() ||
           found->second.session != incoming_.session ||
-          !found->second.fence->live.load())
+          !found->second.fence->live.load() || found->second.fence->fault.load() ||
+          now_us() >= found->second.fence->expires_us.load())
         continue;
       auto &owner = found->second;
       auto &frame = owner.framer;
-      if (frame.loss_generation != incoming_.loss_generation) {
-        flush_ingress();
-        frame.size = frame.wanted = 0;
-        frame.loss_generation = incoming_.loss_generation;
-        emit("{\"event\":\"ingress-loss\",\"session\":" +
-             std::to_string(owner.session) +
-             ",\"grant\":" + std::to_string(owner.id) + ",\"lossGeneration\":" +
-             std::to_string(frame.loss_generation) + "}");
-      }
+      report_ingress_loss(owner, incoming_.loss_generation);
       for (std::size_t index = 0; index < incoming_.count; ++index) {
         if (!frame.size) {
           frame.wanted = ump::word_counts[incoming_.words[index] >> 28];
@@ -1030,6 +1022,10 @@ class Companion {
       }
     }
     flush_ingress();
+    // Report a dropped final callback even when no later data arrives.
+    for (auto &[id, owner] : grants_)
+      if (owner.input && !owner.retiring && owner.fence->live.load())
+        report_ingress_loss(owner, handoff_->drained_loss(*owner.fence, owner.framer.loss_generation));
   }
   void list(std::uint32_t request, std::uint32_t session, Tokens &input) {
     const auto cursor = input.number(1024), limit = input.number(16);

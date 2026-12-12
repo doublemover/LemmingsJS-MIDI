@@ -13,7 +13,7 @@ inline constexpr std::size_t maximum_ingress_words = 4096,
                              ingress_capacity = 64;
 struct IngressFence {
   std::atomic<bool> live{true}, fault{false};
-  std::atomic<std::uint64_t> expires_us{0};
+  std::atomic<std::uint64_t> expires_us{0}, loss_generation{0};
   std::array<std::atomic<std::uint32_t>, 16> cancelling{};
   bool cancellation_requested(std::uint32_t execution) const {
     for (const auto &entry : cancelling)
@@ -90,34 +90,47 @@ class IngressHandoff {
 
 public:
   std::condition_variable wake;
-  std::atomic<std::uint64_t> oversized{}, contended{}, full{}, retired{},
-      loss_generation{};
+  std::atomic<std::uint64_t> oversized{}, contended{}, full{}, retired{};
+  // Sample the grant before testing emptiness. A block racing this read is
+  // either still queued or carries at least this generation on the next pop.
+  std::uint64_t drained_loss(const IngressFence &fence, std::uint64_t delivered) {
+    const auto current = fence.loss_generation.load(std::memory_order_acquire);
+    if (current == delivered) return delivered;
+    std::lock_guard lock(mutex_);
+    for (std::size_t i = 0; i < size_; ++i) {
+      const auto &row = rows_[(first_ + i) % ingress_capacity];
+      if (row.session == fence.session && row.grant == fence.grant && row.loss_generation < current)
+        return delivered;
+    }
+    return current;
+  }
   bool push(const std::shared_ptr<IngressFence> &fence,
             std::span<const std::uint32_t> words, std::int64_t source_ns,
             std::uint64_t arrival_us) noexcept {
-    if (!fence->live.load(std::memory_order_acquire) ||
+    if (!fence->live.load(std::memory_order_acquire) || fence->fault.load() ||
         arrival_us >= fence->expires_us.load(std::memory_order_acquire)) {
       ++retired;
       return false;
     }
     if (words.empty() || words.size() > maximum_ingress_words) {
       ++oversized;
-      ++loss_generation;
+      ++fence->loss_generation;
       return false;
     }
     std::unique_lock lock(mutex_, std::try_to_lock);
     if (!lock.owns_lock()) {
       ++contended;
-      ++loss_generation;
+      ++fence->loss_generation;
       return false;
     }
-    if (!fence->live.load(std::memory_order_acquire)) {
+    if (!fence->live.load(std::memory_order_acquire) || fence->fault.load() ||
+        arrival_us >= fence->expires_us.load(std::memory_order_acquire)) {
       ++retired;
       return false;
     }
     if (size_ == ingress_capacity) {
       ++full;
-      ++loss_generation;
+      ++fence->loss_generation;
       return false;
     }
     auto &row = rows_[(first_ + size_) % ingress_capacity];
@@ -126,7 +139,7 @@ public:
     row.count = static_cast<std::uint32_t>(words.size());
     row.source_timestamp_ns = source_ns;
     row.arrival_us = arrival_us;
-    row.loss_generation = loss_generation.load();
+    row.loss_generation = fence->loss_generation.load();
     std::copy(words.begin(), words.end(), row.words.begin());
     ++size_;
     lock.unlock();
