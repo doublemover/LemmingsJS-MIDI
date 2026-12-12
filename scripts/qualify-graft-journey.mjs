@@ -1,3 +1,4 @@
+import { createGraftSeedReadouts } from './GraftSeedReadouts.js';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
@@ -65,7 +66,9 @@ const recipes = [
   await createSealedBodyGraftRecipe({ originalBody: 'wood', graftBody: 'wood', pitch, transform: 'sealed-friction-body-graft',
     traversalBinding: createSealedFrictionBodyTravelBinding(mapping) })
 ];
-for (const recipe of recipes) {
+const runs = recipes.map(recipe => ({ recipe, pcm: null }));
+report.seedAdapter = digest(await readFile(new URL('./GraftSeedReadouts.js', import.meta.url)));
+for (const { recipe, pcm, sourceWindow } of runs) {
   const compiled = await compileSoundContent(recipe.source, { targets });
   const patch = compiled.prepared.patches[0].definition, descriptor = descriptors.find(d => d.engineId === patch.engineId);
   const original = await hashData(patch);
@@ -77,21 +80,23 @@ for (const recipe of recipes) {
   for (const sampleRate of [44100, 48000, 96000]) {
     const results = [];
     for (const definition of variants) {
-      const output = await renderCausalOwnedTake({ revoice, definition, descriptor, startSeconds: 0, endSeconds: endMs / 1000,
+      const output = await renderCausalOwnedTake({ revoice, definition, descriptor, pcm, startSeconds: 0, endSeconds: endMs / 1000,
         sampleRate, tail: { mode: 'boundary-release', maxSeconds: 1 } }, { yieldControl: async () => {} });
       const { manifest, bytes } = output.files[0], wav = decodeQualificationFloatWav(bytes);
+      if (recipe === recipes[1] && sampleRate === 48000 && definition === patch)
+        runs.push(...await createGraftSeedReadouts({ bytes, manifest }, pitch));
       assert.equal(manifest.commands.capturedBegins, starts.length);
       assert.equal(manifest.sourceCanonicalHash, sourceCanonicalHash);
       let power = 0, peak = 0;
       for (const plane of wav.planes) for (const value of plane) { power += value * value; peak = Math.max(peak, Math.abs(value)); }
-      assert.ok(Number.isFinite(power) && peak > 0, patch.id + ' has no measured signal');
+      assert.ok(Number.isFinite(power) && peak >= 1e-8 && peak < 1, patch.id + ' failed the signal gate at ' + sampleRate + ' Hz, peak ' + peak);
       results.push({ definition: await hashData(definition), events: await hashData(manifest.causalOnsets), frames: manifest.frames,
         pcm: manifest.pcmHash, peak, rms: Math.sqrt(power / (manifest.frames * 2)) });
     }
     assert.equal(new Set(results.map(row => row.events)).size, 1);
     assert.equal(new Set(results.map(row => row.frames)).size, 1);
     assert.equal(new Set(results.map(row => row.pcm)).size, 3);
-    report.cases.push({ id: patch.id, engine: descriptor.engineId, artifact: descriptor.artifactHash, sampleRate, full: results[0], exciter: results[1], body: results[2] });
+    report.cases.push({ id: patch.id, transform: recipe.contract.transform, sourceWindow, sourceAsset: pcm?.descriptor.assetHashes[0] ?? null, engine: descriptor.engineId, artifact: descriptor.artifactHash, sampleRate, full: results[0], exciter: results[1], body: results[2] });
   }
   assert.equal(await hashData(patch), original);
 }
