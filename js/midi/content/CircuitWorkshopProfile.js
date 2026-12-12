@@ -20,3 +20,15 @@ export const CIRCUIT_WORKSHOP_VOICES = freezeData([
   { id: 'open-hat', name: 'Open metal hat', gmNote: 46, kind: 'hat', hz: 0, t60: 0.4, components: 7, chokeGroup: 'hats' },
   { id: 'crash', name: 'Inharmonic noise crash', gmNote: 49, kind: 'crash', hz: 0, t60: 0.75, components: 7 }
 ]);
+
+export function validateCircuitKitFork(input, voiceId = null) {
+  if (input == null) return null;
+  if (voiceId !== null || typeof input !== 'object' || Object.getPrototypeOf(input) !== Object.prototype ||
+      Object.keys(input).some(key => !['name', 'defaults'].includes(key)) || typeof input.name !== 'string' ||
+      !input.name.trim() || input.name.length > 48 || /[\u0000-\u001f\u007f]/.test(input.name) ||
+      !input.defaults || Object.getPrototypeOf(input.defaults) !== Object.prototype ||
+      Object.keys(input.defaults).length !== 4 || !['weight', 'snap', 'metal', 'damp'].every(key =>
+    Object.hasOwn(input.defaults, key) && Number.isFinite(input.defaults[key]) && input.defaults[key] >= 0 && input.defaults[key] <= 1))
+    throw new TypeError('Give the complete kit a short name and four normalized component controls.');
+  return freezeData({ name: input.name.trim(), defaults: { ...input.defaults } });
+}

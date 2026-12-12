@@ -108,9 +108,9 @@ export function createSoundContentLibrary({ document, window, audio, resourceBud
     }
     publish(next, operation); setStatus(name + ' definitions staged. Audition a revision before installing or applying it.');
   });
-  const prepareCircuit = () => run(async operation => {
+  const prepareCircuit = (fork = null) => run(async operation => {
     try {
-      const result = await prepareCircuitWorkshopPack({ variant: circuitVariant.value, voiceId: circuitVoice.value || null, jobs, reader, resourceBudget, signal: operation.controller.signal, isCurrent: () => current === operation && !disposed, stageIsCurrent: () => !disposed, onProgress: progress => { if (current === operation && !disposed) setStatus('Preparing original Circuit Workshop sources' + (progress.voiceId ? ' · ' + progress.voiceId : '') + '…'); } });
+      const result = await prepareCircuitWorkshopPack({ variant: circuitVariant.value, voiceId: circuitVoice.value || null, fork, jobs, reader, resourceBudget, signal: operation.controller.signal, isCurrent: () => current === operation && !disposed, stageIsCurrent: () => !disposed, onProgress: progress => { if (current === operation && !disposed) setStatus('Preparing original Circuit Workshop sources' + (progress.voiceId ? ' · ' + progress.voiceId : '') + '…'); } });
       publish(result.stage, operation); setStatus(result.voiceId ? result.name + ' prepared as one fixed-pitch voice. Audition, save and Apply to explore Variations. This voice has no kit-wide choke.' : result.name + ': ' + result.voices + ' original body/noise/metal component articulations prepared. Audition this exact revision, save its material, then Apply. ROOM remains a separate shared send; the printed-room variant is explicitly baked into these sources. Listening and device qualification are pending.');
     } catch (error) { if (error.circuitWorkshopOwnership) factoryFaults.set(operation.sequence, { receipt: error.retirement, ownership: error.circuitWorkshopOwnership }); throw error; }
   });
@@ -122,7 +122,20 @@ export function createSoundContentLibrary({ document, window, audio, resourceBud
     const option = node('option', voice.name + ' · standalone'); option.value = voice.id; circuitVoice.append(option);
   }
   controls.append(circuitVoice);
-  const circuitFactory = button('Prepare Circuit Workshop · component edition', prepareCircuit);
+  const circuitFactory = button('Prepare Circuit Workshop · component edition', () => prepareCircuit());
+  const forkPanel = node('details'), forkName = node('input'), forkFields = new Map();
+  forkPanel.append(node('summary', 'Fork a complete Circuit kit'), node('p', 'Choose an original variant above. The fork keeps all 16 voices, with its own shared hat group. New strikes use these defaults. Reusing a name and defaults recreates the same kit.'));
+  forkName.type = 'text'; forkName.maxLength = 48;
+  const forkLabel = node('label', 'Kit fork name'); forkLabel.append(forkName); forkPanel.append(forkLabel);
+  for (const [id, initial] of [['weight', 1], ['snap', 0.65], ['metal', 0.8], ['damp', 2000 / 16200]]) {
+    const field = node('input'), label = node('label', id.toUpperCase() + ' default');
+    field.type = 'number'; field.min = '0'; field.max = '1'; field.step = 'any'; field.value = String(initial);
+    label.append(field); forkFields.set(id, field); forkPanel.append(label);
+  }
+  const forkButton = button('Prepare complete kit fork', () => prepareCircuit({ name: forkName.value,
+    defaults: Object.fromEntries([...forkFields].map(([id, field]) => [id, field.valueAsNumber])) }));
+  forkPanel.append(forkButton); controls.append(forkPanel);
+  on(circuitVoice, 'change', () => { forkPanel.hidden = !!circuitVoice.value; });
   const factory = button('Prepare factory instruments', () => prepareFactory(FACTORY_SOURCE, 'Factory'));
   const fmFactory = button('Prepare FM Forge', () => prepareFactory(FM_FORGE_SOURCE, 'FM Forge'));
   const materialFactory = button('Prepare struck materials', () => prepareFactory(MATERIAL_SOURCE, 'Struck materials'));
@@ -174,7 +187,7 @@ export function createSoundContentLibrary({ document, window, audio, resourceBud
       finally { current?.controller.abort(failure('Preview gesture finished.')); }
       return;
     }
-    return run(async operation => { let candidate = installation.applyCandidate(stage, selection); check(operation); const drumKit = await readStagedDrumKit(stage, selection, { signal: operation.controller.signal, resourceBudget }); check(operation); if (drumKit) candidate = Object.freeze({ ...candidate, reference: Object.freeze({ ...candidate.reference, drumKit }) });
+    return run(async operation => { let candidate = installation.applyCandidate(stage, selection); check(operation); const drumKit = await readStagedDrumKit(stage, selection, { signal: operation.controller.signal, resourceBudget, registry: installed ? registry : null }); check(operation); if (drumKit) candidate = Object.freeze({ ...candidate, reference: Object.freeze({ ...candidate.reference, drumKit }) });
       if (selectedGestureReceipt?.take && selectedGestureTakeIdentity !== getGestureTakeIdentity()) throw new Error('Search the changed take again before keeping its compatibility receipt.');
       await onApply(candidate, { signal: operation.controller.signal, compatibilityReceipt: selectedGestureReceipt }); check(operation); setStatus('Instrument applied to the ' + targetLabel + '.'); });
   });
@@ -205,7 +218,7 @@ export function createSoundContentLibrary({ document, window, audio, resourceBud
     const operation = { mode: 'lane-preview', controller: new AbortController(), sequence: ++sequence, previewLease: null }; current = operation;
     const released = new Promise(resolve => operation.controller.signal.addEventListener('abort', resolve, { once: true }));
     hold.setAttribute('aria-pressed', 'true'); render();
-    operation.promise = Promise.resolve().then(async () => { const drumKit = await readStagedDrumKit(stage, selection, { signal: operation.controller.signal, resourceBudget }); check(operation); if (drumKit) candidate = Object.freeze({ ...candidate, reference: Object.freeze({ ...candidate.reference, drumKit }) }); if (selectedGestureReceipt?.take && selectedGestureTakeIdentity !== getGestureTakeIdentity()) throw new Error('Search the changed take again before its incoming-event preview.'); return onApply(candidate, { signal: operation.controller.signal, hold: true, compatibilityReceipt: selectedGestureReceipt }); }).then(async lease => {
+    operation.promise = Promise.resolve().then(async () => { const drumKit = await readStagedDrumKit(stage, selection, { signal: operation.controller.signal, resourceBudget, registry: installed ? registry : null }); check(operation); if (drumKit) candidate = Object.freeze({ ...candidate, reference: Object.freeze({ ...candidate.reference, drumKit }) }); if (selectedGestureReceipt?.take && selectedGestureTakeIdentity !== getGestureTakeIdentity()) throw new Error('Search the changed take again before its incoming-event preview.'); return onApply(candidate, { signal: operation.controller.signal, hold: true, compatibilityReceipt: selectedGestureReceipt }); }).then(async lease => {
       operation.previewLease = lease; check(operation); render(); setStatus('Previewing current incoming events. Release restores the prior sound. Apply commits once; held voices retain their onset renderer.'); await released;
     }).catch(error => { if (!operation.controller.signal.aborted) setStatus(error.message); }).finally(async () => {
       const receipt = operation.previewLease?.cancel(); if (receipt?.completion) await receipt.completion;
@@ -388,7 +401,7 @@ export function createSoundContentLibrary({ document, window, audio, resourceBud
       const realization = lease.prepared.pack.compilation?.realizationGroups?.find(group => group.profiles.some(profile => profile.patchIdentity === selection)), profile = realization?.profiles.find(profile => profile.patchIdentity === selection);
       if (realization && profile) modelInfo.textContent += ' Authored realization ' + profile.id + ' · ' + realization.profiles.length + ' explicit profile(s). ' + (realization.singleProfileLimit || profile.changedAudibleProperties.join(' ')) + ' Preserved invariant claims: ' + profile.preservedInvariants.join(', ') + '. Device cost, listening and numerical equivalence are unqualified; automatic quality substitution is unavailable.';
     } finally { lease.release(); } }
-    for (const element of [circuitFactory, circuitVariant, circuitVoice, factory, fmFactory, materialFactory, pluckFactory, ensembleFactory, choirFactory, spectrumFactory, biomeFactory, recordedBiomeFactory, tactileFactory, textureFactory, frictionFactory, windFactory, importInput, select, rights, browse, more, archivedToggle]) element.disabled = busy;
+    for (const element of [circuitFactory, circuitVariant, circuitVoice, forkName, forkButton, ...forkFields.values(), factory, fmFactory, materialFactory, pluckFactory, ensembleFactory, choirFactory, spectrumFactory, biomeFactory, recordedBiomeFactory, tactileFactory, textureFactory, frictionFactory, windFactory, importInput, select, rights, browse, more, archivedToggle]) element.disabled = busy;
     if (gestureSource !== sampleMapSource) {
       gestureSource = sampleMapSource; gesture.replaceChildren();
       for (const entry of sampleMap?.articulations || []) { const option = node('option', entry.name); option.value = entry.id; gesture.append(option); }

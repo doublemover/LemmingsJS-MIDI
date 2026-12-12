@@ -329,12 +329,12 @@ export async function runBackgroundJobKernel(kind, input, { signal, current, max
     return { value, inputBytes: metadata.bytes, nodes: metadata.nodes, retainedBytes };
   }
   if (kind === 'build-circuit-workshop') {
-    if (!input || Object.keys(input).some(key => !['variant', 'voiceId', 'applicationBuildId'].includes(key)) || typeof input.variant !== 'string' || !/^[a-f0-9]{64}$/.test(input.applicationBuildId || '') || estimatedPeakBytes < 128 * 1048576) throw problem('invalid-contract', 'Original kit preparation needs its exact application, named variant and complete worker overlap.');
+    if (!input || Object.keys(input).some(key => !['variant', 'voiceId', 'fork', 'applicationBuildId'].includes(key)) || typeof input.variant !== 'string' || !/^[a-f0-9]{64}$/.test(input.applicationBuildId || '') || estimatedPeakBytes < 128 * 1048576) throw problem('invalid-contract', 'Original kit preparation needs its exact application, named variant and complete worker overlap.');
     const { getNativeInstrumentCatalog } = await import('../midi-ui/NativeInstrumentSchema.js'); guard(signal, current);
     const catalog = await getNativeInstrumentCatalog(); guard(signal, current);
     if (catalog.state !== 'bound-application-engines' || catalog.executionIdentity?.buildId !== input.applicationBuildId) throw problem('engine-identity-unbound', 'The original kit producer differs from the requested application build.');
     const { buildCircuitWorkshop } = await import('./CircuitWorkshopBuilder.js'); guard(signal, current);
-    const value = await buildCircuitWorkshop({ variant: input.variant, voiceId: input.voiceId }, { descriptors: catalog.descriptors, applicationBuildId: catalog.executionIdentity.buildId, estimatedPeakBytes, signal, current, yieldControl, onProgress }); guard(signal, current);
+    const value = await buildCircuitWorkshop({ variant: input.variant, voiceId: input.voiceId, fork: input.fork }, { descriptors: catalog.descriptors, applicationBuildId: catalog.executionIdentity.buildId, estimatedPeakBytes, signal, current, yieldControl, onProgress }); guard(signal, current);
     const representation = canonicalDataText({ pack: value.pack, kit: value.kit, contentHash: value.contentHash, kitHash: value.kitHash, contractHash: value.contractHash, qualification: value.qualification }, { maxBytes: 4 * 1048576, maxNodes: 131072 }).bytes.length,
       retainedBytes = value.assets.reduce((sum, asset) => sum + asset.bytes.byteLength, 0) * 2 + representation * 8 + 1048576;
     if (retainedBytes > estimatedPeakBytes) throw problem('output-capacity', 'The prepared original kit exceeds its admitted output representation.');

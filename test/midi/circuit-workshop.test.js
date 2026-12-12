@@ -116,11 +116,11 @@ describe('original Circuit Workshop prepared-source edition (deferred qualificat
     }
     expect(hashes.size).to.equal(4); expect((await caught(buildCircuitWorkshop({ variant: 'missing' }, options))).message).to.include('bounded original variant');
   });
-  const setup = ({ unknownRetirement = false, mutate = value => value, voiceId = null, producer = built } = {}) => {
+  const setup = ({ unknownRetirement = false, mutate = value => value, voiceId = null, fork = null, producer = built } = {}) => {
     const budget = createResourceBudget(), background = createTestBackgroundJobs(); let releases = 0, request = null;
     const jobs = { ...background, async compute(spec) {
         if (spec.kind !== 'build-circuit-workshop') return background.compute(spec);
-        request = spec; expect(await spec.prepareInput()).to.deep.equal({ variant: 'clean', ...(voiceId ? { voiceId } : {}), applicationBuildId: buildId });
+        request = spec; expect(await spec.prepareInput()).to.deep.equal({ variant: 'clean', ...(voiceId ? { voiceId } : {}), ...(fork ? { fork } : {}), applicationBuildId: buildId });
         const reservation = createOwnedResourceReservation({ budget, owner: 'fixture-kit-producer', kind: 'retained-original-sources', bytes: 16 * 1048576 });
         return { value: mutate(structuredClone(producer)), release() { releases++; if (!unknownRetirement) reservation.release(); }, retirementState: () => ({ phase: unknownRetirement ? 'unknown' : 'released' }) };
       } }, reader = createSoundContentReader({ resourceBudget: budget, jobs });
@@ -160,6 +160,32 @@ describe('original Circuit Workshop prepared-source edition (deferred qualificat
       expect((await caught(buildCircuitWorkshop({ voiceId: 'missing' }, options))).message).to.include('published Circuit voice');
     } finally { owner.dispose(); }
     expect(owner.budget.diagnostics().accountedBytes).to.equal(0);
+  });
+  it('keeps an independent complete kit through archive import with the original strike assets and scoped hats', async () => {
+    const fork = { name: 'Tin stairs', defaults: { weight: 0.4, snap: 0.3, metal: 0.9, damp: 0.25 } };
+    const producer = await buildCircuitWorkshop({ variant: 'clean', fork }, options);
+    const owner = setup({ fork, producer });
+    const staged = await prepareCircuitWorkshopPack({ variant: 'clean', fork, ...owner, resourceBudget: owner.budget, getCatalog: async () => catalog });
+    try {
+      const saved = await prepareSoundContentPack(producer.pack, { engineDescriptors: descriptors });
+      const data = await readStagedDrumKit(staged.stage, saved.patches[0].identity, { resourceBudget: owner.budget });
+      expect(data.hash).not.to.equal(built.kitHash); expect(data.definition.name).to.equal(fork.name);
+      expect(data.definition.voices).to.deep.equal(built.kit.voices);
+      const hat = (definition, gmNote) => resolveDrumKitStrike(definition, { gmNote, instanceId: 'same-lane' });
+      expect(hat(data.definition, 42).sampleKitId).to.equal(hat(data.definition, 46).sampleKitId);
+      expect(hat(data.definition, 42).sampleKitId).not.to.equal(hat(built.kit, 46).sampleKitId);
+      const definition = saved.patches[0].archivedDefinition;
+      expect(Object.fromEntries(definition.macros.map(macro => [macro.id, macro.default01]))).to.deep.equal(fork.defaults);
+      expect(definition.sampleMap.zones).to.have.length(16);
+    } finally { staged.stage.discard(); owner.dispose(); }
+    expect(owner.budget.diagnostics().accountedBytes).to.equal(0);
+    for (const invalid of [{ fork, voiceId: 'snare' }, { fork: { ...fork, name: '  ' } }, { fork: { ...fork, defaults: { ...fork.defaults, snap: NaN } } }])
+      expect((await caught(buildCircuitWorkshop(invalid, options))).message).to.include('complete kit');
+    const wrong = setup({ fork, producer: built });
+    try {
+      expect((await caught(prepareCircuitWorkshopPack({ variant: 'clean', fork, ...wrong, resourceBudget: wrong.budget, getCatalog: async () => catalog }))).message).to.include('kit fork');
+    } finally { wrong.dispose(); }
+    expect(wrong.budget.diagnostics().accountedBytes).to.equal(0);
   });
   it('stages complete actual source bytes and preserves typed kit identity after producer retirement', async () => {
     const owner = setup(); let preparing = true;

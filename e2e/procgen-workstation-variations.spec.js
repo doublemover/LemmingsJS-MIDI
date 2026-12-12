@@ -266,3 +266,47 @@ test('authored lane morph previews roll back without history and commit one soun
   await page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.undo());
   await expect.poll(() => snapshot(page)).toEqual(before);
 });
+
+test('a complete Circuit kit fork reopens from installed material with the original choke relationships @boundary', async ({ page }) => {
+  await ready(page, 48000);
+  const open = async () => {
+    await inspectLane(page, 'Lane');
+    await page.getByRole('button', { name: 'Sound library…', exact: true }).click();
+  };
+  await open();
+  const library = page.getByRole('dialog', { name: 'Sound library', exact: true });
+  const status = library.getByLabel('Sound library status');
+  const action = name => library.getByRole('button', { name, exact: true });
+  await library.locator('summary').filter({ hasText: 'Fork a complete Circuit kit' }).click();
+  await library.getByLabel('Kit fork name').fill('Tin stairs');
+  await library.getByLabel('SNAP default').fill('0.32');
+  await action('Prepare complete kit fork').click();
+  await expect(status).toContainText('Tin stairs: 16 original', { timeout: 60000 });
+  const audition = async () => {
+    await action('Rehearsal on live output').click();
+    await expect(library.getByLabel('Prelisten route')).toContainText('ready');
+    await action('Audition controls').click();
+    await expect(status).toContainText('Control audition completed', { timeout: 30000 });
+  };
+  await audition();
+  await action('Install auditioned pack').click(); await expect(status).toContainText('Pack installed');
+  const apply = async () => {
+    await action('Apply to selected lane').click();
+    await expect(status).toContainText('Instrument applied', { timeout: 30000 });
+    return page.evaluate(() => window.__PROCGEN_STUDIO__.getProject().procgen.lanes[0].instrumentRef);
+  };
+  const first = await apply();
+  expect(first.drumKit.definition.name).toBe('Tin stairs');
+  expect(first.drumKit.definition.voices).toHaveLength(16);
+  expect(first.definition.macros.find(m => m.id === 'snap').default01).toBe(0.32);
+  await page.keyboard.press('Escape');
+  await ready(page, 48000); await open();
+  await action('Browse installed packs').click();
+  await library.getByRole('button', { name: /^Tin stairs · component strikes/ }).click();
+  await expect(status).toContainText('Installed definitions staged');
+  await audition();
+  const reopened = await apply();
+  expect(reopened.drumKit).toEqual(first.drumKit);
+  expect(reopened.packHash).toBe(first.packHash);
+  expect(reopened.drumKit.definition.chokeGroups[0].members.sort()).toEqual(['closed-hat','open-hat','pedal-hat']);
+});

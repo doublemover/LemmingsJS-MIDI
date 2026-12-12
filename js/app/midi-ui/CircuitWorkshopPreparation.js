@@ -1,3 +1,4 @@
+import { validateCircuitKitFork, CIRCUIT_WORKSHOP_VARIANTS } from '../../midi/content/CircuitWorkshopProfile.js';
 import { SOUND_ARCHIVE_FORMAT, SOUND_ARCHIVE_MAGIC } from './SoundContentArchive.js';
 import { prepareSoundContentPack } from '../../midi/content/SoundContentPack.js';
 import { validateDrumKitBinding, validateDrumKitDefinition } from '../../midi/content/DrumKitDefinition.js';
@@ -9,20 +10,36 @@ import { createProcgenRetirementScope } from '../procgen/ProcgenRetirement.js';
 import { readStagedDrumKit } from './DrumKitReference.js';
 
 const fail = message => Object.assign(new Error('Circuit Workshop: ' + message), { code: 'circuit-workshop-preparation-unavailable' });
-export async function prepareCircuitWorkshopPack({ variant, voiceId = null, jobs, reader, resourceBudget, signal, isCurrent = () => true, stageIsCurrent = isCurrent, getCatalog = getNativeInstrumentCatalog, onProgress = () => {} } = {}) {
+export async function prepareCircuitWorkshopPack({ variant, voiceId = null, fork = null, jobs, reader, resourceBudget, signal, isCurrent = () => true, stageIsCurrent = isCurrent, getCatalog = getNativeInstrumentCatalog, onProgress = () => {} } = {}) {
   const check = () => { signal?.throwIfAborted(); if (!isCurrent()) throw fail('The selected original kit preparation changed.'); }; check();
   if (!jobs?.compute || !reader?.stageArchive || !resourceBudget) throw fail('Use the shared background, verified archive and resource owners.');
+  const edit = validateCircuitKitFork(fork, voiceId);
   const workspace = createOwnedResourceReservation({ budget: resourceBudget, owner: 'circuit-workshop-preparation', kind: 'original-kit-archive-and-result-copy-overlap', bytes: 32 * 1048576 }), scope = createProcgenRetirementScope(), storage = createProcgenRetirementScope(); let job = null, next = null, fault = null;
   const releaseWorkspace = () => storage.retire([{ name: 'original-kit-overlap-reservation', run: () => workspace.release() }]);
   try {
     const catalog = await getCatalog(); check(); if (catalog.state !== 'bound-application-engines' || !/^[a-f0-9]{64}$/.test(catalog.executionIdentity?.buildId || '')) throw fail('Use the exact installed application build.');
-    job = await jobs.compute({ kind: 'build-circuit-workshop', ownerId: 'circuit-workshop', ownerEpoch: 0, sourceRevision: voiceId === null ? variant : variant + ':' + voiceId, inputBytes: 512, maxBytes: 16 * 1048576, estimatedPeakBytes: 128 * 1048576, deadlineMs: 120000, signal, isCurrent, budgetAdapter: resourceBudget, onProgress, prepareInput: () => ({ variant, ...(voiceId === null ? {} : { voiceId }), applicationBuildId: catalog.executionIdentity.buildId }) }); check();
+    job = await jobs.compute({ kind: 'build-circuit-workshop', ownerId: 'circuit-workshop', ownerEpoch: 0, sourceRevision: edit ? variant + ':' + await hashData(edit) : voiceId === null ? variant : variant + ':' + voiceId, inputBytes: edit ? 2048 : 512, maxBytes: 16 * 1048576, estimatedPeakBytes: 128 * 1048576, deadlineMs: 120000, signal, isCurrent, budgetAdapter: resourceBudget, onProgress, prepareInput: () => ({ variant, ...(edit ? { fork: edit } : {}), ...(voiceId === null ? {} : { voiceId }), applicationBuildId: catalog.executionIdentity.buildId }) }); check();
     const value = job.value, prepared = await prepareSoundContentPack(value?.pack, { engineDescriptors: catalog.descriptors, signal }); check();
     if (prepared.contentHash !== value.contentHash || prepared.patches.length !== 1 || !Array.isArray(value.assets) || value.assets.length !== prepared.pack.files.length || new Set(value.assets.map(asset => asset?.sha256)).size !== value.assets.length || value.assets.some(asset => !(asset?.bytes instanceof Uint8Array) || !(asset.bytes.buffer instanceof ArrayBuffer)) || value.assets.reduce((sum, asset) => sum + asset.bytes.length, 0) > 16 * 1048576) throw fail('The original producer returned a different or oversized complete kit inventory.');
     const definition = prepared.patches[0].archivedDefinition;
     const kit = voiceId === null ? validateDrumKitBinding(value.kit, definition) : validateDrumKitDefinition(value.kit), files = new Map(prepared.pack.files.map(file => [file.sha256, file]));
     if (kit.variant !== variant || value.assets.some(asset => !files.has(asset.sha256) || files.get(asset.sha256).path !== asset.path || files.get(asset.sha256).bytes !== asset.bytes.length)) throw fail('The original source bytes differ from their exact compiled kit inventory.');
     if ((value.voiceId ?? null) !== voiceId) throw fail('The producer returned a different voice selection.');
+    if (edit) {
+      const parent = validateDrumKitDefinition({ ...kit, id: 'circuit.workshop.' + variant, revision: 2,
+        name: 'Circuit Workshop · ' + CIRCUIT_WORKSHOP_VARIANTS[variant].name });
+      const lineage = { schema: 'lemmings-circuit-kit-fork/v1', parentKitHash: await hashData(parent, { maxBytes: 65536, maxNodes: 8192 }), edit };
+      const contract = value.assets.find(row => row.path === 'circuit/production.json');
+      if (!contract || contract.sha256 !== value.contractHash || contract.bytes.length > 262144 || kit.name !== edit.name ||
+          kit.id !== 'circuit.fork.' + (await hashData(lineage)).slice(0, 40) || kit.revision !== parent.revision + 1 ||
+          !Object.entries(edit.defaults).every(([id, amount]) => definition.macros.some(macro => macro.id === id && macro.default01 === amount)))
+        throw fail('The complete kit fork differs from its requested defaults or parent.');
+      const production = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(contract.bytes));
+      if (production.kitHash !== value.kitHash || production.producerBuildId !== catalog.executionIdentity.buildId ||
+          canonicalDataText(production.lineage).text !== canonicalDataText(lineage).text ||
+          canonicalDataText(production.kit).text !== canonicalDataText(kit).text) throw fail('The kit fork production record changed.');
+      check();
+    } else if (kit.id !== 'circuit.workshop.' + variant || kit.revision !== 2) throw fail('Expected the original Circuit kit.');
     if (voiceId !== null) {
       const voice = kit.voices.find(row => row.id === voiceId), map = definition.sampleMap, zone = map?.zones[0];
       const contract = value.assets.find(row => row.path === 'circuit/production.json');
