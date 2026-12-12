@@ -1,3 +1,4 @@
+import { encodeCausalRenderWave } from '../midi-ui/CausalRenderWave.js';
 import { CAUSAL_TAIL_THRESHOLD, resolveCausalTail } from '../midi-ui/CausalTailBoundary.js';
 import { cropCausalOnsetCoverage } from '../../midi/content/CausalOnsetCoverage.js';
 import { validateEffectSourceBindings } from '../midi-ui/EffectSourceBindings.js';
@@ -7,19 +8,7 @@ import { createOwnedEffectGraphKernel } from '../midi-ui/OwnedEffectGraphKernel.
 import { effectGraphHash } from '../../midi/content/EffectGraphRevision.js';
 
 const failure = message => Object.assign(new Error(message), { name: 'NativeOfflineEncodingError' });
-const ascii = (view, at, text) => { for (let index = 0; index < text.length; index++) view.setUint8(at + index, text.charCodeAt(index)); };
 const digest = async bytes => [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(byte => byte.toString(16).padStart(2, '0')).join('');
-const encode = (pcm, manifest) => {
-  const metadata = canonicalDataText(manifest, { maxBytes: 262144, maxNodes: 32768 }).bytes;
-  const length = 64 + pcm.byteLength + metadata.length + metadata.length % 2;
-  if (!Number.isSafeInteger(length) || length > 64 * 1048576 || length - 8 > 0xffffffff) throw failure('Native WAV exceeds its admitted RIFF bound.');
-  const bytes = new Uint8Array(length), view = new DataView(bytes.buffer);
-  ascii(view, 0, 'RIFF'); view.setUint32(4, length - 8, true); ascii(view, 8, 'WAVE'); ascii(view, 12, 'fmt '); view.setUint32(16, 16, true);
-  view.setUint16(20, 3, true); view.setUint16(22, 2, true); view.setUint32(24, manifest.sampleRate, true); view.setUint32(28, manifest.sampleRate * 8, true); view.setUint16(32, 8, true); view.setUint16(34, 32, true);
-  ascii(view, 36, 'fact'); view.setUint32(40, 4, true); view.setUint32(44, manifest.frames, true); ascii(view, 48, 'data'); view.setUint32(52, pcm.byteLength, true); bytes.set(pcm, 56);
-  const at = 56 + pcm.byteLength; ascii(view, at, 'lmjs'); view.setUint32(at + 4, metadata.length, true); bytes.set(metadata, at + 8); return bytes;
-};
-
 export async function encodeNativeOfflineRender({ mode, manifest, planes, firstFrame = 0, endFrame, stemLaneIds = [] } = {},
   { signal, yieldControl = () => new Promise(resolve => setTimeout(resolve, 0)), onProgress = () => {}, maxWorkingBytes = 512 * 1048576 } = {}) {
   if (mode === 'scene-native-spatial') { const { encodeSceneSpatial } = await import('../procgen/workstation/SceneSpatialEncoding.js'); return encodeSceneSpatial({ manifest, planes, firstFrame, endFrame, stemLaneIds }, { signal, yieldControl, maxWorkingBytes }); }
@@ -116,7 +105,7 @@ export async function encodeNativeOfflineRender({ mode, manifest, planes, firstF
     }
     const result = { ...renderedManifest, ...(mode === 'causal-take' ? { tap: lane ? 'captured-lane-dry' : returnNodeId ? 'shared-effect-node-output' : effects || nativeEffects ? 'complete-owned-effect-graph-pre-master' : 'complete-native-source-graph-pre-master', laneId: lane ? stemLaneIds[tap - 1] : null, returnNodeId } : {}),
       pcmHash: await digest(pcm), statistics: { peak, rms: Math.sqrt(squares / (publishedFrames * 2)), overFullScaleSamples } };
-    signal?.throwIfAborted(); const bytes = encode(pcm, result); totalBytes += bytes.byteLength;
+    signal?.throwIfAborted(); const bytes = encodeCausalRenderWave(pcm, result.frames, result.sampleRate, result); totalBytes += bytes.byteLength;
     if (totalBytes > 64 * 1048576) throw failure('Native encoded files exceed their combined admitted bound.');
     files.push({ name: lane ? 'lane-' + tap : returnNodeId ? 'effect-' + returnNodeId : 'master', bytes, manifest: result });
   }
