@@ -53,8 +53,7 @@ import { createProcgenSession, validateProcgenSession, createProcgenSessionStora
 import { createProcgenPhysicalScoreClock } from './ProcgenPhysicalScoreClock.js';
 import { createProcgenPhysicalPlayback } from './ProcgenPhysicalPlayback.js';
 import { createCausalMidiSink } from './CausalMidiSink.js';
-import { createCausalNativeMidiSink } from './CausalNativeMidiSink.js';
-import { createNativeMidiRoutes } from '../../../midi/native/NativeMidiRoutes.js';
+import { createDeferredNativeMidi } from './DeferredNativeMidi.js';
 import { createProcgenCausalJournal } from './ProcgenCausalJournal.js';
 import { PHYSICAL_CAPTURE_PROFILE, createCausalTakeRecorder, querySoundOnlyRevoiceOwned } from './CausalTake.js';
 import { getSupportedInstrumentDefinition } from '../../../midi/content/SoundContentReference.js';
@@ -152,7 +151,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
   const operationalExecution = getActiveExecutionIdentity('browser-native-audio');
   let operationalLessonAvailable = operationalExecution.activeExecution === 'bound' && ['worklet-sine', 'worklet-pluck'].every(id => operationalExecution.instrumentArtifacts?.some(artifact => artifact.engineId === id));
   let view = null, disposed = false, boundRuntime = null, boundSession = null, unhookRouter = null, unhookWorld = null;
-  const nativeMidiRoutes = createNativeMidiRoutes({ resourceBudget, canObserveInput: () => !ports?.getOperationalState().inputId && nativeGestures?.state().grant == null });
+  const nativeMidiRoutes = createDeferredNativeMidi({ resourceBudget, canObserveInput: () => !ports?.getOperationalState().inputId && nativeGestures?.state().grant == null });
   let nativeMidiView = null, nativeGestures = null;
   const sessionIdentities = new WeakMap(), sessionAdoptions = new WeakMap();
   let ports, engine, lastPlaying = false, lastLegacySpeed = legacy.settings.speed, pendingResume = false, lastTempo = null;
@@ -1458,8 +1457,8 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
           isEnabled: () => { const output = legacy.local.getState(); return output.selectedBackend === 'midi' && output.enabled; }, onReceipt: onPhysicalReceipt });
         let nextPlayback;
         const fresh = nextPlayback = createProcgenPhysicalPlayback({ continuationStaging: staging, initialMorphMechanism: boundProject.procgen.sceneOrigin?.recipe.initialMorphMechanism || null, initialCavityBody: boundProject.procgen.sceneOrigin?.recipe.initialCavityBody || null, initialPreparedSurface: boundProject.procgen.sceneOrigin?.recipe.initialPreparedSurface || null, initialSympatheticBody: boundProject.procgen.sceneOrigin?.recipe.initialSympatheticBody || null, documentEpoch: 'procgen-document-' + documentGeneration + ':audio-' + (++physicalAudioIncarnation), isEffectCaptureEnabled: () => !!causalTake, world: next.world, audio: legacy.local.audio, getInstrumentCatalog, renderer: next.lanes?.renderer, resourceBudget,
-          additionalOutputs: [physicalMidi, createCausalNativeMidiSink({ routes: nativeMidiRoutes, now, getLanes: () => effectiveSoundLanes(playbackProject().procgen.lanes), onReceipt: onPhysicalReceipt }),
-            createCausalNativeMidiSink({ routes: nativeMidiRoutes, mode: 'auxiliary', now, getLanes: () => effectiveSoundLanes(playbackProject().procgen.lanes), onReceipt: onPhysicalReceipt })],
+          additionalOutputs: [physicalMidi, nativeMidiRoutes.output({ now, getLanes: () => effectiveSoundLanes(playbackProject().procgen.lanes), onReceipt: onPhysicalReceipt }),
+            nativeMidiRoutes.output({ mode: 'auxiliary', now, getLanes: () => effectiveSoundLanes(playbackProject().procgen.lanes), onReceipt: onPhysicalReceipt })],
           onIntentProvenance: value => {
             if (!physicalProvenanceBuffer || physicalDocumentEpoch !== documentGeneration || runtime()?.world !== next.world) return;
             if (value.kind === 'omitted') { physicalProvenanceDropped += value.count; return; }
@@ -3642,11 +3641,11 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     try { const result = Reflect.apply(action, undefined, args); refreshSceneCue(); return result?.then ? Promise.resolve(result).finally(refreshSceneCue) : result; } catch (error) { refreshSceneCue(); throw error; }
   };
   const nativeHost = document.getElementById?.('procgenNativeMidiHost') || document.getElementById?.('midiDevicesView');
-  if (nativeHost) nativeMidiView = createNativeMidiDisclosure({ document, container: nativeHost, routes: nativeMidiRoutes,
-    connectPhysicalInput(create, onChange) {
+  if (nativeHost) nativeMidiView = createNativeMidiDisclosure({ document, container: nativeHost, activate: nativeMidiRoutes.activate,
+    connectPhysicalInput(create, onChange, routes) {
       if (disposed) throw new Error('The physical instrument has retired.');
-      const owner = create({input:nativeMidiRoutes.input,getWorld:()=>runtime()?.world,onChange,
-        canMap:()=>!disposed && !document.hidden && !state.thru && !ports.getOperationalState().inputId && nativeMidiRoutes.allowsPhysicalInput() &&
+      const owner = create({input:routes.input,getWorld:()=>runtime()?.world,onChange,
+        canMap:()=>!disposed && !document.hidden && !state.thru && !ports.getOperationalState().inputId && routes.allowsPhysicalInput() &&
           !worldBusy && !pendingHistory && !physicalAuthoringAbort && !causalTakeStart && !causalTakeStop && !simulationWorkbench?.state().active,
         submit(world,command,source) {
           if (world!==runtime()?.world || world._stepping) throw new Error('Wait for a completed physical boundary.');

@@ -14,9 +14,15 @@ export function createNativeMidiDisclosure(options, load = loadControls) {
     if (disposed || !root.open || view || pending || failures >= 2) return;
     pending = true; message.textContent = 'Loading native MIDI controls…';
     try {
-      const { createNativeMidiConnectionView } = await load(failures > 0);
+      const retry = failures > 0;
+      const [{ createNativeMidiConnectionView }, routing, output] = await Promise.all([
+        load(retry),
+        retry ? import('../../midi/native/NativeMidiRoutes.js#retry') : import('../../midi/native/NativeMidiRoutes.js'),
+        retry ? import('../procgen/workstation/CausalNativeMidiSink.js#retry') : import('../procgen/workstation/CausalNativeMidiSink.js')
+      ]);
       if (disposed || !root.open) return;
-      view = createNativeMidiConnectionView({ ...options, disclosure: root });
+      const routes = options.activate ? options.activate({ ...routing, ...output }) : options.routes;
+      view = createNativeMidiConnectionView({ ...options, routes, disclosure: root });
       message.remove(); root.removeEventListener('toggle', toggle);
     } catch (error) {
       if (disposed) return;

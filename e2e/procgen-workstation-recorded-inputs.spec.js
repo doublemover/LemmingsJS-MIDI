@@ -82,7 +82,7 @@ test('desktop startup defers optional editors and a canceled native view cannot 
   await page.goto('/procgen.html?e2e=1&recipe=1&seed=42&lanes=1');
   await pauseWorkstationWhenReady(page, { timeout: 90000, retryLoading: true });
   const deferred = ['PhysicalDomainEditor.js', 'AcousticFieldEditor.js', 'PhysicalFeedbackView.js', 'PhysicalAuthoringView.js', 'PhysicalJunctionView.js',
-    'NativeMidiConnectionView.js', 'SympatheticMapView.js', 'SoundSeedLabView.js', 'ReleaseGestureView.js', 'CausalTakeAudioRenderView.js'];
+    'NativeMidiConnectionView.js', 'NativeMidiBridgeClient.js', 'NativeMidiRoutes.js', 'CausalNativeMidiSink.js', 'SympatheticMapView.js', 'SoundSeedLabView.js', 'ReleaseGestureView.js', 'CausalTakeAudioRenderView.js'];
   expect(deferred.filter(file => scripts.has(file))).toEqual([]);
   const disclosure = page.locator('#midiNativeConnection');
   const toggle = open => disclosure.evaluate((item, value) => { item.open = value; }, open);

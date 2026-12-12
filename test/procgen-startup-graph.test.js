@@ -25,6 +25,8 @@ describe('ProcGen resource entry and optional runtime graph', function() {
       'ReleaseGestureView', 'AcousticFieldEditor', 'SoundSeedLabView', 'NativeMidiConnectionView', 'CausalTakeAudioRenderView', 'SympatheticMapView']) {
       expect([...files].some(path => path.endsWith('/' + tool + '.js')), tool).to.equal(false);
     }
+    for (const path of ['js/midi/native/NativeMidiBridgeClient.js', 'js/midi/native/NativeMidiRoutes.js',
+      'js/midi/native/NativeMidiIngress.js', 'js/app/procgen/workstation/CausalNativeMidiSink.js']) expect(files.has(path), path).to.equal(false);
     expect(files.has('js/app/procgen/ProcgenResourceFactory.js')).to.equal(true);
     expect(files.has('js/game/GameFactory.js')).to.equal(true);
     for (const name of ['RectangularMembraneView', 'SpectralFreezeView', 'TravelColorationView', 'CrossExcitationView', 'QuarryEchoView', 'SoundContentLibrary', 'ShapeFoundryView']) expect(files.has('js/app/midi-ui/' + name + '.js'), name).to.equal(false);

@@ -321,7 +321,7 @@ export function createNativeMidiConnectionView({ connectPhysicalInput = null, do
     };
     gestures=connectPhysicalInput(createNativePhysicalGestures,()=>{
       if (!disposed && root.open && gestureTimer===null) gestureTimer=setTimeout(()=>{ gestureTimer=null; showGesture(); },80);
-    });
+    },routes);
   }
   function render() {
     if (disposed) return;

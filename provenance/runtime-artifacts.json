@@ -834,6 +834,7 @@
         "js/app/midi-ui/NativeMidiPropertyView.js",
         "js/app/midi-ui/NativeMidiScoreContextView.js",
         "js/app/procgen/workstation/CausalNativeMidiSink.js",
+        "js/app/procgen/workstation/DeferredNativeMidi.js",
         "js/app/procgen/workstation/NativePhysicalGestures.js",
         "js/app/resources/OwnedResourceReservation.js",
         "js/midi/content/OrchestralArticulationIntent.js",
@@ -903,8 +904,8 @@
         "scripts/native-midi/NativeMidiBridgeServer.js",
         "scripts/native-midi/NativeMidiProcess.js"
       ],
-      "fileCount": 82,
-      "sha256": "498a3207ab5490e3edb990ca5a9649fac49e0a9e34ee1618f6b33b7b4e1ad686",
+      "fileCount": 83,
+      "sha256": "807798dccf8bbf8e7d92c55211dc14168ebd612d099b0e7d6872698643e8ea6b",
       "inventoryScope": "first-party-artifact"
     },
     {
