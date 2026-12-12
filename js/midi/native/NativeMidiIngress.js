@@ -26,7 +26,7 @@ const permitted = (packet, owner) => {
 export function createNativeMidiIngress({ now = () => performance.now(), maximumGrants = 64, maximumTraceWords = 8192 } = {}) {
   const grants = new Map(), listeners = new Set(), history = [];
   let subscribers = [];
-  let traceWords = 0, received = 0, losses = 0, omitted = 0, retired = false, lastObservation = null, lastTransfer = null;
+  let nextTransfer = 0, traceWords = 0, received = 0, losses = 0, omitted = 0, retired = false, lastObservation = null, lastTransfer = null;
   const emit = (value, current = null) => {
     const message = Object.freeze(value);
     for (const listener of subscribers) {
@@ -34,18 +34,36 @@ export function createNativeMidiIngress({ now = () => performance.now(), maximum
       if (listeners.has(listener)) try { listener(message); } catch {}
     }
   };
+  const transferKey = message => message.group + (message.streamId == null ? '/mds/' + message.dataSetId : '/sysex8/' + message.streamId);
   const transfer = (owner, message, status, reason = null) => {
-    lastTransfer = Object.freeze({ grant: owner.grant, connectionEpoch: owner.session, ingressEpoch: owner.epoch,
+    const key = transferKey(message), prior = owner.transfers.get(key);
+    const transferId = prior?.transferId ?? message.transferId ?? ++nextTransfer;
+    lastTransfer = Object.freeze({ transferId, grant: owner.grant, connectionEpoch: owner.session, ingressEpoch: owner.epoch,
       group: message.group, kind: message.kind, streamId: message.streamId ?? null, dataSetId: message.dataSetId ?? null,
       bytes: message.payload?.length ?? message.bytes ?? 0, status, reason, direction: 'input', playable: false });
+    if (status === 'receiving') owner.transfers.set(key, lastTransfer);
+    else owner.transfers.delete(key);
     emit({ event: 'native-transfer', grant: owner.grant, session: owner.session, transfer: lastTransfer });
   };
   const loss = (owner, reason) => {
     // After a broken bracket, delayed state packets cannot be distinguished from live input.
     owner.isolatedLossMask |= owner.claim?.groupMask ?? 0;
-    const abandoned = owner.transfer;
-    owner.transfer = null;
-    owner.collector.reset(); owner.jr.reset(reason); owner.epoch++; owner.claim = null; losses++; if (abandoned) transfer(owner, abandoned, 'failed', reason); emit({ event: 'ingress-loss', session: owner.session, grant: owner.grant, ingressEpoch: owner.epoch, reason }); };
+    const abandoned = [...owner.transfers.values()];
+    owner.transfers.clear(); owner.expired.length = 0;
+    owner.collector.reset(); owner.jr.reset(reason); owner.epoch++; owner.claim = null; losses++;
+    for (const message of abandoned) transfer(owner, message, 'failed', reason);
+    emit({ event: 'ingress-loss', session: owner.session, grant: owner.grant, ingressEpoch: owner.epoch, reason });
+  };
+  const flushExpired = owner => {
+    if (!owner.expired.length) return;
+    const expired = owner.expired.splice(0);
+    // Data128 transfer IDs are independent. Only protocols without a separate
+    // transfer identity need a grant-wide loss boundary on expiry.
+    if (expired.some(message => message.streamId == null && message.dataSetId == null)) {
+      loss(owner, 'multipart-input-timeout'); return;
+    }
+    for (const message of expired) transfer(owner, message, 'failed', 'multipart-input-timeout');
+  };
   const retain = event => {
     history.push(event); traceWords += event.packet.wordCount;
     while (history.length > 1024 || traceWords > maximumTraceWords) { const old = history.shift(); traceWords -= old.packet.wordCount; omitted++; }
@@ -54,8 +72,8 @@ export function createNativeMidiIngress({ now = () => performance.now(), maximum
     scope(grant) { const owner = grants.get(grant); return owner ? Object.freeze({ session: owner.session, grant: owner.grant, ingressEpoch: owner.epoch, groupMask: owner.groupMask, permissions: owner.permissions, jr: owner.jr.state() }) : null; },
     register(receipt) {
       if (retired || receipt.direction !== 'input' || !safe(receipt.grant) || !receipt.grant || !safe(receipt.session) || !receipt.session || !Number.isInteger(receipt.groupMask) || receipt.groupMask < 0 || receipt.groupMask > 65535 || !Number.isInteger(receipt.permissions) || receipt.permissions < 0 || receipt.permissions > 15 || grants.size >= maximumGrants || grants.has(receipt.grant)) throw new Error('Invalid native ingress grant');
-      const owner = { blocks: receipt.endpointMetadata?.functionBlocks || [], transfer: null, session: receipt.session, grant: receipt.grant, groupMask: receipt.groupMask, permissions: receipt.permissions, timestampMode: receipt.timestampMode, originalGroupMask: receipt.originalGroupMask ?? receipt.groupMask,
-        epoch: 1, nextSequence: null, claim: null, isolatedLossMask: 0, jr: createIncomingJrContext({ configured: receipt.endpointMetadata?.activeExtensions == null ? null : !!(receipt.endpointMetadata.activeExtensions & 1), evidence: receipt.endpointMetadata?.source || 'unknown' }), collector: createUmpPayloadCollector({ maximumStreams: 32, maximumMessageBytes: 65536, maximumTotalBytes: 131072, maximumPackets: 8192, timeoutMs: 5000, now,
+      const owner = { blocks: receipt.endpointMetadata?.functionBlocks || [], transfers: new Map(), expired: [], session: receipt.session, grant: receipt.grant, groupMask: receipt.groupMask, permissions: receipt.permissions, timestampMode: receipt.timestampMode, originalGroupMask: receipt.originalGroupMask ?? receipt.groupMask,
+        epoch: 1, nextSequence: null, claim: null, isolatedLossMask: 0, jr: createIncomingJrContext({ configured: receipt.endpointMetadata?.activeExtensions == null ? null : !!(receipt.endpointMetadata.activeExtensions & 1), evidence: receipt.endpointMetadata?.source || 'unknown' }), collector: createUmpPayloadCollector({ maximumStreams: 32, maximumMessageBytes: 65536, maximumTotalBytes: 131072, maximumPackets: 8192, timeoutMs: 5000, now, onExpire: message => owner.expired.push(message),
           sysex8Capacity(group) {
             const matches = owner.blocks.filter(block => block.active && block.direction & 2 && group >= block.firstGroup && group < block.firstGroup + block.groupCount);
             if (!matches.length) return owner.blocks.length ? 0 : 1;
@@ -68,12 +86,14 @@ export function createNativeMidiIngress({ now = () => performance.now(), maximum
       const owner = grants.get(grant); if (!owner || !Number.isInteger(groupMask) || groupMask < 0 || groupMask > 65535 || groupMask & ~owner.originalGroupMask || !revalidated && groupMask & ~owner.groupMask) throw new Error('Invalid native input group revision');
       if (endpointMetadata?.functionBlocks) owner.blocks = endpointMetadata.functionBlocks;
       const removed = owner.groupMask & ~groupMask; owner.groupMask = groupMask; owner.collector.discardGroups(removed);
-      if (removed) { if (owner.transfer && removed & 1 << owner.transfer.group) { transfer(owner, owner.transfer, 'cancelled', 'group retired'); owner.transfer = null; } if (owner.claim && owner.claim.groupMask & removed) { owner.isolatedLossMask |= owner.claim.groupMask; owner.claim = null; } emit({ event: 'ingress-groups-retired', session: owner.session, grant, groupMask: removed, reason: 'endpoint-group-layout-changed' }); }
+      if (removed) { for (const message of [...owner.transfers.values()]) if (removed & 1 << message.group) transfer(owner, message, 'cancelled', 'group retired'); if (owner.claim && owner.claim.groupMask & removed) { owner.isolatedLossMask |= owner.claim.groupMask; owner.claim = null; } emit({ event: 'ingress-groups-retired', session: owner.session, grant, groupMask: removed, reason: 'endpoint-group-layout-changed' }); }
     },
     cancelTransfer(grant, identity) {
       const owner = grants.get(grant);
-      if (!owner || owner.epoch !== identity?.ingressEpoch || owner.session !== identity.connectionEpoch || !owner.collector.cancel(identity)) return false;
-      owner.transfer = null; transfer(owner, identity, 'cancelled'); return true;
+      if (!owner || owner.epoch !== identity?.ingressEpoch || owner.session !== identity.connectionEpoch || identity.grant !== grant) return false;
+      const current = owner.transfers.get(transferKey(identity));
+      if (!current || current.transferId !== identity.transferId || !owner.collector.cancel(current)) return false;
+      transfer(owner, current, 'cancelled'); return true;
     },
     configureJr(grant, enabled, evidence) { const owner = grants.get(grant); if (!owner) throw new Error('Choose a current incoming JR scope'); owner.jr.configure(enabled, evidence); },
     revoke(grant, reason = 'input-grant-retired') { const owner = grants.get(grant); if (!owner) return; grants.delete(grant); loss(owner, reason); },
@@ -122,9 +142,11 @@ export function createNativeMidiIngress({ now = () => performance.now(), maximum
           received++; lastObservation = Object.freeze({ grant: owner.grant, sequence: event.sequence, category, sourceTimestampNs: event.sourceTimestampNs, sourceClockDomain: event.sourceClockDomain, jrTiming: jrTiming ? Object.freeze({ status: jrTiming.status, reason: jrTiming.reason, epoch: jrTiming.epoch }) : null }); retain(event);
           if (entry.dispatchable && (category === 'control-plane' || entry.packet.kind === 'flex-data' && [1, 2].includes(entry.packet.bank) || entry.packet.kind === 'stream' && [3, 4, 18].includes(entry.packet.status))) {
             try {
-              const complete = owner.collector.accept(entry.packet);
+              let complete;
+              try { complete = owner.collector.accept(entry.packet); }
+              finally { flushExpired(owner); }
+              if (!current()) return false;
               if (entry.packet.messageType === 5) {
-                owner.transfer = complete.status === 'partial' ? complete : null;
                 transfer(owner, complete, complete.status === 'complete' ? 'received' : complete.status === 'partial' ? 'receiving' : 'cancelled');
                 if (!current()) return false;
               }
@@ -132,7 +154,7 @@ export function createNativeMidiIngress({ now = () => performance.now(), maximum
                 sourceTimestampNs: event.sourceTimestampNs, arrivalMonoUs: event.arrivalMonoUs, jrTiming: event.jrTiming, message: Object.freeze({ ...complete, payload: Object.freeze(Array.from(complete.payload)) }), playable: false }, current);
             } catch (error) {
               if (entry.packet.messageType === 5) {
-                owner.transfer = null; transfer(owner, entry.packet, 'failed', error.message);
+                transfer(owner, entry.packet, 'failed', error.message);
               } else loss(owner, error.message);
               continue;
             }
@@ -165,10 +187,11 @@ export function createNativeMidiIngress({ now = () => performance.now(), maximum
     poll() {
       for (const owner of grants.values()) {
         if (owner.claim && now() > owner.claim.deadline) loss(owner, 'isolated-observation-timeout');
-        if (owner.collector.sweep()) loss(owner, 'multipart-input-timeout');
+        owner.collector.sweep(); flushExpired(owner);
       }
     },
     subscribe(listener) { if (retired || typeof listener !== 'function' || listeners.size >= 32) throw new Error('Native input listener capacity'); listeners.add(listener); subscribers = [...listeners]; return () => { if (listeners.delete(listener)) subscribers = [...listeners]; }; },
+    activeTransfers: () => Object.freeze([...grants.values()].flatMap(owner => [...owner.transfers.values()])),
     state: () => Object.freeze({ grants: grants.size, receivedPackets: received, losses, traceWords, omittedRecords: omitted, lastObservation, lastTransfer }),
     trace: () => Object.freeze({ schema: 'lemmings-native-input-trace/v1', sourcePrecision: 'unknown', timeMapping: 'original-native-domains-unmapped-to-score', jrInterpretation: 'bounded-read-only-sender-context-native-estimate-unqualified', omittedRecords: omitted, records: Object.freeze([...history]) }),
     dispose() { if (retired) return; retired = true; for (const owner of grants.values()) loss(owner, 'native-input-owner-retired'); grants.clear(); listeners.clear(); subscribers = []; history.length = traceWords = 0; }

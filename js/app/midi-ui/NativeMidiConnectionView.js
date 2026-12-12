@@ -79,9 +79,10 @@ export function createNativeMidiConnectionView({ document, container, disclosure
   const sysexProbe = button('Send SysEx8 loopback ramp', startProbe('sysex8'), routeControls);
   const dataProbe = button('Send mixed data loopback ramp', startProbe('mixed-data-set'), routeControls);
   const cancelProbe = button('Cancel outgoing test data', () => routes.dataTransfer?.cancel(), routeControls, true);
+  let reviewedTransfer = null;
   const cancelReceive = button('Cancel incoming data assembly', () => {
-    const incoming = routes.input.state().lastTransfer;
-    if (incoming?.status === 'receiving') routes.input.cancelTransfer(incoming.grant, incoming);
+    const incoming = reviewedTransfer;
+    if (incoming) routes.input.cancelTransfer(incoming.grant, incoming);
   }, routeControls, true);
   routeControls.append(transferStatus);
   let transferScope = null;
@@ -239,7 +240,13 @@ export function createNativeMidiConnectionView({ document, container, disclosure
   let reportSession = null, reportCi = null, reportUnsubscribe = null, ciSession = null, ciUnsubscribe = null, inputTimer = null;
   const renderInput = () => {
     const input = routes.input.state(), transfer = input.lastTransfer;
-    cancelReceive.disabled = transfer?.status !== 'receiving';
+    const activeTransfers = routes.input.activeTransfers?.() ?? [];
+    reviewedTransfer = transfer?.status === 'receiving' ? transfer : activeTransfers.at(-1) ?? null;
+    cancelReceive.disabled = !reviewedTransfer;
+    cancelReceive.textContent = reviewedTransfer
+      ? 'Cancel incoming data assembly · grant ' + reviewedTransfer.grant + ' · group ' + (reviewedTransfer.group + 1) +
+        (reviewedTransfer.streamId == null ? ' · data set ' + reviewedTransfer.dataSetId : ' · stream ' + reviewedTransfer.streamId)
+      : 'Cancel incoming data assembly';
     inputStatus.textContent = (transfer ? transfer.kind + ' · group ' + (transfer.group + 1) + ' · ' + transfer.status + ' · ' + transfer.bytes +
       ' bytes' + (transfer.reason ? ' · ' + transfer.reason : '') + ' · ' : '') + input.receivedPackets + ' native input packets · ' + input.losses + ' loss boundaries' + (input.lastObservation ? ' · ' + input.lastObservation.category + (input.lastObservation.jrTiming ? ' · JR ' + input.lastObservation.jrTiming.status + ' · ' + input.lastObservation.jrTiming.reason : '') : ''); };
   let reconnectPlan = null, reconnectPage = 0;

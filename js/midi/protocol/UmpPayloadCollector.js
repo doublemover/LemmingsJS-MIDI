@@ -1,11 +1,14 @@
 import { decodeUmpPacket } from './UmpPacketCodec.js';
 const failure = (code, message) => Object.assign(new Error(message), { name: 'UmpPayloadError', code });
 
-export function createUmpPayloadCollector({ maximumStreams = 32, sysex8Capacity = () => maximumStreams, maximumChunks = 256, maximumMessageBytes = 65536, maximumTotalBytes = 1048576, maximumPackets = 8192, timeoutMs = 5000, now = () => performance.now() } = {}) {
+export function createUmpPayloadCollector({ maximumStreams = 32, onExpire = null, sysex8Capacity = () => maximumStreams, maximumChunks = 256, maximumMessageBytes = 65536, maximumTotalBytes = 1048576, maximumPackets = 8192, timeoutMs = 5000, now = () => performance.now() } = {}) {
   if (![maximumStreams, maximumChunks, maximumMessageBytes, maximumTotalBytes, maximumPackets, timeoutMs].every(value => Number.isSafeInteger(value) && value > 0) || typeof sysex8Capacity !== 'function' || maximumStreams > 256 || maximumChunks > 4096 || maximumMessageBytes > 1048576 || maximumTotalBytes > 8 * 1048576 || maximumPackets > 65536 || timeoutMs > 60000) throw new RangeError('Invalid UMP payload bounds.');
   const streams = new Map(); let totalBytes = 0, expired = 0, lastTime = -Infinity;
   const remove = key => { const prior = streams.get(key); if (prior) { totalBytes -= prior.bytes; streams.delete(key); } };
-  const expire = at => { for (const [key, stream] of streams) if (at - stream.startedAt > timeoutMs) { remove(key); expired++; } };
+  const expire = at => { for (const [key, stream] of streams) if (at - stream.startedAt > timeoutMs) {
+    remove(key); expired++;
+    onExpire?.(Object.freeze({ ...stream.identity, bytes: stream.received ?? stream.bytes, packets: stream.packets }));
+  } };
   // Each collector belongs to a single physical stream and connection epoch.
   // Chunk lengths include the 16-byte header and two bytes of packet framing.
   const acceptDataSet = (packet, at) => {

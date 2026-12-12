@@ -19,7 +19,7 @@ const registered = (permissions = 1) => {
   const send = (packet, epoch = session) => ingress.acceptColumns({ grant: 7, session: epoch, firstSequence: sequence++, words: packet.words,
     offsets: [0, 4], dispatchable: [1], sourceTimestampNs: ['1'], arrivalMonoUs: [now] });
   return { ingress, events, send, received: () => events.filter(event => event.event === 'native-payload'),
-    expire() { now += 5001; ingress.poll(); }, reconnect() { ingress.revoke(7); session++; open(); } };
+    advance(ms) { now += ms; }, expire() { now += 5001; ingress.poll(); }, reconnect() { ingress.revoke(7); session++; open(); } };
 };
 
 describe('native Data128 payload ownership', () => {
@@ -78,6 +78,31 @@ describe('native Data128 payload ownership', () => {
     expect(d.received()[0]).to.include({ session: 2, playable: false });
     expect(d.received()[0].message.payload).to.deep.equal([...ramp(30)]);
   });
+  for (const kind of ['sysex8', 'mixed-data-set']) {
+    it('expires one ' + kind + ' ID without resetting a newer neighbor, including on receive', () => {
+      for (const sweep of [true, false]) {
+        const d = registered(), old = parts(ramp(30), 0, 2, kind), live = parts(ramp(30, 73), 1, 2, kind);
+        d.send(old[0]); d.advance(3000); d.send(live[0]);
+        expect(d.ingress.activeTransfers()).to.have.length(2);
+        d.advance(2001); if (sweep) d.ingress.poll();
+        for (const packet of live.slice(1)) d.send(packet);
+        expect(d.ingress.activeTransfers()).to.be.empty;
+        expect(d.ingress.state().losses).to.equal(0);
+        expect(d.received()).to.have.length(1); expect(d.received()[0].message.payload).to.deep.equal([...ramp(30, 73)]);
+        expect(d.events.filter(event => event.transfer?.reason === 'multipart-input-timeout').map(event => event.transfer.group)).to.deep.equal([0]);
+      }
+    });
+    it('binds ' + kind + ' cancellation to the observed transfer even after immediate ID reuse', () => {
+      const d = registered(), wire = parts(ramp(30), 0, 2, kind);
+      d.send(wire[0]); const old = d.ingress.state().lastTransfer;
+      d.send(wire[1]);
+      expect(d.ingress.cancelTransfer(7, structuredClone(old))).to.equal(true);
+      d.send(wire[0]); expect(d.ingress.cancelTransfer(7, old)).to.equal(false);
+      for (const packet of wire.slice(1)) d.send(packet);
+      expect(d.received()).to.have.length(1); expect(d.ingress.activeTransfers()).to.be.empty;
+    });
+  }
+
   it('enforces negotiated simultaneous SysEx8 capacity without aborting neighbors', () => {
     const d = registered(), wires = [0, 1].flatMap(group => [5, 9].map(id => parts(ramp(256, group * 16 + id), group, id, 'sysex8')));
     for (const wire of wires) d.send(wire[0]);
