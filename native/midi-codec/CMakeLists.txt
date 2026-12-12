@@ -67,3 +67,6 @@ if(LEMMINGS_INGRESS_SANITIZERS)
 endif()
 
 add_executable(lemmings-queue-probe queue-probe.cpp)
+target_link_libraries(lemmings-queue-probe PRIVATE ni::midi2)
+target_include_directories(lemmings-queue-probe SYSTEM PRIVATE "${ni_midi2_SOURCE_DIR}/inc")
+target_compile_definitions(lemmings-queue-probe PRIVATE NI_MIDI2_REVISION="${ni_midi2_REVISION}")

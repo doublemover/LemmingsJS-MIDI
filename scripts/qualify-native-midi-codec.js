@@ -9,7 +9,7 @@ import { createNativeMidiCodecCorpus } from './NativeMidiCodecCorpus.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const sourceFiles = ['native/midi-codec/dependencies.json', 'native/midi-codec/CMakeLists.txt', 'native/midi-codec/UmpBatchGuard.hpp', 'native/midi-companion/NativeBatch.hpp',
-  'native/midi-companion/IngressHandoff.hpp', 'native/midi-companion/RawIngress.hpp', 'native/midi-codec/peer.cpp', 'native/midi-codec/ingress-probe.cpp', 'native/midi-codec/queue-probe.cpp',
+  'native/midi-companion/IngressHandoff.hpp', 'native/midi-companion/RawIngress.hpp', 'native/midi-codec/peer.cpp', 'native/midi-codec/ingress-probe.cpp', 'native/midi-codec/queue-probe.cpp', 'native/midi-companion/Protocol.hpp', 'native/midi-companion/MidiCiCodec.hpp',
   'scripts/NativeMidiCodecCorpus.js', 'scripts/qualify-native-midi-codec.js', 'js/midi/protocol/UmpPacketCodec.js', 'js/midi/protocol/MidiProtocolLowering.js'];
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const inventory = () => Promise.all(sourceFiles.map(async name => { const bytes = await fs.readFile(path.join(root, name)); return { path: name, bytes: bytes.length, sha256: sha256(bytes) }; }));
@@ -39,7 +39,11 @@ export async function qualifyNativeMidiCodec() {
     assert.equal(queue.rounds, 512); assert.equal(queue.actors, 1024);
     assert.equal(queue.baseline.peakWords, 6145); assert.equal(queue.bulk.peakWords, 7169);
     assert.equal(queue.bulk.peakBatches, 32); assert.ok(queue.bulk.bulkChecksum > 0);
-    for (const scenario of [queue.baseline, queue.bulk]) for (const distribution of [scenario.lastRelease, scenario.drained]) {
+    for (const scenario of [queue.properties, queue.discovery]) {
+      assert.equal(scenario.peakBatches, 32); assert.ok(scenario.peakWords > 6145 && scenario.bulkChecksum > 0);
+    }
+    assert.ok(queue.properties.peakWords > queue.discovery.peakWords);
+    for (const scenario of [queue.baseline, queue.bulk, queue.properties, queue.discovery]) for (const distribution of [scenario.lastAttack, scenario.lastRelease, scenario.drained]) {
       const values = ['p50Ns', 'p95Ns', 'p99Ns', 'maximumNs'].map(key => distribution[key]);
       assert.ok(values.every((value, index) => Number.isSafeInteger(value) && value > 0 && (!index || value >= values[index - 1])));
     }
