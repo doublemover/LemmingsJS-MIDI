@@ -1,3 +1,4 @@
+import { getOwnedSourceProfile } from '../../js/app/midi-ui/OwnedSourceProfiles.js';
 import { fixedSourceBank } from './fixed-source-bank-fixture.js';
 import { expect } from 'chai';
 import { OwnedSpectrumKernel as RealSpectrumKernel, OwnedSpectrumSource as RealSpectrumSource, SPECTRUM_WIDTH, spectrumSourceBytes } from '../../js/app/midi-ui/worklet/OwnedSpectrumProcessor.js';
@@ -19,6 +20,19 @@ describe('owned spectral-frame and additive source', () => {
       const offset = (frame * 5 + level) * 2049; expect(SPECTRUM_TABLES[offset]).to.equal(0); expect(SPECTRUM_TABLES[offset + 2048]).to.equal(0);
     }
     const source = new OwnedSpectrumSource(48000); expect(source.state.byteLength + source.partials.byteLength + source.tables.byteLength + source.sine.byteLength + source.frames.byteLength + source.drawbars.byteLength + source.displayData.byteLength).to.equal(spectrumSourceBytes(48000));
+  });
+  it('admits the upper C and its two-semitone bend at every supported rate', () => {
+    const maximum = getOwnedSourceProfile('worklet-spectrum').maxHz;
+    for (const rate of [44100, 48000, 96000]) for (const mode of [0, 1]) {
+      const source = new OwnedSpectrumSource(rate, 1), command = begin(mode, rate);
+      for (const note of [96, 98]) {
+        const frequency = 440 * 2 ** ((note - 69) / 12);
+        expect(frequency).to.be.below(maximum);
+        expect(source.begin(0, frequency, command, 0)).to.equal(1);
+        for (let frame = 0; frame < 256; frame++) expect(Number.isFinite(source.sample(0, frequency, frame))).to.equal(true);
+      }
+      expect(source.begin(0, maximum + 1, command, 0)).to.equal(0);
+    }
   });
   it('preserves deterministic owned phases through block-size changes, independent actor offsets and scan reversals', () => {
     for (const mode of [0, 1]) {

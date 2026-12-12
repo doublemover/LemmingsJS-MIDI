@@ -1,0 +1,776 @@
+{
+  "schema": "liquid-register/v1",
+  "agent": "rook",
+  "node": "v20.20.2",
+  "artifact": "40b19e77607cf18f393fbe5542a8216a00b2361b5687305297741e41bcbe06c2",
+  "script": "f05dcb50ca2dde1ba48ff0f21899944acb3e0387af3653a4ab1369c54dfd55ab",
+  "content": "abddd13e151286cca9341163127bac58b4a20f4cff95607932bbe42e8692fc81",
+  "bank": "0b6c820c47519df8f233e9c688c585e03a31675588076e6a78cb346c32154a10",
+  "velocities": [
+    0.4
+  ],
+  "method": "Every MIDI note from 24 to 96 at saved defaults. All sixteen binary macro corners at low, middle and high registers. The first 8192 frames measure the source itself at unity sustain. A 5 ms release isolates voice retirement. Upper-band energy above 0.4 times sample rate includes legitimate harmonics. No estimate of acoustic loudness.",
+  "summaries": [
+    {
+      "id": "spectrum.acid-current-dry",
+      "rate": 44100,
+      "count": 121,
+      "controls": [
+        "body",
+        "edge",
+        "flow",
+        "ring"
+      ],
+      "peak": 0.21103960275650024,
+      "minimumRms": 0.06551949297147053,
+      "maximumRms": 0.13274259100479815,
+      "upperFraction": 9.94673868603522e-12,
+      "peakCase": {
+        "note": 60,
+        "corner": 6
+      },
+      "upperCase": {
+        "note": 76,
+        "corner": -1
+      }
+    },
+    {
+      "id": "spectrum.acid-current-dry",
+      "rate": 48000,
+      "count": 121,
+      "controls": [
+        "body",
+        "edge",
+        "flow",
+        "ring"
+      ],
+      "peak": 0.21102486550807953,
+      "minimumRms": 0.06606998998119956,
+      "maximumRms": 0.1327270122453119,
+      "upperFraction": 1.011643843189651e-11,
+      "peakCase": {
+        "note": 60,
+        "corner": 6
+      },
+      "upperCase": {
+        "note": 73,
+        "corner": -1
+      }
+    },
+    {
+      "id": "spectrum.acid-current-dry",
+      "rate": 96000,
+      "count": 121,
+      "controls": [
+        "body",
+        "edge",
+        "flow",
+        "ring"
+      ],
+      "peak": 0.21524593234062195,
+      "minimumRms": 0.06669043617732809,
+      "maximumRms": 0.13354508388123537,
+      "upperFraction": 1.1734259818615573e-11,
+      "peakCase": {
+        "note": 96,
+        "corner": 6
+      },
+      "upperCase": {
+        "note": 96,
+        "corner": 6
+      }
+    },
+    {
+      "id": "spectrum.acid-current",
+      "rate": 44100,
+      "count": 121,
+      "controls": [
+        "body",
+        "edge",
+        "flow",
+        "ring"
+      ],
+      "peak": 0.1282431185245514,
+      "minimumRms": 0.03582117098456833,
+      "maximumRms": 0.08810759771334062,
+      "upperFraction": 2.423086559690872e-12,
+      "peakCase": {
+        "note": 24,
+        "corner": 1
+      },
+      "upperCase": {
+        "note": 85,
+        "corner": -1
+      }
+    },
+    {
+      "id": "spectrum.acid-current",
+      "rate": 48000,
+      "count": 121,
+      "controls": [
+        "body",
+        "edge",
+        "flow",
+        "ring"
+      ],
+      "peak": 0.12824292480945587,
+      "minimumRms": 0.03580784103311638,
+      "maximumRms": 0.08807064600806229,
+      "upperFraction": 1.3818999743831135e-12,
+      "peakCase": {
+        "note": 24,
+        "corner": 1
+      },
+      "upperCase": {
+        "note": 79,
+        "corner": -1
+      }
+    },
+    {
+      "id": "spectrum.acid-current",
+      "rate": 96000,
+      "count": 121,
+      "controls": [
+        "body",
+        "edge",
+        "flow",
+        "ring"
+      ],
+      "peak": 0.12824338674545288,
+      "minimumRms": 0.046362237856739597,
+      "maximumRms": 0.08814463324887735,
+      "upperFraction": 2.8912176744516473e-12,
+      "peakCase": {
+        "note": 24,
+        "corner": 1
+      },
+      "upperCase": {
+        "note": 96,
+        "corner": 6
+      }
+    },
+    {
+      "id": "spectrum.bubble-reed",
+      "rate": 44100,
+      "count": 121,
+      "controls": [
+        "body",
+        "edge",
+        "flow",
+        "ring"
+      ],
+      "peak": 0.21103960275650024,
+      "minimumRms": 0.06551949297147053,
+      "maximumRms": 0.13274259100479815,
+      "upperFraction": 3.2730803795590236e-12,
+      "peakCase": {
+        "note": 60,
+        "corner": 6
+      },
+      "upperCase": {
+        "note": 78,
+        "corner": -1
+      }
+    },
+    {
+      "id": "spectrum.bubble-reed",
+      "rate": 48000,
+      "count": 121,
+      "controls": [
+        "body",
+        "edge",
+        "flow",
+        "ring"
+      ],
+      "peak": 0.21102486550807953,
+      "minimumRms": 0.06606998998119956,
+      "maximumRms": 0.1327270122453119,
+      "upperFraction": 6.223387932265096e-12,
+      "peakCase": {
+        "note": 60,
+        "corner": 6
+      },
+      "upperCase": {
+        "note": 96,
+        "corner": 6
+      }
+    },
+    {
+      "id": "spectrum.bubble-reed",
+      "rate": 96000,
+      "count": 121,
+      "controls": [
+        "body",
+        "edge",
+        "flow",
+        "ring"
+      ],
+      "peak": 0.21524593234062195,
+      "minimumRms": 0.06669043617732809,
+      "maximumRms": 0.13354508388123537,
+      "upperFraction": 1.1734259818615573e-11,
+      "peakCase": {
+        "note": 96,
+        "corner": 6
+      },
+      "upperCase": {
+        "note": 96,
+        "corner": 6
+      }
+    },
+    {
+      "id": "spectrum.falling-stars-compact",
+      "rate": 44100,
+      "count": 121,
+      "controls": [
+        "body",
+        "edge",
+        "flow",
+        "ring"
+      ],
+      "peak": 0.15157045423984528,
+      "minimumRms": 0.0041498853649205355,
+      "maximumRms": 0.027392733957426932,
+      "upperFraction": 5.525253964328575e-12,
+      "peakCase": {
+        "note": 96,
+        "corner": 3
+      },
+      "upperCase": {
+        "note": 93,
+        "corner": -1
+      }
+    },
+    {
+      "id": "spectrum.falling-stars-compact",
+      "rate": 48000,
+      "count": 121,
+      "controls": [
+        "body",
+        "edge",
+        "flow",
+        "ring"
+      ],
+      "peak": 0.1516234278678894,
+      "minimumRms": 0.004327675189808671,
+      "maximumRms": 0.028578089809967552,
+      "upperFraction": 8.891692599681709e-14,
+      "peakCase": {
+        "note": 96,
+        "corner": 3
+      },
+      "upperCase": {
+        "note": 94,
+        "corner": -1
+      }
+    },
+    {
+      "id": "spectrum.falling-stars-compact",
+      "rate": 96000,
+      "count": 121,
+      "controls": [
+        "body",
+        "edge",
+        "flow",
+        "ring"
+      ],
+      "peak": 0.15247374773025513,
+      "minimumRms": 0.006104082388361304,
+      "maximumRms": 0.040401648009804364,
+      "upperFraction": 8.098227875583441e-14,
+      "peakCase": {
+        "note": 96,
+        "corner": 3
+      },
+      "upperCase": {
+        "note": 92,
+        "corner": -1
+      }
+    },
+    {
+      "id": "spectrum.falling-stars",
+      "rate": 44100,
+      "count": 121,
+      "controls": [
+        "body",
+        "edge",
+        "flow",
+        "ring"
+      ],
+      "peak": 0.15295036137104034,
+      "minimumRms": 0.012982024240506422,
+      "maximumRms": 0.08596632676382453,
+      "upperFraction": 1.6755218822411774e-13,
+      "peakCase": {
+        "note": 60,
+        "corner": 3
+      },
+      "upperCase": {
+        "note": 86,
+        "corner": -1
+      }
+    },
+    {
+      "id": "spectrum.falling-stars",
+      "rate": 48000,
+      "count": 121,
+      "controls": [
+        "body",
+        "edge",
+        "flow",
+        "ring"
+      ],
+      "peak": 0.1529673933982849,
+      "minimumRms": 0.013214942299178233,
+      "maximumRms": 0.08752488781568946,
+      "upperFraction": 7.831397924257651e-14,
+      "peakCase": {
+        "note": 60,
+        "corner": 3
+      },
+      "upperCase": {
+        "note": 94,
+        "corner": -1
+      }
+    },
+    {
+      "id": "spectrum.falling-stars",
+      "rate": 96000,
+      "count": 121,
+      "controls": [
+        "body",
+        "edge",
+        "flow",
+        "ring"
+      ],
+      "peak": 0.1531677395105362,
+      "minimumRms": 0.014543589063077747,
+      "maximumRms": 0.09778326618225688,
+      "upperFraction": 7.645291356696831e-14,
+      "peakCase": {
+        "note": 96,
+        "corner": 3
+      },
+      "upperCase": {
+        "note": 90,
+        "corner": -1
+      }
+    },
+    {
+      "id": "spectrum.glass-drawbars-compact",
+      "rate": 44100,
+      "count": 121,
+      "controls": [
+        "body",
+        "edge",
+        "flow",
+        "ring"
+      ],
+      "peak": 0.13988684117794037,
+      "minimumRms": 0.013135591715912005,
+      "maximumRms": 0.10108038443868944,
+      "upperFraction": 2.97848107820179e-13,
+      "peakCase": {
+        "note": 60,
+        "corner": 3
+      },
+      "upperCase": {
+        "note": 93,
+        "corner": -1
+      }
+    },
+    {
+      "id": "spectrum.glass-drawbars-compact",
+      "rate": 48000,
+      "count": 121,
+      "controls": [
+        "body",
+        "edge",
+        "flow",
+        "ring"
+      ],
+      "peak": 0.13988091051578522,
+      "minimumRms": 0.013156240008634757,
+      "maximumRms": 0.10108321932971838,
+      "upperFraction": 7.423911569789698e-14,
+      "peakCase": {
+        "note": 60,
+        "corner": 3
+      },
+      "upperCase": {
+        "note": 94,
+        "corner": -1
+      }
+    },
+    {
+      "id": "spectrum.glass-drawbars-compact",
+      "rate": 96000,
+      "count": 121,
+      "controls": [
+        "body",
+        "edge",
+        "flow",
+        "ring"
+      ],
+      "peak": 0.1396961808204651,
+      "minimumRms": 0.013468884021144338,
+      "maximumRms": 0.10183336522157603,
+      "upperFraction": 6.689198283006324e-14,
+      "peakCase": {
+        "note": 24,
+        "corner": 3
+      },
+      "upperCase": {
+        "note": 93,
+        "corner": -1
+      }
+    },
+    {
+      "id": "spectrum.glass-drawbars",
+      "rate": 44100,
+      "count": 121,
+      "controls": [
+        "body",
+        "edge",
+        "flow",
+        "ring"
+      ],
+      "peak": 0.1397475153207779,
+      "minimumRms": 0.013413801359448457,
+      "maximumRms": 0.10122058861782336,
+      "upperFraction": 2.8492835014693314e-13,
+      "peakCase": {
+        "note": 60,
+        "corner": 3
+      },
+      "upperCase": {
+        "note": 93,
+        "corner": -1
+      }
+    },
+    {
+      "id": "spectrum.glass-drawbars",
+      "rate": 48000,
+      "count": 121,
+      "controls": [
+        "body",
+        "edge",
+        "flow",
+        "ring"
+      ],
+      "peak": 0.13968312740325928,
+      "minimumRms": 0.013457742264823642,
+      "maximumRms": 0.10123560482983138,
+      "upperFraction": 7.256443419571151e-14,
+      "peakCase": {
+        "note": 60,
+        "corner": 3
+      },
+      "upperCase": {
+        "note": 94,
+        "corner": -1
+      }
+    },
+    {
+      "id": "spectrum.glass-drawbars",
+      "rate": 96000,
+      "count": 121,
+      "controls": [
+        "body",
+        "edge",
+        "flow",
+        "ring"
+      ],
+      "peak": 0.13781340420246124,
+      "minimumRms": 0.014012764170268352,
+      "maximumRms": 0.1020557600139977,
+      "upperFraction": 6.421716996987556e-14,
+      "peakCase": {
+        "note": 24,
+        "corner": 3
+      },
+      "upperCase": {
+        "note": 93,
+        "corner": -1
+      }
+    },
+    {
+      "id": "spectrum.pipe-crew-compact",
+      "rate": 44100,
+      "count": 121,
+      "controls": [
+        "body",
+        "edge",
+        "flow",
+        "ring"
+      ],
+      "peak": 0.21554142236709595,
+      "minimumRms": 0.02267347466289539,
+      "maximumRms": 0.14361451586625165,
+      "upperFraction": 8.34189651857225e-14,
+      "peakCase": {
+        "note": 60,
+        "corner": 3
+      },
+      "upperCase": {
+        "note": 80,
+        "corner": -1
+      }
+    },
+    {
+      "id": "spectrum.pipe-crew-compact",
+      "rate": 48000,
+      "count": 121,
+      "controls": [
+        "body",
+        "edge",
+        "flow",
+        "ring"
+      ],
+      "peak": 0.21554331481456757,
+      "minimumRms": 0.022714798079814018,
+      "maximumRms": 0.1436090564724296,
+      "upperFraction": 8.354579503269635e-14,
+      "peakCase": {
+        "note": 60,
+        "corner": 3
+      },
+      "upperCase": {
+        "note": 94,
+        "corner": -1
+      }
+    },
+    {
+      "id": "spectrum.pipe-crew-compact",
+      "rate": 96000,
+      "count": 121,
+      "controls": [
+        "body",
+        "edge",
+        "flow",
+        "ring"
+      ],
+      "peak": 0.2163919359445572,
+      "minimumRms": 0.023362377218127988,
+      "maximumRms": 0.14488483799370863,
+      "upperFraction": 8.270003001681999e-14,
+      "peakCase": {
+        "note": 96,
+        "corner": 3
+      },
+      "upperCase": {
+        "note": 90,
+        "corner": -1
+      }
+    },
+    {
+      "id": "spectrum.pipe-crew",
+      "rate": 44100,
+      "count": 121,
+      "controls": [
+        "body",
+        "edge",
+        "flow",
+        "ring"
+      ],
+      "peak": 0.2158791720867157,
+      "minimumRms": 0.02293550288707876,
+      "maximumRms": 0.14368078299570294,
+      "upperFraction": 8.318851834579792e-14,
+      "peakCase": {
+        "note": 60,
+        "corner": 3
+      },
+      "upperCase": {
+        "note": 85,
+        "corner": -1
+      }
+    },
+    {
+      "id": "spectrum.pipe-crew",
+      "rate": 48000,
+      "count": 121,
+      "controls": [
+        "body",
+        "edge",
+        "flow",
+        "ring"
+      ],
+      "peak": 0.215881809592247,
+      "minimumRms": 0.022999216247055147,
+      "maximumRms": 0.14368113345744826,
+      "upperFraction": 8.298306225824728e-14,
+      "peakCase": {
+        "note": 60,
+        "corner": 3
+      },
+      "upperCase": {
+        "note": 78,
+        "corner": -1
+      }
+    },
+    {
+      "id": "spectrum.pipe-crew",
+      "rate": 96000,
+      "count": 121,
+      "controls": [
+        "body",
+        "edge",
+        "flow",
+        "ring"
+      ],
+      "peak": 0.21643786132335663,
+      "minimumRms": 0.023902740020722762,
+      "maximumRms": 0.14488000890287994,
+      "upperFraction": 8.192760738280726e-14,
+      "peakCase": {
+        "note": 96,
+        "corner": 3
+      },
+      "upperCase": {
+        "note": 92,
+        "corner": -1
+      }
+    },
+    {
+      "id": "spectrum.prism-pad-compact",
+      "rate": 44100,
+      "count": 121,
+      "controls": [
+        "body",
+        "edge",
+        "flow",
+        "ring"
+      ],
+      "peak": 0.21103960275650024,
+      "minimumRms": 0.06551949297147053,
+      "maximumRms": 0.13274259100479815,
+      "upperFraction": 5.027927460036246e-12,
+      "peakCase": {
+        "note": 60,
+        "corner": 6
+      },
+      "upperCase": {
+        "note": 78,
+        "corner": -1
+      }
+    },
+    {
+      "id": "spectrum.prism-pad-compact",
+      "rate": 48000,
+      "count": 121,
+      "controls": [
+        "body",
+        "edge",
+        "flow",
+        "ring"
+      ],
+      "peak": 0.21102486550807953,
+      "minimumRms": 0.06606998998119956,
+      "maximumRms": 0.1327270122453119,
+      "upperFraction": 6.223387932265096e-12,
+      "peakCase": {
+        "note": 60,
+        "corner": 6
+      },
+      "upperCase": {
+        "note": 96,
+        "corner": 6
+      }
+    },
+    {
+      "id": "spectrum.prism-pad-compact",
+      "rate": 96000,
+      "count": 121,
+      "controls": [
+        "body",
+        "edge",
+        "flow",
+        "ring"
+      ],
+      "peak": 0.21524593234062195,
+      "minimumRms": 0.06669043617732809,
+      "maximumRms": 0.13354508388123537,
+      "upperFraction": 1.1734259818615573e-11,
+      "peakCase": {
+        "note": 96,
+        "corner": 6
+      },
+      "upperCase": {
+        "note": 96,
+        "corner": 6
+      }
+    },
+    {
+      "id": "spectrum.prism-pad",
+      "rate": 44100,
+      "count": 121,
+      "controls": [
+        "body",
+        "edge",
+        "flow",
+        "ring"
+      ],
+      "peak": 0.21103960275650024,
+      "minimumRms": 0.06551949297147053,
+      "maximumRms": 0.13274259100479815,
+      "upperFraction": 5.027927460036246e-12,
+      "peakCase": {
+        "note": 60,
+        "corner": 6
+      },
+      "upperCase": {
+        "note": 78,
+        "corner": -1
+      }
+    },
+    {
+      "id": "spectrum.prism-pad",
+      "rate": 48000,
+      "count": 121,
+      "controls": [
+        "body",
+        "edge",
+        "flow",
+        "ring"
+      ],
+      "peak": 0.21102486550807953,
+      "minimumRms": 0.06606998998119956,
+      "maximumRms": 0.1327270122453119,
+      "upperFraction": 6.223387932265096e-12,
+      "peakCase": {
+        "note": 60,
+        "corner": 6
+      },
+      "upperCase": {
+        "note": 96,
+        "corner": 6
+      }
+    },
+    {
+      "id": "spectrum.prism-pad",
+      "rate": 96000,
+      "count": 121,
+      "controls": [
+        "body",
+        "edge",
+        "flow",
+        "ring"
+      ],
+      "peak": 0.21524593234062195,
+      "minimumRms": 0.06669043617732809,
+      "maximumRms": 0.13354508388123537,
+      "upperFraction": 1.1734259818615573e-11,
+      "peakCase": {
+        "note": 96,
+        "corner": 6
+      },
+      "upperCase": {
+        "note": 96,
+        "corner": 6
+      }
+    }
+  ],
+  "cases": 3993,
+  "failures": []
+}

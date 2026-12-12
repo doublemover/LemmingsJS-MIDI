@@ -4,7 +4,7 @@ import { OwnedSineKernel, OwnedSineProcessor } from './OwnedSineProcessor.js';
 import { validateOwnedSourceBank, SPECTRUM_HARMONICS as SPECTRUM_LEVELS } from '../OwnedSourceBank.js';
 import { SPECTRUM_LAYOUT, SPECTRUM_DRAWBAR_BITS, spectrumSourceBytes, SPECTRUM_SOURCE_HEAP_ESTIMATE } from '../OwnedSourceLayout.js';
 
-export const SPECTRUM_WIDTH = SPECTRUM_LAYOUT.width, SPECTRUM_VOICES = SPECTRUM_LAYOUT.voices, SPECTRUM_MIN_HZ = 20, SPECTRUM_MAX_HZ = 2000, SPECTRUM_BEND_CENTS = 200;
+export const SPECTRUM_WIDTH = SPECTRUM_LAYOUT.width, SPECTRUM_VOICES = SPECTRUM_LAYOUT.voices, SPECTRUM_MIN_HZ = 20, SPECTRUM_MAX_HZ = SPECTRUM_LAYOUT.maximumHz, SPECTRUM_BEND_CENTS = 200;
 export { SPECTRUM_SOURCE_HEAP_ESTIMATE, spectrumSourceBytes };
 const STATE = SPECTRUM_LAYOUT.state, PARTIAL = SPECTRUM_LAYOUT.partialState, LENGTH = SPECTRUM_LAYOUT.tableLength, STRIDE = LENGTH + 1, LN1000 = Math.log(1000);
 const valid = (value, low, high) => Number.isFinite(value) && value >= low && value <= high;
