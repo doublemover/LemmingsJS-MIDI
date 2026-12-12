@@ -2,6 +2,7 @@ import { getBundledSoundMaterial } from '../js/midi/content/BundledSoundMaterial
 import { MIN_DESKTOP_VIEWPORT } from '../e2e/helpers/desktopViewports.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import http from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { collectRuntimeSourceClosure } from './RuntimeSourceClosure.js';
@@ -10,7 +11,9 @@ import { computeInstrumentArtifacts } from '../js/runtime/InstrumentArtifactMani
 import { canonicalDataText } from '../js/core/CanonicalData.js';
 import { launchAudioEvidenceBrowser } from './audio-evidence-browser.js';
 const root = fileURLToPath(new URL('../', import.meta.url)), args = process.argv.slice(2), options = {};
-for (const arg of args) { const match = /^--(input|patch|traces|out-dir|sample-rates|case-ids|browser-build|include-macro-grid|include-engine-stack|maximum-cases|maximum-render-seconds|maximum-output-bytes|browser|channel|executable)=(.+)$/.exec(arg); if (!match || options[match[1]]) throw new Error('Unknown or repeated sound qualification option.'); options[match[1]] = match[2]; }
+for (const arg of args) { const match = /^--(input|patch|traces|out-dir|sample-rates|case-ids|engine-stack-only|browser-build|include-macro-grid|include-engine-stack|maximum-cases|maximum-render-seconds|maximum-output-bytes|browser|channel|executable)=(.+)$/.exec(arg); if (!match || options[match[1]]) throw new Error('Unknown or repeated sound qualification option.'); options[match[1]] = match[2]; }
+if (options['engine-stack-only'] && (options['engine-stack-only']!=='true' || options['case-ids'] || options['include-engine-stack']!=='true'))
+  throw new Error('Select engine stack cases explicitly and independently of case IDs.');
 if (options['case-ids'] && (!/^\d{1,4}(?:,\d{1,4}){0,127}$/.test(options['case-ids']) ||
     new Set(options['case-ids'].split(',').map(Number)).size !== options['case-ids'].split(',').length)) throw new Error('Choose up to 128 distinct case ordinals.');
 if (options['include-macro-grid'] != null && !['true', 'false'].includes(options['include-macro-grid'])) throw new Error('Macro grid must be explicit true or false.');
@@ -71,12 +74,22 @@ if (options['browser-build']) {
   applicationBuildId = requested;
 }
 await fs.writeFile(path.join(output, 'source-snapshot.json'), JSON.stringify({ ...manifest, applicationBuildId }, null, 2), { flag: 'wx' });
+// AudioWorklet module fetches can bypass Playwright request routing.
+const server=http.createServer((request,response)=>{
+  const pathname=new URL(request.url,'http://127.0.0.1').pathname;
+  const bytes=snapshot.get(pathname);
+  if (request.method!=='GET' || !bytes) { response.writeHead(404).end(); return; }
+  const type=pathname.endsWith('.json')?'application/json':pathname.endsWith('.wasm')?'application/wasm':'text/javascript';
+  response.writeHead(200,{'Content-Type':type,'Cache-Control':'no-store'}).end(bytes);
+});
 const { browser, environment } = await launchAudioEvidenceBrowser(); let context;
 try {
+  await new Promise((resolve,reject)=>{ server.once('error',reject); server.listen(0,'127.0.0.1',resolve); });
+  const origin='http://127.0.0.1:'+server.address().port;
   context = await browser.newContext({ viewport: MIN_DESKTOP_VIEWPORT, permissions: [] }); const page = await context.newPage();
   const errors = []; page.on('pageerror', error => errors.push(error.message));
   await context.route('**/*', async route => {
-    const request = route.request(), url = new URL(request.url()); if (url.origin !== 'http://127.0.0.1:8138') return route.abort();
+    const request = route.request(), url = new URL(request.url()); if (url.origin !== origin) return route.abort();
     if (request.method() === 'POST' && url.pathname === '/artifact') {
       const name = url.searchParams.get('name'), expected = url.searchParams.get('sha256'), bytes = request.postDataBuffer();
       if (!/^(?:case-\d+\.wav|case-\d+\.json|plan\.json|gesture-descriptors\.json)$/.test(name || '') || !/^[a-f0-9]{64}$/.test(expected || '') || !bytes || bytes.length > 64 * 1048576 || createHash('sha256').update(bytes).digest('hex') !== expected) return route.fulfill({ status: 400, body: 'Invalid qualification artifact.' });
@@ -89,9 +102,9 @@ try {
       const asset = material.get(url.pathname.slice(10));
       return asset ? route.fulfill({ contentType: asset.contentType, body: asset.bytes }) : route.abort();
     }
-    const bytes = snapshot.get(url.pathname); if (!bytes) return route.abort(); return route.fulfill({ contentType: url.pathname.endsWith('.json') ? 'application/json' : 'text/javascript', body: bytes });
+    return snapshot.has(url.pathname) ? route.continue() : route.abort();
   });
-  await page.goto('http://127.0.0.1:8138/');
+  await page.goto(origin+'/');
   const report = await page.evaluate(async ({ source, traces, artifacts, applicationBuildId, options }) => {
     const { describeNativeInstrumentEngines } = await import('/js/app/midi-ui/NativeInstrumentSchema.js');
     const { compileSoundContent } = await import('/js/midi/content/SoundContentCompiler.js');
@@ -107,11 +120,12 @@ try {
       ...(options['sample-rates'] ? { sampleRates: options['sample-rates'].split(',').map(Number) } : {}), source: { packId: compiled.prepared.pack.id, packVersion: compiled.prepared.pack.version,
         contentHash: compiled.prepared.contentHash, patchIdentity: patch.definition.id + '@' + patch.definition.revision, definitionHash: patch.definitionHash, attribution: compiled.prepared.pack.attribution } });
     let plan = fullPlan;
-    if (options['case-ids']) {
+    if (options['case-ids'] || options['engine-stack-only']) {
       const { planHash: parentPlanHash, ...data } = fullPlan;
-      const ids = new Set(options['case-ids'].split(',').map(Number));
+      const ids = new Set(options['engine-stack-only'] ? fullPlan.cases.flatMap((row,index)=>row.fixtureId.startsWith('engine-stack-')?[index]:[]) :
+        options['case-ids'].split(',').map(Number));
       const cases = fullPlan.cases.filter((row, index) => ids.has(index));
-      if (cases.length !== ids.size || cases.some(row => row.role === 'repeat' &&
+      if (!cases.length || cases.length !== ids.size || cases.some(row => row.role === 'repeat' &&
           !cases.some(other => other.role === 'baseline' && other.fixtureHash === row.fixtureHash && other.sampleRate === row.sampleRate)))
         throw new Error('Unknown selected case or missing repeat baseline.');
       const subset = { ...data, cases, coverage: { ...data.coverage, selection: 'diagnostic-subset', parentPlanHash,
@@ -135,6 +149,9 @@ try {
   }, { source, traces, artifacts, applicationBuildId, options });
   await fs.writeFile(path.join(output, 'report.json'), JSON.stringify({ report, environment, browserErrors: errors }, null, 2), { flag: 'wx' });
   console.log(JSON.stringify({ reportHash: report.reportHash, state: report.state, coverage: report.coverage, acceptance: report.acceptance, directory: path.relative(root, output) }, null, 2));
-  const incomplete = options['case-ids'] ? report.coverage.completedCases !== report.coverage.expectedCases : !report.coverage.complete;
+  const incomplete = options['case-ids'] || options['engine-stack-only'] ? report.coverage.completedCases !== report.coverage.expectedCases : !report.coverage.complete;
   if (errors.length || incomplete || report.acceptance.technicalFailures) process.exitCode = 1;
-} finally { await context?.close(); await browser.close(); }
+} finally {
+  try { await context?.close(); await browser.close(); }
+  finally { server.closeAllConnections(); await new Promise(resolve=>server.close(resolve)); }
+}

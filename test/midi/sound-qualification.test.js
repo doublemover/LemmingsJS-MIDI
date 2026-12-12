@@ -6,7 +6,7 @@ import { hashData } from '../../js/core/CanonicalData.js';
 import { describeNativeInstrumentEngines } from '../../js/app/midi-ui/NativeInstrumentSchema.js';
 import { compileSoundContent } from '../../js/midi/content/SoundContentCompiler.js';
 import { planCausalSourceRender, renderCausalOwnedTake } from '../../js/app/midi-ui/CausalOwnedRender.js';
-import { createSoundQualificationPlan, createAuthoredNoteQualificationFixture } from '../../js/midi/qualification/SoundQualificationPlan.js';
+import { createSoundQualificationPlan, createAuthoredNoteQualificationFixture, createEngineStackQualificationFixtures, requiredFixtureVoices } from '../../js/midi/qualification/SoundQualificationPlan.js';
 import { measureSoundRender, compareSoundFeatures, matchSoundLevels } from '../../js/midi/qualification/SoundRenderAnalysis.js';
 import { runSoundQualification } from '../../js/midi/qualification/SoundQualificationRunner.js';
 import { decodeQualificationFloatWav } from '../../js/midi/qualification/SharedSoundQualificationRenderer.js';
@@ -139,5 +139,18 @@ describe('source-bound sound qualification tooling', () => {
     const changed = structuredClone(value); changed.results[0].admissionReceipt.physicalSourceCoverage.missingOnsetBindings = 0;
     const changedReport = { ...changed, reportHash: await hashData(changed) };
     await assert.rejects(() => createBlindSoundListeningSet({ ...request(changedReport), allowUnqualifiedPhysicalDefaults: true }), /technically valid/);
+  });
+});
+
+describe('engine comparison workload occupancy',()=>{
+  it('counts release overlap at each sample rate and includes a shared low-density control',async()=>{
+    const fixtures=await createEngineStackQualificationFixtures();
+    expect(new Set(fixtures.map(item=>item.id)).size).to.equal(20);
+    for (const sampleRate of [44100,48000,96000]) for (const voices of [2,16,32,64]) {
+      const burst=fixtures.find(item=>item.id==='engine-stack-drum-burst-'+voices);
+      expect(requiredFixtureVoices(burst,sampleRate,.04)).to.equal(voices);
+      expect(requiredFixtureVoices(burst,sampleRate,.06)).to.equal(voices*2);
+      expect(requiredFixtureVoices(burst,sampleRate,.6)).to.equal(voices*4);
+    }
   });
 });

@@ -41,6 +41,25 @@ export async function admitRecordedSoundFixture(value) {
     fail('recorded fixtures require covered immutable real-world facts, checkpoints and semantic hashes; no silent substitute.');
   return freezeData(structuredClone(value));
 }
+export function requiredFixtureVoices(fixture, sampleRate, releaseSeconds) {
+  if (fixture.engineStack?.kind!=='drum-burst' || !Number.isFinite(releaseSeconds)) return fixture.voices;
+  const releases=[];
+  let peak=0;
+  for (const intent of fixture.revoice.intents) {
+    const frame=Math.round(intent.scoreTime.sourceTimeMs*sampleRate/1000);
+    if (intent.kind==='begin') {
+      while (releases.length && releases[0]<=frame) releases.shift();
+      releases.push(Infinity);
+      peak=Math.max(peak,releases.length);
+    } else if (intent.kind==='end') {
+      const slot=releases.indexOf(Infinity);
+      if (slot<0) fail('unpaired burst release');
+      releases[slot]=frame+Math.max(1,Math.round(releaseSeconds*sampleRate));
+    }
+  }
+  return peak;
+}
+
 export async function createSoundQualificationPlan({ definition, descriptor, traces = [], applicationBuildId, source, sampleRates = SOUND_QUALIFICATION_PROFILE.sampleRates, includeMacroGrid = true, includeEngineStack = false } = {}) {
   const patch = validateInstrumentPatchV2(definition, descriptor), definitionHash = await hashData(definition);
   if (!/^[a-f0-9]{64}$/.test(applicationBuildId) || source?.definitionHash !== definitionHash || source.patchIdentity !== patch.id + '@' + patch.revision ||
@@ -71,7 +90,7 @@ export async function createSoundQualificationPlan({ definition, descriptor, tra
   // Independent kits force real overlap. A single choke group can legitimately admit every onset.
   const overBudget = await createAuthoredNoteQualificationFixture({ independentKits: !!selectSample, note: 60, velocity: 64, gateSeconds: 1.2, voices: Math.min(257, patch.voicePolicy.maxVoices + 1) }); fixtures.push(overBudget);
   for (const sampleRate of sampleRates) {
-    for (const fixture of fixtures) if (fixture !== overBudget) add(fixture, { sampleRate, ...(outsideMap.has(fixture.id) ? { role: 'negative-sample-range', expected: 'admission-rejection' } : fixture.voices > patch.voicePolicy.maxVoices ? { role: 'negative-voice-budget', expected: 'admission-rejection' } : {}) });
+    for (const fixture of fixtures) if (fixture !== overBudget) add(fixture, { sampleRate, ...(outsideMap.has(fixture.id) ? { role: 'negative-sample-range', expected: 'admission-rejection' } : requiredFixtureVoices(fixture,sampleRate,patch.parameters.releaseSeconds) > patch.voicePolicy.maxVoices ? { role: 'negative-voice-budget', expected: 'admission-rejection' } : {}) });
     if (patch.variation) for (const fixture of recorded) {
       add(fixture, { sampleRate, role: 'identity-zero', controls: { variationAmount01: 0 } });
       add(fixture, { sampleRate, role: 'identity-reroll', controls: { variationSeed: patch.variation.seed === 2147483647 ? -2147483648 : patch.variation.seed + 1 } });
@@ -88,7 +107,7 @@ export async function createSoundQualificationPlan({ definition, descriptor, tra
   if (cases.length > SOUND_QUALIFICATION_PROFILE.maximumCases) fail('case budget exceeded.');
   const value = { schema: 'lemmings-sound-qualification-plan/v1', definitionHash, source, descriptor, definition, applicationBuildId,
     profile: SOUND_QUALIFICATION_PROFILE, tolerance, fixtures, cases, macroIntents: patch.macros.map(macro => ({ id: macro.id, mode: macro.mode, default01: macro.default01, intent: macro.perceptualDirection, targets: macro.targets })),
-    coverage: { unsupportedSampleFixtures: [...outsideMap], engineStack: includeEngineStack ? { revision: 'identical-owned-semantic-workloads-v1', voiceCounts: [16, 32, 64], kinds: ['pluck', 'sustained-bend', 'drum-burst', 'per-note-expression', 'effect-tail'], scope: 'identical-inputs;explicit-capacity-refusals;offline-PCM-not-live-device-cost' } : null, requiredPhysicalDensities: ['sparse', 'medium', 'dense'], providedPhysicalDensities: recorded.map(value => value.density), missingPhysicalDensities: ['sparse', 'medium', 'dense'].filter(id => !recorded.some(value => value.density === id)),
+    coverage: { unsupportedSampleFixtures: [...outsideMap], engineStack: includeEngineStack ? { revision: 'identical-owned-semantic-workloads-v1', voiceCounts: [16, 32, 64, 2], kinds: ['pluck', 'sustained-bend', 'drum-burst', 'per-note-expression', 'effect-tail'], scope: 'identical-inputs;explicit-capacity-refusals;offline-PCM-not-live-device-cost' } : null, requiredPhysicalDensities: ['sparse', 'medium', 'dense'], providedPhysicalDensities: recorded.map(value => value.density), missingPhysicalDensities: ['sparse', 'medium', 'dense'].filter(id => !recorded.some(value => value.density === id)),
       pairedGrid: includeMacroGrid ? 'finite-5x5-points-only-no-continuum-proof' : 'not-requested', qualityTier: descriptor.engineId + '@' + descriptor.engineVersion,
       identityVariation: patch.variation ? recorded.length ? 'same-recorded-trace-zero-and-reroll' : 'requires-recorded-fixtures' : 'not-authored',
       panic: 'separate-backend-conformance-required', listening: 'not-run' } };
@@ -97,7 +116,7 @@ export async function createSoundQualificationPlan({ definition, descriptor, tra
 
 export async function createEngineStackQualificationFixtures() {
   const fixtures = [];
-  for (const voices of [16, 32, 64]) for (const kind of ['pluck', 'sustained-bend', 'drum-burst', 'per-note-expression', 'effect-tail']) {
+  for (const voices of [16, 32, 64, 2]) for (const kind of ['pluck', 'sustained-bend', 'drum-burst', 'per-note-expression', 'effect-tail']) {
     const gateSeconds = kind === 'pluck' || kind === 'drum-burst' ? 0.04 : 1.2, base = await createAuthoredNoteQualificationFixture({ note: 60, velocity: 64, gateSeconds, voices }),
       source = JSON.parse(canonicalDataText(base.revoice).text), original = source.intents, intents = [];
     const event = (intent, seconds, suffix = '') => ({ ...intent, intentId: kind + ':' + intent.intentId + suffix, voiceId: intent.voiceId + suffix, onsetId: intent.onsetId + suffix,

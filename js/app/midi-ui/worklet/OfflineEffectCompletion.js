@@ -29,6 +29,12 @@ export function validateOfflineEffectCompletion(value, expected) {
       value.stateBytes !== expected.stateBytes || value.configurationKey !== expected.configurationKey || value.endFrame !== expected.endFrame || value.firstFrame !== 0 ||
       value.contiguous !== true || value.faults !== 0 || value.faulted !== false || !Number.isSafeInteger(value.quantumFrames) || value.quantumFrames < 1 || value.quantumFrames > 2048 ||
       !Number.isSafeInteger(value.processedThroughFrame) || value.processedThroughFrame < value.endFrame || value.processedThroughFrame >= value.endFrame + value.quantumFrames)
-    throw Object.assign(new Error('Offline effect completion differs from its admitted continuous frame range or contains a processor fault.'), { code: 'offline-effect-receipt-invalid' });
+  {
+    const mismatch = !value ? 'missing' : ['sampleRate','revision','stateBytes','configurationKey','endFrame'].find(key=>value[key]!==expected[key]) ||
+        (value.faults || value.faulted ? 'processor fault' : value.firstFrame!==0 ? 'initial history' :
+          !value.contiguous ? 'discontinuous frame range' : 'terminal extent or envelope');
+    throw Object.assign(new Error('Offline effect completion differs from its admitted continuous frame range or contains a processor fault. Check ' + mismatch + '.'),
+      { code: 'offline-effect-receipt-invalid', mismatch });
+  }
   return Object.freeze({ ...value });
 }

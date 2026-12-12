@@ -17,7 +17,7 @@ const candidates = [
   { id: 'modal', input: 'content/sounds/struck-materials.json', patch: 'material.timber' },
   { id: 'pluck', input: 'content/sounds/plucked-garden.json', patch: 'pluck.burrow-thumb' },
   { id: 'spectrum', input: 'content/sounds/liquid-drawbars.json', patch: 'spectrum.bubble-reed' }
-], plan = { schema: 'lemmings-engine-stack-comparison-plan/v1', agent: options.name || 'rook', workloadRevision: 'identical-owned-semantic-workloads-v1', voiceCounts: [16, 32, 64],
+], plan = { schema: 'lemmings-engine-stack-comparison-plan/v1', agent: options.name || 'rook', workloadRevision: 'identical-owned-semantic-workloads-v1', voiceCounts: [16, 32, 64, 2],
   fixtureKinds: ['pluck', 'sustained-bend', 'drum-burst', 'per-note-expression', 'effect-tail'], candidates, sampleRates: [48000], browser: options.browser || 'chromium',
   physicalFixtures: options.traces || null, execution: options.execute === 'true' ? 'explicit-runtime-campaign' : 'plan-only;no-rendering', currentResults: 'not-yet-measured',
   unsupportedCandidates: [{ id: 'faust-stock-poly', sourceCommit: '1c0d17a7bb4a047a4a08cb34a0bc6a3ee2019b67', decision: 'not-selected;independent-owned-voice-adapter-required' },
@@ -41,6 +41,9 @@ await fs.writeFile(path.join(output, 'plan.json'), JSON.stringify({ ...plan, tra
 const run = args => new Promise((resolve, reject) => { const child = spawn(process.execPath, args, { cwd: root, stdio: 'inherit', windowsHide: true }); child.once('error', reject); child.once('exit', (code, signal) => resolve({ code, signal })); }), results = [];
 for (const candidate of candidates) {
   const directory = path.join(output, candidate.id), args = ['scripts/qualify-sound-content.mjs', '--input=' + candidate.input, '--patch=' + candidate.patch, '--out-dir=' + path.relative(root, directory), '--sample-rates=48000', '--include-macro-grid=false', '--include-engine-stack=true', '--browser=' + plan.browser];
+  // The comparison is an explicit diagnostic subset. Keep authored baseline,
+  // human review and full-profile coverage independent from this matrix.
+  if (!options.traces) args.push('--engine-stack-only=true');
   if (options.traces) args.push('--traces=' + options.traces);
   const exit = await run(args); let report = null, snapshot = null;
   try { report = JSON.parse(await fs.readFile(path.join(directory, 'report.json'), 'utf8')).report; snapshot = JSON.parse(await fs.readFile(path.join(directory, 'source-snapshot.json'), 'utf8')); } catch { /* Missing producer results remain explicit and fail the aggregate campaign. */ }
@@ -48,10 +51,23 @@ for (const candidate of candidates) {
   if (engine && engine.artifactHash !== artifacts.find(artifact => artifact.engineId === engine.engineId)?.artifactHash) throw new Error('The compared engine changed after source inventory.');
   results.push({ id: candidate.id, patch: candidate.patch, exit, reportHash: report?.reportHash || null, applicationBuildId: report?.applicationBuildId || null, sourceSnapshotHash: snapshot ? hash(Buffer.from(JSON.stringify(snapshot))) : null,
     engineRequirement: engine || null, coverage: report?.coverage || null, acceptance: report?.acceptance || null,
-    workloads: (report?.results || []).filter(row => row.sourceFixture.id.startsWith('engine-stack-')).map(row => ({ fixtureId: row.sourceFixture.id, fixtureHash: row.sourceFixture.hash, state: row.state,
+    workloads: (report?.results || []).filter(row => row.sourceFixture.id.startsWith('engine-stack-')).map(row => ({ fixtureId: row.sourceFixture.id, fixtureHash: row.sourceFixture.hash, state: row.state, expected:row.case.expected,
       failure: row.failure, admission: row.admissionReceipt?.commands || null, offlineResourceMeasurement: row.admissionReceipt?.resourceMeasurement || null, digitalFindings: row.digitalReceipt?.findings || [], metrics: row.digitalReceipt ? { rms: row.digitalReceipt.metrics.rms, peak: row.digitalReceipt.metrics.peak, nonfiniteSamples: row.digitalReceipt.metrics.nonfiniteSamples } : null })) });
 }
-const result = { schema: 'lemmings-engine-stack-comparison-result/v1', plan, transfer, results, completed: results.every(row => row.exit.code === 0 && row.coverage?.complete), acousticReceipt: false, automaticSelection: false,
+const fixtureHashes=new Map();
+for (const row of results) for (const item of row.workloads) {
+  if (fixtureHashes.has(item.fixtureId) && fixtureHashes.get(item.fixtureId)!==item.fixtureHash)
+    throw new Error('Compared engines used different fixtures for '+item.fixtureId);
+  fixtureHashes.set(item.fixtureId,item.fixtureHash);
+}
+const completeMatrix=results.every(row=>row.workloads.length===plan.voiceCounts.length*plan.fixtureKinds.length &&
+  plan.voiceCounts.every(count=>plan.fixtureKinds.every(kind=>{
+    const item=row.workloads.find(entry=>entry.fixtureId==='engine-stack-'+kind+'-'+count);
+    return item?.fixtureHash && (item.metrics ? item.metrics.nonfiniteSamples===0 && Number.isFinite(item.metrics.peak) :
+      count!==2 && item.expected==='admission-rejection' && item.failure?.code==='intent-voice-capacity');
+  })));
+const result = { schema: 'lemmings-engine-stack-comparison-result/v1', plan, transfer, results, matrixObserved:completeMatrix,
+  completed:completeMatrix && results.every(row=>row.exit.code===0 && row.coverage?.complete), acousticReceipt: false, automaticSelection: false,
   interpretation: 'actual-common-offline-workloads-and-transfer-inventory;separate-live-device-and-real-physical-qualification-remains-required' };
 await fs.writeFile(path.join(output, 'comparison.json'), JSON.stringify(result, null, 2), { flag: 'wx' });
 if (!result.completed) process.exitCode = 1;
