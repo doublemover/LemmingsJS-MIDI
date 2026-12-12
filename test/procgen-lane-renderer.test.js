@@ -29,6 +29,15 @@ describe('read-only runtime throughput observation', () => {
       expect(world.tickIndex).to.equal(0); expect(Object.hasOwn(world.timer, 'achievedTicksPerSecond')).to.equal(false);
       expect(metrics.at(-1).achievedTicksPerSecond).to.equal(0); expect(runtime.getDebugState().achievedTicksPerSecond).to.equal(0);
       expect(await hashProcgenPhysicsCheckpoint(captureProcgenCheckpoint(world))).to.equal(before);
+      expect(metrics).to.have.length(1);
+      runtime.step(); expect(metrics.at(-1).achievedTicksPerSecond).to.equal(null);
+      for (const timestamp of [3000,4000,5000,6000]) {
+        const callback = callbacks.values().next().value; callbacks.clear(); time = timestamp; callback(timestamp);
+      }
+      expect(metrics.map(row=>row.achievedTicksPerSecond)).to.deep.equal([0,null,0]);
+      runtime.resume(); runtime.pause();
+      callbacks.values().next().value(7000);
+      expect(metrics).to.have.length(4);
     } finally { await runtime.stop().completion; }
   });
 });

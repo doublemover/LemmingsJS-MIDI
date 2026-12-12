@@ -30,7 +30,7 @@ const createProcgenLaneRuntime = ({ canvas, resources, resourceLease = null, ren
     renderer.motionPolicy.configure({ paused });
     let clockDriven = false, clockTime = null;
     let running = true, frame = null, lastTime = null, elapsed = 0, previewRouter = null, lastMetrics = null, lastMetricTick = 0, achievedTicksPerSecond = null;
-    let displayedActiveCount = -1;
+    let displayedActiveCount = -1, idleMetrics = null;
     const reportActiveCount = () => {
       const count = world.activeCount ?? world.stall.lanes.reduce((sum, lane) => sum + lane.alive, 0);
       if (count !== displayedActiveCount) { displayedActiveCount = count; onActiveCount?.(count); }
@@ -64,12 +64,19 @@ const createProcgenLaneRuntime = ({ canvas, resources, resourceLease = null, ren
       if (lastMetrics == null) { lastMetrics = time; lastMetricTick = world.tickIndex; }
       if (time - lastMetrics >= 1000) {
         achievedTicksPerSecond = (world.tickIndex - lastMetricTick) * 1000 / (time - lastMetrics);
-        lastMetrics = time; lastMetricTick = world.tickIndex; onMetrics?.({ ...world.getDebugState(), achievedTicksPerSecond });
+        lastMetrics = time; lastMetricTick = world.tickIndex;
+        const idle = paused && achievedTicksPerSecond === 0;
+        if (!idle || !idleMetrics || idleMetrics.tick !== world.tickIndex || idleMetrics.generation !== world.generation ||
+            idleMetrics.count !== displayedActiveCount || idleMetrics.revision !== world.terrainRevision || idleMetrics.admissionPaused !== world.admissionPaused) {
+          idleMetrics = idle ? { tick: world.tickIndex, generation: world.generation, count: displayedActiveCount,
+            revision: world.terrainRevision, admissionPaused: world.admissionPaused } : null;
+          onMetrics?.({ ...world.getDebugState(), achievedTicksPerSecond });
+        }
       }
       frame = windowRef.requestAnimationFrame(update);
     };
     const visibilityChanged = () => {
-      lastTime = null; clockTime = null; elapsed = 0; renderer.camera.resetPresentationClock(); renderer.actorEffects?.setVisible(!windowRef.document.hidden);
+      idleMetrics = null; lastTime = null; clockTime = null; elapsed = 0; renderer.camera.resetPresentationClock(); renderer.actorEffects?.setVisible(!windowRef.document.hidden);
       if (windowRef.document.hidden) { paused = true; renderer.motionPolicy.configure({ paused: true }); previewRouter?.resetClock?.({ preserveGamePhrases: true }); }
     };
     const activate = () => {
@@ -97,12 +104,12 @@ const createProcgenLaneRuntime = ({ canvas, resources, resourceLease = null, ren
         clockTime = time; reportActiveCount();
       },
       pause() { paused = true; renderer.motionPolicy.configure({ paused: true }); previewRouter?.resetClock?.({ preserveGamePhrases: true }); },
-      resume() { if (!activated || !running) return false; paused = false; renderer.motionPolicy.configure({ paused: false }); lastTime = null; clockTime = null; return true; },
+      resume() { if (!activated || !running) return false; paused = false; idleMetrics = null; renderer.motionPolicy.configure({ paused: false }); lastTime = null; clockTime = null; return true; },
       step(count = 1) {
         if (!activated || !running) throw new Error('A prepared world cannot step before publication.');
         const now = windowRef.performance?.now?.() ?? world.eventTimeMs;
         for (let i = 0; i < Math.max(1, Math.min(10000, Math.trunc(count))); i++) world.step(now);
-        achievedTicksPerSecond = null; renderer.render(); reportActiveCount(); onMetrics?.({ ...world.getDebugState(), achievedTicksPerSecond });
+        achievedTicksPerSecond = null; idleMetrics = null; renderer.render(); reportActiveCount(); onMetrics?.({ ...world.getDebugState(), achievedTicksPerSecond });
         lastMetrics = null;
       },
       stop() {
