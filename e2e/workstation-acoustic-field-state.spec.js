@@ -12,11 +12,43 @@ const mountEditor = async page => {
       baseGroundAt: () => 0, editChunks: new Map(), terrainTileRevisions: new Map(), _editKey: () => 0 };
     const editor = createAcousticFieldEditor({ document, window, getGraph: () => graph, getWorld: () => world, getIdentity: () => ({ documentId: 'audit', revision }),
       commit: async edit => { graph = { ...graph, revision: ++revision, acousticMap: validateAcousticMap({ ...edit.map, revision }) }; commits.push(graph.acousticMap); } });
-    window.__ACOUSTIC_STATE_AUDIT__ = { editor, initial, commits, graph: () => graph };
+    window.__ACOUSTIC_STATE_AUDIT__ = { editor, initial, commits, graph: () => graph, supersede: () => { revision++; } };
     document.getElementById('return-focus').focus(); editor.open();
   });
   return page.getByRole('dialog', { name: 'Acoustic fields and world listener', exact: true });
 };
+
+test('high-contrast fields roll back a canceled rectangle and keyboard draft, then refuse a stale revision @boundary', async ({ page }) => {
+  await page.emulateMedia({ forcedColors: 'active' });
+  const dialog = await mountEditor(page), canvas = dialog.locator('canvas').first();
+  const left = dialog.getByLabel('Left world X'), field = dialog.getByLabel('Field', { exact: true });
+  await expect(dialog.getByLabel('Selected-field fill')).not.toBeChecked();
+  const outline = await canvas.evaluate(node => {
+    const ctx = node.getContext('2d'), x = Math.round(node.width * 40 / 512);
+    return [...ctx.getImageData(x, Math.round(node.height * 96 / 288), 1, 1).data];
+  });
+  expect(outline).toEqual([255, 255, 255, 255]);
+  await dialog.getByLabel('Preview tool').selectOption('rectangle');
+  await canvas.scrollIntoViewIfNeeded(); const box = await canvas.boundingBox();
+  await page.mouse.move(box.x + box.width * 0.55, box.y + box.height * 0.25); await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.72, box.y + box.height * 0.4);
+  await page.keyboard.press('Escape'); await page.mouse.up();
+  await expect(field).toHaveValue('initial-field'); await expect(left).toHaveValue('40');
+  await dialog.getByLabel('Preview tool').selectOption('reshape'); await canvas.focus();
+  await page.keyboard.down('ArrowRight'); await expect(left).toHaveValue('41');
+  await page.keyboard.press('Escape'); await page.keyboard.up('ArrowRight');
+  await expect(left).toHaveValue('40');
+  expect(await page.evaluate(() => window.__ACOUSTIC_STATE_AUDIT__.commits.length)).toBe(0);
+  await canvas.press('Shift+ArrowRight'); await expect(left).toHaveValue('50');
+  await expect.poll(() => page.evaluate(() => window.__ACOUSTIC_STATE_AUDIT__.commits.length)).toBe(1);
+  await page.evaluate(() => window.__ACOUSTIC_STATE_AUDIT__.supersede());
+  await canvas.press('ArrowRight'); await expect(left).toHaveValue('50');
+  await dialog.getByRole('button', { name: 'Apply selected field', exact: true }).click();
+  await expect(dialog.getByRole('status')).toContainText('revision changed');
+  expect(await page.evaluate(() => window.__ACOUSTIC_STATE_AUDIT__.commits.length)).toBe(1);
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(page.locator('#return-focus')).toBeFocused();
+});
 
 test('acoustic draft stays editable through publication, reload and repeated typed edits', { tag: ['@boundary', '@workstation-typed-controls'] }, async ({ page }) => {
   const dialog = await mountEditor(page);

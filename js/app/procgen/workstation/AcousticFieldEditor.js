@@ -10,33 +10,34 @@ import { createProcgenPresentationSnapshot, procgenScreenToWorld, procgenWorldTo
 export function createAcousticFieldEditor({ document, window, getGraph, getWorld, getRenderer = () => null, getIdentity, getLaneIndex = () => null, onOpenMaterialLibrary = () => {}, getSpatialState = () => null, commit, displayScheduler, resourceBudget, onStatus = () => {} } = {}) {
   const createDraftZone = options => cloneMutableData(createOriginalAcousticZone(options));
   const storage = createOwnedResourceReservation({ budget: resourceBudget, owner: 'acoustic-field-editor', kind: 'bounded-field-preview-and-geometry', category: 'graphics', bytes: 4096 }), arbiter = getPointerGestureArbiter(document);
-  let dialog = null, surface = null, lease = null, serial = 0, disposed = false, previousFocus = null, refreshView = null, movePointer = null, releaseCanvas = null;
+  let dialog = null, surface = null, lease = null, serial = 0, disposed = false, previousFocus = null, refreshView = null, movePointer = null, releaseCanvas = null, releaseListeners = null;
   const node = (tag, text = '') => { const item = document.createElement(tag); item.textContent = text; return item; }, sourceKey = () => JSON.stringify(getIdentity());
-  const close = () => { serial++; lease?.cancel('field-editor-closed'); lease = null; movePointer = null; surface?.dispose(); surface = null; releaseCanvas?.(); releaseCanvas = null; dialog?.remove(); dialog = null; refreshView = null; storage.resize(4096); previousFocus?.focus?.({ preventScroll: true }); };
+  const close = () => { serial++; lease?.cancel('field-editor-closed'); lease = null; movePointer = null; releaseListeners?.(); releaseListeners = null; surface?.dispose(); surface = null; releaseCanvas?.(); releaseCanvas = null; dialog?.remove(); dialog = null; refreshView = null; storage.resize(4096); previousFocus?.focus?.({ preventScroll: true }); };
   const open = () => {
     if (disposed) return; close(); previousFocus = document.activeElement; const ownerSerial = serial; storage.resize(8 * 1048576);
     const world = getWorld(); if (!world) throw new Error('Open a physical score before editing acoustic fields.');
-    let backgroundBounds = null, identity = sourceKey(), draft = cloneMutableData(getGraph().acousticMap || createOriginalAcousticMap()), selectedId = draft.zones[0]?.zoneId || null, vertex = 0, snapshot = null, backgroundKey = null, terrainImage = null, keyboardBefore = null, chartDirty = true;
+    let pointerBefore = null, backgroundBounds = null, identity = sourceKey(), draft = cloneMutableData(getGraph().acousticMap || createOriginalAcousticMap()), selectedId = draft.zones[0]?.zoneId || null, vertex = 0, snapshot = null, backgroundKey = null, terrainImage = null, keyboardBefore = null, chartDirty = true, publishing = false;
     const hidden = new Set(), colors = ['#67d3e4', '#f3cb68', '#de98f5', '#9fe2a9', '#e99c82', '#99b8ff', '#e0e0e0', '#ff93bb'];
     const originalProjection = getRenderer()?.presentation?.getSnapshot?.(), bounds = { x1: Math.max(0, originalProjection?.originX || 0), y1: 0, x2: Math.max(0, originalProjection?.originX || 0) + Math.min(512, world.width), y2: Math.min(world.height, 288) };
     dialog = node('dialog'); dialog.className = 'studio-dialog studio-acoustic-fields'; dialog.setAttribute('aria-label', 'Acoustic fields and world listener'); dialog.style.cssText = 'width:min(1760px,calc(100vw - 64px));max-width:none;max-height:calc(100vh - 64px);overflow:auto';
     const title = node('h2', 'Acoustic fields'), intro = node('p', 'Paint sound regions in world pixels. Shape edits affect the sound map; the terrain and actors keep their existing physical score.'), status = node('output'); status.setAttribute('role', 'status');
     const layout = node('div'); layout.style.cssText = 'display:grid;grid-template-columns:minmax(640px,1fr) 360px;gap:20px'; const preview = node('div'), controls = node('div'); layout.append(preview, controls);
-    const canvas = node('canvas'); const scale = Math.min(960 / (bounds.x2 - bounds.x1), 540 / (bounds.y2 - bounds.y1)); canvas.width = Math.ceil((bounds.x2 - bounds.x1) * scale); canvas.height = Math.ceil((bounds.y2 - bounds.y1) * scale); canvas.tabIndex = 0; canvas.style.cssText = 'width:min(100%,' + canvas.width + 'px);height:auto;border:1px solid currentColor;touch-action:none'; canvas.setAttribute('aria-label', 'Acoustic field world preview. Drag selected vertices or regions; arrows nudge the selected vertex, Shift moves10world pixels.');
+    const canvas = node('canvas'); const scale = Math.min(960 / (bounds.x2 - bounds.x1), 540 / (bounds.y2 - bounds.y1)); canvas.width = Math.ceil((bounds.x2 - bounds.x1) * scale); canvas.height = Math.ceil((bounds.y2 - bounds.y1) * scale); canvas.tabIndex = 0; canvas.style.cssText = 'width:min(100%,' + canvas.width + 'px);height:auto;border:1px solid currentColor;touch-action:none'; canvas.setAttribute('aria-label', 'Acoustic field world preview. Drag selected vertices or regions. Arrows nudge the selected vertex. Shift moves 10 world pixels.');
     const context = canvas.getContext('2d'); if (!context) throw new Error('The acoustic field preview is unavailable.');
     const terrain = node('canvas'); terrain.width = 128; terrain.height = 72; const terrainContext = terrain.getContext('2d'); if (!terrainContext) throw new Error('The terrain preview is unavailable.');
     const chart = node('canvas'); chart.width = 640; chart.height = 100; chart.style.cssText = 'width:100%;height:100px;border:1px solid currentColor'; chart.setAttribute('aria-label', 'Calculated acoustic blend weights along the selected horizontal world slice'); const chartContext = chart.getContext('2d');
     releaseCanvas = () => { for (const item of [canvas, terrain, chart]) { item.width = 0; item.height = 0; } terrainImage = null; };
     const observed = node('p'), overlap = node('ol'), sliceInfo = node('pre'); sliceInfo.style.cssText = 'max-height:160px;overflow:auto';
     const listeners = [], on = (target, type, run) => { target.addEventListener(type, run); listeners.push([target, type, run]); };
-    const say = text => { status.textContent = text; try { onStatus(text); } catch {} };
-    const button = (label, run, parent = controls) => { const item = node('button', label); item.type = 'button'; on(item, 'click', () => { try { const result = run(); if (result?.catch) result.catch(error => say(error.message)); } catch (error) { say(error.message); } }); parent.append(item); return item; };
+    releaseListeners = () => { for (const [target, type, run] of listeners.splice(0)) target.removeEventListener(type, run); };
+    const say = text => { if (serial !== ownerSerial) return; status.textContent = text; try { onStatus(text); } catch {} };
+    const button = (label, run, parent = controls) => { const item = node('button', label); item.type = 'button'; on(item, 'click', () => { if (publishing && run !== close) return; try { const result = run(); if (result?.catch) result.catch(error => say(error.message)); } catch (error) { say(error.message); } }); parent.append(item); return item; };
     const select = (label, entries, parent = controls) => { const item = node('select'), wrap = node('label', label + ' '); item.setAttribute('aria-label', label); for (const [value, name] of entries) { const option = node('option', name); option.value = value; item.append(option); } wrap.append(item); parent.append(wrap); return item; };
     const number = (label, value, minimum, maximum, step = 1, parent = controls) => { const wrap = node('label', label + ' '), item = node('input'); item.type = 'number'; item.value = String(value); item.min = String(minimum); item.max = String(maximum); item.step = String(step); item.style.width = '7em'; item.setAttribute('aria-label', label); wrap.append(item); parent.append(wrap); return item; };
     const checkbox = (label, checked, parent = controls) => { const wrap = node('label', label + ' '), item = node('input'); item.type = 'checkbox'; item.checked = checked; wrap.append(item); parent.append(wrap); return item; };
     const selected = () => draft.zones.find(zone => zone.zoneId === selectedId), fields = node('fieldset'); fields.append(node('legend', 'Selected acoustic field')); controls.append(fields);
     const list = select('Field', [], fields), shape = select('Shape', [['rectangle', 'Rectangle'], ['polygon', 'Simple polygon']], fields), regionX1 = number('Left world X', 0, 0, 10000000, 1, fields), regionY1 = number('Top world Y', 0, 0, 10000000, 1, fields), regionX2 = number('Right world X', 128, 0, 10000000, 1, fields), regionY2 = number('Bottom world Y', 96, 0, 10000000, 1, fields), points = node('textarea'); points.rows = 4; points.maxLength = 8192; points.setAttribute('aria-label', 'Polygon world vertices, one X,Y pair per line'); fields.append(points);
-    const material = select('MATERIAL · next-strike response', draft.materialResponses.map(response => [response.id, response.id]), fields), priority = number('Priority', 0, -10000, 10000, 1, fields), edge = number('Edge blend · world pixels', 16, 0, 4096, 1, fields), enabled = checkbox('Field enabled', true, fields), visible = checkbox('Field visible in preview', true, fields), fills = checkbox('Selected-field fill', !window.matchMedia?.('(prefers-contrast: more)').matches, fields), vertexChoice = select('Selected vertex', [], fields);
+    const material = select('MATERIAL · next-strike response', draft.materialResponses.map(response => [response.id, response.id]), fields), priority = number('Priority', 0, -10000, 10000, 1, fields), edge = number('Edge blend · world pixels', 16, 0, 4096, 1, fields), enabled = checkbox('Field enabled', true, fields), visible = checkbox('Field visible in preview', true, fields), fills = checkbox('Selected-field fill', !window.matchMedia?.('(prefers-contrast: more), (forced-colors: active)').matches, fields), vertexChoice = select('Selected vertex', [], fields);
     const returnControls = node('fieldset'), tail = node('p'), sends = new Map();
     fields.append(returnControls, tail);
     const syncSends = zone => {
@@ -69,8 +70,11 @@ export function createAcousticFieldEditor({ document, window, getGraph, getWorld
       vertex = Math.min(vertex, vertices.length - 1); vertexChoice.replaceChildren(...vertices.map((point, index) => { const option = node('option', (index + 1) + ': ' + point.x + ', ' + point.y); option.value = String(index); return option; })); vertexChoice.value = String(vertex);
     };
     const publish = async (message = 'Acoustic field saved.', mapping = null) => {
-      if (identity !== sourceKey()) throw new Error('The score or field revision changed. Reload fields before applying this edit.');
-      const map = validateAcousticMap(draft); await commit({ schema: 'lemmings-draft-field-edit/v1', fieldKind: 'acoustic-zone', source: getIdentity(), map, ...(mapping ? { mapping } : {}) }); if (serial !== ownerSerial || !dialog) return;
+      if (publishing || serial !== ownerSerial || identity !== sourceKey()) throw new Error('The score or field revision changed. Reload fields before applying this edit.');
+      const map = validateAcousticMap(draft); publishing = true;
+      try { await commit({ schema: 'lemmings-draft-field-edit/v1', fieldKind: 'acoustic-zone', source: getIdentity(), map, ...(mapping ? { mapping } : {}) }); }
+      finally { publishing = false; }
+      if (serial !== ownerSerial || !dialog) return;
       identity = sourceKey(); draft = cloneMutableData(getGraph().acousticMap); syncFields(); say(message); refresh();
     };
     const readFields = () => {
@@ -105,7 +109,10 @@ export function createAcousticFieldEditor({ document, window, getGraph, getWorld
       const actors = world.getCompletedPhysicalSnapshot?.()?.actors || []; context.fillStyle = '#e9edf1'; for (const actor of actors.slice(0, 128)) { const point = local(actor); if (point) context.fillRect(point.x - 2, point.y - 5, 4, 5); }
       for (const [index, zone] of draft.zones.entries()) {
         if (hidden.has(zone.zoneId)) continue; const vertices = pointsFor(zone.worldRegion).map(point => local(point, true)); if (vertices.some(point => !point)) continue; context.strokeStyle = colors[index % colors.length]; context.lineWidth = zone.zoneId === selectedId ? 3 : 1.5; context.setLineDash(zone.enabled ? zone.zoneId === selectedId ? [] : [8, 4] : [2, 6]); context.beginPath(); vertices.forEach((point, index) => index ? context.lineTo(point.x, point.y) : context.moveTo(point.x, point.y)); context.closePath();
-        if (zone.zoneId === selectedId && fills.checked) { context.globalAlpha = 0.12; context.fillStyle = context.strokeStyle; context.fill(); context.globalAlpha = 1; } context.stroke(); context.setLineDash([]); context.fillStyle = context.strokeStyle; context.font = '14px sans-serif'; context.fillText('◌ ' + zone.zoneId, vertices[0].x + 8, vertices[0].y + 18);
+        if (zone.zoneId === selectedId && fills.checked) { context.globalAlpha = 0.12; context.fillStyle = context.strokeStyle; context.fill(); context.globalAlpha = 1; } const edgeColor = context.strokeStyle, edgeWidth = context.lineWidth;
+        context.strokeStyle = '#070c13'; context.lineWidth = edgeWidth + 4; context.stroke();
+        context.strokeStyle = fills.checked ? edgeColor : '#fff'; context.lineWidth = edgeWidth;
+        context.stroke(); context.setLineDash([]); context.fillStyle = context.strokeStyle; context.font = '14px sans-serif'; context.fillText((zone.zoneId === selectedId ? 'Selected · ' : '') + zone.zoneId, vertices[0].x + 8, vertices[0].y + 18);
         if (zone.zoneId === selectedId) { const width = draft.controls.borderPixels ?? zone.transitionDistancePixels, pixels = width / (bounds.x2 - bounds.x1) * canvas.width; context.setLineDash([3, 4]); for (let i = 0; i < vertices.length; i++) { const a = vertices[i], b = vertices[(i + 1) % vertices.length], dx = b.x - a.x, dy = b.y - a.y, length = Math.hypot(dx, dy); if (!length) continue; const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2; context.beginPath(); context.moveTo(mx - dy / length * pixels, my + dx / length * pixels); context.lineTo(mx + dy / length * pixels, my - dx / length * pixels); context.stroke(); } context.setLineDash([]); vertices.forEach((point, index) => { context.beginPath(); context.arc(point.x, point.y, index === vertex ? 7 : 5, 0, Math.PI * 2); context.stroke(); }); }
       }
       const spatial = getSpatialState(), listener = spatial?.listener || draft.listener.position, marker = local(listener); if (marker) { context.strokeStyle = '#fff'; context.lineWidth = 2; context.beginPath(); context.arc(marker.x, marker.y, 10, 0, Math.PI * 2); context.moveTo(marker.x - 16, marker.y); context.lineTo(marker.x + 16, marker.y); context.moveTo(marker.x, marker.y - 16); context.lineTo(marker.x, marker.y + 16); context.stroke(); context.fillStyle = '#fff'; context.fillText('Listener', marker.x + 14, marker.y - 10); }
@@ -118,21 +125,58 @@ export function createAcousticFieldEditor({ document, window, getGraph, getWorld
     on(canvas, 'blur', () => { if (keyboardBefore) { draft = keyboardBefore; keyboardBefore = null; syncFields(); refresh(); } });
     on(list, 'change', () => { selectedId = list.value; vertex = 0; syncFields(); refresh(); }); on(vertexChoice, 'change', () => { vertex = Number(vertexChoice.value); refresh(); }); on(visible, 'change', () => { if (visible.checked) hidden.delete(selectedId); else hidden.add(selectedId); refresh(); }); on(fills, 'change', refresh); on(sliceY, 'change', refresh);
     on(canvas, 'pointerdown', event => {
-      if (event.button !== 0 || identity !== sourceKey()) return; snapshot = null; draw(); if (!snapshot) return; const anchor = procgenScreenToWorld(snapshot, event.clientX, event.clientY); if (!anchor) return; const before = cloneMutableData(draft), initialBounds = { ...bounds }, frozen = snapshot; let moving = selected(), selectedVertex = null;
+      if (event.button !== 0 || publishing || keyboardBefore || identity !== sourceKey()) return; snapshot = null; draw(); if (!snapshot) return; const anchor = procgenScreenToWorld(snapshot, event.clientX, event.clientY); if (!anchor) return; const before = cloneMutableData(draft), priorId = selectedId, priorVertex = vertex, initialBounds = { ...bounds }, frozen = snapshot; let moving = selected(), selectedVertex = null;
       if (tool.value === 'reshape' && moving) { let distance = 12; pointsFor(moving.worldRegion).forEach((point, index) => { const projected = procgenWorldToScreen(frozen, point.x, point.y), next = projected ? Math.hypot(projected.x - event.clientX, projected.y - event.clientY) : Infinity; if (next <= distance) { distance = next; selectedVertex = index; } }); if (selectedVertex === null) { const hit = [...draft.zones].filter(zone => !hidden.has(zone.zoneId) && worldRegionDepth(zone.worldRegion, anchor) >= 0).sort((a, b) => b.priority - a.priority || (a.zoneId < b.zoneId ? -1 : 1))[0]; if (hit) { selectedId = hit.zoneId; vertex = 0; syncFields(); refresh(); } return; } vertex = selectedVertex; }
       if (tool.value === 'rectangle') { if (draft.zones.length >= 8) { say('Eight acoustic fields already own this map.'); return; } let index = 1; while (draft.zones.some(zone => zone.zoneId === 'field-' + index)) index++; selectedId = 'field-' + index; moving = createDraftZone({ zoneId: selectedId, materialResponseId: material.value || 'felt', worldRegion: { kind: 'rectangle', bounds: { x1: anchor.x, y1: anchor.y, x2: anchor.x + 1, y2: anchor.y + 1 } } }); draft.zones.push(moving); }
       const originalVertices = moving ? pointsFor(moving.worldRegion).map(point => ({ ...point })) : [], targetKey = 'acoustic-field:' + (selectedId || 'preview');
       const gestureIdentity = Object.freeze({ source: identity, projection: frozen });
       const currentGesture = () => identity === sourceKey() && sameProcgenRect(canvas.getBoundingClientRect(), frozen.rect) ? gestureIdentity : null;
-      const handle = arbiter.acquire({ pointerId: event.pointerId, targetKey, identity: gestureIdentity, getIdentity: currentGesture, captureTarget: canvas, onCancel() { draft = before; Object.assign(bounds, initialBounds); lease = null; movePointer = null; syncFields(); refresh(); } }); if (!handle) { draft = before; return; } lease = handle;
+      const handle = arbiter.acquire({ pointerId: event.pointerId, targetKey, identity: gestureIdentity, getIdentity: currentGesture, captureTarget: canvas, onCancel() { draft = before; selectedId = priorId; vertex = priorVertex; Object.assign(bounds, initialBounds); lease = null; pointerBefore = null; movePointer = null; syncFields(); refresh(); } }); if (!handle) { draft = before; selectedId = priorId; vertex = priorVertex; return; } lease = handle; pointerBefore = { before, priorId, priorVertex };
       movePointer = nextEvent => { const point = procgenScreenToWorld(frozen, nextEvent.clientX, nextEvent.clientY); if (!point) return; const dx = point.x - anchor.x, dy = point.y - anchor.y;
         if (tool.value === 'pan') { const x = Math.max(0, Math.min(world.width - (initialBounds.x2 - initialBounds.x1), initialBounds.x1 - dx)), y = Math.max(0, Math.min(world.height - (initialBounds.y2 - initialBounds.y1), initialBounds.y1 - dy)); Object.assign(bounds, { x1: x, y1: y, x2: x + initialBounds.x2 - initialBounds.x1, y2: y + initialBounds.y2 - initialBounds.y1 }); }
         else if (moving && tool.value === 'rectangle') moving.worldRegion.bounds = { x1: Math.min(anchor.x, point.x), y1: Math.min(anchor.y, point.y), x2: Math.max(anchor.x + 1, point.x), y2: Math.max(anchor.y + 1, point.y) };
         else if (moving) { const vertices = originalVertices.map((value, index) => ({ x: value.x + (tool.value === 'move' || index === selectedVertex ? dx : 0), y: value.y + (tool.value === 'move' || index === selectedVertex ? dy : 0) })); if (moving.worldRegion.kind === 'rectangle' && tool.value === 'reshape') { const opposite = originalVertices[(selectedVertex + 2) % 4]; setGeometry(moving, [opposite, vertices[selectedVertex]]); } else setGeometry(moving, vertices); } chartDirty = true; draw(); };
       try { canvas.setPointerCapture(event.pointerId); } catch { lease.cancel('pointer-capture-unavailable'); return; } event.preventDefault(); canvas.focus();
     });
-    on(canvas, 'pointermove', event => { if (lease?.owns(event)) movePointer?.(event); }); on(canvas, 'pointerup', event => { if (!lease?.owns(event)) return; const mode = tool.value; if (!lease.finish(event)) return; lease = null; movePointer = null; syncFields(); if (mode === 'pan') refresh(); else void publish().catch(error => say(error.message)); }); for (const type of ['pointercancel', 'lostpointercapture']) on(canvas, type, event => { if (lease?.owns(event)) lease.cancel(type); });
-    on(canvas, 'keydown', event => { if (event.key === 'Escape') { lease?.cancel('escape'); if (keyboardBefore) { draft = keyboardBefore; keyboardBefore = null; refresh(); } return; } const delta = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key], zone = selected(); if (!delta || !zone) return; event.preventDefault(); keyboardBefore ||= cloneMutableData(draft); const vertices = pointsFor(zone.worldRegion).map(point => ({ ...point })), amount = event.shiftKey ? 10 : 1; vertices[vertex].x += delta[0] * amount; vertices[vertex].y += delta[1] * amount; if (zone.worldRegion.kind === 'rectangle') setGeometry(zone, [vertices[vertex], vertices[(vertex + 2) % vertices.length]]); else setGeometry(zone, vertices); syncFields(); refresh(); }); on(canvas, 'keyup', event => { if (!keyboardBefore || !event.key.startsWith('Arrow')) return; keyboardBefore = null; void publish().catch(error => say(error.message)); });
+    on(canvas, 'pointermove', event => { if (lease?.owns(event)) movePointer?.(event); });
+    on(canvas, 'pointerup', event => {
+      if (!lease?.owns(event)) return;
+      const mode = tool.value, previous = pointerBefore;
+      if (!lease.finish(event)) return;
+      lease = null; movePointer = null; pointerBefore = null; syncFields();
+      if (mode === 'pan') refresh();
+      else void publish().catch(error => {
+        if (serial !== ownerSerial) return;
+        draft = previous.before; selectedId = previous.priorId; vertex = previous.priorVertex;
+        syncFields(); refresh(); say(error.message);
+      });
+    });
+    for (const type of ['pointercancel', 'lostpointercapture']) on(canvas, type, event => { if (lease?.owns(event)) lease.cancel(type); });
+    on(canvas, 'keydown', event => {
+      if (event.key === 'Escape') {
+        if (lease || keyboardBefore) { event.preventDefault(); event.stopPropagation(); }
+        lease?.cancel('escape');
+        if (keyboardBefore) { draft = keyboardBefore; keyboardBefore = null; syncFields(); refresh(); }
+        return;
+      }
+      if (publishing || lease || identity !== sourceKey()) return;
+      const delta = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key], zone = selected();
+      if (!delta || !zone) return;
+      event.preventDefault(); keyboardBefore ||= cloneMutableData(draft);
+      const vertices = pointsFor(zone.worldRegion).map(point => ({ ...point })), amount = event.shiftKey ? 10 : 1;
+      vertices[vertex].x += delta[0] * amount; vertices[vertex].y += delta[1] * amount;
+      if (zone.worldRegion.kind === 'rectangle') setGeometry(zone, [vertices[vertex], vertices[(vertex + 2) % vertices.length]]);
+      else setGeometry(zone, vertices);
+      syncFields(); refresh();
+    });
+    on(canvas, 'keyup', event => {
+      if (!keyboardBefore || !event.key.startsWith('Arrow')) return;
+      const before = keyboardBefore; keyboardBefore = null;
+      void publish().catch(error => {
+        if (serial !== ownerSerial) return;
+        draft = before; syncFields(); refresh(); say(error.message);
+      });
+    });
     button('Zoom preview in', () => { const width = Math.max(32, (bounds.x2 - bounds.x1) / 2), height = Math.max(24, (bounds.y2 - bounds.y1) / 2); bounds.x2 = bounds.x1 + width; bounds.y2 = bounds.y1 + height; refresh(); }, tools); button('Reset preview extent', () => { bounds.x1 = Math.max(0, originalProjection?.originX || 0); bounds.y1 = 0; bounds.x2 = bounds.x1 + Math.min(512, world.width); bounds.y2 = Math.min(world.height, 288); refresh(); }, tools);
     button('Reload fields from score', () => { if (getWorld() !== world) { open(); return; } lease?.cancel('field-reloaded'); identity = sourceKey(); draft = cloneMutableData(getGraph().acousticMap || createOriginalAcousticMap()); selectedId = draft.zones[0]?.zoneId || null; syncFields(); refresh(); say('Current field revision loaded.'); }); button('Close', close);
     dialog.append(title, intro, status, layout); document.body.append(dialog); on(dialog, 'cancel', event => { event.preventDefault(); close(); }); syncFields(); dialog.showModal(); draw();
