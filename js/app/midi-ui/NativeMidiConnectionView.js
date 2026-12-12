@@ -294,13 +294,14 @@ export function createNativeMidiConnectionView({ connectPhysicalInput = null, do
       const option=element(document,'option',label); option.value=kind; target.append(option);
     }
     const actor=input('Target actor ID','','number',group),x=input('Cell X','','number',group),y=input('Cell Y','','number',group);
+    const cohort=input('Rotate skill notes across the target actor’s current birth cohort','','checkbox',group);
     const min=input('Minimum ticks','1','number',group),max=input('Maximum ticks','48','number',group);
     const deadband=input('Deadband fraction','0','number',group),smoothing=input('Smoothing fraction','0','number',group);
     const step=input('Ticks per relative increment','1','number',group),pickup=input('Wait for pickup','','checkbox',group);
     for (const field of [min,max,deadband,smoothing,step]) field.step='any';
     const notice=element(document,'p','','midi-help'); notice.setAttribute('aria-label','Physical input evidence');
     const learn=button('Learn next input',()=>gestures.learn(Number(active.value)),group);
-    const bind=button('Bind physical command',()=>gestures.bind({grant:Number(active.value),target:target.value,actorId:actor.valueAsNumber,
+    const bind=button('Bind physical command',()=>gestures.bind({grant:Number(active.value),target:target.value,actorId:actor.valueAsNumber,cohort:cohort.checked===true,
       x:x.valueAsNumber,y:y.valueAsNumber,min:min.valueAsNumber,max:max.valueAsNumber,pickup:pickup.checked,
       relativeStep:step.valueAsNumber,deadband:deadband.valueAsNumber,smoothing:smoothing.valueAsNumber}),group);
     const stop=button('Disarm physical input',()=>gestures.disarm(),group,true);
@@ -315,7 +316,8 @@ export function createNativeMidiConnectionView({ connectPhysicalInput = null, do
       const label=source ? ' · '+source.status+' · group '+(source.group+1)+' · channel '+(source.channel+1)+
         (source.note!=null?' · note '+source.note:'')+(source.controller!=null?' · controller '+source.controller:'')+
         (source.bank!=null?' · bank '+source.bank+' index '+source.index:'')+' · '+source.value+' ('+source.bits+'-bit carrier, source precision unknown) · '+source.sourceTimestampNs+' ns' : '';
-      notice.textContent=state.notice+' · '+state.active+' mappings · '+state.held+' held'+label+(state.last?.id?' · '+state.last.id:'');
+      notice.textContent=state.notice+' · '+state.active+' mappings · '+state.held+' held'+label+(state.last?.id?' · '+state.last.id:'')+
+        (state.last?.cohortId?' · '+state.last.cohortId+' · actor '+state.last.command.target.actorId:'');
     };
     gestures=connectPhysicalInput(createNativePhysicalGestures,()=>{
       if (!disposed && root.open && gestureTimer===null) gestureTimer=setTimeout(()=>{ gestureTimer=null; showGesture(); },80);

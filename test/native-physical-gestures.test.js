@@ -119,6 +119,42 @@ describe('native physical gesture admission',()=>{
       expect(commands).to.have.length(1);
     } finally {replay.dispose();}
   });
+  it('records one current birth-cohort member per note edge and replays its exact actor identity', () => {
+    const [a, b] = world.actors, note = [0x40903c00, 0x80000000], off = [0x40803c00, 0];
+    bind(note, 'builders', { actorId: b.id, cohort: true });
+    expect(commands).to.have.length(0);
+    send(off); send(note); send(off); send(note);
+    expect(commands.map(command => command.target.actorId)).to.deep.equal([b.id, a.id]);
+    expect(owner.trace().filter(row => row.command).map(row => row.memberIndex)).to.deep.equal([0, 1]);
+    const replay = make();
+    try {
+      for (const command of commands) replay.prepareIntervention(command).commit();
+      replay.step(); world.step();
+      expect(world.interventionState.receipts).to.deep.equal(replay.interventionState.receipts);
+      expect(world.interventionState.receipts.filter(receipt => receipt.status === 'accepted')).to.have.length(2);
+      send(off); input.markLoss({ session: 5, grant: 3, reason: 'unplugged' }); send(note);
+      expect(commands).to.have.length(2);
+    } finally { replay.dispose(); }
+  });
+  it('refuses incomplete cohorts and never retargets an unrelated or retired actor', () => {
+    const [a, b] = world.actors, note = [0x40903c00, 0x80000000], off = [0x40803c00, 0];
+    const cohort = world.birthCohortRecords.find(row => row.id === a.birthCohortId);
+    cohort.status = 'partial';
+    expect(() => bind(note, 'miners', { actorId: a.id, cohort: true })).to.throw('complete retained');
+    cohort.status = 'complete';
+    bind(note, 'miners', { actorId: a.id, cohort: true });
+    a.removed = true; b.birthCohortId = 'different';
+    send(off); send(note); expect(commands).to.have.length(0);
+    expect(owner.state().notice).to.equal('No remaining cohort members');
+  });
+  it('requires fresh pickup on a repeated per-note pressure address', () => {
+    const note = [0x40903c00, 0x40000000], pressure = value => [0x40a03c00, value];
+    owner.learn(3); send(note); bind(pressure(0), 'spawnSpreadTicks', { min: 0, max: 53, pickup: true });
+    send(pressure(10)); send(pressure(0xffffffff)); expect(commands).to.have.length(1);
+    world.step(); send([0x40803c00, 0]); send(note); send(pressure(0));
+    expect(commands).to.have.length(1); expect(owner.state().notice).to.equal('Waiting for pickup');
+    send(pressure(0xffffffff)); expect(commands).to.have.length(2);
+  });
   it('does not assign the learned skill until a real note edge and its next tick',()=>{
     const actor=world.actors[0],note=[0x40903c00,0x40000000];
     bind(note,'builders',{actorId:actor.id});

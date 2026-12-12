@@ -27,7 +27,7 @@ export function physicalGestureInput(event) {
 }
 
 export function createNativePhysicalGestures({input,getWorld,canMap,submit,onChange=()=>{}}) {
-  const mappings=new Map(), held=new Map(), trace=[];
+  const mappings=new Map(), held=new Map(), trace=[], liveCohorts=new Map();
   let owner=null, learning=false, learned=null, lastSequence=-1, disposed=false, serial=0, count=0, tick=null, pendingRelease=null, notice='Disarmed';
   const publish=text=>{notice=text; try { onChange(); } catch { /* Presentation has no command authority. */ }};
   const record=(source,status,fields={})=>{
@@ -36,7 +36,7 @@ export function createNativePhysicalGestures({input,getWorld,canMap,submit,onCha
     trace.push(row); publish(status); return row;
   };
   const disarm=(reason='Disarmed')=>{
-    owner=null; mappings.clear(); held.clear(); learning=false; learned=null; lastSequence=-1; count=0; tick=null; pendingRelease=null;
+    owner=null; mappings.clear(); held.clear(); liveCohorts.clear(); learning=false; learned=null; lastSequence=-1; count=0; tick=null; pendingRelease=null;
     publish(reason);
   };
   const current=()=>{
@@ -53,10 +53,13 @@ export function createNativePhysicalGestures({input,getWorld,canMap,submit,onCha
     owner={world,generation:world.generation,grant,session:scope.session,ingressEpoch:scope.ingressEpoch};
     learning=true; learned=null; publish('Move one controller or play a note. The learning event does not apply a command.');
   };
-  const bind=({target,actorId,x,y,min=1,max=48,pickup=false,deadband=0,smoothing=0,relativeStep=1,grant})=>{
+  const bind=({target,actorId,cohort=false,x,y,min=1,max=48,pickup=false,deadband=0,smoothing=0,relativeStep=1,grant})=>{
     if (!current() || !learned || grant!==owner.grant || learning) throw new Error('Learn a current input first.');
     if (!mappings.has(learned.key) && mappings.size>=16) throw new Error('At most 16 native mappings can be active.');
     const world=owner.world;
+    let members = null, cohortId = null;
+    if (typeof cohort !== 'boolean' || cohort && (!tools.includes(target) || target.endsWith('Solid')))
+      throw new Error('A birth cohort can only own a worker skill.');
     if (continuous.includes(target)) {
       if (!Number.isFinite(min) || !Number.isFinite(max) || min<0 || min>=max || max>(target==='spawnBeatTicks'?4096:53) ||
           !Number.isFinite(deadband) || deadband<0 || deadband>1 || !Number.isFinite(smoothing) || smoothing<0 || smoothing>=1 ||
@@ -70,9 +73,22 @@ export function createNativePhysicalGestures({input,getWorld,canMap,submit,onCha
         if (!integer(x,world.width-1) || !integer(y,world.laneHeight*world.laneCount-1)) throw new Error('Choose a valid terrain cell.');
       } else if (!integer(actorId,Number.MAX_SAFE_INTEGER) || !world.actors.some(a=>a.id===actorId && !a.removed))
         throw new Error('Select an existing actor ID.');
+      if (cohort) {
+        const selected = world.actors.find(a => a.id === actorId && !a.removed);
+        cohortId = selected.birthCohortId;
+        const record = world.birthCohortRecords?.find(row => row.id === cohortId && row.generation === world.generation);
+        if (!record || record.status !== 'complete' || record.slots.length > 1024)
+          throw new Error('Choose a complete retained birth cohort.');
+        const active = new Set(world.actors.filter(a => a.birthCohortId === cohortId && !a.removed).map(a => a.id));
+        const ids = record.slots.filter(slot => slot.status === 'admitted' && active.has(slot.actorId)).map(slot => slot.actorId);
+        const first = ids.indexOf(actorId);
+        if (first < 0) throw new Error('The actor has no recorded slot in this birth cohort.');
+        members = Object.freeze([...ids.slice(first), ...ids.slice(0, first)]);
+      }
     }
-    mappings.set(learned.key,{source:learned,target,actorId,x,y,min,max,deadband,smoothing,relativeStep,picked:!pickup,previous:null,last:null,baseline:null});
-    learned=null; publish('Armed at the next physical tick');
+    liveCohorts.clear();
+    mappings.set(learned.key,{source:learned,target,actorId,cohortId,members,cursor:0,x,y,min,max,deadband,smoothing,relativeStep,pickup,picked:!pickup,previous:null,last:null,baseline:null});
+    learned=null; publish(members ? 'Armed for ' + members.length + ' recorded cohort members, one per note' : 'Armed at the next physical tick');
   };
   const receive=event=>{
     if (!owner || event.grant!==owner.grant || event.session!==owner.session) return;
@@ -86,25 +102,30 @@ export function createNativePhysicalGestures({input,getWorld,canMap,submit,onCha
     const source=physicalGestureInput(event);
     if (!source) return;
     const world=owner.world;
+    const resetNote = () => {
+      for (const entry of mappings.values()) if (entry.source.noteKey === source.noteKey) {
+        entry.previous = entry.last = entry.baseline = null; entry.picked = !entry.pickup;
+      }
+    };
     if (source.status==='noteOff') {
       held.delete(source.noteKey);
-      for (const entry of mappings.values()) if (entry.source.noteKey===source.noteKey) { entry.previous=null; entry.last=null; }
+      resetNote();
       record(source,'Note released'); return;
     }
     if (source.status==='noteOn') {
-      if (held.has(source.noteKey)) for (const entry of mappings.values()) if (entry.source.noteKey===source.noteKey) { entry.previous=null; entry.last=null; }
+      if (held.has(source.noteKey)) resetNote();
       if (held.size>=128 && !held.has(source.noteKey)) { disarm('Held input capacity exceeded.'); return; }
       held.set(source.noteKey,source.sequence);
     }
     if (learning) { learned=source; learning=false; record(source,'Learned'); return; }
     const entry=mappings.get(source.key); if (!entry) return;
     if (source.noteKey && !held.has(source.noteKey)) { record(source,'No current note'); return; }
-    if (tick!==world.tickIndex) { tick=world.tickIndex; count=0; pendingRelease=null; }
+    if (tick!==world.tickIndex) { tick=world.tickIndex; count=0; pendingRelease=null; liveCohorts.clear(); }
     if (++count>64) { disarm('Physical input capacity exceeded. Learn again.'); return; }
     const target=entry.target, boundary=tick+1, generation=world.generation;
     const id=['ump',event.session,event.grant,event.ingressEpoch,event.sequence,++serial,world.interventionState.sequence+1].join(':');
     const command={id,origin:'live-controller',target:{generation},applyAtTick:boundary,requestedAt:world.simulationTimeMs,transactionId:id};
-    let effective=null;
+    let effective=null, memberIndex=null;
     if (continuous.includes(target)) {
       if (pendingRelease && world.interventionState.pending.at(-1)?.id!==pendingRelease.id) {
         record(source,'Release changes cannot cross a discrete command in the same tick.'); return;
@@ -136,6 +157,20 @@ export function createNativePhysicalGestures({input,getWorld,canMap,submit,onCha
         expectedScoreRevision:world.terrainScoreState.serial,spans:[{x1:entry.x,x2:entry.x+1,y:entry.y}]}};
     } else {
       command.kind='assign-worker'; command.target.actorId=entry.actorId; command.parameters={workerKind:target};
+      if (entry.members) {
+        if (!liveCohorts.has(entry.cohortId)) {
+          const ids = new Set();
+          for (const actor of world.actors) if (actor.birthCohortId === entry.cohortId && !actor.removed) ids.add(actor.id);
+          liveCohorts.set(entry.cohortId, ids);
+        }
+        const live = liveCohorts.get(entry.cohortId);
+        for (let offset = 0; offset < entry.members.length; offset++) {
+          const index = (entry.cursor + offset) % entry.members.length;
+          if (live.has(entry.members[index])) { memberIndex = index; break; }
+        }
+        if (memberIndex === null) { record(source, 'No remaining cohort members'); return; }
+        command.target.actorId = entry.members[memberIndex];
+      }
     }
     if (!current()) { disarm('Input or world changed. Learn again.'); return; }
     const result=submit(world,command,source);
@@ -144,8 +179,9 @@ export function createNativePhysicalGestures({input,getWorld,canMap,submit,onCha
       pendingRelease=command;
       for (const binding of mappings.values()) if (Object.hasOwn(command.parameters,binding.target)) binding.command=id;
     }
+    if (memberIndex !== null) entry.cursor = (memberIndex + 1) % entry.members.length;
     entry.last=effective; entry.command=id;
-    record(source,'Queued',{id,boundary,effective,gesture:held.get(source.noteKey)??null,command});
+    record(source,'Queued',{id,boundary,effective,...(entry.members ? {cohortId:entry.cohortId,memberIndex} : {}),gesture:held.get(source.noteKey)??null,command});
   };
   const unsubscribe=input.subscribe(event=>{ try { receive(event); } catch(error) { disarm(String(error.message||error).slice(0,180)); } });
   return Object.freeze({learn,bind,disarm,
