@@ -56,12 +56,30 @@ function attachment(report, file, name) {
   requireEvidence(found.length === 1 && found[0].contentType === 'application/json' && typeof found[0].body === 'string' && found[0].body.length <= 4 * 1048576, 'missing or ambiguous ' + name);
   return JSON.parse(Buffer.from(found[0].body, 'base64'));
 }
+export function requireDocumentJourney(journey, build) {
+  const { clean, populated, recorded, retired, stored, reopened } = journey;
+  for (const startup of [clean, populated]) {
+    verifyLoadedBuild(startup?.execution, build, 'browser-survey-core');
+    requireEvidence(startup.mode === 'recipe' && startup.lanes === 3 && startup.projectLanes === 3 && startup.seed === 999 && startup.speed === 2 &&
+      isDeepStrictEqual(startup.outputs, [null, null, null]), 'startup recipe changed under stored preferences');
+  }
+  requireEvidence(clean.execution.realmId !== populated.execution.realmId, 'startup profiles reused one realm');
+  requireEvidence(retired?.committed === true && retired.newWorld === true && retired.playing === false && retired.unchanged === true &&
+    retired.currentId === null && Number.isSafeInteger(retired.replacementSeed) && retired.replacementSeed !== clean.seed &&
+    stored?.id?.startsWith('doc:') && stored.revision === 1 && stored.seed === clean.seed, 'late save did not preserve the new paused document');
+  requireEvidence(recorded?.takeId?.startsWith('take:') && Number.isSafeInteger(recorded.sequence) && recorded.sequence >= 48 &&
+    reopened?.takeId === recorded.takeId && reopened.durableSequence === recorded.sequence && reopened.status === 'complete' &&
+    reopened.paused === true && journey.worldSeed === clean.seed && journey.playing === false && journey.output === false, 'recorded take was not reopened paused at its durable prefix');
+  return { cleanAndPopulated: true, priorSaveRevision: stored.revision, reopenedSequence: reopened.durableSequence };
+}
+
 export function observeBrowserRelease({ selection, shards, report, summary, reportBytes, build, head }) {
   const result = qualifyWorkstationResults(report);
   requireEvidence(selection.source.head === head && selection.source.dirty === false && summary.mode === 'smoke' && summary.reportSha256 === sha(reportBytes) &&
     isDeepStrictEqual(summary.source, selection.source) && result.passed === summary.passed && !result.skipped.length &&
     isDeepStrictEqual(result.categories, summary.categories) && isDeepStrictEqual(selection.smoke.map(caseKey).sort(), result.cases.map(caseKey).sort()), 'workstation selection, source or report mismatch');
   requireEvidence(shards.length > 0 && shards.every(item => isDeepStrictEqual(item.source, selection.source) && isDeepStrictEqual(item.smoke, selection.smoke)), 'cohort source or selection mismatch');
+  const documentJourney = requireDocumentJourney(attachment(report, 'procgen-workstation-release-journey.spec.js', 'release-document-journey'), build);
   const tape = attachment(report, 'procgen-workstation-authored-tape.spec.js', commands.runtime);
   const durable = attachment(report, 'procgen-workstation-durable-tape.spec.js', 'durable-physical-tape-64');
   const soak = attachment(report, 'procgen-workstation-soak-probe.spec.js', 'completed-work-soak-receipt');
@@ -86,7 +104,7 @@ export function observeBrowserRelease({ selection, shards, report, summary, repo
     saved.artifact.sha256 === before.artifact.sha256 && saved.sameWorld, 'file preparation did not establish exact writable delivery');
   return {
     workstation: { passed: result.passed, categories: result.categories, cohorts: shards.length, browser: environment.browserVersion, viewport: environment.viewport },
-    runtime: { comparedBatches: tape.ticks, reopened: true, offlineReopen: true, completedTicks: measurement.completedTicks, rafP99Ms: measurement.rafIntervalMs.p99 },
+    runtime: { documentJourney, comparedBatches: tape.ticks, reopened: true, offlineReopen: true, completedTicks: measurement.completedTicks, rafP99Ms: measurement.rafIntervalMs.p99 },
     delivery: { bytes: saved.delivery.bytesWritten, sha256: before.artifact.sha256, scope: 'controlled picker, real origin-private file and acknowledged close' }
   };
 }

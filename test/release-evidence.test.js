@@ -1,6 +1,6 @@
 import { expect } from 'chai';
 import { evaluateReleaseReadiness, REQUIRED_SECTIONS } from '../scripts/check-release-readiness.js';
-import { qualificationReceipt, releaseCategories, verifyLoadedBuild, verifyReleaseGate, observeBenchmarks } from '../scripts/ReleaseEvidence.js';
+import { requireDocumentJourney, qualificationReceipt, releaseCategories, verifyLoadedBuild, verifyReleaseGate, observeBenchmarks } from '../scripts/ReleaseEvidence.js';
 
 const head = 'a'.repeat(40), build = { buildId: 'b'.repeat(64), codeDigest: 'c'.repeat(64), assetDigest: 'd'.repeat(64),
   closureDigest: 'e'.repeat(64), harnessVersion: 'browser-survey-v1', identityRecipe: 'normalized-data-slot-v2-instruments' };
@@ -15,6 +15,18 @@ const evidence = () => {
 };
 
 describe('desktop release qualification', () => {
+  it('rejects profile reuse, a late save that revives playback and truncated or substituted take reopens', () => {
+    const startup = realmId => ({ mode: 'recipe', seed: 999, speed: 2, lanes: 3, projectLanes: 3, outputs: [null, null, null],
+      execution: { ...build, realmId, activeExecution: 'bound', receiptVersion: 3, binding: 'immutable-application-generation', capabilityProfile: 'browser-survey-core' } });
+    const journey = { clean: startup('clean'), populated: startup('populated'), recorded: { takeId: 'take:first', sequence: 50 },
+      retired: { committed: true, newWorld: true, playing: false, unchanged: true, currentId: null, replacementSeed: 1 },
+      stored: { id: 'doc:original', revision: 1, seed: 999 }, reopened: { takeId: 'take:first', status: 'complete', durableSequence: 50, paused: true },
+      worldSeed: 999, playing: false, output: false };
+    expect(requireDocumentJourney(journey, build).reopenedSequence).to.equal(50);
+    for (const patch of [{ populated: journey.clean }, { retired: { ...journey.retired, playing: true } }, { output: true },
+      { reopened: { ...journey.reopened, durableSequence: 49 } }, { reopened: { ...journey.reopened, takeId: 'take:unrelated' } }])
+      expect(() => requireDocumentJourney({ ...journey, ...patch }, build)).to.throw('Release evidence');
+  });
   it('requires every job and capability independently of checklist syntax', () => {
     const markdown = REQUIRED_SECTIONS.map(name => '## ' + name + '\n- [x] reviewed').join('\n');
     expect(evaluateReleaseReadiness(markdown).ok).to.equal(true);
