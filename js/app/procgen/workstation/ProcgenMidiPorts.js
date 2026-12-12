@@ -661,7 +661,14 @@ export function createProcgenMidiPorts({ transport, now = () => performance.now(
     return messages;
   };
   const duration = spec => Math.max(0, spec.durationMs ?? (spec.durationTicks || 0) * (scheduler.tickMs || 60));
+  let loweringActive = false;
   function sendLoweredEvent(event) {
+    if (loweringActive || rawDispatchDepth || scheduler._outputCallbackDepth) return false;
+    loweringActive = true;
+    try { return submitLoweredEvent(event); }
+    finally { loweringActive = false; }
+  }
+  function submitLoweredEvent(event) {
     const id = String(event.outputId ?? noteOutput?.id ?? ''), existing = activeOutputs.get(id);
     const eventTime = event.timestamp ?? event.timeMs ?? now(), observedTime = now();
     if (existing) for (const [key, voice] of existing.loweredVoices) if (voice.endAt != null && voice.endAt <= observedTime) existing.loweredVoices.delete(key);
@@ -678,16 +685,32 @@ export function createProcgenMidiPorts({ transport, now = () => performance.now(
       } else mutation = null;
     }
     const sourceKey = `${(first >>> 24) & 15}:${((first >>> 16) & 15) + 1}:${(first >>> 8) & 255}`;
-    const ownedAddress = existing?.loweredVoices.get(sourceKey);
+    // The index field in CC, program and parameter packets is not a
+    // note address, even when it happens to match a pending note index.
+    const indexedVoice = [6, 8, 9, 10].includes(opcode);
+    const ownedAddress = indexedVoice ? existing?.loweredVoices.get(sourceKey) : null;
     let plan = lowerMidi2ChannelVoice(words, policy || {}, { ownedAddress, soundingPitch: event.soundingPitch });
-    if (plan.ok && plan.action !== 'begin' && ownedAddress && (eventTime < ownedAddress.startAt || ownedAddress.endAt != null && eventTime >= ownedAddress.endAt)) plan = { ...plan, ok: false, reason: 'outside-owned-voice-interval', messages: [] };
+    if (plan.ok && plan.action !== 'begin' && ownedAddress &&
+        (eventTime < ownedAddress.startAt || ownedAddress.endAt != null && eventTime >= ownedAddress.endAt))
+      plan = { ...plan, ok: false, reason: 'outside-owned-voice-interval', messages: [] };
+    if (plan.ok && plan.action === 'end' && ownedAddress && (ownedAddress.endAt != null || eventTime < ownedAddress.lastControlAt))
+      plan = { ...plan, ok: false, reason: ownedAddress.endAt != null ? 'release-already-scheduled' : 'release-before-scheduled-expression', messages: [] };
+    if (plan.ok && plan.action === 'begin' && ownedAddress && (ownedAddress.note !== plan.note || ownedAddress.channel !== plan.address.channel))
+      plan = { ...plan, ok: false, reason: 'source-note-index-in-use', messages: [] };
     if (!policy) plan = { ...plan, ok: false, reason: 'lowering-policy-required', messages: [] };
     if (scheduler.config?.mpe?.enabled) plan = { ...plan, ok: false, reason: 'mpe-ump-lowering-unavailable', messages: [] };
     let victimKey = null;
     if (plan.ok && plan.action === 'begin') for (const [key, voice] of existing?.loweredVoices || []) {
       if (voice.channel === plan.address.channel && voice.note === plan.note) { victimKey = key; break; }
     }
-    if (victimKey != null) plan = lowerMidi2ChannelVoice(words, policy, { ownedAddress, soundingPitch: event.soundingPitch, conflictingVoice: true });
+    if (victimKey != null) {
+      const previous = existing.loweredVoices.get(victimKey);
+      // An already queued Note Off or expression cannot be recalled
+      // individually by Web MIDI. It must never reach the replacement.
+      if (previous.endAt != null || previous.startAt > observedTime || previous.lastControlAt > observedTime || eventTime > observedTime)
+        plan = { ...plan, ok: false, reason: 'voice-address-pending', messages: [] };
+      else plan = lowerMidi2ChannelVoice(words, policy, { ownedAddress, soundingPitch: event.soundingPitch, conflictingVoice: true });
+    }
     lastLowering = Object.freeze({ outputId: id, mode: plan.mode, ok: plan.ok, reason: plan.reason, losses: plan.losses,
       sourceProtocol: 'midi2', destinationProtocol: 'midi1', sourceGroup: plan.address?.group ?? null,
       destinationChannel: plan.address?.channel ?? null, submittedMessages: 0,
@@ -700,14 +723,19 @@ export function createProcgenMidiPorts({ transport, now = () => performance.now(
     if (plan.action === 'begin' && route.loweredVoices.size >= 1024 && !route.loweredVoices.has(sourceKey)) {
       lastLowering = Object.freeze({ ...lastLowering, ok: false, reason: 'lowering-voice-cap' }); report(); return false;
     }
+    const capturedOwner = submissionOwner, capturedRevision = routeRevision, capturedConfig = scheduler.config;
+    const stillOwned = () => !retiring && !disposed && capturedOwner === submissionOwner && capturedRevision === routeRevision &&
+      activeOutputs.get(id) === route && (route.intent.protocolLowering || protocolLowering) === policy && scheduler.config === capturedConfig;
     const reservation = plan.action === 'end' ? null : scheduler.evaluateAndReserve?.({ on: { timeMs: timestamp,
       count: plan.messages.length, bytes: plan.messages.reduce((sum, data) => sum + data.length, 0) } }, { ...event, outputId: port.id }, now());
     if (reservation && !reservation.ok) {
       lastLowering = Object.freeze({ ...lastLowering, ok: false, reason: reservation.reason }); report(); return false;
     }
+    const reportPlan = lastLowering;
     let submittedMessages = 0, attemptedMessages = 0, mutationCommitted = false, completionFailure = null;
     try {
       for (const data of plan.messages) {
+        if (!stillOwned()) { completionFailure = 'lowering-owner-changed'; return false; }
         attemptedMessages++;
         if (!raw(data, timestamp, { ...event, umpWords: plan.sourceWords, outputId: port.id, sourceProtocol: 'midi2', sourceUmp: plan.sourceWords,
           sourceGroup: plan.address.group, loweringLosses: plan.losses, ...(mutation ? { rawRelativeGesture: mutation.rawGestureWords, controllerOperation: 'set', controllerRawValue: mutation.rawValue } : {}), reservationId: reservation?.reservationId }, false, route)) return false;
@@ -719,13 +747,18 @@ export function createProcgenMidiPorts({ transport, now = () => performance.now(
         if (!receipt?.ok) { completionFailure = 'controller-baseline-changed-during-submission'; return false; }
         mutationCommitted = true;
       }
-      if (plan.action === 'begin') route.loweredVoices.set(sourceKey, { note: plan.note, channel: plan.address.channel, soundingPitch: plan.soundingPitch, startAt: timestamp, endAt: null });
+      if (!stillOwned()) {
+        completionFailure = 'lowering-owner-changed'; return false;
+      }
+      if (plan.action === 'begin') route.loweredVoices.set(sourceKey, { note: plan.note, channel: plan.address.channel,
+        soundingPitch: plan.soundingPitch, startAt: timestamp, lastControlAt: timestamp, endAt: null });
+      else if (plan.action === 'control' && ownedAddress) ownedAddress.lastControlAt = Math.max(ownedAddress.lastControlAt, timestamp);
       else if (plan.action === 'end') { const voice = route.loweredVoices.get(sourceKey); if (voice) voice.endAt = timestamp; if (timestamp <= now()) route.loweredVoices.delete(sourceKey); }
       return true;
     } finally {
       if (mutation && !mutationCommitted && attemptedMessages) controllerMutations.invalidate(mutation.address);
       scheduler._releaseReservation?.(reservation?.reservationId, true);
-      lastLowering = Object.freeze({ ...lastLowering, submittedMessages, ok: submittedMessages === plan.messages.length && !completionFailure,
+      lastLowering = Object.freeze({ ...reportPlan, submittedMessages, ok: submittedMessages === plan.messages.length && !completionFailure,
         reason: completionFailure || (submittedMessages === plan.messages.length ? null : 'partial-submission') }); report();
     }
   }

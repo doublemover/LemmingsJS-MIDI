@@ -11,10 +11,10 @@ const packet = (opcode, value, { group = 0, channel = 1, index = 0, detail = 0 }
   [((4 << 28) | (group << 24) | (opcode << 20) | ((channel - 1) << 16) | (index << 8) | detail) >>> 0, value >>> 0];
 const note = (opcode, noteIndex, velocity = 32768, pitch = null) => packet(opcode, velocity * 65536 + (pitch == null ? 0 : pitch * 512),
   { index: noteIndex, detail: pitch == null ? 0 : 3 });
-const fixture = (limits = {}) => {
+const fixture = (limits = {}, now = () => 0) => {
   const messages = [], output = { id: 'bytes', state: 'connected', send(data) { messages.push([...data]); return true; } };
   const scheduler = new MidiScheduler({ mpe: { enabled: false }, limits });
-  const ports = createProcgenMidiPorts({ scheduler, now: () => 0 });
+  const ports = createProcgenMidiPorts({ scheduler, now });
   ports.setNoteOutput(output); ports.configure({ protocolLowering: policy, recording: true });
   return { ports, scheduler, output, messages, dispose() { ports.dispose(); scheduler.dispose(); } };
 };
@@ -120,6 +120,50 @@ describe('explicit MIDI 2 to MIDI 1 endpoint lowering', function() {
     });
   });
 
+  it('holds rotated pitches to the actual release frontier and isolates unrelated controller indexes', function() {
+    withFakeClockAndPerformance(() => {
+      let time = 0;
+      const f = fixture({}, () => time), send = (umpWords, timestamp) => f.ports.sendEvent({ umpWords, timestamp });
+      try {
+        f.ports.configure({ protocolLowering: { ...policy, samePitchPolicy: 'retrigger' } });
+        expect(send(note(9, 74, 32768, 60), 10)).to.equal(true);
+        expect(send(packet(11, 0x80000000, { index: 74 }), 1)).to.equal(true);
+        expect(send(packet(10, 0x80000000, { index: 74 }), 9)).to.equal(false);
+        expect(send(note(9, 74, 32768, 62), 11)).to.equal(false);
+        expect(f.ports.getState().lastLowering.reason).to.equal('source-note-index-in-use');
+        expect(send(packet(10, 0x80000000, { index: 74 }), 19)).to.equal(true);
+        expect(send(note(8, 74), 18)).to.equal(false);
+        expect(send(note(8, 74), 20)).to.equal(true);
+        expect(send(note(8, 74), 19)).to.equal(false);
+        time = 15;
+        expect(send(packet(10, 0x40000000, { index: 74 }), 19)).to.equal(true);
+        for (const target of [19, 20, 21]) {
+          expect(send(note(9, 75, 32768, 60), target)).to.equal(false);
+          expect(f.ports.getState().lastLowering.reason).to.equal('voice-address-pending');
+        }
+        expect(send(packet(10, 0x40000000, { index: 74 }), 20)).to.equal(false);
+        time = 20;
+        expect(send(note(9, 75, 32768, 60), 20)).to.equal(true);
+        expect(send(note(8, 74), 21)).to.equal(false);
+        expect(send(note(8, 75), 22)).to.equal(true);
+        expect(f.messages.filter(row => row[0] === 128)).to.deep.equal([[128, 60, 64], [128, 60, 64]]);
+      } finally { f.dispose(); }
+    });
+  });
+  it('refuses reentrant same-address attacks while reserving the original batch', () => {
+    const f = fixture(); let nested;
+    const evaluate = f.scheduler.evaluateAndReserve;
+    f.scheduler.evaluateAndReserve = function(...args) {
+      if (nested === undefined) { nested = null; nested = f.ports.sendEvent({ umpWords: note(9, 1, 32768, 60) }); }
+      return evaluate.apply(this, args);
+    };
+    try {
+      expect(f.ports.sendEvent({ umpWords: note(9, 0, 32768, 60) })).to.equal(true);
+      expect(nested).to.equal(false);
+      expect(f.ports.sendEvent({ umpWords: note(8, 0) })).to.equal(true);
+      expect(f.messages).to.deep.equal([[144, 60, 64], [128, 60, 64]]);
+    } finally { f.dispose(); }
+  });
   it('makes a chosen retrigger approximation explicit and cannot release the replacement through the old actor index', function() {
     withFakeClockAndPerformance(() => {
       const f = fixture(); f.ports.configure({ protocolLowering: { ...policy, samePitchPolicy: 'retrigger' } });
