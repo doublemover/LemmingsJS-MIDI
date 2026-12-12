@@ -7,10 +7,10 @@ import { parseSmf } from '../../test/support/smf.js';
 import { revealWorkstationControl } from './workstationChrome.js';
 installSmf(JZZ);
 
-export async function armActualPhysicalClock(page, { external = false, speed = 3, action = false, generationFixture = false } = {}) {
+export async function armActualPhysicalClock(page, { external = false, speed = 3, action = false, generationFixture = false, junction = false } = {}) {
   await page.goto('/dist/browser/procgen.html?e2e=1&workstation=1&seed=42&lanes=1');
   await pauseWorkstationWhenReady(page, { timeout: 90000 });
-  return page.evaluate(async ({ external, speed, action, generationFixture }) => {
+  return page.evaluate(async ({ external, speed, action, generationFixture, junction }) => {
     const studio = window.__PROCGEN_STUDIO__, api = window.__PROCGEN_LANES__; studio.transport.pause(); api.pause();
     if (external) { await studio.handlers.connect(); studio.handlers.input('pw-input-1'); }
     studio.handlers.transport({ bpm: 120, baseBpm: 120, speedMode: 'game', linked: false, gameSpeed: speed, clockSource: external ? 'external' : 'internal' });
@@ -24,6 +24,16 @@ export async function armActualPhysicalClock(page, { external = false, speed = 3
       instruments: [40, 42].map((gateX, index) => ({ id: 'clock-crossing-' + index, sourceKind: 'MotionCommitted', gateX, crossingDirection: 'positive', pitchCents: 6012.34567 + index * 700,
         velocity01: 0.8, role: 'crossing', route: 'local' })).concat(action ? [{ id: 'clock-held-walk', sourceKind: 'ActionEntered', pitchCents: 7200, velocity01: 0.6, role: 'held', route: 'local',
         actionVoicePolicy: { matchActions: ['walking'], maximumHoldTicks: 12, transitionPolicy: 'release' } }] : []) } });
+    if (junction) {
+      const id = 'held-route';
+      const definition = { id, revision: 1, safetyVersion: 1,
+        control: { x1: 100, x2: 102, y1: 10, y2: 12 }, influence: { x1: api.world.leftEdgeX, x2: 126, y1: 0, y2: api.world.laneHeight },
+        ports: [{ id: 'in', role: 'inlet', position: { x: 92, y: 30 }, direction: 'right' },
+          { id: 'out', role: 'outlet', position: { x: 110, y: 30 }, direction: 'right' }],
+        configurations: [false, true].map(solid => ({ id: solid ? 'closed' : 'open', outletIds: ['out'],
+          spans: [10, 11].map(y => ({ y, x1: 100, x2: 102, solid })) })) };
+      studio.dispatch({ type: 'procgen/junctions', junctions: [definition] });
+    }
     window.__physicalClockBatches = [];
     api.world.soundEvents.onBatch.on(batch => {
       if (window.__physicalClockBatches.length >= 4096) throw new Error('Clock fixture exceeded its bounded batch history.');
@@ -35,7 +45,7 @@ export async function armActualPhysicalClock(page, { external = false, speed = 3
     const armed = await studio.handlers.startCausalTake({ takeName: external ? 'Actual external clock MIDI matrix' : 'Actual physical clock MIDI matrix' });
     if (!armed) throw new Error('Clock matrix take admission failed.');
     return { takeId: armed.takeId, tick: api.world.tickIndex, generation: api.world.generation };
-  }, { external, speed, action, generationFixture });
+  }, { external, speed, action, generationFixture, junction });
 }
 
 export async function finishActualPhysicalClock(page, takeId) {

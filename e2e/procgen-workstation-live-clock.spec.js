@@ -302,3 +302,94 @@ test('a live installed scene retains its physical roots across audio, two revoic
   expect(result.revoices[0].epoch).not.toBe(result.revoices[1].epoch);
   for (const value of result.revoices) expect(value).toMatchObject({ complete: true, hash: actual.canonicalHash });
 });
+
+test('a second take starts during a real walking voice and preserves its orphan-free boundary through reopen', { tag: ['@boundary', '@workstation-physical-music'] }, async ({ page }, testInfo) => {
+  await installWebMidiStub(page, { trackOutput: true });
+  const original = await armActualPhysicalClock(page, { speed: 1, action: true, junction: true });
+  const receipt = await page.evaluate(async firstId => {
+    const studio = window.__PROCGEN_STUDIO__, runtime = window.__PROCGEN_LANES__;
+    const pause = () => { studio.transport.pause(); runtime.pause(); };
+    const voices = () => studio.getPhysicalDiagnostics().activeVoices;
+    studio.play(); runtime.pause();
+    for (let i = 0; i < 120 && !voices(); i++) runtime.step();
+    pause();
+    const startTick = runtime.world.tickIndex;
+    if (!voices()) throw new Error('The walking sensor never entered its held state.');
+    const first = await studio.handlers.stopCausalTake();
+    if (!first.complete) throw new Error('The prefix was not finalized.');
+    const next = await studio.handlers.startCausalTake({ takeName: 'Start inside walking action' });
+    const armedTick = runtime.world.tickIndex;
+    const cells = () => [10, 11].flatMap(y => [100, 101].map(x => runtime.world.hasGroundAt(x, y)));
+    const terrain = cells(), scoreRevision = runtime.world.terrainScoreState.serial;
+    const pending = studio.handlers.requestJunction('held-route', 'closed');
+    studio.play(); runtime.pause(); runtime.step();
+    const waiting = runtime.world.queryJunction('held-route');
+    const canceled = studio.handlers.cancelJunctionRequest(pending.commandId);
+    runtime.step(); pause();
+    const short = await studio.handlers.stopCausalTake();
+    if (!short.complete) throw new Error('The interrupted take was not finalized.');
+    const suffix = await studio.handlers.startCausalTake({ takeName: 'Observe the original release' });
+    studio.play(); runtime.pause(); runtime.step(30); pause();
+    const end = await studio.handlers.stopCausalTake();
+    if (!end.complete) throw new Error('The second take was not finalized.');
+    const root = new URL('./js/app/procgen/workstation/', location.href);
+    const [{ createProcgenSessionStorage }, { createProcgenCausalJournal }, { querySoundOnlyRevoice },
+      { prepareCausalTakeArchive, inspectCausalTakeArchive }, { encodePhysicalTakeMidi }] = await Promise.all([
+      'ProcgenSessionStorage', 'ProcgenCausalJournal', 'CausalTake', 'CausalTakeArchive', 'PhysicalTakeMidiProjection'
+    ].map(name => import(new URL(name + '.js', root))));
+    const storage = createProcgenSessionStorage(), journal = createProcgenCausalJournal({ storage });
+    try {
+      const previous = await journal.openTake(firstId), saved = await journal.openTake(next.takeId);
+      const last = await journal.openTake(suffix.takeId);
+      const interrupted = await journal.query({ takeId: next.takeId, limit: 4096 });
+      const inputs = interrupted.records.filter(r => r.kind === 'input-observation').map(r => r.payload);
+      const request = interrupted.records.find(r => r.kind === 'intervention' && r.payload.command.id === pending.commandId);
+      const route = { status: pending.status, waiting: waiting.pending[0]?.state, canceled, inputs,
+        command: request?.payload, commandId: pending.commandId, scoreEdited: runtime.world.terrainScoreState.serial !== scoreRevision,
+        actual: runtime.world.queryJunction('held-route').actual, terrainChanged: JSON.stringify(cells()) !== JSON.stringify(terrain) };
+      const read = takeId => querySoundOnlyRevoice({ journal, takeId, soundPatch: { id: 'worklet-sine' }, executionEpoch: 'observed:' + takeId });
+      const prefix = await read(firstId), following = await read(next.takeId), tail = await read(suffix.takeId);
+      const previousHeld = previous.stopBoundaryState.voices, inherited = saved.boundaryState.voices;
+      const voices = inherited.map(voice => ({
+        voiceId: voice.voiceId, actorId: voice.actorId, generation: voice.generation,
+        priorAttack: prefix.intents.filter(i => i.kind === 'begin' && i.voiceId === voice.voiceId).length,
+        interrupted: following.intents.filter(i => i.voiceId === voice.voiceId).map(i => i.kind),
+        events: tail.intents.filter(i => i.voiceId === voice.voiceId).map(i => i.kind)
+      }));
+      const failures = [];
+      for (const deriveBoundary of [false, true]) {
+        try { await encodePhysicalTakeMidi({ revoice: following, options: { deriveBoundary } }, { estimatedPeakBytes: 96 * 1048576 }); }
+        catch (error) { failures.push(error.message); }
+      }
+      const { artifact } = await prepareCausalTakeArchive({ journal, storage, takeId: next.takeId });
+      const lease = artifact.borrow(); let inspection;
+      try { inspection = await inspectCausalTakeArchive(lease.openChunks()); }
+      finally { lease.release(); artifact.discard(); }
+      return { prefix: previous.canonicalHash, second: saved.canonicalHash, startTick, armedTick,
+        finalTick: runtime.world.tickIndex, previousHeld, inherited, voices, route,
+        stopHeld: saved.stopBoundaryState.voices, nextHeld: last.boundaryState.voices, finalVoices: last.stopBoundaryState.voices.length,
+        revoiceBoundary: following.boundary.state.voices, failures, archive: inspection.canonicalHash,
+        complete: inspection.complete, midi: window.__WEBMIDI_STUB__.metrics().sent, playing: studio.transport.getState().playing };
+    } finally { storage.close(); }
+  }, original.takeId);
+  await testInfo.attach('mid-held-boundary', { body: JSON.stringify(receipt), contentType: 'application/json' });
+  expect(receipt.startTick).toBe(receipt.armedTick);
+  expect(receipt.finalTick).toBe(receipt.armedTick + 32);
+  expect(receipt.previousHeld).toEqual(receipt.inherited);
+  expect(receipt.revoiceBoundary).toEqual(receipt.inherited);
+  expect(receipt.route).toMatchObject({ status: 'queued', waiting: 'waiting', canceled: true, actual: null, terrainChanged: false });
+  expect(receipt.route.scoreEdited).toBe(false);
+  expect(receipt.route.command).toMatchObject({ command: { kind: 'junction-request', id: receipt.route.commandId }, outcome: { status: 'queued' } });
+  expect(receipt.route.inputs).toContainEqual(expect.objectContaining({ kind: 'intervention-cancel', commandId: receipt.route.commandId }));
+  expect(receipt.stopHeld).toEqual(receipt.nextHeld);
+  expect(receipt.stopHeld.map(row => row.voiceId)).toEqual(receipt.inherited.map(row => row.voiceId));
+  expect(receipt.voices.length).toBeGreaterThan(0);
+  for (const voice of receipt.voices) {
+    expect(voice.priorAttack).toBe(1);
+    expect(voice.interrupted.filter(kind => kind !== 'update')).toEqual([]);
+    expect(voice.events.filter(kind => kind !== 'update')).toEqual(['end']);
+  }
+  expect(receipt.failures).toHaveLength(2);
+  expect(receipt.failures.every(reason => /boundar|held/i.test(reason))).toBe(true);
+  expect(receipt).toMatchObject({ archive: receipt.second, finalVoices: 0, complete: true, playing: false, midi: 0 });
+});
