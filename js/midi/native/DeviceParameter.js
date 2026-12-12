@@ -3,7 +3,7 @@ import { scaleMidiResolution } from '../protocol/MidiProtocolLowering.js';
 
 const u32 = value => Number.isInteger(value) && value >= 0 && value <= 0xffffffff;
 const bounded = (value, minimum, maximum) => Number.isFinite(value) && value >= minimum && value <= maximum;
-const text = (value, maximum = 256) => typeof value === 'string' && value.length > 0 && new TextEncoder().encode(value).length <= maximum;
+const text = (value, maximum = 256) => typeof value === 'string' && !!value.trim() && !/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/u.test(value) && new TextEncoder().encode(value).length <= maximum;
 const forms = ['absolute', 'relative', 'both', 'none'];
 const types = ['cc', 'chPress', 'pPress', 'rpn', 'nrpn', 'pBend', 'pnrc', 'pnac', 'pnp'];
 const hints = ['continuous', 'momentary', 'toggle', 'relative', 'valueSelect'];
@@ -35,11 +35,17 @@ export function normalizeDeviceParameters(data, { resource, resId = null, channe
     const key = JSON.stringify([propertyChannel, row.ctrlType, index]), previous = seen.get(key);
     if (previous && !(previous.recognize === 'none' && recognize !== 'none' && transmit === 'none' || previous.transmit === 'none' && transmit !== 'none' && recognize === 'none')) throw new Error('Ambiguous duplicate controller declaration');
     seen.set(key, { recognize: previous && previous.recognize !== 'none' ? previous.recognize : recognize, transmit: previous && previous.transmit !== 'none' ? previous.transmit : transmit });
-    const entries = row.ctrlMapId ? mapValues.get(row.ctrlMapId) || [] : [];
+    const entries = row.ctrlMapId ? mapValues.get(row.ctrlMapId) : Object.freeze([]);
+    const [minimum, maximum] = row.minMax ?? [0, 0xffffffff];
+    if (!Array.isArray(entries) || hint === 'valueSelect' && !entries.length ||
+        entries.some(item => item.value < minimum || item.value > maximum) ||
+        row.default != null && (row.default < minimum || row.default > maximum ||
+          hint === 'valueSelect' && !entries.some(item => item.value === row.default)))
+      throw new Error('Controller map or default is outside its declared range');
     const descriptor = { stableId: JSON.stringify([resource, resId, propertyChannel, row.ctrlType, index, recognize === 'none' ? 'transmit' : 'recognize']), resource, resId, propertyChannel,
       name: row.title, description: row.description || null, paramPath: row.paramPath || null, priority: row.priority ?? 3, ctrlType: row.ctrlType, ctrlIndex: Object.freeze([...index]),
       type: hint === 'valueSelect' ? 'enum' : hint === 'continuous' && row.stepCount ? 'integer' : hint, bipolar: ['pBend', 'pnp'].includes(row.ctrlType),
-      unit: text(row.unit, 32) ? row.unit : null, minimum: row.minMax?.[0] ?? 0, maximum: row.minMax?.[1] ?? 0xffffffff, stepCount: row.stepCount ?? null,
+      unit: text(row.unit, 32) ? row.unit : null, minimum, maximum, stepCount: row.stepCount ?? null,
       defaultValue: row.default ?? null, readable: transmit !== 'none', writable: recognize !== 'none', recognize, transmit, sourceResolution,
       enumValues: entries, ctrlMapId: row.ctrlMapId || null, scope: ['pPress', 'pnrc', 'pnac', 'pnp'].includes(row.ctrlType) ? 'note' : 'channel', revision };
     return Object.freeze({ ...descriptor, signature: JSON.stringify({ ...descriptor, revision: undefined }) });
@@ -63,6 +69,7 @@ export function quantizeDeviceParameter(parameter, value, { projectEnumeration =
   return Math.max(parameter.minimum, Math.min(parameter.maximum, Math.round(value / quantum) * quantum));
 }
 export function encodeDeviceParameter(parameter, { group, channel, protocol = 'midi2', note = null }, { value, delta = null } = {}) {
+  if (!Number.isInteger(group) || group < 0 || group > 15 || !Number.isInteger(channel) || channel < 0 || channel > 15) throw new Error('Choose an exact controller group and channel');
   if (!parameter.writable || delta == null && !['absolute', 'both'].includes(parameter.recognize) ||
       delta != null && (!['relative', 'both'].includes(parameter.recognize) || !['rpn', 'nrpn'].includes(parameter.ctrlType))) throw new Error('The device does not recognize this controller form');
   if (parameter.scope === 'note' && (!Number.isInteger(note) || note < 0 || note > 127)) throw new Error('Choose an owned note for this per-note control');
@@ -108,7 +115,13 @@ export function mapDeviceParameterSource(parameter, mapping, intent, state, targ
   if (mapping.curve === 'exponential') normalized **= mapping.exponent;
   else if (mapping.curve === 'logarithmic') normalized = Math.log1p(normalized * (Math.exp(mapping.exponent) - 1)) / mapping.exponent;
   else if (mapping.curve === 'step') normalized = normalized < 0.5 ? 0 : 1;
-  if (state.hardwareRevision !== baseline.revision) { state.hardwareRevision = baseline.revision; state.pickedUp = !mapping.pickup; state.previous = null; }
+  if (state.hardwareRevision !== baseline.revision) {
+    state.hardwareRevision = baseline.revision; state.pickedUp = !mapping.pickup; state.previous = null;
+    // A new physical baseline supersedes the prior smoothing and deadband
+    // history. Reusing either can pull a picked-up control back to its old value.
+    state.normalized = null; state.targetMicroseconds = null; state.sent = null;
+  }
+  if (state.targetMicroseconds != null && targetMicroseconds < state.targetMicroseconds) return null;
   if (!state.pickedUp && mapping.pickup) {
     const expected = baseline.known ? (baseline.value - parameter.minimum) / (parameter.maximum - parameter.minimum) : null;
     if (expected == null || Math.abs(normalized - expected) > Math.max(mapping.deadband, 0.01) && !(state.previous != null && (state.previous - expected) * (normalized - expected) <= 0)) { state.previous = normalized; return null; }

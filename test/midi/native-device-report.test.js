@@ -152,6 +152,26 @@ describe('discovered device controller automation', () => {
     d.respond = bracket => { bracket(67); d.packet(rpn(567)); bracket(68); void api.load(); };
     expect((await read()).status).to.equal('stale');
   });
+  it('never commits a partial or uncertain controller prefix to replay and releases failed observations', async () => {
+    const d = device(), { api, write, baseline } = await d.catalog();
+    try {
+      api.startAutomationCapture();
+      for (const receipt of [{ kind: 'driver-submitted', acceptedWords: 1 }, { kind: 'partial', acceptedWords: 1, failedPacketUnconfirmed: true }]) {
+        d.routes.client.sendBatch = async () => {
+          if (receipt.kind === 'partial') throw Object.assign(new Error('Lost driver acknowledgement'), { receipt });
+          return receipt;
+        };
+        const result = await write({ delta: 2 });
+        expect(result).to.include({ status: 'incomplete', receipt });
+        expect(result.controllerMutation).to.include({ accepted: false, replay: null });
+        expect(baseline().pending).to.equal(false);
+      }
+      const release = d.routes.releaseObservation;
+      d.routes.releaseObservation = hold => { release(hold); throw new Error('Lost registration'); };
+      expect((await write({ delta: 1 })).status).to.equal('incomplete');
+      expect(api.state().writing).to.equal(false);
+    } finally { await api.dispose(); }
+  });
   it('clears pending state when allocation or submission accounting fails', async () => {
     const d = device(), { write, baseline } = await d.catalog();
     const allocate = d.routes.allocateExecutionEpoch, denied = () => { throw new Error('no capacity'); };

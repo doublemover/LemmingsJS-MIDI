@@ -25,8 +25,13 @@ export function createDeviceParameterCatalog({ routes, ci, properties, peerMuid 
   let disposed = false, loading = false, generation = 0, parameters = [], revision = 0, deviceRevision = null, latest = null, writing = false, disposal = null;
   const grantState = () => routes.grantState?.(scope.outputGrant) || routes.state().grants.find(row => row.grant === scope.outputGrant);
   const currentRevision = () => grantState()?.deviceRevision ?? null;
-  const current = () => !disposed && !closing && routes.isGrantActive(scope.outputGrant) && ci.state().epoch === scope.epoch && !!ci.getPeer(peerMuid) && !properties.state().stale;
-  const ready = () => !loading && current() && deviceRevision === currentRevision() && !properties.state().resourcesStale;
+  const originalFingerprint = fingerprint(initialPeer);
+  const current = () => {
+    const state = properties.state(), peer = ci.getPeer(peerMuid);
+    return !disposed && !closing && routes.isGrantActive(scope.outputGrant) && routes.client.session === scope.connectionEpoch &&
+      ci.state().epoch === scope.epoch && !!peer && fingerprint(peer) === originalFingerprint && !state.stale && !state.disposed && !state.closing;
+  };
+  const ready = () => !loading && current() && deviceRevision != null && deviceRevision === currentRevision() && !properties.state().resourcesStale;
   const emit = () => { for (const listener of listeners) { try { listener(); } catch {} } };
   const valueKey = (parameter, note) => parameter.stableId + ':' + (parameter.scope === 'note' ? note : '-');
   const baseline = (parameter, note = null) => values.get(valueKey(parameter, note)) || Object.freeze({ known: false, value: null, revision: 0, reason: 'not-observed', pending: false });
@@ -93,7 +98,7 @@ export function createDeviceParameterCatalog({ routes, ci, properties, peerMuid 
   const removeCi = ci.subscribe(() => { if (!current()) invalidate('Device controller peer changed'); });
   const removeProperties = properties.subscribeObservations(event => {
     if (!current()) { invalidate('Device controller resource peer is stale'); return; }
-    if (!loading && event?.record && ['AllCtrlList', 'ChCtrlList', 'CtrlMapList', 'ChannelList'].includes(event.record.resource)) invalidate('Device controller metadata changed; review mappings again');
+    if (event?.record && ['AllCtrlList', 'ChCtrlList', 'CtrlMapList', 'ChannelList'].includes(event.record.resource)) invalidate('Device controller metadata changed; review mappings again');
   });
   const removeRoutes = routes.subscribe(() => {
     if (deviceRevision != null && currentRevision() !== deviceRevision) { invalidate('Device state changed; rediscover controllers'); return; }
@@ -110,7 +115,7 @@ export function createDeviceParameterCatalog({ routes, ci, properties, peerMuid 
   const api = Object.freeze({
     async load({ resource = 'AllCtrlList', propertyChannel = null, resId = null } = {}) {
       if (loading || writing || !current()) return result('rejected', 'Device controller discovery is busy or stale');
-      loading = true; const owned = ++generation; emit();
+      loading = true; const owned = ++generation, beforeRevision = currentRevision(); emit();
       try {
         await releaseClaims(() => true);
         const discovered = await properties.discoverResources(); if (discovered.status !== 'ok') throw new Error(discovered.reason || 'Resource discovery failed');
@@ -124,8 +129,9 @@ export function createDeviceParameterCatalog({ routes, ci, properties, peerMuid 
         for (const id of ids) { const map = await getRecord('CtrlMapList', { resId: id }, owned); maps.set(id, normalizeControllerMap(map.data)); }
         const next = normalizeDeviceParameters(record.data, { resource, resId, channel: propertyChannel, mapValues: maps, revision: record.revision });
         if (JSON.stringify(next).length > 1048576) throw new Error('Aggregate controller descriptor capacity');
+        if (!current() || generation !== owned || beforeRevision !== currentRevision()) throw new Error('Controller source changed during discovery');
         parameters = next; wireParameters.clear(); for (const parameter of next) { const key = wireKey(parameter), siblings = wireParameters.get(key) || []; siblings.push(parameter); wireParameters.set(key, siblings); } values.clear(); mutations.clear(); parameterScopes.clear(); for (const parameter of next) parameterScopes.set(parameter.stableId, address(parameter)); observedGroupRevisions = grantState()?.groupRevisions || null; deviceRevision = currentRevision(); latest = result('ok', null, { count: next.length }); return latest;
-      } catch (error) { parameters = []; deviceRevision = null; latest = result('incomplete', error.message); return latest; }
+      } catch (error) { parameters = []; deviceRevision = null; values.clear(); wireParameters.clear(); mutations.clear(); parameterScopes.clear(); latest = result('incomplete', error.message); return latest; }
       finally { loading = false; emit(); }
     },
     async channelLinks() {
@@ -215,9 +221,12 @@ export function createDeviceParameterCatalog({ routes, ci, properties, peerMuid 
         const provenance = Object.freeze({ schema: 'lemmings-device-parameter-write/v1', stableId, descriptorRevision: parameter.revision, expectedObservationRevision: expectedRevision, value: requested, delta: increment, sourceResolution: parameter.sourceResolution, gesture });
         let receipt;
         try { sent = true; receipt = await routes.client.sendBatch({ grant: scope.outputGrant, execution: wireExecution, priority: 2, targetTimeMs: routes.client.now() + 10, words, provenance }); }
-        catch (error) { receipt = { session: scope.connectionEpoch, grant: scope.outputGrant, execution: wireExecution, kind: 'error', acceptedWords: 0, acceptedPackets: 0, failedPacketUnconfirmed: error.notSubmitted !== true, submissionExtent: error.notSubmitted ? 'observed-prefix' : 'unobserved-batch', reason: error.message }; }
+        catch (error) { receipt = error.receipt ?? { session: scope.connectionEpoch, grant: scope.outputGrant, execution: wireExecution, kind: 'error', acceptedWords: 0, acceptedPackets: 0, failedPacketUnconfirmed: error.notSubmitted !== true, submissionExtent: error.notSubmitted ? 'observed-prefix' : 'unobserved-batch', reason: error.message }; }
         routes.recordSubmission({ words, receipt, provenance });
-        const accepted = receipt.kind === 'driver-submitted', unchanged = values.get(key) === edit && ready();
+        const accepted = receipt.kind === 'driver-submitted' && receipt.acceptedWords === words.length && !receipt.failedPacketUnconfirmed;
+        const ownsEdit = values.get(key) === edit, unchanged = ownsEdit && ready();
+        if (ownsEdit && !unchanged) values.set(key, Object.freeze({ ...edit, revision: ++revision, pending: false,
+          known: false, localValue: null, rawAccumulator: null, reason: 'controller-source-changed' }));
         let resolved = null;
         if (controller) {
           if (accepted && unchanged && plan?.ok) { const committed = mutations.commit(plan); if (committed.ok) resolved = committed.rawValue; }
@@ -240,7 +249,10 @@ export function createDeviceParameterCatalog({ routes, ci, properties, peerMuid 
       finally {
         try { if (sent && routes.client.session === scope.connectionEpoch && routes.isGrantActive(scope.outputGrant) && wireExecution != null) { const receipt = await routes.client.cancelExecution(scope.outputGrant, wireExecution); if (receipt.kind !== 'cancelled-execution' || (receipt.cleanupUnconfirmedNotes || receipt.cleanupUnconfirmedControls)) throw new Error('Device-control retirement remains unconfirmed'); } }
         catch (error) { routes.quarantineDeviceState(scope.outputGrant, error.message); latest = result('incomplete', error.message); }
-        if (hold) routes.releaseObservation(hold); writing = false; finishWrite?.(); finishWrite = null; emit(); return latest;
+        try { if (hold && routes.releaseObservation(hold) === false) throw new Error('Controller observation ownership changed'); }
+        catch (error) { latest = result('incomplete', error.message, { receiverState: 'unknown' }); }
+        finally { writing = false; finishWrite?.(); finishWrite = null; emit(); }
+        return latest;
       }
     },
     async readBaseline({ propertyChannel, quiescent = false } = {}) {
