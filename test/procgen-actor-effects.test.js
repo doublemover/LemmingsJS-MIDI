@@ -119,6 +119,24 @@ describe('actor effect evidence and profiles', () => {
     expect(display.ingest(sample({ window: { firstFrame: 48000, lastFrame: 96000 } }), correlation)).to.equal(false);
     expect(display.frameKey(2000)).to.include('quiet'); expect(display.getDiagnostics().actors).to.equal(0); display.dispose();
   });
+  it('holds a static reduced marker through modulation zeros without hiding mute or expiry',()=>{
+    const policy={matches:true,revision:1,release(){},retarget(){throw new Error('Decorative transition while reduced');}};
+    const display=managerFixture({motionPolicy:policy});
+    display.setProfile({version:1,enabled:true,intensity:1,smoothingMs:120,bindings:[
+      {channel:'x',quantity:'pitch-modulation',effectId:'fx1'}]});
+    for (let i=0;i<40;i++) {
+      const value=[1,0,-1,0][i%4],now=100+i*20;
+      expect(display.ingest(sample({value,sequence:i+1,validUntilMs:now+100}),{...correlation,presentationMs:now})).to.equal(true);
+      const observed=display.evaluate(2,now);
+      expect(observed).to.include({x:0,y:0,scale:1,inner:0.5});
+      expect(observed.sources[0].value).to.equal(value);
+      expect(display.frameKey(now)).to.include('quiet');
+    }
+    expect(display.evaluate(2,1000)).to.include({inner:0,outer:0,state:'stale'});
+    display.ingest(sample({muted:true,sequence:50}),{...correlation,presentationMs:1001});
+    expect(display.evaluate(2,1001)).to.include({inner:0,outer:0,state:'muted'});
+    display.dispose();
+  });
   it('caps combined channels and substitutes static accents for reduced motion and dense LOD', () => {
     const display = managerFixture(); display.setProfile({ version: 1, enabled: true, intensity: 1, smoothingMs: 0, bindings: [
       { channel: 'x', quantity: 'pitch-modulation', effectId: 'fx1', gain: 4 }, { channel: 'x', quantity: 'pitch-modulation', effectId: 'fx1', gain: 4 },

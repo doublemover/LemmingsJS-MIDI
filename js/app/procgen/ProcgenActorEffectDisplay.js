@@ -164,7 +164,7 @@ class ProcgenActorEffectDisplay {
       box.smoothMs = now;
     }
     box.policyStatic = reducedMotion;
-    const target = { x: 0, y: 0, scale: 1, inner: 0, outer: 0 }, sources = [], trails = []; let state = 'unknown';
+    const target = { x: 0, y: 0, scale: 1, inner: 0, outer: 0 }, sources = [], trails = []; let state = 'unknown', staticInner = false, staticOuter = false;
     for (const binding of profile.bindings) {
       let source = null, contributors = 0, rank = -1, strength = 0, blocked = false, qualified = false;
       for (const candidate of box.sources.values()) {
@@ -188,6 +188,16 @@ class ProcgenActorEffectDisplay {
       sources.push(Object.freeze({ voiceId: source.voiceId, onsetId: source.onsetId, reduction: 'maximum-magnitude-qualified-voice', contributors, effectId: source.effectId, quantity: source.quantity, channel: binding.channel, value: source.value, units: source.units, evidenceClass: source.evidenceClass, routeMuted: source.muted, sequence: source.sequence, tapId: source.tapId, effectRevision: source.effectRevision, tap: source.tap, windowFirstFrame: source.windowFirstFrame, windowLastFrame: source.windowLastFrame, detectorDelayFrames: source.detectorDelayFrames, state: status }));
       if (blocked || !qualified || strength <= 0 || (configured || routeUnknown) && moving) { if (state === 'unknown') state = status; continue; }
       state = routeUnknown ? 'route-unknown' : configured ? 'configured' : source.tail ? 'tail' : 'applied';
+      if (still) {
+        // Present a constant marker for a qualified binding, independent of
+        // zero crossings, modulation polarity and the envelope's amplitude.
+        // The inspector still carries the actual value and source state.
+        if (profile.intensity > 0 && binding.gain > 0 && binding.cap > 0) {
+          if (binding.channel === 'outer' || dense) staticOuter = true;
+          else staticInner = true;
+        }
+        continue;
+      }
       const amount = actorEffectStrength(binding, source.value) * strength * profile.intensity;
       if (binding.channel === 'x' || binding.channel === 'y') target[binding.channel] += Math.max(-binding.cap, Math.min(binding.cap, amount * 3));
       else if (binding.channel === 'scale') target.scale += Math.max(-0.04, Math.min(0.08, amount * binding.cap * 0.08));
@@ -198,7 +208,7 @@ class ProcgenActorEffectDisplay {
         if (alpha > 0 && now >= tap.presentationMs - 50) trails.push(Object.freeze({ x: tap.sourcePosition.x, y: tap.sourcePosition.y, alpha, tapId: tap.tapId }));
       }
     }
-    if (this.motionPolicy && !profile.smoothingMs) {
+    if (this.motionPolicy && (still || !profile.smoothingMs)) {
       if (box.motionKeys) {
         for (const key of box.motionKeys) this.motionPolicy.release(key);
         box.motionKeys = null;
@@ -216,9 +226,8 @@ class ProcgenActorEffectDisplay {
       for (const channel of TARGET_CHANNELS) box.smooth[channel] += (target[channel] - box.smooth[channel]) * alpha;
     }
     box.smoothMs = Math.max(box.smoothMs ?? now, now); box.resultMs = now; box.profile = profile; box.reduced = reducedMotion; box.dense = dense;
-    const staticSignal = target.x !== 0 || target.y !== 0 || target.scale !== 1 || trails.length > 0;
     box.result = Object.freeze({ state, x: still ? 0 : Math.max(-3, Math.min(3, box.smooth.x)), y: still ? 0 : Math.max(-3, Math.min(3, box.smooth.y)), scale: still ? 1 : Math.max(0.96, Math.min(1.08, box.smooth.scale)),
-      inner: still ? target.inner > 0 || staticSignal ? 0.5 : 0 : Math.max(0, Math.min(1, box.smooth.inner)), outer: still ? target.outer > 0 ? 0.5 : 0 : Math.max(0, Math.min(1, box.smooth.outer)),
+      inner: still ? staticInner ? 0.5 : 0 : Math.max(0, Math.min(1, box.smooth.inner)), outer: still ? staticOuter ? 0.5 : 0 : Math.max(0, Math.min(1, box.smooth.outer)),
       trails: Object.freeze(still ? [] : trails.slice(-MAX_TRAILS)), sources: Object.freeze(sources) }); return box.result;
   }
   frameKey(now, visibleActors = null) {
@@ -229,7 +238,7 @@ class ProcgenActorEffectDisplay {
       if (now > last + profile.holdMs + profile.decayMs + 1000) { this.removeActor(actorId); continue; }
       if (profile.enabled && (!visibleActors || visibleActors.has(actorId)) && now <= last + profile.holdMs + profile.decayMs + 1000) active = true;
     }
-    return `${this.revision}:${this.motionPolicy?.revision ?? 0}:${fresh}:${active ? Math.floor(now / (this.motionPolicy?.frameIntervalMs ?? 16)) : 'quiet'}`;
+    return `${this.revision}:${this.motionPolicy?.revision ?? 0}:${fresh}:${active && !this.motionPolicy?.matches ? Math.floor(now / (this.motionPolicy?.frameIntervalMs ?? 16)) : 'quiet'}`;
   }
   removeActor(actorId, { profile = false } = {}) { const box = this.mailboxes.get(actorId); if (box) { for (const key of box.motionKeys || []) this.motionPolicy?.release(key); this.budget?.release(box.reservation); this.mailboxes.delete(actorId); this.revision++; } if (profile && this.actorProfiles.delete(actorId)) this._shrinkProfiles(); }
   clear({ profiles = true } = {}) { for (const actorId of this.mailboxes.keys()) this.removeActor(actorId); if (profiles) { this.actorProfiles.clear(); this._shrinkProfiles(); } }

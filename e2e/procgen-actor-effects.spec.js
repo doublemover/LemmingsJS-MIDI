@@ -68,6 +68,34 @@ for (const deviceScaleFactor of [1, 2]) test.describe(`actor effect presentation
     const reduced = await page.evaluate(() => { const renderer = window.__PROCGEN_LANES__.renderer; renderer.render(); return renderer.actorEffects.evaluate(window.__effectTarget.actorId, performance.now(), { reducedMotion: true }); });
     expect(reduced.x).toBe(0); expect(reduced.y).toBe(0); expect(reduced.scale).toBe(1); expect(reduced.trails).toEqual([]);
     expect(await page.evaluate(() => window.__effectState())).toEqual(before);
+    const staticFrames = await page.evaluate(() => {
+      const { renderer, world } = window.__PROCGEN_LANES__, target = window.__effectTarget, manager=renderer.actorEffects;
+      const cx=renderer.bufferContext,w=renderer.buffer.width,h=renderer.buffer.height;
+      let baseline,maximumChanged=0,accepted=0,passes=0;
+      for (let i=0;i<12;i++) {
+        const now=performance.now(),frame=Math.round(now*48),amplitude=i%2,offset=[0,1,0,-1][i%4];
+        const identity={worldId:world.worldId,generation:world.generation,executionEpoch:'synthetic-render-qualification',contextEpoch:1,graphRevision:1,routeRevision:1};
+        const quantities=[['pitch-modulation',offset,'normalized-signed'],['y-modulation',offset,'normalized-signed'],
+          ['amplitude-envelope',amplitude,'normalized'],['drive-amount',amplitude,'normalized'],['filter-amount',amplitude,'normalized'],
+          ['delay-tap-envelope',amplitude,'normalized']].map(([name,value,unit])=>({name,value,unit,evidenceClass:'measured',tapId:'actual-fixture-tap',
+          sourcePosition:{x:target.bounds.x,y:target.bounds.y}}));
+        if (manager.ingestAudioDisplaySample({...identity,owner:'synthetic-render-fixture#1',scope:'actorVoice',actorId:target.actorId,
+          voiceId:'fixture-v'+target.actorId,onsetId:'fixture-o'+target.actorId,nodeId:'synthetic-qualification-source',sequence:i+2,
+          appliedFrame:frame,windowStartFrame:frame-128,windowEndFrame:frame,validUntilFrame:frame+48000,
+          processingState:{bypassed:false,tail:true},routeState:{muted:false},coverage:'complete',quantities},
+        {...identity,audioFrame:frame,sampleRate:48000,presentationMs:now,uncertaintyMs:1})) accepted++;
+        const previous=renderer.actorEffectPass.drawPasses;renderer.render(true);
+        if (renderer.actorEffectPass.drawPasses>previous) passes++;
+        const pixels=cx.getImageData(0,0,w,h).data;
+        if(!baseline)baseline=pixels;
+        let changed=0;for(let p=0;p<pixels.length;p+=4) if (pixels[p]!==baseline[p]||pixels[p+1]!==baseline[p+1]||pixels[p+2]!==baseline[p+2]||pixels[p+3]!==baseline[p+3]) changed++;
+        maximumChanged=Math.max(maximumChanged,changed);
+      }
+      return {maximumChanged,accepted,passes,width:w,height:h,dpr:window.devicePixelRatio};
+    });
+    expect(staticFrames).toMatchObject({maximumChanged:0,accepted:12,passes:12,dpr:deviceScaleFactor});
+    expect(await page.evaluate(() => window.__effectState())).toEqual(before);
+    await testInfo.attach('reduced-actor-pixels', {body:JSON.stringify(staticFrames),contentType:'application/json'});
     await page.evaluate(() => window.__PROCGEN_STUDIO__.getWorldInspector().select(window.__effectTarget.id));
     await inspectLane(page, 'Selection');
     const editor = page.locator('.studio-effect-look');
