@@ -26,7 +26,7 @@ export function createDeviceParameterCatalog({ routes, ci, properties, peerMuid 
   const grantState = () => routes.grantState?.(scope.outputGrant) || routes.state().grants.find(row => row.grant === scope.outputGrant);
   const currentRevision = () => grantState()?.deviceRevision ?? null;
   const current = () => !disposed && !closing && routes.isGrantActive(scope.outputGrant) && ci.state().epoch === scope.epoch && !!ci.getPeer(peerMuid) && !properties.state().stale;
-  const ready = () => current() && deviceRevision === currentRevision() && !properties.state().resourcesStale;
+  const ready = () => !loading && current() && deviceRevision === currentRevision() && !properties.state().resourcesStale;
   const emit = () => { for (const listener of listeners) { try { listener(); } catch {} } };
   const valueKey = (parameter, note) => parameter.stableId + ':' + (parameter.scope === 'note' ? note : '-');
   const baseline = (parameter, note = null) => values.get(valueKey(parameter, note)) || Object.freeze({ known: false, value: null, revision: 0, reason: 'not-observed', pending: false });
@@ -177,11 +177,18 @@ export function createDeviceParameterCatalog({ routes, ci, properties, peerMuid 
       }
       return Object.freeze({ words: Object.freeze(words), observations: Object.freeze(observations) });
     },
+    canIncrement(stableId, target) {
+      const parameter = parameterFor(stableId), resolved = parameter && address(parameter);
+      if (!ready() || writing || !parameter?.writable || !resolved || target?.grant !== scope.outputGrant ||
+          target.group !== resolved.group || target.channel !== resolved.channel || !['rpn', 'nrpn'].includes(parameter.ctrlType)) return false;
+      return target.protocol === 'midi2' && ['relative', 'both'].includes(parameter.recognize) ||
+        ['absolute', 'both'].includes(parameter.recognize) && !!mutations.read(mutationAddress(parameter))?.known;
+    },
     async write(stableId, { target, value, delta = null, expectedRevision, confirmed = false, sequence = null, gestureId = null, causeIds = [] } = {}) {
       const parameter = parameterFor(stableId), before = parameter && baseline(parameter, target?.note), resolved = parameter && address(parameter);
       if (!ready() || !parameter || !resolved || writing || confirmed !== true || target?.grant !== scope.outputGrant || target.group !== resolved.group || target.channel !== resolved.channel ||
           expectedRevision !== before.revision || parameter.scope === 'note') return result('rejected', 'Review this current channel control and its latest observed revision at a stopped boundary');
-      let hold, wireExecution = null, sent = false; writing = true; writeCompletion = new Promise(resolve => { finishWrite = resolve; });
+      let hold, wireExecution = null, sent = false, pendingEdit = null; writing = true; writeCompletion = new Promise(resolve => { finishWrite = resolve; });
       try {
         hold = routes.holdForObservation(scope.outputGrant);
         if (sequence != null && (!Number.isSafeInteger(sequence) || sequence <= mutationSequence) || gestureId != null && (typeof gestureId !== 'string' || !gestureId || gestureId.length > 128) || !Array.isArray(causeIds) || causeIds.length > 16 || causeIds.some(id => typeof id !== 'string' || !id || id.length > 128)) throw new Error('Invalid or out-of-order controller gesture identity');
@@ -202,7 +209,9 @@ export function createDeviceParameterCatalog({ routes, ci, properties, peerMuid 
         if (capturing && (automation.length >= 512 || automationBytes + captureEstimate > 1048576)) throw new Error('Controller automation capture capacity; stop or clear capture before another gesture');
         mutationSequence = selectedSequence;
         const edit = Object.freeze({ ...before, origin: 'local-request', known: false, value: null, observedValue: before.observedValue ?? before.value, desired: increment == null ? requested : null, desiredDelta: increment, editRevision: ++revision, revision, pending: true, reason: 'pending-driver-submission' });
-        values.set(key, edit); emit(); wireExecution = routes.allocateExecutionEpoch();
+        wireExecution = routes.allocateExecutionEpoch();
+        pendingEdit = edit; values.set(key, edit); emit();
+        if (!ready() || values.get(key) !== edit) throw new Error('Device control changed before submission');
         const provenance = Object.freeze({ schema: 'lemmings-device-parameter-write/v1', stableId, descriptorRevision: parameter.revision, expectedObservationRevision: expectedRevision, value: requested, delta: increment, sourceResolution: parameter.sourceResolution, gesture });
         let receipt;
         try { sent = true; receipt = await routes.client.sendBatch({ grant: scope.outputGrant, execution: wireExecution, priority: 2, targetTimeMs: routes.client.now() + 10, words, provenance }); }
@@ -215,13 +224,19 @@ export function createDeviceParameterCatalog({ routes, ci, properties, peerMuid 
           else if (accepted && unchanged && delta == null) { const bound = mutations.bind({ address: controller, descriptor: { significantBits: parameter.sourceResolution, absolute: true, relative: true, minimumRaw: parameter.minimum, maximumRaw: parameter.maximum, quantization: 'nearest' }, rawValue: requested, authority: 'local-authored', sourceRef: gesture.gestureId, expectedRevision: owned?.revision ?? null }); if (bound.ok) resolved = bound.rawValue; }
           else if (!accepted && (receipt.acceptedWords > 0 || receipt.failedPacketUnconfirmed || receipt.submissionExtent === 'unobserved-batch')) mutations.invalidate(controller);
         } else if (accepted && unchanged && delta == null) resolved = requested;
-        if (unchanged) values.set(key, Object.freeze({ ...edit, pending: false, localValue: resolved == null ? null : projected(parameter, resolved), rawAccumulator: resolved, rawRemainder: resolved == null ? null : resolved - projected(parameter, resolved),
+        if (unchanged) values.set(key, Object.freeze({ ...edit, revision: ++revision, pending: false, localValue: resolved == null ? null : projected(parameter, resolved), rawAccumulator: resolved, rawRemainder: resolved == null ? null : resolved - projected(parameter, resolved),
           reason: accepted ? 'driver-submitted-receiver-value-unconfirmed' : 'rejected-or-unconfirmed' }));
         const absolute = resolved == null ? null : encodeDeviceParameter({ ...parameter, writable: true, recognize: 'absolute' }, { ...target, protocol: 'midi2' }, { value: projected(parameter, resolved) });
         const record = Object.freeze({ gesture, accepted, receiverValue: null, actualWords: Object.freeze([...words]), replay: resolved != null && accepted ? Object.freeze({ operation: 'set', rawValue: resolved, umpWords: absolute, baselineDependent: parameter.type === 'toggle', supported: parameter.writable && ['absolute', 'both'].includes(parameter.recognize), ...(parameter.type === 'toggle' ? { selection: 'explicit-baseline-dependent-replay-required', semantic: 'rising-edge-toggle-trigger' } : {}) }) : delta != null && accepted ? Object.freeze({ operation: 'relative', rawValue: delta, umpWords: semanticWords, baselineDependent: true, supported: true, selection: 'explicit-baseline-dependent-replay-required' }) : null });
         if (capturing) { automation.push(record); automationBytes += captureEstimate; }
         latest = result(accepted ? 'submitted' : 'incomplete', receipt.reason, { receipt, receiverState: 'unknown', controllerMutation: record }); return latest;
-      } catch (error) { latest = result('rejected', error.message); return latest; }
+      } catch (error) {
+        if (pendingEdit && values.get(valueKey(parameter)) === pendingEdit) {
+          const controller = mutationAddress(parameter); if (controller && sent) mutations.invalidate(controller);
+          values.set(valueKey(parameter), Object.freeze({ ...(sent ? pendingEdit : before), revision: ++revision, pending: false, reason: error.message }));
+        }
+        latest = result(sent ? 'incomplete' : 'rejected', error.message); return latest;
+      }
       finally {
         try { if (sent && routes.client.session === scope.connectionEpoch && routes.isGrantActive(scope.outputGrant) && wireExecution != null) { const receipt = await routes.client.cancelExecution(scope.outputGrant, wireExecution); if (receipt.kind !== 'cancelled-execution' || (receipt.cleanupUnconfirmedNotes || receipt.cleanupUnconfirmedControls)) throw new Error('Device-control retirement remains unconfirmed'); } }
         catch (error) { routes.quarantineDeviceState(scope.outputGrant, error.message); latest = result('incomplete', error.message); }
@@ -231,10 +246,17 @@ export function createDeviceParameterCatalog({ routes, ci, properties, peerMuid 
     async readBaseline({ propertyChannel, quiescent = false } = {}) {
       const target = routes.resolvePropertyChannel(ci, peerMuid, propertyChannel);
       if (!ready() || !target || target.group !== scope.group || !routes.allowsOrdinaryInput()) return result('unsupported', 'Use a current isolated CI scope on the controller’s actual group for a message report');
-      const captured = revision, report = routes.createMessageReportSession(ci), response = await report.read({ peerMuid, channel: target.channel, controllers: 63, quiescent });
-      if (response.status === 'complete' && response.observation && ready()) {
+      const captured = revision, owned = generation, report = routes.createMessageReportSession(ci), response = await report.read({ peerMuid, channel: target.channel, controllers: 63, quiescent });
+      if (response.status !== 'complete') return response;
+      const observed = response.observation?.scope, currentTarget = routes.resolvePropertyChannel(ci, peerMuid, propertyChannel);
+      if (!ready() || generation !== owned || observed?.connectionEpoch !== scope.connectionEpoch || observed.ciEpoch !== scope.epoch ||
+          observed.inputGrant !== scope.inputGrant || observed.outputGrant !== scope.outputGrant || observed.peerMuid !== peerMuid ||
+          observed.ingressEpoch !== routes.input.scope(scope.inputGrant)?.ingressEpoch || observed.group !== target.group ||
+          observed.channel !== target.channel || currentTarget?.group !== target.group || currentTarget.channel !== target.channel)
+        return result('stale', 'Controller scope changed during report');
+      if (response.observation.baselineUsable && response.observation.complete) {
         for (const parameter of parameters) {
-          if (parameter.propertyChannel !== propertyChannel || parameter.scope !== 'channel' || baseline(parameter).editRevision > captured) continue;
+          if (parameter.propertyChannel !== propertyChannel || parameter.scope !== 'channel' || baseline(parameter).revision > captured || baseline(parameter).pending) continue;
           const kind = ({ cc: 'controlChange', rpn: 'registeredController', nrpn: 'assignableController', pBend: 'pitchBend', chPress: 'channelPressure' })[parameter.ctrlType];
           const index = ['rpn', 'nrpn'].includes(parameter.ctrlType) ? parameter.ctrlIndex[0] * 128 + parameter.ctrlIndex[1] : parameter.ctrlType === 'cc' ? parameter.ctrlIndex[0] : '';
           const row = response.observation.values.find(row => row.group === target.group && row.channel === target.channel && row.kind === kind && row.index === index && row.baselineUsable !== false);

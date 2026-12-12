@@ -9,8 +9,9 @@ export function createMidiMessageReportSession({ routes, ci, store: suppliedStor
   const emit = () => { for (const listener of listeners) { try { listener(); } catch {} } };
   const finish = (status, reason = null, quarantine = false) => {
     const transaction = active; if (!transaction) return; active = null; clearTimeout(transaction.timer);
-    routes.input.releaseObservations(transaction.claim); routes.releaseObservation(transaction.hold);
-    if (quarantine) routes.input.markLoss({ grant: transaction.scope.inputGrant, session: transaction.scope.connectionEpoch, reason: 'incomplete-message-report' });
+    if (quarantine && routes.input.scope(transaction.scope.inputGrant)?.ingressEpoch === transaction.scope.ingressEpoch) {
+      routes.input.markLoss({ grant: transaction.scope.inputGrant, session: transaction.scope.connectionEpoch, reason: 'incomplete-message-report' });
+    }
     let observation = null;
     if (status === 'complete' && !transaction.probe) {
       try {
@@ -21,23 +22,33 @@ export function createMidiMessageReportSession({ routes, ci, store: suppliedStor
           values, policy: 'user-confirmed-isolated-input-and-quiescent-owned-output', startedHostMs: transaction.started, completedHostMs: now(), messageCount: transaction.messages }), transaction.editRevision);
       } catch (error) { status = 'incomplete'; reason = error.message; routes.input.markLoss({ grant: transaction.scope.inputGrant, session: transaction.scope.connectionEpoch, reason: 'incomplete-message-report' }); }
     }
+    if (status === 'incomplete' || status === 'cancelled') reason = (reason || 'Interrupted device report') + '. Reopen the affected MIDI input before continuing.';
+    routes.input.releaseObservations(transaction.claim); routes.releaseObservation(transaction.hold);
     latest = Object.freeze({ status, reason, observation, reportedCategories: transaction.reported, requestedCategories: transaction.requested,
       scope: transaction.scope, probe: transaction.probe, complete: status === 'complete', messageCount: transaction.messages });
     transaction.resolve(latest); emit();
   };
-  const transactionCurrent = transaction => !disposed && active === transaction && ci.state().epoch === transaction.scope.ciEpoch &&
-    routes.input.scope(transaction.scope.inputGrant)?.ingressEpoch === transaction.scope.ingressEpoch && !!ci.getPeer(transaction.scope.peerMuid);
+  const matches = scope => {
+    const state = ci.state();
+    return !disposed && state.connectionEpoch === scope.connectionEpoch && state.epoch === scope.ciEpoch &&
+      state.group === scope.group && state.inputGrant === scope.inputGrant && state.outputGrant === scope.outputGrant &&
+      routes.input.scope(scope.inputGrant)?.ingressEpoch === scope.ingressEpoch && !!ci.getPeer(scope.peerMuid);
+  };
+  const transactionCurrent = transaction => active === transaction && matches(transaction.scope);
   const receive = event => {
     const transaction = active; if (!transaction) return;
-    if (!transactionCurrent(transaction) || event.epoch !== transaction.scope.ciEpoch) { finish('incomplete', 'Device report owner changed', true); return; }
+    if (!transactionCurrent(transaction) || event.epoch !== transaction.scope.ciEpoch ||
+        event.connectionEpoch !== transaction.scope.connectionEpoch || event.inputGrant !== transaction.scope.inputGrant || event.group !== transaction.scope.group) { finish('incomplete', 'Device report owner changed', true); return; }
     if (event.kind === 'observation') {
       if (transaction.phase !== 'collecting' || transaction.probe) { finish('incomplete', 'Unexpected live/body data outside report brackets', true); return; }
-      if (++transaction.messages > maximumMessages || (transaction.bytes += 128 + event.observation.packet.wordCount * 4) > 1048576) { finish('incomplete', 'Device report exceeds its bounded observation budget', true); return; }
+      const count = event.observation?.packet?.wordCount;
+      if (!Number.isInteger(count) || count < 1 || count > 4) { finish('incomplete', 'Malformed observation packet size', true); return; }
+      if (++transaction.messages > maximumMessages || (transaction.bytes += 128 + count * 4) > 1048576) { finish('incomplete', 'Device report exceeds its bounded observation budget', true); return; }
       try { transaction.values.accept(event.observation); } catch (error) { finish('incomplete', error.message, true); } return;
     }
     if (event.kind !== 'ci') { finish('incomplete', 'Malformed, foreign or unknown CI activity during isolated report', true); return; }
     const message = event.message;
-    if ( message.sourceMuid !== transaction.scope.peerMuid || message.scope !== transaction.deviceScope) { finish('incomplete', 'Ambiguous concurrent CI activity on isolated input', true); return; }
+    if (message?.sourceMuid !== transaction.scope.peerMuid || message.scope !== transaction.deviceScope) { finish('incomplete', 'Ambiguous concurrent CI activity on isolated input', true); return; }
     if (message.subtype === 127 && (message.version === 1 || message.transaction === 66)) { finish(transaction.phase === 'requested' ? 'unsupported' : 'incomplete', 'Device declined the message report', transaction.phase !== 'requested'); return; }
     if (message.subtype === 67) {
       if (transaction.phase !== 'requested') { finish('incomplete', 'Duplicate report begin bracket', true); return; }
@@ -56,7 +67,7 @@ export function createMidiMessageReportSession({ routes, ci, store: suppliedStor
   const unsubscribeCi = ci.subscribe(() => { if (active && !transactionCurrent(active)) finish('incomplete', 'Device session or peer became stale', true); });
   const unsubscribeInput = routes.input.subscribe(event => {
     const transaction = active; if (!transaction || event.grant !== transaction.scope.inputGrant) return;
-    if (event.event === 'ingress-loss') { finish('incomplete', event.reason || 'Native input loss', true); return; }
+    if (event.event === 'ingress-loss' || event.event === 'ingress-groups-retired' && event.groupMask & 1 << transaction.scope.group) { finish('incomplete', event.reason || 'Native input loss', false); return; }
     if (event.event === 'native-payload' && event.message.group !== transaction.scope.group ||
         event.event === 'native-packet' && (event.category === 'framing-only' || event.packet.kind === 'stream' && [6, 17].includes(event.packet.status))) finish('incomplete', 'Input metadata or scope changed during device report', true);
   });
@@ -74,8 +85,11 @@ export function createMidiMessageReportSession({ routes, ci, store: suppliedStor
     } catch (error) { if (hold) routes.releaseObservation(hold); return Promise.resolve(Object.freeze({ status: 'rejected', reason: error.message })); }
     let resolve; const completion = new Promise(done => { resolve = done; }); transaction.resolve = resolve; transaction.claim = claim; transaction.hold = hold;
     active = transaction; transaction.timer = setTimeout(() => { if (active === transaction) finish('incomplete', 'Message report timed out before its matching end', true); }, timeoutMs);
-    ci.sendReadControl(peerMuid, { operation: 'message-report', deviceScope: transaction.deviceScope, parameters: [probe ? 0 : 127, sent.system, sent.controllers, sent.notes],
-      isCurrent: () => transactionCurrent(transaction) }).catch(error => { if (active === transaction) finish('incomplete', error.message, true); });
+    Promise.resolve().then(() => {
+      if (!transactionCurrent(transaction)) throw new Error('Device report owner changed before dispatch');
+      return ci.sendReadControl(peerMuid, { operation: 'message-report', deviceScope: transaction.deviceScope, parameters: [probe ? 0 : 127, sent.system, sent.controllers, sent.notes],
+        isCurrent: () => transactionCurrent(transaction) });
+    }).catch(error => { if (active === transaction) finish('incomplete', error.message, true); });
     emit(); return completion;
   };
   return Object.freeze({
@@ -85,16 +99,21 @@ export function createMidiMessageReportSession({ routes, ci, store: suppliedStor
       if (quiescent !== true || !(channel == null || Number.isInteger(channel) && channel >= 0 && channel <= 15) || !categoryMask(controllers, 63) || !categoryMask(notes, 31) || !controllers && !notes || notes && compliance !== true) return Object.freeze({ status: 'rejected', reason: 'Choose an isolated channel/group and explicit controller categories; note reports require compliance mode' });
       const requested = Object.freeze({ system: 0, controllers, notes }), generation = ++readGeneration; busy = true; emit();
       try {
+        const state = ci.state(), ingressEpoch = routes.input.scope(state.inputGrant)?.ingressEpoch;
+        const owner = { ...state, ciEpoch: state.epoch, ingressEpoch, peerMuid };
         let peer = ci.getPeer(peerMuid); if (!peer || peer.version !== 2 || !(peer.categories & 16)) return Object.freeze({ status: 'unsupported', reason: 'Device did not advertise Process Inquiry' });
         if (peer.processFeatures == null) { await ci.processCapabilities(peerMuid); peer = ci.getPeer(peerMuid); }
         if (disposed || generation !== readGeneration) return Object.freeze({ status: 'cancelled', reason: 'Device report cancelled during capability inquiry' });
         if (!peer || !(peer.processFeatures & 1)) return Object.freeze({ status: 'unsupported', reason: 'Device did not confirm Message Report support' });
-        const state = ci.state(), key = [state.connectionEpoch, state.epoch, peerMuid, state.group, channel].join(':');
+        if (ingressEpoch == null || !matches(owner)) return Object.freeze({ status: 'stale', reason: 'Device report scope changed during inquiry' });
+        const key = [state.connectionEpoch, state.epoch, state.inputGrant, state.outputGrant, ingressEpoch, peerMuid, state.group, channel, controllers, notes].join(':');
         let supported = capabilities.get(key);
         if (!supported) {
           const probe = await run({ peerMuid, channel, requested, sent: requested, probe: true, quiescent });
           if (disposed || generation !== readGeneration) return Object.freeze({ status: 'cancelled', reason: 'Device report cancelled' });
-          if (probe.status !== 'complete') return probe; supported = probe.reportedCategories;
+          if (probe.status !== 'complete') return probe;
+          if (!matches(owner)) return Object.freeze({ status: 'stale', reason: 'Device report scope changed after probe' });
+          supported = probe.reportedCategories;
           if (capabilities.size >= 32) capabilities.delete(capabilities.keys().next().value); capabilities.set(key, supported);
         }
         const sent = Object.freeze({ system: 0, controllers: requested.controllers & supported.controllers, notes: requested.notes & supported.notes });
@@ -105,7 +124,7 @@ export function createMidiMessageReportSession({ routes, ci, store: suppliedStor
     },
     state: () => Object.freeze({ disposed, busy, phase: active?.phase || latest?.status || 'idle', probe: active?.probe || false, messageCount: active?.messages || latest?.messageCount || 0, latest, observationStore: store.state() }),
     store,
-    invalidateOutput(grant, reason) { if (ci.state().outputGrant !== grant) return; readGeneration++; busy = false; if (active) finish('incomplete', reason, false); capabilities.clear(); store.clear(); latest = Object.freeze({ status: 'stale', reason, observation: null }); emit(); },
+    invalidateOutput(grant, reason) { if (ci.state().outputGrant !== grant) return; readGeneration++; busy = false; if (active) finish('incomplete', reason, true); capabilities.clear(); store.clear(); latest = Object.freeze({ status: 'stale', reason, observation: null }); emit(); },
     subscribe(listener) { if (disposed || typeof listener !== 'function' || listeners.size >= 8) throw new Error('Device report observer capacity'); listeners.add(listener); return () => listeners.delete(listener); },
     cancel() { readGeneration++; busy = false; if (active) finish('cancelled', 'Device report cancelled', true); emit(); },
     dispose() { if (disposed) return; disposed = true; readGeneration++; busy = false; if (active) finish('cancelled', 'Device report owner retired', true); unsubscribeProtocol(); unsubscribeCi(); unsubscribeInput(); capabilities.clear(); listeners.clear(); latest = null; if (!suppliedStore) store.clear(); }

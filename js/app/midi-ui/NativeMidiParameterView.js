@@ -50,7 +50,7 @@ export function createNativeMidiParameterView({ document, container, routes, get
     slider.disabled = numeric.disabled = !absolute || busy; enumeration.disabled = !absolute || busy; binary.disabled = !absolute || busy;
     slider.hidden = numeric.hidden = row?.type === 'enum' || ['momentary', 'toggle'].includes(row?.type);
     enumeration.hidden = row?.type !== 'enum'; binary.hidden = !['momentary', 'toggle'].includes(row?.type);
-    apply.disabled ||= !absolute || !stopped.checked || row.scope !== 'channel'; relative.disabled ||= !writable || !stopped.checked || row.scope !== 'channel' || !['rpn', 'nrpn'].includes(row.ctrlType);
+    apply.disabled ||= !absolute || !stopped.checked || row.scope !== 'channel'; relative.disabled ||= !writable || !stopped.checked || row.scope !== 'channel' || !catalog.canIncrement(row.stableId, getWireTarget());
     save.disabled ||= !writable || !getLane(); activate.disabled ||= !writable || !getLane()?.deviceParameters?.some(mapping => mapping.stableId === row.stableId);
     baseline.disabled ||= !row || selectionChanged || state?.stale || !stopped.checked; remove.disabled ||= !getLane()?.deviceParameters?.length;
     startCapture.disabled ||= !state || state.stale || selectionChanged || state.capturing; stopCapture.disabled ||= !state?.capturing; exportCapture.disabled ||= !state?.automationRecords; clearCapture.disabled ||= !state?.automationRecords; replayLast.disabled ||= !state?.automationRecords || state.capturing || !stopped.checked;

@@ -27,7 +27,10 @@ export function createNativeMidiIngress({ now = () => performance.now(), maximum
   const grants = new Map(), listeners = new Set(), history = [];
   let traceWords = 0, received = 0, losses = 0, omitted = 0, retired = false, lastObservation = null;
   const emit = value => { for (const listener of listeners) { try { listener(Object.freeze(value)); } catch {} } };
-  const loss = (owner, reason) => { owner.collector.reset(); owner.jr.reset(reason); owner.epoch++; owner.claim = null; losses++; emit({ event: 'ingress-loss', session: owner.session, grant: owner.grant, ingressEpoch: owner.epoch, reason }); };
+  const loss = (owner, reason) => {
+    // After a broken bracket, delayed state packets cannot be distinguished from live input.
+    owner.isolatedLossMask |= owner.claim?.groupMask ?? 0;
+    owner.collector.reset(); owner.jr.reset(reason); owner.epoch++; owner.claim = null; losses++; emit({ event: 'ingress-loss', session: owner.session, grant: owner.grant, ingressEpoch: owner.epoch, reason }); };
   const retain = event => {
     history.push(event); traceWords += event.packet.wordCount;
     while (history.length > 1024 || traceWords > maximumTraceWords) { const old = history.shift(); traceWords -= old.packet.wordCount; omitted++; }
@@ -37,13 +40,13 @@ export function createNativeMidiIngress({ now = () => performance.now(), maximum
     register(receipt) {
       if (retired || receipt.direction !== 'input' || !safe(receipt.grant) || !receipt.grant || !safe(receipt.session) || !receipt.session || !Number.isInteger(receipt.groupMask) || receipt.groupMask < 0 || receipt.groupMask > 65535 || !Number.isInteger(receipt.permissions) || receipt.permissions < 0 || receipt.permissions > 15 || grants.size >= maximumGrants || grants.has(receipt.grant)) throw new Error('Invalid native ingress grant');
       const owner = { session: receipt.session, grant: receipt.grant, groupMask: receipt.groupMask, permissions: receipt.permissions, timestampMode: receipt.timestampMode, originalGroupMask: receipt.originalGroupMask ?? receipt.groupMask,
-        epoch: 1, nextSequence: null, claim: null, jr: createIncomingJrContext({ configured: receipt.endpointMetadata?.activeExtensions == null ? null : !!(receipt.endpointMetadata.activeExtensions & 1), evidence: receipt.endpointMetadata?.source || 'unknown' }), collector: createUmpPayloadCollector({ maximumStreams: 8, maximumMessageBytes: 65536, maximumTotalBytes: 131072, maximumPackets: 2048, timeoutMs: 5000, now }) };
+        epoch: 1, nextSequence: null, claim: null, isolatedLossMask: 0, jr: createIncomingJrContext({ configured: receipt.endpointMetadata?.activeExtensions == null ? null : !!(receipt.endpointMetadata.activeExtensions & 1), evidence: receipt.endpointMetadata?.source || 'unknown' }), collector: createUmpPayloadCollector({ maximumStreams: 8, maximumMessageBytes: 65536, maximumTotalBytes: 131072, maximumPackets: 2048, timeoutMs: 5000, now }) };
       grants.set(receipt.grant, owner);
     },
     updateGroups(grant, groupMask, { revalidated = false } = {}) {
       const owner = grants.get(grant); if (!owner || !Number.isInteger(groupMask) || groupMask < 0 || groupMask > 65535 || groupMask & ~owner.originalGroupMask || !revalidated && groupMask & ~owner.groupMask) throw new Error('Invalid native input group revision');
       const removed = owner.groupMask & ~groupMask; owner.groupMask = groupMask; owner.collector.discardGroups(removed);
-      if (removed) { if (owner.claim && owner.claim.groupMask & removed) owner.claim = null; emit({ event: 'ingress-groups-retired', session: owner.session, grant, groupMask: removed, reason: 'endpoint-group-layout-changed' }); }
+      if (removed) { if (owner.claim && owner.claim.groupMask & removed) { owner.isolatedLossMask |= owner.claim.groupMask; owner.claim = null; } emit({ event: 'ingress-groups-retired', session: owner.session, grant, groupMask: removed, reason: 'endpoint-group-layout-changed' }); }
     },
     configureJr(grant, enabled, evidence) { const owner = grants.get(grant); if (!owner) throw new Error('Choose a current incoming JR scope'); owner.jr.configure(enabled, evidence); },
     revoke(grant, reason = 'input-grant-retired') { const owner = grants.get(grant); if (!owner) return; loss(owner, reason); grants.delete(grant); },
@@ -84,6 +87,7 @@ export function createNativeMidiIngress({ now = () => performance.now(), maximum
           } catch (error) { loss(owner, error.message); }
         }
         if (owner.epoch !== event.ingressEpoch) continue;
+        if (owner.isolatedLossMask & 1 << entry.packet.group && (category === 'channel-observation' || entry.packet.kind === 'system')) continue;
         if (owner.claim && owner.claim.groupMask & 1 << entry.packet.group && (category === 'channel-observation' || entry.packet.kind === 'system' && ['quarterFrame', 'songPosition', 'songSelect'].includes(entry.packet.status))) {
           const claim = owner.claim; if (now() > claim.deadline || ++claim.packets > claim.maximumPackets) loss(owner, 'isolated-observation-capacity-or-timeout');
           else { try { claim.consume(Object.freeze({ ...event, category: 'isolated-state-observation', observationToken: claim.token })); } catch { loss(owner, 'isolated-observation-consumer-failed'); } }
@@ -95,6 +99,8 @@ export function createNativeMidiIngress({ now = () => performance.now(), maximum
       const owner = grants.get(grant);
       if (!owner || owner.claim || quiescent !== true || typeof token !== 'string' || !token || token.length > 128 || typeof consume !== 'function' || !Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 5000 || !Number.isSafeInteger(maximumPackets) || maximumPackets < 1 || maximumPackets > 4096) throw new Error('An explicit quiescent observation scope is required');
       if (!Number.isInteger(groupMask) || groupMask < 1 || groupMask > 65535) throw new Error('Invalid isolated observation groups');
+      if (owner.isolatedLossMask & groupMask) throw new Error('Reopen the affected input after an interrupted device report');
+      if ((owner.groupMask & groupMask) !== groupMask) throw new Error('The selected input groups are unavailable');
       owner.claim = { token, consume, groupMask, deadline: now() + timeoutMs, maximumPackets, packets: 0 }; return Object.freeze({ grant, session: owner.session, ingressEpoch: owner.epoch, token });
     },
     releaseObservations(scope) { const owner = grants.get(scope?.grant); if (!owner || owner.session !== scope.session || owner.epoch !== scope.ingressEpoch || owner.claim?.token !== scope.token) return false; owner.claim = null; return true; },

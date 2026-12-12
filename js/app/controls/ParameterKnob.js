@@ -49,16 +49,16 @@ export function createParameterKnob({ document, window = document.defaultView, d
     if (previous) { try { cap.releasePointerCapture?.(previous.pointerId); } catch { /* Capture may already be lost. */ } }
     draft = authored; preview(authored, { phase: 'cancel', reason }); paint(); onCancel(reason);
   };
-  const begin = event => {
+  const begin = (event, source = event?.pointerId != null ? 'pointer' : event ? 'keyboard' : 'action') => {
     if (disposed || readOnly || pending || entryConflict || authored == null) return false;
-    if (gesture) return gesture.lease.owns(event);
+    if (gesture) return gesture.source === source && gesture.lease.owns(event);
     const identity = getIdentity(), lease = arbiter.acquire({ pointerId: event?.pointerId ?? null, targetKey: descriptor.id, identity, getIdentity, captureTarget: cap, onCancel: cancel });
     if (!lease) return false;
-    gesture = { lease, pointerId: event?.pointerId ?? null, startY: event?.clientY ?? 0, position: parameterUnitPosition(descriptor, authored), beginValue: authored, detent: null }; return true;
+    gesture = { lease, source, pointerId: event?.pointerId ?? null, startY: event?.clientY ?? 0, position: parameterUnitPosition(descriptor, authored), beginValue: authored, detent: null }; return true;
   };
-  const change = (next, event) => {
+  const change = (next, event, preserve = false) => {
     if (!gesture?.lease.owns(event) || root.isConnected === false) { gesture?.lease.cancel('removed'); return false; }
-    draft = quantizeParameter(descriptor, next, event?.shiftKey); paint(); preview(draft, { phase: 'preview', gestureId: gesture.lease.id, parameterId: descriptor.id, normalizedPressure: Number.isFinite(event?.pressure) ? event.pressure : null, pointerType: event?.pointerType || null }); return true;
+    draft = preserve ? next : quantizeParameter(descriptor, next, event?.shiftKey); paint(); preview(draft, { phase: 'preview', gestureId: gesture.lease.id, parameterId: descriptor.id, normalizedPressure: Number.isFinite(event?.pressure) ? event.pressure : null, pointerType: event?.pointerType || null }); return true;
   };
   const finish = event => {
     const current = gesture; if (!current?.lease.finish(event)) return false;
@@ -69,13 +69,26 @@ export function createParameterKnob({ document, window = document.defaultView, d
     else if (next !== authored) { const previous = authored; try { commit(next, Object.freeze({ gestureId: current.lease.id, parameterId: descriptor.id, descriptorRevision: descriptor.revision, beginValue: current.beginValue, phase: 'commit' })); authored = next; } catch (failure) { authored = draft = previous; preview(previous, { phase: 'cancel', reason: 'commit-rejected' }); onCancel('commit-rejected'); error.textContent = failure.message; } }
     onFinish(); if (!disposed) paint(); return true;
   };
-  on(cap, 'pointerdown', event => { if ((event.button ?? 0) !== 0 || !begin(event)) return; event.preventDefault(); cap.focus?.(); cap.setPointerCapture?.(event.pointerId); change(authored, event); });
-  on(cap, 'pointermove', event => {
+  on(cap, 'pointerdown', event => {
+    if ((event.button ?? 0) !== 0 || !begin(event)) return;
+    event.preventDefault(); cap.focus?.();
     if (!gesture?.lease.owns(event)) return;
-    let position = Math.max(0, Math.min(1, gesture.position + (gesture.startY - event.clientY) / (event.shiftKey ? 1600 : 160)));
-    if (gesture.detent != null && Math.abs(position - gesture.detent) <= 0.025) position = gesture.detent;
-    else { gesture.detent = null; for (const detent of descriptor.detents) { const at = parameterUnitPosition(descriptor, detent); if (Math.abs(position - at) <= 0.012) { gesture.detent = at; position = at; break; } } }
-    change(parameterValueAt(descriptor, position), event);
+    try { cap.setPointerCapture?.(event.pointerId); }
+    catch { gesture?.lease.cancel('capture-failed'); return; }
+    change(authored, event, true);
+  });
+  on(cap, 'pointermove', event => {
+    if (!gesture?.lease.owns(event) || !Number.isFinite(event.clientY)) return;
+    if (gesture.startY === event.clientY) { gesture.detent = null; change(authored, event, true); return; }
+    const position = Math.max(0, Math.min(1, gesture.position + (gesture.startY - event.clientY) / (event.shiftKey ? 1600 : 160)));
+    if (!gesture.detent || Math.abs(position - gesture.detent.at) > 0.025) {
+      gesture.detent = null;
+      for (const value of descriptor.detents) {
+        const at = parameterUnitPosition(descriptor, value);
+        if (Math.abs(position - at) <= 0.012) { gesture.detent = { at, value }; break; }
+      }
+    }
+    change(gesture.detent?.value ?? parameterValueAt(descriptor, position), event);
   });
   on(cap, 'pointerup', finish);
   for (const name of ['pointercancel', 'lostpointercapture']) on(cap, name, event => { if (gesture?.lease.owns(event)) gesture.lease.cancel(name); });
@@ -86,9 +99,9 @@ export function createParameterKnob({ document, window = document.defaultView, d
     const delta = (event.shiftKey ? descriptor.fineStep : descriptor.step) * (event.key.startsWith('Page') ? 10 : 1);
     change(event.key === 'Home' ? descriptor.min : event.key === 'End' ? descriptor.max : draft + (['ArrowDown', 'ArrowLeft', 'PageDown'].includes(event.key) ? -delta : delta), event);
   });
-  on(cap, 'keyup', event => { if (keys.has(event.key)) finish(event); });
+  on(cap, 'keyup', event => { if (gesture?.source === 'keyboard' && keys.has(event.key)) finish(event); });
   on(cap, 'wheel', event => {
-    if (document.activeElement !== cap || !begin(null)) return; event.preventDefault();
+    if (document.activeElement !== cap || !Number.isFinite(event.deltaY) || !event.deltaY || !begin(null, 'wheel')) return; event.preventDefault();
     change(draft + Math.sign(-event.deltaY) * (event.shiftKey ? descriptor.fineStep : descriptor.step), event);
     if (wheelTimer != null) window?.clearTimeout?.(wheelTimer); wheelTimer = window?.setTimeout?.(() => finish(null), 180);
   }, { passive: false });

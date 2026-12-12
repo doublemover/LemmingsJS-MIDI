@@ -19,6 +19,39 @@ describe('typed parameter control transactions', () => {
     expect(writes).to.equal(1); const observed = text; knob.setState({ isReadOnly: true, isPending: true });
     expect(text).not.to.equal(observed); expect(writes).to.equal(2); knob.dispose();
   });
+  it('preserves anchors outside the step grid and refuses unit-only input', () => {
+    const d = normalizeParameterDescriptor({ ...descriptor, min: -1, max: 1, defaultValue: 0.133, step: 0.6, fineStep: 0.06, detents: [0.257] });
+    for (const value of [-1, 0, 0.133, 0.257, 1]) expect(parseParameterValue(d, value + ' cents')).to.equal(value);
+    expect(() => parseParameterValue(d, ' cents ')).to.throw();
+    const log = normalizeParameterDescriptor({ ...d, min: 1e-200, max: 1e200, scale: 'logarithmic' });
+    expect(parameterValueAt(log, 0.5)).to.equal(1);
+    expect(parameterUnitPosition(log, 1)).to.equal(0.5);
+    expect(parameterValueAt(log, 1)).to.equal(log.max);
+  });
+  it('releases denied capture, preserves fine clicks and holds a detent until leaving its wider exit band', () => {
+    const document = new TestDocument(), commits = [], denied = [];
+    const knob = createParameterKnob({ document, window: {}, descriptor: { ...descriptor, min: 0, max: 160, detents: [80.2], defaultValue: 1.23 },
+      value: 3, commit: value => commits.push(value), onCancel: reason => denied.push(reason) });
+    const cap = knob.element.children.find(child => child.className === 'parameter-knob-cap');
+    const pen = (type, clientY) => cap.dispatchEvent(event(type, { pointerId: 2, pointerType: 'pen', clientY }));
+    cap.setPointerCapture = () => { throw new Error('inactive'); };
+    pen('pointerdown', 160); expect(denied).to.deep.equal(['capture-failed']); expect(getPointerGestureArbiter(document).inspect()).to.equal(null);
+    cap.setPointerCapture = () => {};
+    pen('pointerdown', 160); pen('pointermove', 160); pen('pointerup', 160); expect(commits).to.deep.equal([]);
+    pen('pointerdown', 160); pen('pointermove', 82); pen('pointermove', 79);
+    expect(knob.inspect().draft).to.equal(80.2); expect(cap.getAttribute('aria-valuetext')).to.equal('80.2 cents');
+    pen('pointermove', 76); expect(knob.inspect().draft).to.equal(90);
+    pen('pointerup', 76); knob.element.children.find(child => child.textContent === 'Reset').dispatchEvent(event('click'));
+    expect(commits).to.deep.equal([90, 1.23]); knob.dispose();
+  });
+  it('keeps horizontal scrolling and stray key releases out of wheel transactions', () => {
+    const document = new TestDocument(), commits = []; let flush;
+    const knob = createParameterKnob({ document, window: { setTimeout(fn) { flush = fn; return 1; } }, descriptor, value: 0, commit: value => commits.push(value) });
+    const cap = knob.element.children.find(child => child.className === 'parameter-knob-cap'); cap.focus();
+    cap.dispatchEvent(event('wheel', { deltaY: 0 })); expect(knob.inspect().gestureId).to.equal(null);
+    cap.dispatchEvent(event('wheel', { deltaY: 1 })); cap.dispatchEvent(event('keyup', { key: 'ArrowUp' }));
+    expect(commits).to.deep.equal([]); flush(); expect(commits).to.deep.equal([-10]); knob.dispose();
+  });
   it('round-trips logarithmic positions and refuses empty/nonfinite values without inventing zero', () => {
     const value = normalizeParameterDescriptor({ ...descriptor, min: 20, max: 20000, defaultValue: 440, unit: 'Hz', scale: 'logarithmic', detents: [] });
     for (const fraction of [0, 0.1, 0.5, 1]) expect(parameterUnitPosition(value, parameterValueAt(value, fraction))).to.be.closeTo(fraction, 1e-12);
