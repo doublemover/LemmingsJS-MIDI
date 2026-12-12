@@ -62,3 +62,13 @@ SysEx7 discovery and SysEx8, cancels a queued onset and checks exact releases.
 A failed second write and an unconfirmed note cleanup must both reach the
 caller. The bridge receipt measures call start minus the native deadline,
 in microseconds. This excludes physical transport and acoustic latency.
+
+Run `node scripts/qualify-desktop-midi-bridge.mjs --name=rook --out=.tmp/desktop-midi.json`
+after codec qualification to reproduce the [desktop load test](validation/desktop-midi-bridge.json).
+The application client sends 1,024 attacks and releases at a time in alternating
+groups through Playwright on a local HTTP origin. Each round rotates the note
+addresses. The final crowd is still held when the grant closes. The default
+uses two-second Firefox and WebKit checks and ten minutes in Chromium.
+Each batch is awaited before admission of the next. The maximum queued words
+and owned keys are observed counters for that workload. The separate native
+queue workload measures competing control traffic.
