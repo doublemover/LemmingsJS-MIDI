@@ -20,7 +20,7 @@ const setup = () => {
     const pending = session.details(id, 14, 1); report(41, id, { target: 1, profileData: data });
     expect((await pending).status).to.equal('ok'); return session.binding(id, 14);
   };
-  return { report, session, sent, details, invalidations, advance(ms) { now += ms; }, retire() { identity.epoch++; notify(); } };
+  return { routes, report, session, sent, details, invalidations, advance(ms) { now += ms; }, retire() { identity.epoch++; notify(); } };
 };
 
 describe('native profile allocation lifetime', () => {
@@ -60,6 +60,36 @@ describe('native profile allocation lifetime', () => {
       expect(f.session.state().profiles[0]).to.include({ enabled: false, group: 3, scope: 14 });
       expect(f.sent).to.have.length(2);
     } finally { await f.session.dispose(); timers.uninstall(); }
+  });
+  it('rejects a profile change when the receiver reallocates channels during the stopped boundary', async () => {
+    const f = setup();
+    try {
+      f.report(36, MPE_PROFILE_ID, { channels: 4 });
+      let release; const waiting = new Promise(done => { release = done; });
+      f.routes.invalidateDeviceState = () => waiting;
+      const pending = f.session.setEnabled({ profile: MPE_PROFILE_ID, scope: 14, enabled: false, confirmed: true });
+      f.report(36, MPE_PROFILE_ID, { channels: 3 });
+      release();
+      expect((await pending).status).to.equal('cancelled');
+      expect(f.sent).to.be.empty;
+      expect(f.session.binding(MPE_PROFILE_ID, 14).channels).to.equal(3);
+    } finally { await f.session.dispose(); }
+  });
+  it('keeps a failed cancellation stale and resolves its waiter even when reporting the fault throws', async () => {
+    const f = setup();
+    try {
+      f.report(36, MPE_PROFILE_ID, { channels: 4 });
+      f.routes.client.cancelExecution = async () => ({ kind: 'cancelled-execution', cleanupUnconfirmedControls: 1 });
+      f.routes.quarantineDeviceState = () => { throw new Error('Observation owner retired'); };
+      const pending = f.session.setEnabled({ profile: MPE_PROFILE_ID, scope: 14, enabled: false, confirmed: true });
+      await new Promise(resolve => setImmediate(resolve));
+      f.report(37, MPE_PROFILE_ID, { channels: 0 });
+      expect((await pending).status).to.be.oneOf(['incomplete','cancelled']);
+      expect(f.session.state()).to.include({ stale: true, busy: false });
+      expect(f.session.binding(MPE_PROFILE_ID, 14)).to.equal(null);
+    } finally {
+      const retired = f.session.dispose(); expect(f.session.dispose()).to.equal(retired); await retired;
+    }
   });
   it('does not assign an unconfirmed channel count and commits the reported partial allocation', async () => {
     const f = setup();

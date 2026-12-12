@@ -21,6 +21,7 @@ export function createProfileSession({ routes, ci, peerMuid, now = () => perform
   const peer = ci.getPeer(peerMuid);
   if (!peer || peer.version !== 2 || !(peer.categories & 4) || routes.client.capabilities?.ciProfileCodecVersion !== 1 || !Number.isFinite(timeoutMs) || timeoutMs < 100 || timeoutMs > 5000) throw new Error('Discover a current Profile Configuration peer using a companion with profile decoding');
   const settling = new Set(), identity = ci.state(), records = new Map(), listeners = new Set(), mutation = createDeviceMutationOwner({ routes, ci, now });
+  let disposal = null;
   let evidenceReadyAt = 0, stale = false, disposed = false, active = null, revision = 0, latest = null, retainedBytes = 0;
   const current = () => !disposed && !stale && ci.state().epoch === identity.epoch && !!ci.getPeer(peerMuid);
   const emit = () => { for (const listener of listeners) { try { listener(); } catch {} } };
@@ -29,13 +30,24 @@ export function createProfileSession({ routes, ci, peerMuid, now = () => perform
     if (!active) return; const request = active; active = null; clearTimeout(request.timer);
     if (['timeout', 'cancelled', 'malformed', 'incomplete'].includes(result.status)) evidenceReadyAt = Math.max(evidenceReadyAt, now() + timeoutMs);
     latest = Object.freeze(result);
-    const outcome = latest, fence = (async () => {
+    const outcome = latest;
+    let settled = outcome;
+    const fence = Promise.resolve().then(async () => {
       if (request.wireExecution && routes.client.session === identity.connectionEpoch && routes.isGrantActive(identity.outputGrant)) {
         try { const receipt = await routes.client.cancelExecution(identity.outputGrant, request.wireExecution); if (receipt.kind !== 'cancelled-execution' || (receipt.cleanupUnconfirmedNotes || receipt.cleanupUnconfirmedControls)) throw new Error('Profile transaction cancellation remains unconfirmed'); }
-        catch (error) { routes.quarantineDeviceState(identity.outputGrant, error.message); request.resolve(Object.freeze({ status: 'incomplete', reason: error.message, receiverState: 'unknown' })); return; }
+        catch (error) {
+          settled = Object.freeze({ status: 'incomplete', reason: error.message, receiverState: 'unknown' });
+          stale = true; routes.quarantineDeviceState(identity.outputGrant, error.message);
+        }
       }
-      request.resolve(outcome);
-    })(); settling.add(fence); fence.finally(() => { settling.delete(fence); emit(); }).catch(() => {}); emit();
+    }).catch(error => {
+      stale = true; settled = Object.freeze({ status: 'incomplete', reason: error.message, receiverState: 'unknown' });
+    }).finally(() => {
+      settling.delete(fence);
+      if (latest === outcome) latest = settled;
+      request.resolve(settled); emit();
+    });
+    settling.add(fence); emit();
   };
   const retain = (group, scope, id, changes) => {
     const idKey = profileIdKey(id); if (!idKey || !validScope(scope)) throw new Error('Malformed profile identity or scope');
@@ -70,12 +82,12 @@ export function createProfileSession({ routes, ci, peerMuid, now = () => perform
     emit();
   };
   const changed = reason => {
-    void routes.invalidateDeviceState(identity.outputGrant, reason).catch(error => { latest = Object.freeze({ status: 'incomplete', reason: error.message, receiverState: 'unknown' }); emit(); });
+    void Promise.resolve(routes.invalidateDeviceState(identity.outputGrant, reason)).catch(error => { latest = Object.freeze({ status: 'incomplete', reason: error.message, receiverState: 'unknown' }); emit(); });
   };
   const receive = event => {
     if (!current()) { invalidate('Device peer or CI epoch changed'); return; }
     if (event.epoch !== identity.epoch) return;
-    if (event.kind === 'malformed-ci') { if (active) finish({ status: 'malformed', reason: event.reason, receiverState: 'unknown' }); return; }
+    if (event.kind === 'malformed-ci') { if (active && (active.scope === 127 || active.group === event.group)) finish({ status: 'malformed', reason: event.reason, receiverState: 'unknown' }); return; }
     if (event.kind !== 'ci' || event.message.sourceMuid !== peerMuid) return;
     const message = event.message, group = event.group, pending = active;
     if (message.subtype === 127 && pending && group === pending.group && message.destinationMuid === identity.localMuid && (message.version === 1 || message.transaction === ({ 'profile-inquiry': 32, 'profile-details': 40, 'profile-on': 34, 'profile-off': 35 })[pending.operation]) && message.scope === pending.scope) {
@@ -168,11 +180,15 @@ export function createProfileSession({ routes, ci, peerMuid, now = () => perform
     },
     async setEnabled({ profile, scope, enabled, channels = 1, confirmed = false }) {
       const record = records.get(key(identity.group, scope, profile)), specification = record?.specification;
-      if (!current() || active || !specification || !record.supported || record.freshness !== 'current' || typeof enabled !== 'boolean' || !validScope(scope)) return Object.freeze({ status: 'unsupported', reason: 'Only an advertised profile with a reviewed specification can be changed' });
+      if (!current() || active || settling.size || now() < evidenceReadyAt || !specification || !record.supported || record.freshness !== 'current' || typeof enabled !== 'boolean' || !validScope(scope)) return Object.freeze({ status: 'unsupported', reason: 'Only an advertised profile with a reviewed specification can be changed' });
       if (enabled && (scope >= 126 || !Number.isInteger(channels) || channels < specification.minimumChannels || specification.channelStructure === 'single-channel' && channels !== 1 || channels > (record.allocation?.maximum ?? 0))) return Object.freeze({ status: 'rejected', reason: 'Read channel-allocation details and choose an available channel count first' });
       const desired = Object.freeze({ profile: Object.freeze([...profile]), scope, enabled, channels: enabled ? channels : 0, group: identity.group });
       return mutation.run({ requested: desired, confirmed, isCurrent: current,
-        send: isCurrent => request(enabled ? 'profile-on' : 'profile-off', { profile: desired.profile, scope, channels: desired.channels, isCurrent }) });
+        send: isCurrent => {
+          if (records.get(key(identity.group, scope, desired.profile)) !== record)
+            return Object.freeze({ status: 'cancelled', reason: 'Profile allocation changed before submission', receiverState: 'unknown' });
+          return request(enabled ? 'profile-on' : 'profile-off', { profile: desired.profile, scope, channels: desired.channels, isCurrent });
+        } });
     },
     binding(profile, scope) {
       const record = records.get(key(identity.group, scope, profile));
@@ -186,6 +202,6 @@ export function createProfileSession({ routes, ci, peerMuid, now = () => perform
       profiles: Object.freeze([...records.values()]), retainedBytes, latest, mutation: mutation.state() }),
     subscribe(listener) { if (disposed || typeof listener !== 'function' || listeners.size >= 8) throw new Error('Profile observer capacity'); listeners.add(listener); return () => listeners.delete(listener); },
     cancel() { if (active) finish({ status: 'cancelled', reason: 'Profile request cancelled', receiverState: 'unknown' }); mutation.cancel(); },
-    dispose() { if (disposed) return; disposed = true; clearInterval(expiryTimer); if (active) finish({ status: 'cancelled', reason: 'Profile owner retired', receiverState: 'unknown' }); const retiredMutation = mutation.dispose(); unsubscribe(); unsubscribeCi(); unsubscribeMutation(); records.clear(); listeners.clear(); retainedBytes = 0; return Promise.allSettled([retiredMutation, ...settling]).then(() => {}); }
+    dispose() { if (disposal) return disposal; disposed = true; clearInterval(expiryTimer); if (active) finish({ status: 'cancelled', reason: 'Profile owner retired', receiverState: 'unknown' }); const retiredMutation = mutation.dispose(); unsubscribe(); unsubscribeCi(); unsubscribeMutation(); records.clear(); listeners.clear(); retainedBytes = 0; disposal = Promise.all([retiredMutation, ...settling]).then(() => {}); return disposal; }
   });
 }
