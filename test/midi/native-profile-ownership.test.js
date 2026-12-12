@@ -11,7 +11,7 @@ const setup = () => {
     subscribeProtocol(fn) { receive = fn; return () => {}; }, subscribe(fn) { notify = fn; return () => {}; },
     sendReadControl: async (_, request) => { sent.push(request); }, sendProfileControl: async (_, request) => { sent.push(request); } };
   const routes = { client: { session: 4, capabilities: { ciProfileCodecVersion: 1 }, cancelExecution: async () => ({ kind: 'cancelled-execution' }) },
-    holdForObservation: () => ({}), releaseObservation() {}, isGrantActive: () => true, allocateExecutionEpoch: () => 3, state: () => ({ revision: 1 }),
+    holdForObservation: () => ({}), releaseObservation() {}, isGrantActive: () => true, allocateExecutionEpoch: () => 3, state: () => ({ revision: 1, grants: [{ grant: 2, direction: 'output' }] }),
     invalidateDeviceState: async (grant, reason) => { invalidations.push({ grant, reason }); } };
   const session = createProfileSession({ routes, ci, peerMuid: 17, now: () => now, timeoutMs: 100 });
   const report = (subtype, profile, extra = {}, group = 3) => receive({ kind: 'ci', epoch: 1, group,

@@ -4,7 +4,13 @@ export function createDeviceMutationOwner({ routes, ci, now = () => performance.
   const emit = () => { for (const listener of listeners) { try { listener(); } catch {} } };
   const finish = (transaction, result) => {
     if (active !== transaction) return;
-    active = null; for (const hold of transaction.holds) routes.releaseObservation(hold);
+    const errors = [];
+    for (const hold of transaction.holds) {
+      try { if (routes.releaseObservation(hold) === false) errors.push('Observation no longer owned'); }
+      catch (error) { errors.push(error.message); }
+    }
+    active = null;
+    if (errors.length) result = { ...result, status: 'incomplete', receiverState: 'unknown', reason: errors.join(', ') };
     latest = Object.freeze({ operationId: transaction.operationId, endpoint: transaction.scope.outputGrant, connectionEpoch: transaction.scope.connectionEpoch,
       routeRevision: transaction.routeRevision, requested: transaction.requested, applyBoundary: 'owned-output-quiescent-before-control-send',
       startedHostMs: transaction.started, completedHostMs: now(), ...result });
@@ -19,13 +25,18 @@ export function createDeviceMutationOwner({ routes, ci, now = () => performance.
       let resolve; const completion = new Promise(done => { resolve = done; });
       const transaction = { completion, holds, resolve, scope, operationId: 'device-mutation-' + ++serial, requested: Object.freeze({ ...requested }), started: now(), routeRevision: routes.state().revision };
       active = transaction; emit();
-      const current = () => !disposed && !transaction.cancelled && active === transaction && ci.state().epoch === scope.epoch && routes.client.session === scope.connectionEpoch && (!allOutputs || routes.state().grants.filter(row => row.direction === 'output').every(row => affectedGrants.includes(row.grant))) && isCurrent();
+      const current = () => {
+        if (disposed || transaction.cancelled || active !== transaction || ci.state().epoch !== scope.epoch ||
+            routes.client.session !== scope.connectionEpoch || !isCurrent()) return false;
+        const outputs = routes.state().grants.filter(row => row.direction === 'output');
+        return (!allOutputs || outputs.length === affectedGrants.length) && affectedGrants.every(grant => outputs.some(row => row.grant === grant));
+      };
       try {
         await Promise.all(affectedGrants.map(grant => routes.invalidateDeviceState(grant, 'explicit-device-mutation:' + (requested.kind || 'profile'))));
         if (!current()) { finish(transaction, { status: 'cancelled', receiverState: 'unknown', reason: 'Device mutation scope changed' }); return completion; }
         const result = await send(current);
         await Promise.all(affectedGrants.map(grant => routes.invalidateDeviceState(grant, (transaction.cancelled ? 'cancelled-device-mutation:' : 'settled-device-mutation:') + (requested.kind || 'profile'))));
-        if (active === transaction) finish(transaction, current() ? result : { status: 'cancelled', receiverState: 'unknown', reason: 'Device mutation scope changed after submission' });
+        if (active === transaction) finish(transaction, current() ? result : { ...result, status: 'cancelled', receiverState: 'unknown', reason: 'Device mutation scope changed after submission' });
       } catch (error) { finish(transaction, { status: 'incomplete', receiverState: 'unknown', reason: error.message }); }
       return completion;
     },

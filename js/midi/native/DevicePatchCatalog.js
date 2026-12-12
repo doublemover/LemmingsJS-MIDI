@@ -13,12 +13,18 @@ export function createDevicePatchCatalog({ routes, ci, properties, peerMuid, now
   if (!peer || properties.state().peerMuid !== peerMuid || properties.state().ciEpoch !== identity.epoch) throw new Error('An owned current Property Exchange peer is required');
   const deviceStates = createDeviceStateBank({ routes, ci, properties, peerMuid, now });
   let disposed = false, generation = 0, loading = false, channels = [], channelsRevision = null, channelDeviceRevision = null, retainedEntries = 0, retainedEstimate = 0, latest = null, applied = null;
-  const current = () => !disposed && ci.state().epoch === identity.epoch && !!ci.getPeer(peerMuid) && !properties.state().stale && !properties.state().disposed;
+  const current = () => {
+    const connection = ci.state(), candidate = ci.getPeer(peerMuid), state = properties.state();
+    return !disposed && connection.epoch === identity.epoch && connection.connectionEpoch === identity.connectionEpoch &&
+      routes.client.session === identity.connectionEpoch && !!candidate &&
+      ['manufacturer', 'family', 'model', 'revision'].every(key => candidate.identity?.[key] === peer.identity[key]) &&
+      !state.stale && !state.disposed && !state.closing;
+  };
   const revision = () => routes.state().grants.find(row => row.grant === identity.outputGrant)?.deviceRevision ?? null;
   const emit = () => { for (const listener of listeners) { try { listener(); } catch {} } };
   const staleApplied = reason => {
     if (!applied) return; applied = null;
-    void routes.invalidateDeviceState(identity.outputGrant, reason).catch(error => { latest = Object.freeze({ status: 'incomplete', reason: error.message, receiverState: 'unknown' }); emit(); });
+    void Promise.resolve(routes.invalidateDeviceState(identity.outputGrant, reason)).catch(error => { latest = Object.freeze({ status: 'incomplete', reason: error.message, receiverState: 'unknown' }); emit(); });
   };
   const parseChannels = value => {
     if (!Array.isArray(value) || value.length > 256) throw new Error('ChannelList must be a bounded channel array');
@@ -43,13 +49,20 @@ export function createDevicePatchCatalog({ routes, ci, properties, peerMuid, now
       const observed = next.find(row => row.channel === applied.target.propertyChannel);
       if (!observed || !sameBank(observed.bankPC, applied.intent.bankPC)) staleApplied('device-patch-changed-externally');
     }
+    if (channelDeviceRevision !== record.deviceRevision || next.length !== channels.length ||
+        next.some(row => {
+          const old = channels.find(item => item.channel === row.channel);
+          return !old || old.collections.length !== row.collections.length ||
+            row.collections.some(link => !old.collections.some(previous => previous.resId === link.resId));
+        })) clearPages();
     channels = next; channelsRevision = record.revision; channelDeviceRevision = record.deviceRevision; return channels;
   };
   const readChannels = async isCurrent => {
     if (properties.state().resourcesStale) { const refreshed = await properties.discoverResources(); if (refreshed.status !== 'ok') throw new Error(refreshed.reason || 'Device resource discovery failed'); }
+    if (!current() || !isCurrent()) throw new Error('Device patch selection changed');
     const response = await properties.get('ChannelList', { isCurrent });
     if (response.status !== 'ok' || !response.record) throw new Error(response.reason || 'Device ChannelList is unavailable');
-    if (!current() || !isCurrent()) throw new Error('Device patch selection changed');
+    if (!current() || !isCurrent() || response.record.deviceRevision !== revision()) throw new Error('Device patch selection changed');
     return response.record;
   };
   const clearPages = () => { pages.clear(); retainedEntries = retainedEstimate = 0; };
@@ -58,8 +71,8 @@ export function createDevicePatchCatalog({ routes, ci, properties, peerMuid, now
     const record = event?.record;
     if (!record) return;
     try {
-      if (record.resource === 'ChannelList' && record.deviceRevision === revision()) commitChannels(record);
-      if (record.resource === 'ProgramList') { clearPages(); staleApplied('device-program-catalog-changed'); }
+      if (record.resource === 'ChannelList' && record.deviceRevision === revision()) { generation++; commitChannels(record); }
+      if (record.resource === 'ProgramList') { generation++; clearPages(); staleApplied('device-program-catalog-changed'); }
       emit();
     } catch (error) { latest = Object.freeze({ status: 'malformed', reason: error.message }); staleApplied('ambiguous-device-patch-observation'); emit(); }
   });
@@ -67,14 +80,14 @@ export function createDevicePatchCatalog({ routes, ci, properties, peerMuid, now
   const api = Object.freeze({
     deviceStates,
     async loadChannels() {
-      if (!current() || loading) return Object.freeze({ status: 'rejected', reason: 'Patch catalog is stale or busy' });
+      if (!current() || loading || mutation.state().busy) return Object.freeze({ status: 'rejected', reason: 'Patch catalog is stale or busy' });
       const selected = ++generation; loading = true; emit();
       try { const negotiation = await properties.discoverResources(); if (negotiation.status !== 'ok') return negotiation; const record = await readChannels(() => selected === generation && !disposed); commitChannels(record); clearPages(); latest = Object.freeze({ status: 'ok', channels: channels.length }); return latest; }
       catch (error) { latest = Object.freeze({ status: 'incomplete', reason: error.message }); return latest; }
       finally { loading = false; emit(); }
     },
     async loadPrograms({ propertyChannel, collection, offset = 0, limit = 64, encoding = 'ASCII' }) {
-      if (!current() || loading || channelDeviceRevision !== revision()) return Object.freeze({ status: 'stale', reason: 'Refresh device channels before choosing a program collection' });
+      if (!current() || loading || mutation.state().busy || channelDeviceRevision !== revision()) return Object.freeze({ status: 'stale', reason: 'Refresh device channels before choosing a program collection' });
       const channel = channels.find(row => row.channel === propertyChannel), descriptor = properties.state().resources.find(row => row.resource === 'ProgramList');
       if (!channel?.collections.some(row => row.resId === collection) || !descriptor || !Number.isSafeInteger(offset) || offset < 0 || !Number.isInteger(limit) || limit < 1 || limit > 128) return Object.freeze({ status: 'unsupported', reason: 'Choose a ProgramList collection advertised for this channel' });
       const selected = ++generation; loading = true; emit();
@@ -95,7 +108,7 @@ export function createDevicePatchCatalog({ routes, ci, properties, peerMuid, now
           entries.push(Object.freeze({ key: row.bankPC.join(':'), title: row.title, bankPC: Object.freeze([...row.bankPC]), tags: Object.freeze(tags), search: (row.title + ' ' + tags.join(' ') + ' ' + row.bankPC.join(' ')).toLowerCase() }));
         }
         const catalogDigest = await digest(entries.map(row => [row.bankPC, row.title, row.tags]).sort((a, b) => a[0][0] - b[0][0] || a[0][1] - b[0][1] || a[0][2] - b[0][2]));
-        if (selected !== generation || !current()) throw new Error('Program selection changed while preparing its identity');
+        if (selected !== generation || !current() || response.record.deviceRevision !== revision()) throw new Error('Program selection changed while preparing its identity');
         const key = JSON.stringify([propertyChannel, collection, descriptor.canPaginate ? offset : 0]), previous = pages.get(key);
         const estimate = JSON.stringify(entries).length * 2 + entries.length * 128, count = retainedEntries - (previous?.entries.length || 0) + entries.length, bytes = retainedEstimate - (previous?.retainedEstimate || 0) + estimate;
         if (count > 2048 || bytes > 1048576 || !previous && pages.size >= 32) throw new Error('Device program catalog aggregate capacity; refresh before browsing more pages');
@@ -107,38 +120,53 @@ export function createDevicePatchCatalog({ routes, ci, properties, peerMuid, now
       finally { loading = false; emit(); }
     },
     requestIntent(page, entryKey) {
-      if (!current() || page.deviceRevision !== revision() || ![...pages.values()].includes(page)) throw new Error('Refresh the selected device program page');
+      if (!current() || page?.deviceRevision !== revision() || ![...pages.values()].includes(page)) throw new Error('Refresh the selected device program page');
       const entry = page.entries.find(row => row.key === entryKey); if (!entry) throw new Error('Select an advertised bank/program');
       return validateDevicePatchIntent({ schema: 'lemmings-device-patch-intent/v1', title: entry.title, collection: page.collection, bankPC: entry.bankPC, catalogDigest: page.catalogDigest, deviceIdentity: peer.identity });
     },
     async recall({ page, entryKey, target, confirmed = false, isCurrent = () => true }) {
+      if (confirmed !== true || loading || mutation.state().busy || typeof isCurrent !== 'function' || !isCurrent())
+        return Object.freeze({ status: 'rejected', reason: 'Confirm the current patch on an idle device.' });
       let intent;
       try { intent = api.requestIntent(page, entryKey); } catch (error) { return Object.freeze({ status: 'stale', reason: error.message }); }
       const grant = routes.state().grants.find(row => row.grant === identity.outputGrant);
-      if (!grant || !target || target.grant !== identity.outputGrant || !Number.isInteger(target.group) || target.group < 0 || target.group > 15 || !(grant.groupMask & 1 << target.group) ||
+      if (!grant || grant.direction !== 'output' || !target || target.grant !== identity.outputGrant || !Number.isInteger(target.group) || target.group < 0 || target.group > 15 || !(grant.groupMask & 1 << target.group) ||
           !Number.isInteger(target.channel) || target.channel < 0 || target.channel > 15 || !['midi2', 'midi1-in-ump'].includes(target.protocol) ||
           target.propertyChannel !== page.propertyChannel || !['user-declared', 'endpoint-function-block'].includes(target.addressMapping)) return Object.freeze({ status: 'rejected', reason: 'Choose an exact owned wire address and explicitly declare its ChannelList mapping' });
       const mapping = routes.resolvePropertyChannel(ci, peerMuid, target.propertyChannel);
       if (target.addressMapping === 'endpoint-function-block' && (!mapping || mapping.group !== target.group || mapping.channel !== target.channel)) return Object.freeze({ status: 'rejected', reason: 'Current function-block metadata does not match this ChannelList address' });
+      target = Object.freeze({ ...target });
       const epoch = ++generation, wireExecution = routes.allocateExecutionEpoch(), ownedTarget = Object.freeze({ group: target.group, channel: target.channel, protocol: target.protocol, propertyChannel: target.propertyChannel, addressMapping: target.addressMapping }), provenance = Object.freeze({ schema: 'lemmings-device-patch-recall/v1', peerMuid,
         connectionEpoch: identity.connectionEpoch, ciEpoch: identity.epoch, group: target.group, channel: target.channel, propertyChannel: target.propertyChannel, intent });
       const outcome = await mutation.run({ requested: { kind: 'program-recall', intent, target: ownedTarget }, confirmed,
-        isCurrent: () => current() && epoch === generation && isCurrent(),
+        isCurrent: () => {
+          if (!current() || epoch !== generation || !isCurrent()) return false;
+          const grant = routes.state().grants.find(row => row.grant === identity.outputGrant);
+          if (!grant || !(grant.groupMask & 1 << target.group)) return false;
+          if (target.addressMapping !== 'endpoint-function-block') return true;
+          const mapped = routes.resolvePropertyChannel(ci, peerMuid, target.propertyChannel);
+          return mapped?.group === target.group && mapped?.channel === target.channel;
+        },
         send: async owns => {
           const [msb, lsb, program] = intent.bankPC, words = target.protocol === 'midi2' ? encodeIntent({ group: target.group, channel: target.channel, status: 'programChange', bankValid: true, bankMSB: msb, bankLSB: lsb, program }) :
             [((0x20000000 | target.group << 24 | 11 << 20 | target.channel << 16 | msb) >>> 0), ((0x20000000 | target.group << 24 | 11 << 20 | target.channel << 16 | 32 << 8 | lsb) >>> 0), ((0x20000000 | target.group << 24 | 12 << 20 | target.channel << 16 | program << 8) >>> 0)];
           let submission;
+          applied = null;
           try {
             if (!owns()) throw new Error('Patch recall was cancelled before submission');
             submission = await routes.client.sendBatch({ grant: identity.outputGrant, execution: wireExecution, words, priority: 2, targetTimeMs: routes.client.now() + 10, provenance });
             routes.recordSubmission({ words, receipt: submission, provenance });
-            if (submission.kind !== 'driver-submitted') return Object.freeze({ status: 'incomplete', reason: submission.reason || 'Patch setup was only partially submitted', receiverState: 'unknown', submission });
+            if (submission.kind !== 'driver-submitted' || submission.acceptedWords !== words.length || submission.failedPacketUnconfirmed) return Object.freeze({ status: 'incomplete', reason: submission.reason || 'Patch setup was only partially submitted', receiverState: 'unknown', submission });
+            if (!owns()) return Object.freeze({ status: 'cancelled', receiverState: 'unknown', submission });
             const record = await readChannels(owns), reported = parseChannels(record.data).find(row => row.channel === target.propertyChannel);
             if (!sameBank(reported?.bankPC, intent.bankPC)) return Object.freeze({ status: 'mismatch', reason: 'Selected device ChannelList did not report the requested bank/program', receiverState: 'reported-mismatch', submission });
             return Object.freeze({ status: 'ok', intent, target: ownedTarget, submission, reported: Object.freeze({ channel: reported.channel, bankPC: reported.bankPC, programTitle: reported.programTitle, revision: record.revision }),
               receiverState: target.addressMapping === 'endpoint-function-block' ? 'matching-reported-patch-on-function-block-address' : 'matching-reported-channel-under-user-declared-address-mapping', acousticState: 'unverified' });
           } catch (error) {
-            if (!submission) routes.recordSubmission({ words, provenance, receipt: { session: identity.connectionEpoch, grant: identity.outputGrant, execution: wireExecution, kind: 'error', acceptedWords: 0, acceptedPackets: 0, failedPacketUnconfirmed: error.notSubmitted !== true, submissionExtent: error.notSubmitted === true ? 'observed-prefix' : 'unobserved-batch', reason: error.message } });
+            if (!submission) {
+              submission = error.receipt ?? { session: identity.connectionEpoch, grant: identity.outputGrant, execution: wireExecution, kind: 'error', acceptedWords: 0, acceptedPackets: 0, failedPacketUnconfirmed: error.notSubmitted !== true, submissionExtent: error.notSubmitted === true ? 'observed-prefix' : 'unobserved-batch', reason: error.message };
+              routes.recordSubmission({ words, provenance, receipt: submission });
+            }
             return Object.freeze({ status: 'incomplete', reason: error.message, receiverState: 'unknown', submission });
           } finally {
             try { const receipt = await routes.client.cancelExecution(identity.outputGrant, wireExecution); if (receipt.kind !== 'cancelled-execution' || (receipt.cleanupUnconfirmedNotes || receipt.cleanupUnconfirmedControls)) throw new Error('Patch control cancellation remains unconfirmed'); }
@@ -146,12 +174,14 @@ export function createDevicePatchCatalog({ routes, ci, properties, peerMuid, now
           }
         }
       });
+      if (disposed || !current() || epoch !== generation || !isCurrent())
+        return Object.freeze({ ...outcome, status: 'cancelled', receiverState: 'unknown', reason: 'Patch recall target changed' });
       latest = outcome;
-      if (outcome.status === 'ok' && current() && epoch === generation) applied = Object.freeze({ ...outcome, deviceRevision: revision(), connectionEpoch: identity.connectionEpoch, ciEpoch: identity.epoch, peerMuid, outputGrant: identity.outputGrant });
+      if (outcome.status === 'ok') applied = Object.freeze({ ...outcome, deviceRevision: revision(), connectionEpoch: identity.connectionEpoch, ciEpoch: identity.epoch, peerMuid, outputGrant: identity.outputGrant });
       emit(); return applied && outcome.status === 'ok' ? applied : outcome;
     },
-    applied: () => applied,
-    isReceiptCurrent(receipt) { return current() && receipt === applied && receipt.deviceRevision === revision(); },
+    applied: () => applied && current() && applied.deviceRevision === revision() ? applied : null,
+    isReceiptCurrent(receipt) { return !!receipt && current() && receipt === applied && receipt.deviceRevision === revision(); },
     state: () => Object.freeze({ disposed, peerMuid, connectionEpoch: identity.connectionEpoch, ciEpoch: identity.epoch, outputGrant: identity.outputGrant, loading,
       stale: !current() || channelDeviceRevision !== revision(), channels, channelsRevision, pages: Object.freeze([...pages.values()]), retainedEntries, retainedEstimate, latest, mutation: mutation.state() }),
     subscribe(listener) { if (disposed || listeners.size >= 8 || typeof listener !== 'function') throw new Error('Patch catalog observer capacity'); listeners.add(listener); return () => listeners.delete(listener); },
