@@ -854,6 +854,28 @@ describe('ProcGen workstation orchestration', () => {
     } finally { release(); await f.studio.dispose().completion; world.dispose(); }
     expect(budget.diagnostics().accountedBytes).to.equal(0);
   });
+  it('retries a raced live tick on a new complete boundary and stops after two retries', async () => {
+    const f = await setupRecovery();
+    f.studio.bindRuntime(); const world = f.runtime.world;
+    const { prepareProcgenRecoveryJournal } = await import('../js/app/procgen/workstation/ProcgenRecoveryCapture.js');
+    await prepareProcgenRecoveryJournal(world, { isCurrent: () => true });
+    const capture = f.studio.engine.snapshotCooperative; let races = 1;
+    f.studio.engine.snapshotCooperative = async options => {
+      const copy = await capture(options);
+      if (races-- > 0) world.step(0);
+      return copy;
+    };
+    try {
+      expect(await f.studio.recover()).to.equal(true);
+      const durable = f.stored.get('__recovery__');
+      expect(durable.recoveryJournal.final.tick).to.equal(world.tickIndex);
+      expect(f.studio.getRecoveryState().snapshot.retriedBoundaries).to.equal(1);
+      races = 8; expect(await f.studio.recover()).to.equal(false);
+      expect(f.studio.getRecoveryState().state).to.equal('deferred');
+      expect(f.studio.getRecoveryState().snapshot.retriedBoundaries).to.equal(3);
+      expect(f.stored.get('__recovery__')).to.equal(durable);
+    } finally { f.studio.engine.snapshotCooperative = capture; await f.studio.dispose().completion; }
+  });
   it('retries a paused recovery after an actual edit invalidates its cooperative capture (#1298)', async () => {
     const timers = [], f = await setupRecovery({ windowTimers: {
       setTimeout(callback, delay) { callback.delay = delay; timers.push(callback); return timers.length; },

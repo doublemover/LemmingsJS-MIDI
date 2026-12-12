@@ -64,7 +64,7 @@ export function createBackgroundJobWorkerEndpoint({ postMessage, close, kernel =
       const resultLimits = { allowOwnedWasmModule: ['prepare-stretch-core-image', 'prepare-streaming-warp-material'].includes(source.kind), maxBytes: Math.min(256 * 1048576, Math.floor(source.limits.estimatedPeakBytes / 2)), maxNodes: 4000000, estimatedPeakBytes: source.limits.estimatedPeakBytes };
       phase = 'sending'; await sendOutput({ type: 'output-start', sequence: 0, metadata: { inputBytes: result.inputBytes, nodes: result.nodes, retainedBytes: result.retainedBytes ?? null }, executionIdentity: identity() });
       let sequence = 0;
-      for await (const packet of encodeBackgroundSnapshotPages(result.value, { ...resultLimits, ownedTransferBuffers, isCurrent: () => phase === 'sending' })) { sequence = packet.sequence; await sendOutput({ type: 'output-page', sequence, packet }, backgroundSnapshotTransfers(packet)); }
+      for await (const packet of encodeBackgroundSnapshotPages(result.value, { ...resultLimits, ownedTransferBuffers, isCurrent: () => phase === 'sending', yieldTask: () => Promise.resolve() })) { sequence = packet.sequence; await sendOutput({ type: 'output-page', sequence, packet }, backgroundSnapshotTransfers(packet)); }
       respond({ type: 'computed', sequence }); phase = 'closed'; close();
     } catch (error) { fail(error); }
   }, fail, diagnostics: () => ({ phase, input: receiver?.diagnostics() || null }) });

@@ -75,7 +75,7 @@ export async function runResourceRecoveryBrowserScenario({ laneCount, dpr, build
       const started = performance.now(), accepted = await studio.recover(), after = studio.getRecoveryState();
       report.writes.push({ accepted, elapsedMs: performance.now() - started, error: after.error?.message || after.snapshot.lastDeferredReason || null, failedPage: after.error?.recoveryPage || null, durable: accepted === true && after.lastCommit?.documentRevision === after.durableRevision &&
           after.durableRevision === after.pendingRevision && after.lastCommit?.generation === after.durableGeneration && after.durableGeneration !== before.durableGeneration,
-      state: after.state, tick: after.durableTick, revision: after.durableRevision, snapshotMs: after.snapshot.lastMaximumSliceMs, snapshotWallMs: after.snapshot.totalMs - before.snapshot.totalMs,
+      state: after.state, tick: after.durableTick, revision: after.durableRevision, snapshotMs: after.snapshot.lastMaximumSliceMs, retries: after.snapshot.retriedBoundaries - before.snapshot.retriedBoundaries, snapshotWallMs: after.snapshot.totalMs - before.snapshot.totalMs,
       encodeMs: after.storage.encodeMs - before.storage.encodeMs, commitMs: after.storage.commitMs - before.storage.commitMs, transactionMaximumSliceMs: after.storage.transactionMaximumSliceMs, maximumStoredPayloadBytes: after.storage.maximumStoredPayloadBytes,
       resultCopyMs: after.storage.resultCopyMs - before.storage.resultCopyMs, resultCopyMaximumSliceMs: after.storage.resultCopyMaximumSliceMs, resultCopyPackets: after.storage.resultCopyPackets - before.storage.resultCopyPackets,
       inputCopyMs: after.storage.inputCopyMs - before.storage.inputCopyMs, inputCopyMaximumSliceMs: after.storage.inputCopyMaximumSliceMs, inputCopyPackets: after.storage.inputCopyPackets - before.storage.inputCopyPackets,
@@ -98,7 +98,7 @@ export async function runResourceRecoveryBrowserScenario({ laneCount, dpr, build
     report.candidate = { outcome: current !== previousWorld && current.seed === ((previousSeed + 1) >>> 0) ? 'committed' : current === previousWorld && candidate === false ? 'refused-with-current-world-preserved' : 'unknown',
       overlapObserved, ownerCoverage, recoveryOverlapAccepted, sourceSeed: previousSeed, resultingSeed: current.seed };
     studio.dispatch({ type: 'procgen/lane', laneId: lanes[0].id, patch: { gain: .91 } });
-    const pausedAccepted = await studio.recover(); report.pausedRecovery = { accepted: pausedAccepted, playing: studio.transport.getState().playing, state: studio.getRecoveryState().state };
+    const pausedAccepted = await studio.recover(); report.pausedRecovery = { accepted: pausedAccepted, error: studio.getRecoveryState().error?.message || null, playing: studio.transport.getState().playing, state: studio.getRecoveryState().state };
     report.budget = budget.diagnostics(); report.workers = backgroundWorkerAdmission.diagnostics(); report.finalOwners = owners(); report.finalBank = loader.diagnostics();
   } catch (error) { report.error = String(error.message); report.budget = budget.diagnostics(); }
   finally {

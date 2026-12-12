@@ -165,7 +165,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
   let recoveryCompletion = Promise.resolve(null);
   let recoveryOwnershipFailure = null;
   const persistenceReadHolds = new Set();
-  const recoverySnapshotStats = { calls: 0, totalMs: 0, maximumMs: 0, lastMs: null, slices: 0, maximumSliceMs: 0, lastMaximumSliceMs: null, deferred: 0, lastDeferredReason: null };
+  const recoverySnapshotStats = { calls: 0, totalMs: 0, maximumMs: 0, lastMs: null, slices: 0, maximumSliceMs: 0, lastMaximumSliceMs: null, retriedBoundaries: 0, deferred: 0, lastDeferredReason: null };
   let recoveryState = 'unsaved', recoveryError = null, durableRecoveryRevision = -1, durableRecoveryTick = null, durableRecoveryGeneration = null, recoveryRetirement = null, lastRecoveryCommit = null;
   let lastRecoveryError = -Infinity;
   let lastBudgetNotice = -Infinity;
@@ -1854,7 +1854,23 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
         finally { turns.finish(); recoverySnapshotStats.lastMaximumSliceMs = maxSlice; const elapsed = Math.max(0, now() - snapshotStarted); recoverySnapshotStats.calls++; recoverySnapshotStats.lastMs = elapsed; recoverySnapshotStats.totalMs += elapsed; recoverySnapshotStats.maximumMs = Math.max(recoverySnapshotStats.maximumMs, elapsed); }
         capturedRevision = sourceRevision; capturedTick = sourceTick; capturedDocumentId = sourceDocumentId; capturedStoredRevision = sourceStoredRevision; recoverySnapshotStats.lastDeferredReason = null; return session;
       };
-      const source = storage.supportsRecoveryFactory ? captureRecovery : await captureRecovery();
+      // A transport pulse may advance while a cooperative copy yields. Retry
+      // at a new complete tick only while the same user edit still owns the
+      // request. No playback command or document change is replayed.
+      const requestedRevision = editRevision;
+      const captureStableBoundary = async () => {
+        for (let attempt = 0; ; attempt++) {
+          try { return await captureRecovery(); }
+          catch (error) {
+            controller.signal.throwIfAborted();
+            if (error.code !== 'continuation-source-changed' || attempt >= 2 || disposed || worldBusy ||
+                sourceDocumentGeneration !== documentGeneration || runtime()?.world !== world ||
+                editRevision !== requestedRevision || !transport.getState().playing) throw error;
+            recoverySnapshotStats.retriedBoundaries++;
+          }
+        }
+      };
+      const source = storage.supportsRecoveryFactory ? captureStableBoundary : await captureStableBoundary();
       const receipt = storage.saveRecovery ? await storage.saveRecovery(source, { signal: controller.signal, documentRevision: capturedRevision, tick: capturedTick,
         laneCount: runtime().world.laneCount, incremental: !!getProcgenRecoveryJournal(runtime().world), snapshotMetadata: () => ({ documentRevision: capturedRevision, tick: capturedTick, sourceDocumentId: capturedDocumentId, sourceStoredRevision: capturedStoredRevision }) }) : await storage.save('__recovery__', source);
       if (receipt?.retirement?.status === 'unknown') recoveryCleanupFailure = Object.assign(new Error('Recovery is durably saved but resource retirement is unresolved.'), { name: 'ResourceOwnershipError' });

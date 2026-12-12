@@ -5,6 +5,10 @@ import { backgroundWorkerAdmission } from './BackgroundWorkerAdmission.js';
 import { BACKGROUND_JOB_PROTOCOL, BACKGROUND_JOB_KINDS, runBackgroundJobKernel } from './BackgroundJobKernels.js';
 import { getActiveExecutionIdentity, compareActiveExecutionIdentity } from '../../runtime/ActiveExecutionIdentity.js';
 
+// A real Worker acknowledgment already resumes the producer in a fresh
+// event-loop turn. A second low-priority task here can starve indefinitely
+// under continuous playback. In-process fallback still yields explicitly.
+const afterWorkerAcknowledgment = async ({ signal }) => signal?.throwIfAborted();
 const failure = (code, message) => Object.assign(new Error(message), { name: 'BackgroundJobError', code });
 const aborted = signal => signal.reason || failure('cancelled', 'Background computation was canceled.');
 const interruptible = (work, signal) => new Promise((resolve, reject) => {
@@ -149,7 +153,7 @@ export function createBackgroundJobService({ admission = backgroundWorkerAdmissi
           ownedWorkPending = true;
           ownedWork = Promise.resolve().then(async () => {
             const started = now(); await send({ type: 'input-start', sequence: 0, kind, limits, requiredIdentity: identity });
-            for await (const packet of encodeBackgroundSnapshotPages(input, { ...limits, signal: controller.signal, isCurrent, yieldTask, now,
+            for await (const packet of encodeBackgroundSnapshotPages(input, { ...limits, signal: controller.signal, isCurrent, yieldTask: afterWorkerAcknowledgment, now,
               onSlice: slice => { packetSliceMs = slice.durationMs; } })) {
               check(); const sequence = packet.sequence; inputTransport.packets++; inputTransport.operations += packet.operations.length; inputTransport.bytes += packet.bytes;
               await send({ type: 'input-page', sequence, packet }, backgroundSnapshotTransfers(packet));

@@ -79,7 +79,7 @@ export async function inspectBackgroundSnapshot(value, { maxBytes, maxNodes = 40
       else if (kind === 'array') canonicalBytes += Math.max(0, data - 1) + 2;
       else if (kind === 'object') canonicalBytes += 2;
       else if (!['text', 'string-end', 'end'].includes(kind)) throw fail('Canonical snapshots require JSON data.');
-      if (++units % 256 === 0 || now() - started >= 3) { check(); await yieldTask({ signal }); check(); started = now(); }
+      if (++units % 2048 === 0 || now() - started >= 2) { check(); await yieldTask({ signal }); check(); started = now(); }
       next = iterator.next();
     }
   } finally { iterator.return(); }
