@@ -4,6 +4,59 @@ import { buildBrowserRuntime } from '../scripts/BrowserRuntimeBuild.js';
 import { armActualPhysicalClock } from './helpers/physicalMidiClock.js';
 import { revealWorkstationControl } from './helpers/workstationChrome.js';
 
+test('the running master WAV preserves a calibrated stereo phrase at the post-protection tap @boundary', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1920, height: 1080 }); await page.goto('/README.md');
+  const result = await page.evaluate(async () => {
+    const { BrowserNotePreview } = await import('/js/app/midi-ui/browserNotePreview.js');
+    const { createOwnedMasterCapture } = await import('/js/app/midi-ui/OwnedMasterCapture.js');
+    const { createResourceBudget } = await import('/js/app/resources/ResourceBudget.js');
+    const resourceBudget = createResourceBudget(), preview = new BrowserNotePreview({ resourceBudget, performanceCoordinator: null });
+    const capture = createOwnedMasterCapture({ preview, resourceBudget });
+    let receipt;
+    try {
+      if (!await preview.enable()) throw new Error(preview.getState().message);
+      const ctx = preview.getAudioContext(), rate = ctx.sampleRate;
+      const source = ctx.createBufferSource(), phrase = ctx.createBuffer(2, 2048, rate);
+      for (let channel = 0; channel < 2; channel++) {
+        const samples = phrase.getChannelData(channel);
+        samples[0] = channel ? -0.25 : 0.5;
+        for (let i = 256; i < samples.length; i++) samples[i] = 0.125 * Math.sin(2 * Math.PI * i / (channel ? 32 : 64));
+      }
+      // Drive the unity region of the actual ceiling to isolate the tap from upstream compressor makeup.
+      source.buffer = phrase; source.connect(preview._limiter);
+      const origin = Math.ceil((ctx.currentTime + 0.75) * rate), onset = origin + 512;
+      await capture.start({ seconds: 0.5, targetStartFrame: origin });
+      source.start(onset / rate);
+      const deadline = performance.now() + 8000;
+      while (!capture.state().manifest && performance.now() < deadline) await new Promise(resolve => setTimeout(resolve, 20));
+      source.disconnect();
+      const { state, artifact, manifest } = capture.state();
+      if (state !== 'ready') throw new Error('Missing complete tap PCM ' + JSON.stringify(manifest));
+      const reader = artifact.borrow(), chunks = [];
+      try { for await (const chunk of reader.openChunks()) chunks.push(chunk); }
+      finally { reader.release(); await reader.settlement; }
+      const pcm = await ctx.decodeAudioData(await new Blob(chunks).arrayBuffer());
+      let maxError = 0;
+      for (let channel = 0; channel < 2; channel++) {
+        const decoded = pcm.getChannelData(channel), expected = phrase.getChannelData(channel);
+        for (let i = 0; i < decoded.length; i++) {
+          const at = manifest.sourceStartFrame + i - onset;
+          maxError = Math.max(maxError, Math.abs(decoded[i] - (expected[at] ?? 0)));
+        }
+      }
+      receipt = { maxError, frames: pcm.length, channels: pcm.numberOfChannels, rate, origin,
+        sourceStartFrame: manifest.sourceStartFrame, tap: manifest.tap, microphone: manifest.microphone };
+    } finally {
+      await capture.dispose().completion; capture.discard(); await preview.dispose();
+    }
+    return { ...receipt, remainingBytes: resourceBudget.diagnostics().accountedBytes };
+  });
+  await testInfo.attach('post-protection-master.json', { contentType: 'application/json', body: JSON.stringify(result) });
+  expect(result).toMatchObject({ channels: 2, frames: Math.ceil(result.rate / 2), sourceStartFrame: result.origin,
+    tap: 'post-protection-shared-browser-master', microphone: false, remainingBytes: 0 });
+  expect(result.maxError).toBeLessThan(0.00001);
+});
+
 test('main audio profile controls retire native contexts and preserve truthful route/rate observations @boundary', async ({ page }, testInfo) => {
   test.setTimeout(120000); await page.setViewportSize({ width: 1920, height: 1080 }); await page.goto('/README.md');
   await page.evaluate(async () => {

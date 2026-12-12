@@ -76,6 +76,56 @@ describe('owned browser master PCM capture', () => {
     f.context.state = 'closed'; for (const listener of [...f.listeners]) listener(); result.artifact.discard();
     expect(f.budget.diagnostics().accountedBytes).to.equal(0);
   });
+  it('streams a five-minute stereo take through two transfer slots and preserves a real overflow gap in its WAV', async function() {
+    this.timeout(30000);
+    const { OwnedPcmCaptureKernel } = await import('../../js/app/midi-ui/worklet/OwnedPcmCaptureProcessor.js');
+    const f = fixture(), rate = f.context.sampleRate, frames = rate * 300, chunk = 4096, gap = 128;
+    await f.owner.start({ seconds: 300 });
+    const node = f.nodes[0], initialCost = f.budget.diagnostics().accountedBytes;
+    const kernel = new OwnedPcmCaptureKernel({ ...node.options.processorOptions, sampleRate: rate });
+    expect(kernel.pool.length).to.equal(2); node.ready();
+    const emit = (index, token, sequence, sourceStartFrame, firstFrame, frameCount, buffer) => {
+      node.emit({ type: 'pcm', index, token, sequence, sourceStartFrame, firstFrame, frameCount,
+        buffer: structuredClone(buffer, { transfer: [buffer] }) });
+    };
+    const input = [new Float32Array(128), new Float32Array(128).fill(-0.5)];
+    // Delay the first two returns by one quantum beyond the whole transfer pool.
+    for (let frame = 0; frame <= frames; frame += 128) {
+      input[0].fill((frame / 128 % 256 + 1) / 256);
+      if (!kernel.process(input, 128, frame, emit)) break;
+      if (frame >= 2 * chunk) for (const { index, token, buffer } of node.messages.splice(0)) {
+        if (!kernel.returnBuffer(index, token, structuredClone(buffer, { transfer: [buffer] }))) throw new Error('Unexpected transfer rejection');
+      }
+      if (frame % (rate * 10) === 0) expect(f.budget.diagnostics().accountedBytes).to.equal(initialCost);
+    }
+    expect(kernel).to.include({ capturedFrames: frames - gap, stopped: true, stopReason: 'capacity-reached', gapCount: 1, droppedFrames: gap });
+    node.emit({ ...Object.fromEntries(['sourceStartFrame','firstCapturedFrame','lastFrame','capturedFrames','droppedFrames','gapCount',
+      'gaps','zeroChannelFrames','monoFrames','overflowFirstFrame','overflowLastFrame','clockDiscontinuity'].map(key => [key, kernel[key]])),
+    type: 'stopped', reason: kernel.stopReason, lastSequence: kernel.sequence });
+    const result = f.owner.state();
+    expect(result).to.include({ state: 'partial', frames, nativeRetirement: 'complete', unresolvedOwnership: false });
+    expect(result.manifest.gaps).to.deep.equal([{ firstFrame: 2 * chunk, lastFrame: 2 * chunk + gap, reason: 'transfer-buffer-pressure' }]);
+    const reader = result.artifact.borrow(), stream = reader.openChunks();
+    const header = Buffer.from((await stream.next()).value);
+    expect(header.toString('ascii', 48, 52)).to.equal('data');
+    expect(header.readUInt32LE(52)).to.equal(frames * 8);
+    let cursor = 0;
+    while (cursor < frames) {
+      const bytes = (await stream.next()).value, view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      for (let at = 0; at < bytes.length; at += 8, cursor++) {
+        const missing = cursor >= 2 * chunk && cursor < 2 * chunk + gap;
+        const left = missing ? 0 : (Math.floor(cursor / 128) % 256 + 1) / 256;
+        if (view.getFloat32(at, true) !== left || view.getFloat32(at + 4, true) !== (missing ? 0 : -0.5)) throw new Error('PCM mismatch at frame ' + cursor);
+      }
+    }
+    expect(cursor).to.equal(frames);
+    const suffix = Buffer.from((await stream.next()).value);
+    expect(header.readUInt32LE(4) + 8).to.equal(header.length + frames * 8 + suffix.length);
+    expect(JSON.parse(suffix.toString('utf8', 8, 8 + suffix.readUInt32LE(4))).gaps).to.deep.equal(result.manifest.gaps);
+    expect((await stream.next()).done).to.equal(true);
+    reader.release(); await reader.settlement; f.owner.discard(); await f.owner.dispose().completion;
+    expect(f.budget.diagnostics().accountedBytes).to.equal(0); expect(f.tapRetired).to.equal(1);
+  });
   it('writes a float WAV with exact frame and annotation lengths', () => {
     const layout = createPcmCaptureWavLayout({ sampleRate: 48000, timelineFrames: 33, schema: 'fixture' }), header = new DataView(layout.header.buffer);
     expect(header.getUint16(20, true)).to.equal(3); expect(header.getUint32(44, true)).to.equal(33);

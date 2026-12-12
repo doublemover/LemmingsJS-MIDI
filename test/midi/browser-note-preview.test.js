@@ -1167,6 +1167,30 @@ describe('BrowserNotePreview', function() {
 
   });
 
+  it('retires 500 sounding sessions without accumulating graph leases, owners or context listeners', async function() {
+    this.timeout(20000);
+    const budget = createResourceBudget(), context = new FakeContext();
+    let created = 0;
+    const preview = new BrowserNotePreview({ resourceBudget: budget, createAudioContext: () => { created++; return context; } });
+    await preview.enable();
+    // Attach the shared runtime observation listeners before measuring per-session ownership.
+    preview.getAudioRuntimeObservation();
+    const baseline = budget.diagnostics().accountedBytes, listeners = context.listeners.size;
+    for (let cycle = 0; cycle < 500; cycle++) {
+      const owner = preview.createSession('lifecycle-' + cycle);
+      if (!await owner.enable() || !await admitFixtureTone(owner, 48 + cycle % 24)) throw new Error('Admission failed at cycle ' + cycle);
+      const voice = context.oscillators.at(-1);
+      if (cycle % 2) await owner.stop().completion;
+      await owner.dispose();
+      if (!voice.disconnected || voice.onended || preview._sessions.size || preview.getState().activeVoices ||
+          context.listeners.size !== listeners || budget.diagnostics().accountedBytes !== baseline) throw new Error('Unretired audio ' + JSON.stringify({ cycle, disconnected: voice.disconnected, ended: !!voice.onended, sessions: preview._sessions.size, voices: preview.getState().activeVoices, listeners, currentListeners: context.listeners.size, baseline, current: budget.diagnostics().accountedBytes }));
+    }
+    expect(created).to.equal(1); expect(context.oscillators).to.have.length(500);
+    await preview.dispose();
+    expect(context.closeCalls).to.equal(1); expect(context.listeners.size).to.equal(0);
+    expect(budget.diagnostics().accountedBytes).to.equal(0);
+  });
+
   it('requires explicit re-enable after Stop and admits a fresh semantic owner', async function() {
 
     const { preview, context } = setup(); await preview.enable(); expect(await admitFixtureTone(preview, 60)).to.equal(true); await preview.stop().completion; expect(context.oscillators[0].disconnected).to.equal(true); expect(preview.getState().enabled).to.equal(false);
