@@ -3,7 +3,7 @@ import { normalizeAudioRuntimeConfig, audioRuntimeContextOptions, audioRuntimeSi
 import { createAudioRuntimeObservation } from './AudioRuntimeObservation.js';
 import { createAudioRuntimeTransition } from './AudioRuntimeTransition.js';
 import { createAudioOutputWatch } from './AudioOutputWatch.js';
-import { createLaneSignalMeter } from './LaneSignalMeter.js';
+import { createLaneSignalMeter, createProtectionMeter } from './LaneSignalMeter.js';
 import { createLiveLaneSourceBuses } from './LiveLaneSourceBuses.js';
 import { workloadVoiceCount, inspectVoiceInterval, inspectVoiceExtensions } from './AudioVoiceAdmission.js';
 import { nativeVoiceFinished, nativeRenderVoiceCount, releaseNativeVoice, destroyNativeVoice } from './NativeVoiceLifetime.js';
@@ -132,6 +132,7 @@ class BrowserNotePreview {
     this._soundMaterialBudget = resourceBudget; this._soundMaterialProvider = null;
     this._graphResourceLease = null;
     this._captureContext = null;
+    this._protectionMeters = new Map();
     this._captureAnalyser = null;
     this._captureSamples = null;
     this._channels = new Map();
@@ -1017,6 +1018,7 @@ class BrowserNotePreview {
     this._pendingEnables.clear();
     this._resumePromise = null;
     try { return this._stopScope.retire([
+      { name: 'protection-observers', run: () => this.closeProtectionMeters() },
       { name: 'foreground-source-cancel', run: () => { void this._foregroundAuditions.stop('global-panic-or-audio-stop'); } },
       ...[...this._pcmCaptureTaps].map((tap, index) => ({ name: 'pcm-capture-' + index, run: () => tap.onRetire(this._disposed ? 'owner-retired' : 'panic') })),
       { name: 'cue-mute', run: () => this._cueRouting?.stop() },
@@ -1144,6 +1146,33 @@ class BrowserNotePreview {
     const settle = value => { if (value.outcome === 'complete' && this._channels.get(key) === channel) this._channels.delete(key); };
     if (receipt.state === 'retired') settle(receipt); else receipt.completion.then(settle);
     return receipt;
+  }
+
+  closeProtectionMeters() {
+    const meters = [...this._protectionMeters.values()];
+    this._protectionMeters.clear();
+    return createProcgenRetirementScope().retire(meters.map(({ meter, owner }) => ({ name: owner, run: meter.close })));
+  }
+
+  readProtectionMeters() {
+    if (!this._ready()) { this.closeProtectionMeters(); return null; }
+    const cue = this._cueRouting?.protectionTaps?.();
+    const read = (owner, before, after, revision, compressor = null) => {
+      let current = this._protectionMeters.get(owner);
+      if (current && (current.revision !== revision || !before || !after)) {
+        if (current.meter.close().outcome !== 'complete') throw new Error('The previous protection meter has not retired.');
+        this._protectionMeters.delete(owner); current = null;
+      }
+      if (!before || !after) return null;
+      if (!current) {
+        current = { owner, revision, meter: createProtectionMeter({ context: this._context, resources: this._audioResources,
+          owner, generation: this._generation, before, after, compressor }) };
+        this._protectionMeters.set(owner,current);
+      }
+      return current.meter.read();
+    };
+    return Object.freeze({ master: read('master',this._master,this._limiter,this._generation,this._compressor),
+      cue: read('cue',cue?.before,cue?.after,cue?.revision), cueMode: cue?.mode ?? null });
   }
 
   inspectRender() {

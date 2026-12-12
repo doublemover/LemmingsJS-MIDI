@@ -66,3 +66,53 @@ export function createLaneSignalMeter({ context, resources, owner, generation, l
     return last;
   } });
 }
+
+// Capture only on explicit display demand. Both taps are side branches.
+// The post window has its own processing latency, so subtraction would
+// misreport a gain change whenever a transient crosses the window edge.
+export function createProtectionMeter({ context, resources, owner, generation, before, after, compressor = null }) {
+  if (!context?.createAnalyser || !context.createChannelSplitter || context.state !== 'running' || !before || !after)
+    throw new Error('Stereo protection taps are unavailable.');
+  const lease = resources.reserve({ owner, generation, kind: 'stereo-protection-monitor', bytes: frames * 4 * 4,
+    estimateBytes: 256 * 1024, consumerOwned: true });
+  const scope = createProcgenRetirementScope(), releases = [], taps = [];
+  const close = () => {
+    if (scope.getReceipt()) return scope.getReceipt();
+    const receipt = scope.retire(releases.reverse());
+    releaseAudioResourceAfterRetirement(lease, receipt); return receipt;
+  };
+  try {
+    for (const source of [before,after]) {
+      const splitter = context.createChannelSplitter(2), channels = [];
+      releases.push({ name: 'splitter-' + taps.length, run: () => splitter.disconnect() });
+      for (let i = 0; i < 2; i++) {
+        const analyser = context.createAnalyser();
+        releases.push({ name: 'observer-' + taps.length + '-' + i, run: () => analyser.disconnect() });
+        analyser.fftSize = frames; splitter.connect(analyser,i);
+        channels.push({ analyser, samples: new Float32Array(frames) });
+      }
+      source.connect(splitter);
+      releases.push({ name: 'tap-' + taps.length, run: () => source.disconnect(splitter) });
+      taps.push(channels);
+    }
+  } catch (error) { close(); throw error; }
+  const started = context.currentTime;
+  let latest = null;
+  return Object.freeze({ close, read() {
+    const now = context.currentTime;
+    if (scope.getReceipt() || context.state !== 'running' || (now-started)*context.sampleRate < frames) return null;
+    if (latest && now >= latest.audioTime && now-latest.audioTime < .1) return latest;
+    const measure = (channels, prior) => {
+      for (const { analyser, samples } of channels) analyser.getFloatTimeDomainData(samples);
+      const result = measureLaneSignal(channels[0].samples,channels[1].samples,now,prior);
+      if (!result) throw new Error('Protection taps did not return finite stereo samples.');
+      return Object.freeze({ ...result, source: owner });
+    };
+    const reduction = compressor?.reduction;
+    latest = Object.freeze({ scope: owner, audioTime: now, sampleRate: context.sampleRate, frames,
+      before: measure(taps[0],latest?.before), after: measure(taps[1],latest?.after),
+      compressorReductionDb: Number.isFinite(reduction) ? reduction : null,
+      scopeNote: 'independent-digital-windows;not-time-aligned-or-intersample-peak', acousticReceipt: false });
+    return latest;
+  } });
+}

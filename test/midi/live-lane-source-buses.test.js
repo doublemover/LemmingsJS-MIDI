@@ -59,6 +59,25 @@ describe('live lane source routing (API ownership and production kernel)', () =>
 });
 
 describe('local post-fader signal observation', () => {
+  it('reads independent pre/post stereo windows at bounded cadence and releases only observer edges', async () => {
+    const { createProtectionMeter } = await import('../../js/app/midi-ui/LaneSignalMeter.js');
+    const { createAudioResourceLeases } = await import('../../js/app/midi-ui/AudioResourceLeases.js');
+    const levels = [.8,-.8,.4,-.4], resources = createAudioResourceLeases(), taps = new Set();
+    let next = 0, reads = 0;
+    const source = { connect(node) { taps.add(node); }, disconnect(node) { if (!taps.delete(node)) throw new Error('Unowned edge'); } };
+    const context = { state: 'running', sampleRate:48000, currentTime:0,
+      createChannelSplitter: () => ({ connect() {},disconnect() {} }),
+      createAnalyser() { const id = next++; return { getFloatTimeDomainData(data) { reads++; data.fill(levels[id]); }, disconnect() {} }; } };
+    const meter = createProtectionMeter({ context,resources,owner:'test',generation:1,before:source,after:source,compressor:{ reduction:-4 } });
+    expect(meter.read()).to.equal(null); context.currentTime = .05;
+    const first = meter.read(); expect(first.before.rms).to.be.closeTo(.8,1e-6); expect(first.after.peak).to.be.closeTo(.4,1e-6);
+    expect(first.compressorReductionDb).to.equal(-4); expect(first.acousticReceipt).to.equal(false);
+    context.currentTime = .12; expect(meter.read()).to.equal(first); expect(reads).to.equal(4);
+    context.currentTime = .2; levels[3] = NaN; expect(() => meter.read()).to.throw('finite');
+    expect(meter.close().outcome).to.equal('complete'); meter.close();
+    expect(taps.size).to.equal(0); expect(resources.diagnostics().reservations).to.equal(0);
+    expect(meter.read()).to.equal(null); await resources.dispose().completion;
+  });
   it('measures each stereo sample, releases peak hold on audio time and rejects stale or nonfinite data', async () => {
     const { measureLaneSignal } = await import('../../js/app/midi-ui/LaneSignalMeter.js');
     const unity = measureLaneSignal([1, -1], [-1, 1], 1);

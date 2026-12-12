@@ -150,6 +150,10 @@ export function createOwnedCueRouting({ context, masterInput, resources, createE
   };
   const stop = () => { generation++; mute('Prelisten stopped. The live master continues.'); return state(); };
   return Object.freeze({ state, prepare, stop,
+    protectionTaps() {
+      return !disposed && current && !current.invalid && !pending.size && !uncertain.size && context.state === 'running'
+        ? { before: fader, after: ceiling, revision, mode: current.mode } : null;
+    },
     getInput() { if (disposed || !current || current.invalid || uncertain.size || pending.size || context.state !== 'running') throw failure('Choose and prepare a prelisten route first.'); return input; },
     activate() {
       if (disposed || !current || current.invalid || pending.size || uncertain.size || context.state !== 'running') throw failure('Prelisten route is not ready.');

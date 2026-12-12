@@ -283,6 +283,10 @@ body.procgen-workstation {
 .studio-prelisten { display: grid; grid-template-columns: auto minmax(8rem, 1fr); gap: .25rem .6rem; padding: .4rem; border: 1px solid currentColor; border-radius: .35rem; min-width: 0; max-width: 100%; }
 .studio-footer > .studio-prelisten { flex-basis: 100%; }
 .studio-prelisten > output, .studio-prelisten > .studio-sound-actions { grid-column: 1 / -1; overflow-wrap: anywhere; }
+.studio-protection-levels { grid-column: 1 / -1; min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.studio-protection-levels summary { cursor: pointer; }
+.studio-protection-levels p { margin: .3rem 0; }
+.studio-protection-levels summary:focus-visible { outline: 2px solid currentColor; }
 .studio-prelisten > input[type="range"] { width: min(100%, 12rem); }
 .studio-prelisten .studio-sound-actions { display: flex; flex-wrap: wrap; gap: .25rem; }
 

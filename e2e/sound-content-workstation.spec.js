@@ -23,6 +23,14 @@ test('liquid tables and drawbars use real worklet audition before installing the
   await revisions.selectOption('spectrum.pipe-crew@4'); await expect(dialog.getByLabel('Instrument source model')).toContainText('8 authored additive partials');
   await expect(dialog.getByRole('button', { name: 'Install auditioned pack', exact: true })).toBeDisabled();
   await dialog.getByRole('button', { name: 'Rehearsal on live output', exact: true }).click(); await expect(dialog.getByLabel('Prelisten route')).toContainText('ready');
+  const levels = dialog.locator('.studio-protection-levels');
+  await levels.locator('summary').press('Enter');
+  await expect(levels).toContainText('Master · before protection');
+  await expect(levels).toContainText('Rehearsal cue · before protection');
+  await expect(levels).toContainText('after protection');
+  await expect(levels).toContainText('compressor');
+  await levels.locator('summary').press('Enter');
+  await expect(levels.locator('p').first()).toBeEmpty();
   await dialog.getByRole('button', { name: 'Audition controls', exact: true }).click(); await expect(dialog.getByLabel('Sound library status')).toContainText('Control audition completed', { timeout: 15000 });
   await dialog.getByRole('button', { name: 'Install auditioned pack', exact: true }).click(); await expect(dialog.getByLabel('Sound library status')).toContainText('Pack installed');
   await dialog.getByRole('button', { name: 'Apply to selected lane', exact: true }).click(); await expect(dialog.getByLabel('Sound library status')).toContainText('Instrument applied');

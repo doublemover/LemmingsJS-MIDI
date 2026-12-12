@@ -40,12 +40,39 @@ export function createPrelistenMonitor({ document, audio, home, displayScheduler
     stop.disabled = !audition.active && routing.muted && !preparing && routing.state !== 'preparing'; reveal.disabled = !audition.active || !current?.canRevealSource;
     gain.disabled = routing.mode === 'muted'; gain.value = String(Math.round(routing.cueGain * 100));
   };
+  const meters = node('details'), masterLevels = node('p'), cueLevels = node('p');
+  meters.className = 'studio-protection-levels';
+  meters.append(node('summary','Output levels · master and cue'), masterLevels, cueLevels,
+    node('small','Stereo digital sample peak and RMS over 2,048 frames. The taps have different delays. Reduction comes from the master compressor. Rehearsal cue also feeds the master.'));
+  const db = value => value > 0 ? (20 * Math.log10(value)).toFixed(1) : '−∞';
+  const describe = (name,value) => {
+    if (!value) return name + ' · waiting for a complete stereo window';
+    const levels = sample => 'peak ' + db(sample.peak) + ' · RMS ' + db(sample.rms) + ' dBFS';
+    return name + ' · before protection ' + levels(value.before) + ' · after protection ' + levels(value.after) +
+      (value.compressorReductionDb == null ? ' · no compressor reading' : ' · compressor reduction ' + value.compressorReductionDb.toFixed(1) + ' dB');
+  };
+  const closeMeters = () => {
+    masterLevels.textContent = cueLevels.textContent = '';
+    return audio.closeProtectionMeters?.();
+  };
+  const meterSurface = scheduler.register({ id: 'monitor-protection-levels', element: meters, intervalMs: 100, write() {
+    if (disposed || !meters.open || document.hidden) { closeMeters(); return; }
+    const observed = audio.readProtectionMeters?.();
+    masterLevels.textContent = observed ? describe('Master', observed.master) : 'Master · enable local audio to inspect levels';
+    cueLevels.textContent = observed?.cueMode ? describe(observed.cueMode === 'rehearsal' ? 'Rehearsal cue' : 'Separate cue',observed.cue) : 'Cue · no prepared route';
+    if (observed) meterSurface.invalidate();
+  }, onError(error) { closeMeters(); masterLevels.textContent = 'Levels unavailable · ' + (error?.message || error); } });
+  const observeMeters = () => { if (!meters.open || document.hidden) closeMeters(); else meterSurface.invalidate(); };
+  meters.addEventListener('toggle', observeMeters); document.addEventListener?.('visibilitychange',observeMeters);
   const surface = scheduler.register({ id: 'prelisten-monitor', element: rail, intervalMs: 50, write: render, onError: report });
-  const unhook = audio.subscribe(() => surface.invalidate()); rail.append(title, source, route, gain, actions, notice); home.append(rail); render();
-  return Object.freeze({ mount(parent) { if (!disposed && parent) { parent.append(rail); render(); } },
-    mountHome() { if (!disposed) home.append(rail); }, state: () => ({ route: audio.getMonitorRouteState(), audition: audio.getAuditionState() }),
+  const unhook = audio.subscribe(() => { surface.invalidate(); if (meters.open) meterSurface.invalidate(); });
+  rail.append(title, source, route, gain, actions, notice, meters); home.append(rail); render();
+  return Object.freeze({ mount(parent) { if (!disposed && parent) { parent.append(rail); render(); observeMeters(); } },
+    mountHome() { if (!disposed) { meters.open = false; closeMeters(); home.append(rail); } }, state: () => ({ route: audio.getMonitorRouteState(), audition: audio.getAuditionState() }),
     dispose() { if (retirement.getReceipt()) return retirement.getReceipt(); disposed = true; operation++;
       return retirement.retire([{ name: 'prelisten-stop', run: () => audio.stopCue() }, { name: 'audio-subscription', run: unhook },
+        { name: 'meter-listeners', run: () => { meters.removeEventListener('toggle',observeMeters); document.removeEventListener?.('visibilitychange',observeMeters); } },
+        { name: 'meter-surface', run: () => meterSurface.dispose() }, { name: 'meter-nodes', run: closeMeters },
         { name: 'monitor-mailbox', run: () => surface.dispose() }, { name: 'monitor-scheduler', run: () => { if (!displayScheduler) return scheduler.dispose(); } },
         ...listeners.map((remove, index) => ({ name: 'monitor-listener-' + index, run: remove })), { name: 'monitor-surface', run: () => rail.remove() }]); }
   });
