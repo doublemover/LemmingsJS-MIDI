@@ -536,7 +536,13 @@ const createCausalMusicEngine = ({ getGraph, deliver = () => {}, scoreTimeline =
       const heldPolicy = !target.state.fieldId && prior?.fieldId ? prior.heldPolicy : target.state.heldPolicy;
       if (removed && prior.deletionPolicy === 'retain' || heldPolicy === 'retain-onset') continue;
       const cents = target.pitch.cents - record.onsetPitch.cents + 1200 * Math.log2(target.pitch.referenceHz / record.onsetPitch.referenceHz);
-      if (Math.abs(cents - (record.tonalOffset || 0)) < 1e-9) continue;
+      if (Math.abs(cents - (record.tonalOffset || 0)) < 1e-9) {
+        // A unison crossing can change ownership and future deletion policy
+        // without requiring a pitch update or a second physical attack.
+        if (prior?.fieldId !== target.state.fieldId || prior?.fieldRevision !== target.state.fieldRevision)
+          record.tonalState = target.state;
+        continue;
+      }
       const source = tones.cause(record), edit = target.state.edit;
       if (!source && !edit) continue;
       const fact = { ...(source || {}), actorId: record.actorId, laneId: record.laneId, tonalExpression: true,

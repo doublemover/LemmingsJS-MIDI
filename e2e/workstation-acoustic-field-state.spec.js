@@ -50,3 +50,55 @@ test('canceling a preview gesture leaves a mutable retry draft and newly drawn f
   expect(await page.evaluate(() => window.__ACOUSTIC_STATE_AUDIT__.graph().acousticMap.zones.map(zone => zone.priority))).toEqual([2, 6]);
   expect(errors).toEqual([]); await dialog.getByRole('button', { name: 'Close', exact: true }).click();
 });
+
+test('field edits preserve unrelated returns and refuse malformed polygon or empty coordinates', { tag: ['@boundary','@workstation-typed-controls'] }, async ({ page }) => {
+  await page.emulateMedia({ contrast: 'more' });
+  const dialog = await mountEditor(page);
+  const apply = dialog.getByRole('button', { name: 'Apply selected field', exact: true });
+  const saved = () => page.evaluate(() => window.__ACOUSTIC_STATE_AUDIT__.commits.map(map => map.zones[0]));
+  await expect(dialog.getByLabel('Selected-field fill')).not.toBeChecked();
+  await dialog.getByLabel('Return glass', { exact: true }).fill('0.27');
+  await dialog.getByLabel('Return pipe', { exact: true }).fill('0.5');
+  await apply.click(); await expect.poll(async () => (await saved()).length).toBe(1);
+  await dialog.getByLabel('Priority', { exact: true }).fill('9'); await apply.click();
+  const entries = await saved();
+  expect(entries[1].zoneSends).toEqual([{ returnId: 'felt', amount01: 0.12 }, { returnId: 'glass', amount01: 0.27 }, { returnId: 'pipe', amount01: 0.5 }]);
+  expect(entries[1].worldRegion).toEqual(entries[0].worldRegion);
+  expect(entries[1].tailPolicy).toBe('retain-onset-return');
+  await dialog.getByLabel('Return glass', { exact: true }).fill('0');
+  await dialog.getByLabel('Shape', { exact: true }).selectOption('polygon');
+  const vertices = dialog.getByLabel('Polygon world vertices, one X,Y pair per line');
+  for (const input of ['40,40\n160,160\n40,160\n160,40','40,40\n,90\n160,40','40,40\n50,50\n60,60']) {
+    await vertices.fill(input); await apply.click(); expect(await saved()).toHaveLength(2);
+  }
+  await vertices.fill('40,40\n140,160\n160,40'); await apply.click();
+  const [,, final] = await saved();
+  expect(final.zoneSends).toEqual([entries[1].zoneSends[0], entries[1].zoneSends[2]]);
+  expect(final.worldRegion.kind).toBe('polygon');
+});
+
+test('leaving Stage restores acoustic field publication without advancing the live world', { tag: ['@boundary','@workstation-typed-controls'] }, async ({ page }) => {
+  await page.goto('/procgen.html?e2e=1&workstation=1&seed=42&lanes=3');
+  await page.waitForFunction(() => window.__PROCGEN_STUDIO__ && window.__PROCGEN_LANES__?.world?.terrain);
+  const source = await page.evaluate(async () => {
+    const studio = window.__PROCGEN_STUDIO__, api = window.__PROCGEN_LANES__;
+    studio.transport.pause(); api.pause();
+    const { createOriginalAcousticMap, createOriginalAcousticZone } = await import('/js/midi/content/OriginalAcousticMap.js');
+    const current = studio.getProject().procgen.physicalGraph;
+    const acousticMap = createOriginalAcousticMap({ zones: [createOriginalAcousticZone({ zoneId: 'first',
+      worldRegion: { kind: 'rectangle', bounds: { x1: 10, x2: 190, y1: 12, y2: 87 } } })] });
+    studio.dispatch({ type: 'procgen/physicalGraph', graph: { ...current, revision: current.revision + 1, acousticMap } });
+    await studio.handlers.stage(); await studio.handlers.stageExit(); studio.handlers.openAcousticFields();
+    return { tick: api.world.tickIndex, terrain: api.world.terrainRevision, undo: studio.handlers.historyState().undo };
+  });
+  const dialog = page.getByRole('dialog', { name: 'Acoustic fields and world listener', exact: true });
+  await dialog.getByLabel('Return felt', { exact: true }).fill('0.41');
+  await dialog.getByRole('button', { name: 'Apply selected field', exact: true }).click();
+  await expect(dialog.getByRole('status')).toHaveText('Acoustic field saved.');
+  const after = await page.evaluate(() => {
+    const studio = window.__PROCGEN_STUDIO__, { world } = window.__PROCGEN_LANES__;
+    return { amount: studio.getProject().procgen.physicalGraph.acousticMap.zones[0].zoneSends[0].amount01,
+      tick: world.tickIndex, terrain: world.terrainRevision, undo: studio.handlers.historyState().undo };
+  });
+  expect(after).toEqual({ ...source, amount: 0.41, undo: source.undo + 1 });
+});

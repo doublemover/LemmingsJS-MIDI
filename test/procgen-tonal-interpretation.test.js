@@ -64,6 +64,51 @@ describe('physical harmonic fields and formation voices', () => {
     expect(changed.map(value => value.kind)).to.deep.equal(['end', 'begin']); expect(changed[1].voiceId).not.to.equal(start.voiceId);
     expect(changed[1].sourceEventIds).to.deep.equal(start.sourceEventIds); expect(changed[1].mappingEdit.commandId).to.equal('edit:2'); expect(changed.every(value => value.actorId === 1)).to.equal(true);
   });
+  it('transfers equal-pitch field membership so later deletion releases only the correct held voice', () => {
+    const left = field({ id: 'left', coordinateMap: { mode: 'nearest' }, deletionPolicy: 'retain' });
+    const right = field({ id: 'right', coordinateMap: { mode: 'nearest' }, deletionPolicy: 'release',
+      geometry: { kind: 'band', bounds: { x1: 110, x2: 150, y1: -10, y2: 10 } } });
+    let graph = fieldGraph([left, right]);
+    const engine = createCausalMusicEngine({ getGraph: () => graph });
+    try {
+      const starts = engine.processBatch(batch(1, [actor(1, 90), actor(2, 20)], [entry(1), entry(2)]));
+      expect(starts).to.have.length(2);
+      expect(engine.processBatch(batch(2, [actor(1, 120), actor(2, 20)], [motion(1, 90, 120)]))).to.be.empty;
+      graph = { ...fieldGraph([left]), revision: 2, editCommandId: 'edit:remove' };
+      const ends = engine.processBatch(batch(3, [actor(1, 120), actor(2, 20)]));
+      expect(ends).to.have.length(1);
+      expect(ends[0]).to.include({ voiceId: starts[0].voiceId, terminationReason: 'field-deleted', actorId: 1 });
+      expect(engine.activeVoiceView().map(value => value.actorId)).to.deep.equal([2]);
+    } finally { engine.dispose(); }
+  });
+  it('keeps 19 and 31 equal divisions independent through overlap, reordered storage and serialized tuning', () => {
+    const edo = n => ({ version: 1, id: 'edo-' + n, kind: 'cents', values: Array.from({ length: n }, (_, i) => 1200 * i / n), referenceCents: 6000 });
+    const a = field({ id: 'A', tuning: edo(19) }), b = field({ id: 'b', tuning: edo(31),
+      geometry: { kind: 'band', bounds: { x1: 5, x2: 145, y1: -10, y2: 10 } } });
+    for (const reversed of [true,false]) {
+      const graph = JSON.parse(JSON.stringify(fieldGraph(reversed ? [b,a] : [a,b])));
+      const engine = createCausalMusicEngine({ getGraph: () => graph });
+      try {
+        const roster = [actor(1, 15), actor(2, 115)];
+        const voices = engine.processBatch(batch(1, reversed ? roster.reverse() : roster, [entry(1),entry(2)]));
+        expect(voices.map(item => item.tonalState.fieldId)).to.deep.equal(['A','b']);
+        expect(voices[0].pitch.cents).to.be.closeTo(6000 + 1200 / 19, 1e-9);
+        expect(voices[1].pitch.cents).to.be.closeTo(6000 + 11 * 1200 / 31, 1e-9);
+      } finally { engine.dispose(); }
+    }
+  });
+  it('uses the same hysteresis on the lower and upper edges with no stationary reattack', () => {
+    const graph = fieldGraph([field({ width: 2, coordinateMap: { mode: 'nearest' } })]);
+    const engine = createCausalMusicEngine({ getGraph: () => graph });
+    try {
+      const path = [-4, 1, -1, -2, -3, 1, 99, 101, 102, 103, 99, 99];
+      const inside = path.map((x,i) => {
+        expect(engine.processBatch(batch(i + 1, [actor(1,x)], i ? [motion(1,path[i - 1],x)] : []))).to.be.empty;
+        return !!engine.diagnostics().tonal.fields.views[0].field;
+      });
+      expect(inside).to.deep.equal([false,true,true,true,false,true,true,true,true,false,true,true]);
+    } finally { engine.dispose(); }
+  });
   it('uses followers, not leader position, and keeps assignments invariant under actor-array permutation', () => {
     const graph = formationGraph(), first = [actor(1, 0), actor(2, 1), actor(3, 2), actor(4, 3)];
     const a = createCausalMusicEngine({ getGraph: () => graph }), b = createCausalMusicEngine({ getGraph: () => graph });

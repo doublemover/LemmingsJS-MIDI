@@ -21,6 +21,7 @@ export function validateHarmonicField(value) {
     coordinateMap: { mode: coordinateMap.mode, origin: coordinateMap.origin ?? 0, pixelsPerDegree: coordinateMap.pixelsPerDegree ?? 16, centsPerPixel: coordinateMap.centsPerPixel ?? 1 },
     slewSeconds: value.slewSeconds == null ? 0.03 : finite(value.slewSeconds, 4) && value.slewSeconds >= 0 ? value.slewSeconds : (() => { throw new Error('Invalid field slew.'); })() });
 }
+export const compareHarmonicPriority = (a, b) => b.priority - a.priority || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 const depth = (actor, b) => Math.min(actor.x - b.x1, b.x2 - actor.x, actor.y - b.y1, b.y2 - actor.y);
 export function createHarmonicFieldResolver({ maxActors = 32768, maxQueries = 262144, getMaterialTag = () => ({ status: 'unknown' }) } = {}) {
   let fields = [], plan = createPickupQueryPlan([]), states = new Map(), views = new Map(), boundary = null, pendingEdit = null, lastRevision = null;
@@ -50,7 +51,7 @@ export function createHarmonicFieldResolver({ maxActors = 32768, maxQueries = 26
         const distance = depth(actor, field.geometry.bounds), retained = prior?.fieldId === field.id && prior?.fieldRevision === field.revision;
         if (distance >= (retained ? -field.hysteresis : 0)) candidates.push({ field, distance });
       }
-      candidates.sort((a, b) => b.field.priority - a.field.priority || a.field.id.localeCompare(b.field.id));
+      candidates.sort((a, b) => compareHarmonicPriority(a.field, b.field));
       const selected = candidates[0];
       if (!selected) { if (!views.has(actor.actorId)) views.set(actor.actorId, freeze({ status: 'complete', field: null, previousFieldId: prior?.fieldId ?? null, edit: pendingEdit })); states.delete(actor.actorId); continue; }
       if (views.get(actor.actorId)?.status === 'unknown') continue;
