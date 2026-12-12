@@ -638,6 +638,35 @@ body.procgen-workstation {
 .studio-counterfactual [hidden] { display: none; }
 .studio-counterfactual pre { max-height: 28rem; overflow: auto; }
 
+.studio-deep-dock .studio-inspector-fields > .studio-timbre-bench {
+  grid-column: 1 / -1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.studio-timbre-bench .studio-spectrum-plots {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 16px;
+  align-items: start;
+}
+.studio-timbre-bench .studio-spectrum-plots > div {
+  min-width: 0;
+  display: grid;
+  grid-template-rows: auto auto auto;
+  align-content: start;
+}
+.studio-timbre-bench .studio-spectrum-plots h3 { margin: 0 0 4px; font-size: 14px; }
+.studio-timbre-bench .studio-spectrum-plots p { margin: 6px 0; font-size: 13px; }
+.studio-timbre-bench .studio-spectrum-plots svg {
+  grid-row: 2;
+  height: clamp(68px, calc(var(--dock-height, 288px) - 134px), 156px);
+}
+.studio-timbre-bench > div > svg { max-height: 156px; }
+.studio-timbre-bench .studio-partial-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));
+  gap: 0 12px;
+}
 .studio-timbre-bench fieldset { display: flex; flex-wrap: wrap; gap: .5rem; min-width: 0; margin-block: .75rem; }
 .studio-timbre-bench label { display: grid; gap: .25rem; flex: 1 1 10rem; min-width: 0; }
 .studio-timbre-bench input, .studio-timbre-bench select, .studio-timbre-bench textarea { min-width: 0; max-width: 100%; box-sizing: border-box; }

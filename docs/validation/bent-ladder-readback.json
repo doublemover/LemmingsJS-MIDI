@@ -1,0 +1,201 @@
+{
+  "schema": "bent-ladder-readback/v1",
+  "agent": "rook",
+  "node": "v20.20.2",
+  "sourceHash": "0fc43a8d7cf2b086f02ccc7c6ccbdfe9dde852861a7b92e3115d9247caffa4bd",
+  "artifact": "ce5dc76e0d19a049e84baacff9857d1584b8669185efb5a7ecb12d191ac58af8",
+  "sourceCanonicalHash": "d26cf9cb31764c2ab6f1e7c810b4fdcaf73d5281cd172904d33e7a331a97b994",
+  "identities": [
+    [
+      0,
+      "ladder-voice-1",
+      [
+        "procgen:30302:1:23:0:55"
+      ],
+      23
+    ],
+    [
+      0,
+      "ladder-voice-2",
+      [
+        "procgen:30302:1:37:0:83"
+      ],
+      37
+    ],
+    [
+      0,
+      "ladder-voice-3",
+      [
+        "procgen:30302:1:51:0:111"
+      ],
+      51
+    ],
+    [
+      0,
+      "ladder-voice-0",
+      [
+        "procgen:30302:1:169:0:352"
+      ],
+      169
+    ]
+  ],
+  "scope": "Fixed physical crossings through the paired renderer. Linked stereo RMS comparison only, with no signal gain change or hearing judgment.",
+  "cases": [
+    {
+      "sampleRate": 44100,
+      "harmonic": {
+        "readout": {
+          "schema": "lemmings-timbre-tuning-take-readout/v1",
+          "sourceSetHash": "c888a38101ce421707076949af7eb6a0d0fe39c67a7c40b903836897df521356",
+          "targetSetHash": "c888a38101ce421707076949af7eb6a0d0fe39c67a7c40b903836897df521356",
+          "sourceSpectrumHash": "5959e717d524178fe345c2072160398054712229e90ce90285dfedb03f9fb15b",
+          "targetSpectrumHash": "5959e717d524178fe345c2072160398054712229e90ce90285dfedb03f9fb15b",
+          "sourceTuningHash": "e714f804dec08e5a2a6bd323d05f505007944a387da4b736ffb96e3d584ac4dd",
+          "targetTuningHash": "e714f804dec08e5a2a6bd323d05f505007944a387da4b736ffb96e3d584ac4dd",
+          "sourceIntentHash": "55e803fad1c92c9d79eb2a7cbd2f6687b6570157ed8c8665c4b056df36bfb0d1",
+          "readoutIntentHash": "7fcba06eca20899f308a3491387068a4cfb08fbdcd4db73f1100b9e5e20ad2c5",
+          "onsetIdentityHash": "18102dc60d365e1168916e8300c35a469d463206a05af4df5a3837223e0355dc",
+          "onsets": 4,
+          "heldPolicy": "onset-only",
+          "correspondence": "exact-captured-degree;all-non-pitch-intent-fields-and-order-unchanged",
+          "originalRecordMutated": false,
+          "physicalReplay": false,
+          "acousticReceipt": false
+        },
+        "frames": 521262,
+        "pcmHash": "9902bfd733d3cbc6975bdc7b314f98637e8a497eb7d0de0cdb61a21388655891",
+        "peak": 0.024573437869548798,
+        "rms": 0.0029588875423873042
+      },
+      "stretched": {
+        "readout": {
+          "schema": "lemmings-timbre-tuning-take-readout/v1",
+          "sourceSetHash": "c888a38101ce421707076949af7eb6a0d0fe39c67a7c40b903836897df521356",
+          "targetSetHash": "93e81c993492e0585894d31ec1686243e068aa316bf46346c394c97d7501a56b",
+          "sourceSpectrumHash": "5959e717d524178fe345c2072160398054712229e90ce90285dfedb03f9fb15b",
+          "targetSpectrumHash": "02cc1c94665a02e1ab48adb54f583e6d6bbb19fe19f6089aeb9cbe72019d080d",
+          "sourceTuningHash": "e714f804dec08e5a2a6bd323d05f505007944a387da4b736ffb96e3d584ac4dd",
+          "targetTuningHash": "dde8b065df1308875944a9b1c5374fbeafc1ddc333402a3ff6d0efb2ea28953e",
+          "sourceIntentHash": "55e803fad1c92c9d79eb2a7cbd2f6687b6570157ed8c8665c4b056df36bfb0d1",
+          "readoutIntentHash": "3fd3bf4262ccf2ce1d83d52fdd8ae1cb0124badf967206be09afe17f727a9144",
+          "onsetIdentityHash": "18102dc60d365e1168916e8300c35a469d463206a05af4df5a3837223e0355dc",
+          "onsets": 4,
+          "heldPolicy": "onset-only",
+          "correspondence": "exact-captured-degree;all-non-pitch-intent-fields-and-order-unchanged",
+          "originalRecordMutated": false,
+          "physicalReplay": false,
+          "acousticReceipt": false
+        },
+        "frames": 521262,
+        "pcmHash": "174f3990d739025742ef567361f69ceb27e4b017a321a7e60830fd1aff13f954",
+        "peak": 0.03244723752140999,
+        "rms": 0.002824838835641375
+      },
+      "matchedResidual": 1.4083995587754137
+    },
+    {
+      "sampleRate": 48000,
+      "harmonic": {
+        "readout": {
+          "schema": "lemmings-timbre-tuning-take-readout/v1",
+          "sourceSetHash": "c888a38101ce421707076949af7eb6a0d0fe39c67a7c40b903836897df521356",
+          "targetSetHash": "c888a38101ce421707076949af7eb6a0d0fe39c67a7c40b903836897df521356",
+          "sourceSpectrumHash": "5959e717d524178fe345c2072160398054712229e90ce90285dfedb03f9fb15b",
+          "targetSpectrumHash": "5959e717d524178fe345c2072160398054712229e90ce90285dfedb03f9fb15b",
+          "sourceTuningHash": "e714f804dec08e5a2a6bd323d05f505007944a387da4b736ffb96e3d584ac4dd",
+          "targetTuningHash": "e714f804dec08e5a2a6bd323d05f505007944a387da4b736ffb96e3d584ac4dd",
+          "sourceIntentHash": "55e803fad1c92c9d79eb2a7cbd2f6687b6570157ed8c8665c4b056df36bfb0d1",
+          "readoutIntentHash": "7fcba06eca20899f308a3491387068a4cfb08fbdcd4db73f1100b9e5e20ad2c5",
+          "onsetIdentityHash": "18102dc60d365e1168916e8300c35a469d463206a05af4df5a3837223e0355dc",
+          "onsets": 4,
+          "heldPolicy": "onset-only",
+          "correspondence": "exact-captured-degree;all-non-pitch-intent-fields-and-order-unchanged",
+          "originalRecordMutated": false,
+          "physicalReplay": false,
+          "acousticReceipt": false
+        },
+        "frames": 567360,
+        "pcmHash": "afa5c5363c4c48e8995b014954f90687c14d16292fe0d2f1970499a24465c72f",
+        "peak": 0.024588722735643387,
+        "rms": 0.002958877123374543
+      },
+      "stretched": {
+        "readout": {
+          "schema": "lemmings-timbre-tuning-take-readout/v1",
+          "sourceSetHash": "c888a38101ce421707076949af7eb6a0d0fe39c67a7c40b903836897df521356",
+          "targetSetHash": "93e81c993492e0585894d31ec1686243e068aa316bf46346c394c97d7501a56b",
+          "sourceSpectrumHash": "5959e717d524178fe345c2072160398054712229e90ce90285dfedb03f9fb15b",
+          "targetSpectrumHash": "02cc1c94665a02e1ab48adb54f583e6d6bbb19fe19f6089aeb9cbe72019d080d",
+          "sourceTuningHash": "e714f804dec08e5a2a6bd323d05f505007944a387da4b736ffb96e3d584ac4dd",
+          "targetTuningHash": "dde8b065df1308875944a9b1c5374fbeafc1ddc333402a3ff6d0efb2ea28953e",
+          "sourceIntentHash": "55e803fad1c92c9d79eb2a7cbd2f6687b6570157ed8c8665c4b056df36bfb0d1",
+          "readoutIntentHash": "3fd3bf4262ccf2ce1d83d52fdd8ae1cb0124badf967206be09afe17f727a9144",
+          "onsetIdentityHash": "18102dc60d365e1168916e8300c35a469d463206a05af4df5a3837223e0355dc",
+          "onsets": 4,
+          "heldPolicy": "onset-only",
+          "correspondence": "exact-captured-degree;all-non-pitch-intent-fields-and-order-unchanged",
+          "originalRecordMutated": false,
+          "physicalReplay": false,
+          "acousticReceipt": false
+        },
+        "frames": 567360,
+        "pcmHash": "0b4b135436a30602e702b3786e1d4d7bf27104a9b54e466c88f08a86270d03a8",
+        "peak": 0.03245115652680397,
+        "rms": 0.0028248296957432795
+      },
+      "matchedResidual": 1.4083908345322596
+    },
+    {
+      "sampleRate": 96000,
+      "harmonic": {
+        "readout": {
+          "schema": "lemmings-timbre-tuning-take-readout/v1",
+          "sourceSetHash": "c888a38101ce421707076949af7eb6a0d0fe39c67a7c40b903836897df521356",
+          "targetSetHash": "c888a38101ce421707076949af7eb6a0d0fe39c67a7c40b903836897df521356",
+          "sourceSpectrumHash": "5959e717d524178fe345c2072160398054712229e90ce90285dfedb03f9fb15b",
+          "targetSpectrumHash": "5959e717d524178fe345c2072160398054712229e90ce90285dfedb03f9fb15b",
+          "sourceTuningHash": "e714f804dec08e5a2a6bd323d05f505007944a387da4b736ffb96e3d584ac4dd",
+          "targetTuningHash": "e714f804dec08e5a2a6bd323d05f505007944a387da4b736ffb96e3d584ac4dd",
+          "sourceIntentHash": "55e803fad1c92c9d79eb2a7cbd2f6687b6570157ed8c8665c4b056df36bfb0d1",
+          "readoutIntentHash": "7fcba06eca20899f308a3491387068a4cfb08fbdcd4db73f1100b9e5e20ad2c5",
+          "onsetIdentityHash": "18102dc60d365e1168916e8300c35a469d463206a05af4df5a3837223e0355dc",
+          "onsets": 4,
+          "heldPolicy": "onset-only",
+          "correspondence": "exact-captured-degree;all-non-pitch-intent-fields-and-order-unchanged",
+          "originalRecordMutated": false,
+          "physicalReplay": false,
+          "acousticReceipt": false
+        },
+        "frames": 1134720,
+        "pcmHash": "e00aed1c6fc41bbc6f12913663db34f7a4d3375bb80ce2b4eccab278c482874e",
+        "peak": 0.024583008140325546,
+        "rms": 0.0029587351634742685
+      },
+      "stretched": {
+        "readout": {
+          "schema": "lemmings-timbre-tuning-take-readout/v1",
+          "sourceSetHash": "c888a38101ce421707076949af7eb6a0d0fe39c67a7c40b903836897df521356",
+          "targetSetHash": "93e81c993492e0585894d31ec1686243e068aa316bf46346c394c97d7501a56b",
+          "sourceSpectrumHash": "5959e717d524178fe345c2072160398054712229e90ce90285dfedb03f9fb15b",
+          "targetSpectrumHash": "02cc1c94665a02e1ab48adb54f583e6d6bbb19fe19f6089aeb9cbe72019d080d",
+          "sourceTuningHash": "e714f804dec08e5a2a6bd323d05f505007944a387da4b736ffb96e3d584ac4dd",
+          "targetTuningHash": "dde8b065df1308875944a9b1c5374fbeafc1ddc333402a3ff6d0efb2ea28953e",
+          "sourceIntentHash": "55e803fad1c92c9d79eb2a7cbd2f6687b6570157ed8c8665c4b056df36bfb0d1",
+          "readoutIntentHash": "3fd3bf4262ccf2ce1d83d52fdd8ae1cb0124badf967206be09afe17f727a9144",
+          "onsetIdentityHash": "18102dc60d365e1168916e8300c35a469d463206a05af4df5a3837223e0355dc",
+          "onsets": 4,
+          "heldPolicy": "onset-only",
+          "correspondence": "exact-captured-degree;all-non-pitch-intent-fields-and-order-unchanged",
+          "originalRecordMutated": false,
+          "physicalReplay": false,
+          "acousticReceipt": false
+        },
+        "frames": 1134720,
+        "pcmHash": "cd7137081b9087311e721e9ef7c1595fdba39a377f0b41adb0e9c8d521e0b77d",
+        "peak": 0.03244519233703613,
+        "rms": 0.0028246822719949624
+      },
+      "matchedResidual": 1.4083810641505623
+    }
+  ]
+}

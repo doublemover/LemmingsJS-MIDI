@@ -36,10 +36,12 @@ export function createTimbreTuningBenchView({ document, readSource, readState, o
   for (const input of [minimum, maximum]) input.addEventListener('change', () => mutate(draft => { draft.registerDomain = { minimumHz: number(minimum), maximumHz: number(maximum) }; }));
   json.addEventListener('input', () => { jsonDirty = dirty = true; onDraftChange(); });
   jsonDetails.append(button('Use exact JSON as local draft', () => { const value = JSON.parse(json.value); edit(value); jsonDirty = false; dirty = true; onDraftChange(); }));
+  const supportedRate = rate => [44100, 48000, 96000].includes(rate);
   const analysisOptions = bypass => {
     if (jsonDirty) throw new Error('Use or discard pending pair JSON before analyzing.');
     const state = readState(); if (!state?.draft) throw new Error('Open a pair first.');
-    const low = number(minimum), high = number(maximum); return { sampleRate: readSource().sampleRate || 48000, scan: { minimumRatio: 1, maximumRatio: state.draft.periodRatio, points: number(points) },
+    const low = number(minimum), high = number(maximum), rate = readSource().sampleRate;
+    return { sampleRate: supportedRate(rate) ? rate : 48000, scan: { minimumRatio: 1, maximumRatio: state.draft.periodRatio, points: number(points) },
       registerHz: low === high ? [low] : [low, Math.sqrt(low * high), high], windows: Object.entries(windows).map(([id, range]) => ({ id, startSeconds: number(range.start), endSeconds: number(range.end), samples: 3 })), bypass };
   };
   const analyzeButton = button('Analyze declared spectra · offline', () => analyze(analysisOptions(false))), bypass = button('Bypass model · record explicit bypass', () => analyze(analysisOptions(true))),
@@ -53,20 +55,40 @@ export function createTimbreTuningBenchView({ document, readSource, readState, o
   const svg = (height, label) => { const value = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); value.setAttribute('viewBox', '0 0 600 ' + height); value.setAttribute('role', 'img'); value.setAttribute('aria-label', label); value.style.width = '100%'; return value; };
   const draw = (target, tag, attrs, label = null) => { const value = document.createElementNS(target.namespaceURI, tag); for (const [key, entry] of Object.entries(attrs)) value.setAttribute(key, String(entry)); if (label) { const title = document.createElementNS(target.namespaceURI, 'title'); title.textContent = label; value.append(title); } target.append(value); return value; };
   const ratioX = ratio => 20 + Math.log2(ratio / 0.125) / Math.log2(32 / 0.125) * 560;
+  const plots = node('div'), partialControls = node('div');
+  plots.className = 'studio-spectrum-plots'; partialControls.className = 'studio-partial-controls';
+  plots.append(partials, tuning);
   const renderSpectrum = draft => {
-    const plot = svg(150, 'Declared linear amplitude gains on a logarithmic frequency-ratio axis'), text = node('p', 'Log2 ratio axis:1/8–32 × reference ' + draft.referenceHz + 'Hz. Stem height: declared linear amplitude gain,0–1. Circle authored; triangle estimated; cross disabled. This is authored data, not a measured spectrum.');
+    const plot = svg(150, 'Declared linear amplitude gains on a logarithmic frequency-ratio axis'), text = node('p', 'Ratio 1/8–32 × ' + draft.referenceHz + ' Hz on a logarithmic axis. Height shows linear gain from 0 to 1. Circles show authored partials, triangles show estimates and crosses mark disabled partials. Dashed horizontal lines show the estimated separation limit.');
+    const resolutions = new Map((draft.fitSources || []).map(source =>
+      [source.fitRef.hash, 2 * source.sourceRate / source.observationFrames]));
+    const observation = index => {
+      const entry = draft.partialProvenance[index];
+      if (entry.kind !== 'estimated') return '';
+      const separation = resolutions.get(entry.fitRef.hash);
+      return Number.isFinite(separation) && separation > 0
+        ? ' · Neighbors closer than ' + separation.toFixed(3) + ' Hz may be unresolved in this observation.'
+        : ' · Frequency separation unknown.';
+    };
     draw(plot, 'line', { x1: 20, y1: 130, x2: 580, y2: 130, stroke: 'currentColor' });
     for (let index = 0; index < draft.partialRatios.length; index++) {
       const x = ratioX(draft.partialRatios[index]), y = 130 - draft.partialGains[index] * 110, origin = draft.partialProvenance[index].kind;
       draw(plot, 'line', { x1: x, x2: x, y1: 130, y2: y, stroke: 'currentColor', 'stroke-width': selectedPartial === index ? 3 : 1, 'stroke-dasharray': origin === 'disabled' ? '3 3' : '' });
+      if (origin === 'estimated') {
+        const half = (resolutions.get(draft.partialProvenance[index].fitRef.hash) || 0) / (2 * draft.referenceHz);
+        const left = ratioX(Math.max(0.125, draft.partialRatios[index] - half));
+        const right = ratioX(Math.min(32, draft.partialRatios[index] + half));
+        draw(plot, 'line', { x1: left, x2: right, y1: y, y2: y, stroke: 'currentColor', 'stroke-dasharray': '2 2', 'stroke-width': 3 });
+      }
       const mark = draw(plot, origin === 'estimated' ? 'path' : 'circle', origin === 'estimated' ? { d: 'M' + x + ' ' + (y - 5) + ' l-5 9 h10 z', fill: 'currentColor' } : { cx: x, cy: y, r: origin === 'disabled' ? 2 : 4, fill: origin === 'disabled' ? 'none' : 'currentColor', stroke: 'currentColor' },
-        'Partial ' + index + ' · ratio ' + draft.partialRatios[index] + ' · ' + draft.referenceHz * draft.partialRatios[index] + 'Hz · gain ' + draft.partialGains[index] + ' · T60 ' + draft.partialT60Seconds[index] + ' seconds · ' + origin);
-      mark.setAttribute('role', 'button'); mark.setAttribute('tabindex', '0'); mark.setAttribute('aria-label', 'Select partial ' + index);
+        'Partial ' + index + ' · ratio ' + draft.partialRatios[index] + ' · ' + draft.referenceHz * draft.partialRatios[index] + 'Hz · gain ' + draft.partialGains[index] + ' · T60 ' + draft.partialT60Seconds[index] + ' seconds · ' + origin + observation(index));
+      mark.setAttribute('role', 'button'); mark.setAttribute('tabindex', '0'); mark.setAttribute('aria-label', 'Select partial ' + index + observation(index));
       const select = () => { selectedPartial = index; rows[index]?.ratio.focus(); }; mark.addEventListener('click', select); mark.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); select(); } });
       if (origin === 'disabled') draw(plot, 'path', { d: 'M' + (x - 4) + ' ' + (y - 4) + ' l8 8 m0 -8 l-8 8', stroke: 'currentColor' });
     }
     partials.replaceChildren(node('h3', 'Partial ladder'), text, plot);
     if (rows.length !== draft.partialRatios.length) {
+      partialControls.replaceChildren();
       rows = draft.partialRatios.map((_, index) => {
         const row = node('fieldset'); row.append(node('legend', 'Partial ' + index));
         const ratio = field(row, 'Partial ' + index + ' exact ratio', 1), gain = field(row, 'Partial ' + index + ' linear amplitude gain', 1), t60 = field(row, 'Partial ' + index + ' T60 seconds', 1), slider = field(row, 'Partial ' + index + ' gain drag or keyboard', 1, 'range'), origin = node('p');
@@ -77,8 +99,9 @@ export function createTimbreTuningBenchView({ document, readSource, readState, o
     }
     for (const [index, row] of rows.entries()) {
       setValue(row.ratio, draft.partialRatios[index]); setValue(row.gain, draft.partialGains[index]); setValue(row.slider, draft.partialGains[index]); setValue(row.t60, draft.partialT60Seconds[index]);
-      const provenance = draft.partialProvenance[index]; row.origin.textContent = provenance.kind + (provenance.confidence ? ' · ' + provenance.confidence + (provenance.pinned ? ' · manually pinned' : ' · unpinned estimate') : '') + ' · ' + draft.partialRatios[index] * draft.referenceHz + 'Hz' + (provenance.fitRef ? ' · fit ' + provenance.fitRef.id + ' r' + provenance.fitRef.revision + ' · estimates require the source-fit pin/remove workflow' : '');
-      row.ratio.readOnly = row.gain.readOnly = row.t60.readOnly = provenance.kind !== 'authored'; row.slider.disabled = provenance.kind !== 'authored'; partials.append(row.element);
+      const provenance = draft.partialProvenance[index]; row.origin.textContent = provenance.kind + (provenance.confidence ? ' · ' + provenance.confidence + (provenance.pinned ? ' · manually pinned' : ' · unpinned estimate') : '') + ' · ' + draft.partialRatios[index] * draft.referenceHz + 'Hz' + (provenance.fitRef ? ' · fit ' + provenance.fitRef.id + ' r' + provenance.fitRef.revision + ' · estimates require the source-fit pin/remove workflow' + observation(index) : '');
+      row.ratio.readOnly = row.gain.readOnly = row.t60.readOnly = provenance.kind !== 'authored'; row.slider.disabled = provenance.kind !== 'authored';
+      if (row.element.parentNode !== partialControls) partialControls.append(row.element);
     }
   };
   const renderTuning = draft => {
@@ -105,8 +128,12 @@ export function createTimbreTuningBenchView({ document, readSource, readState, o
   function render() {
     if (disposed) return; const source = readSource(), state = readState(), draft = state?.draft;
     returnToSeed.disabled = !draft?.fitSources?.[0]?.fitRef || state?.busy || state?.stale;
-    voice.textContent = 'Selected voice: ' + (source?.lane?.name || 'unavailable') + ' · local output rate ' + (source?.sampleRate || 'not enabled') + 'Hz. External route approximation is reviewed separately.';
+    const rate = source?.sampleRate;
+    voice.textContent = 'Selected voice · ' + (source?.lane?.name || 'unavailable') + ' · local output ' + (rate ? rate + ' Hz' : 'off') +
+      ' · offline model ' + (supportedRate(rate) ? rate : 48000) + ' Hz. ' +
+      (rate && !supportedRate(rate) ? 'For live preparation, choose 44.1, 48 or 96 kHz in Browser audio settings, then reopen this draft.' : 'External route approximation is reviewed separately.');
     small.disabled = options.disabled = !draft; analyzeButton.disabled = bypass.disabled = !draft || !!state?.busy || !!state?.stale; prepareButton.disabled = !draft || !!state?.busy || !!state?.stale || jsonDirty; commitButton.disabled = !state?.canCommit || jsonDirty; stop.disabled = !state?.busy && !state?.prepared;
+    if (rate && !supportedRate(rate)) prepareButton.disabled = true;
     if (state?.error) message.textContent = state.error; else if (state?.stale) message.textContent = 'Selected source changed. Retained draft/evidence are stale; reopen the current voice before preparing.';
     else if (state?.busy) message.textContent = 'Owned offline bench work in progress; live physics is unchanged.';
     else if (state?.committed) { message.textContent = 'Spectrum and tuning committed together. Held onset voices and physical timing are retained.'; dirty = false; }
@@ -119,6 +146,6 @@ export function createTimbreTuningBenchView({ document, readSource, readState, o
     if (shownAnalysis !== state.analysis || state.analysisStale) { shownAnalysis = state.analysis; renderCurves(state); }
     receipt.textContent = JSON.stringify({ draftReferenceState: state.prepared ? 'freshly-hashed-in-prepared-set' : 'local-draft;content-hashes-recomputed-by-offline-analysis-or-prepare', spectrumRef: draft.spectrumRef, tuningRef: draft.tuningRef, heldPolicy: draft.heldPolicy, prepared: state.prepared, analysisStale: state.analysisStale, analysisReceipt: state.analysis?.receipt || null, fittedSourceReferences: draft.fitSources || [] }, null, 2);
   }
-  element.append(header, voice, actions, message, small, partials, tuning, details, curves, jsonDetails, receipt);
+  element.append(header, voice, actions, message, small, plots, partialControls, details, curves, jsonDetails, receipt);
   return Object.freeze({ element, render, focusFit: () => returnToSeed.focus(), hasDraft: () => dirty || jsonDirty, dispose() { disposed = true; rows = []; element.remove(); } });
 }

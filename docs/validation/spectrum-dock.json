@@ -1,0 +1,33 @@
+{
+  "build": "f9e69d448293d81ecf309deba65b8b8e2fe793d4b714279c15d819c7dc444dad",
+  "scope": "Chromium, desktop production CSS. Drag and exact numeric input yield the same complete draft. One keyboard step retains focus. Reduced motion at 1920x1080. Plot raster includes the highest marker and the full baseline.",
+  "dragged": 0.678,
+  "pixels": [
+    {
+      "width": 1920,
+      "height": 1080,
+      "geometry": {
+        "visible": true,
+        "width": 1111.1875,
+        "height": 154,
+        "overflow": 0,
+        "aligned": true
+      },
+      "firstMark": 17,
+      "axis": 134
+    },
+    {
+      "width": 2560,
+      "height": 1440,
+      "geometry": {
+        "visible": true,
+        "width": 1495.1875,
+        "height": 154,
+        "overflow": 0,
+        "aligned": true
+      },
+      "firstMark": 17,
+      "axis": 134
+    }
+  ]
+}

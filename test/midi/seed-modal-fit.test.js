@@ -72,6 +72,12 @@ describe('inspectable stereo modal estimation (numerical and listening qualifica
     const { input } = fixture({ frequencies: [440, 446], decays: [4, 3] }); input.options = { observationFrames: 2048, fftSize: 65536, maxModes: 8 };
     const result = (await analyze(input)).value;
     expect(result.recipe.resolutionHz).to.equal(2 * 48000 / 2048); expect(result.recipe.observationSeconds).to.equal(2048 / 48000);
+    for (const noise of [0, 0.04]) {
+      const mixed = noise ? (await analyze({ ...fixture({ frequencies: [440, 446], decays: [4, 3], noise }).input, options: input.options })).value : result;
+      const near = mixed.estimate.modes.filter(mode => Math.abs(mode.frequencyHz - 443) < 20);
+      expect(near.length).to.be.at.most(1);
+      for (const mode of near) expect(mode.confidence.minimumResolvableSeparationHz).to.equal(46.875);
+    }
     for (const mode of result.estimate.modes) expect(mode.confidence.closeModes).to.equal('not-guaranteed-resolved-below-observation-resolution');
   });
   it('declines silence and growing tracks and labels clipped observations separately', async () => {
