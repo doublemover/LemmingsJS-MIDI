@@ -96,7 +96,6 @@ export function createSoundSeedLabView({ document, window, audio, getPlayback = 
   const invalidateTrim = () => { scenePreparationController?.abort(new Error('The frozen source changed.')); streamingAudition?.stop(); streamingMaterial?.clear(); streamingFingerprint = null; rebuildPlan = null; rebuild.stop(); modalSelection = null; modalDraft = -1; modal.cancel(); warp.cancel(); warpDraft = -1; derivedSelection = null; derivedDraft = -1; derived.cancel(); composition.cancel(); compositionDraft = -1; draft++; compiledDraft = -1; analysis.cancel(); instrument.stop(); drawn = null; refresh(); };
   const invalidateRecipe = () => { scenePreparationController?.abort(new Error('The source recipe changed.')); rebuildPlan = null; rebuild.stop(); recipeDraft++; compiledDraft = -1; instrument.stop(); refresh(); };
   const refreshTravelButton = button('Refresh committed travel mappings', () => { refreshTravelChoices(); invalidateRecipe(); });
-  listen(transform, 'change', refreshTravelChoices);
   const nudge = (input, amount) => () => { input.value = String(Math.max(Number(input.min), Math.min(Number(input.max), Number(input.value) + amount))); trimIn.value = first.value; trimOut.value = end.value; invalidateTrim(); };
   button('In −1 frame', nudge(first, -1)); button('In +1 frame', nudge(first, 1)); button('Out −1 frame', nudge(end, -1)); button('Out +1 frame', nudge(end, 1));
   const prepare = button('Freeze selected region', run(async () => {
@@ -436,24 +435,36 @@ export function createSoundSeedLabView({ document, window, audio, getPlayback = 
     await instrument.clear(); await rebuild.clear(); rebuildPlan = null; await modal.clear(); await warp.clear(); warpDraft = -1; warpParentSelection = null; modalSelection = null; modalDraft = -1; await composition.clear(); compositionDraft = -1; await derived.clear(); derivedSelection = null; derivedDraft = -1; if (selection !== sourceSelection || disposed) return;
     await analysis.selectSource(source); if (selection !== sourceSelection || disposed) return; resetRange(); root.scrollIntoView?.({ block: 'nearest' }); first.focus(); say('Choose an exact parent-frame range. The original source is retained by its capture or render owner.');
   }
-  return Object.freeze({ revealReviewedFit(reference) {
-    const fit = modal?.state().analysis;
-    if (disposed || active || !fit || !fitReturn || fitReturn.selection !== sourceSelection || fitReturn.target !== JSON.stringify(getTargetIdentity()) ||
+  return Object.freeze({
+    reopenFrozen() {
+      if (disposed || active || !analysis.candidate()?.metadata().assetReady)
+        throw new Error('Freeze a region from a completed render or master capture before reopening Seed Lab.');
+      const selected = travelMapping.value;
+      refreshTravelChoices();
+      if (selected !== travelMapping.value || instrument.state().targetCurrent === false) invalidateRecipe();
+      root.hidden = false; refresh();
+      root.scrollIntoView?.({ block: 'nearest' }); transform.focus();
+      say('Retained frozen material. Review the current lane and its travel mapping before compiling.');
+      return true;
+    },
+    revealReviewedFit(reference) {
+      const fit = modal?.state().analysis;
+      if (disposed || active || !fit || !fitReturn || fitReturn.selection !== sourceSelection || fitReturn.target !== JSON.stringify(getTargetIdentity()) ||
         reference?.hash !== fitReturn.ref.hash || reference?.id !== 'seed-fit.' + fit.recipeHash.slice(0, 24) || reference.revision !== preparedModalRevision + 1 || modalDraft !== draft || preparedModalRevision !== modalRevision) throw new Error('This exact reviewed fit is not retained in Seed Lab. Reopen its original frozen source and fit receipt before editing estimates.');
-    root.hidden = false; bodyPage.open = true;
-    (bodyModes.querySelector('input[type="number"]') || fitReturn.offer).focus(); return true;
-  }, async offerMorphSource(index, kind, sourceFile, options = {}) { if (disposed || active) throw new Error('Finish the current seed operation before offering a resonator source.'); root.hidden = false; await (typeof sourceFile?.text === 'function' ? morphPane.offerEndpointFile(index, kind, sourceFile, options) : morphPane.offerEndpointSource(index, kind, sourceFile, options)); refresh(); return morphPane.state(); }, async open(source) {
-    if (disposed) return; refreshTravelChoices(); if (analysis.candidate()?.metadata().assetReady) { offeredSource = source; offeredSerial++; rebuild.stop(); rebuildPlan = null; root.hidden = false; rebuildPage.open = true; refresh(); say('New source offered. The current frozen material is unchanged.'); return; }
-    await active?.catch(() => {}); await loadSource(source);
-  }, state: () => Object.freeze({ morph: morphPane.state(), analysis: analysis.state(), derived: derived.state(), warp: warp.state(), warpSource: coreMaterial.state(), streaming: streamingMaterial.state(), streamingAudition: streamingAudition.state(), warpCurrent: warpCurrent(), composition: composition.state(), modal: modal.state(), rebuild: rebuild.state(), rebuildPlan, offeredSource: !!offeredSource, derivedSelection, modalSelection, instrument: instrument.state(), draft, candidateDraft, recipeDraft, compiledDraft, visible: !root.hidden }),
-  suspend() { scenePreparationController?.abort(new Error('Seed Lab suspended.')); streamingMaterial.cancel(); streamingAudition.stop(); morphPane.suspend(); analysis.cancel(); derived.cancel(); composition.cancel(); modal.cancel(); warp.cancel(); rebuild.stop(); instrument.stop(); },
-  dispose() {
-    if (retirement.getReceipt()) return retirement.getReceipt(); disposed = true; scenePreparationController?.abort(new Error('Seed Lab retired.')); sourceSelection++; streamingMaterial.cancel(); streamingAudition.stop(); analysis.cancel(); derived.cancel(); composition.cancel(); modal.cancel(); warp.cancel(); rebuild.stop(); instrument.stop();
-    const retire = async owner => { const receipt = owner.dispose(); await receipt.completion; if (receipt.outcome !== 'complete') throw new Error('Seed material retains unresolved producers or readers.'); };
-    const stopped = Promise.resolve(active).catch(() => {}), instrumentFinished = stopped.then(() => retire(instrument)), rebuildFinished = instrumentFinished.then(() => retire(rebuild)), modalFinished = rebuildFinished.then(() => retire(modal)), compositionFinished = modalFinished.then(() => retire(warp)).then(() => retire(composition)), derivedFinished = compositionFinished.then(() => retire(derived)), analysisFinished = derivedFinished.then(() => retire(analysis));
-    const streamingFinished = stopped.then(async () => { await retire(streamingAudition); await retire(streamingMaterial); });
-    return retirement.retire([{ name: 'seed-prepared-anatomy', run: () => preparedAnatomy.dispose() }, { name: 'seed-streaming-warp', run: () => streamingFinished }, { name: 'seed-instrument', run: () => instrumentFinished }, { name: 'seed-rebuild', run: () => rebuildFinished }, { name: 'seed-modal', run: () => modalFinished }, { name: 'seed-composition', run: () => compositionFinished }, { name: 'seed-derived', run: () => derivedFinished }, { name: 'seed-analysis', run: () => analysisFinished },
-      { name: 'seed-warp-source', run: async () => { await Promise.all([stopped, streamingFinished]); await retire(coreMaterial); } }, { name: 'seed-morph-review', run: async () => { const receipt = morphPane.dispose(); await receipt.completion; if (receipt.outcome !== 'complete') throw new Error('Morph review retains unresolved producers or readers.'); } }, { name: 'seed-display', run: () => surface.dispose() }, { name: 'seed-scheduler', run: () => { if (!displayScheduler) return scheduler.dispose(); } },
-      ...[...listeners.splice(0), ...modeListeners.splice(0)].map((remove, index) => ({ name: 'seed-listener-' + index, run: remove })), { name: 'seed-dock', run: () => root.remove() }]);
-  } });
+      root.hidden = false; bodyPage.open = true;
+      (bodyModes.querySelector('input[type="number"]') || fitReturn.offer).focus(); return true;
+    }, async offerMorphSource(index, kind, sourceFile, options = {}) { if (disposed || active) throw new Error('Finish the current seed operation before offering a resonator source.'); root.hidden = false; await (typeof sourceFile?.text === 'function' ? morphPane.offerEndpointFile(index, kind, sourceFile, options) : morphPane.offerEndpointSource(index, kind, sourceFile, options)); refresh(); return morphPane.state(); }, async open(source) {
+      if (disposed) return; refreshTravelChoices(); if (analysis.candidate()?.metadata().assetReady) { offeredSource = source; offeredSerial++; rebuild.stop(); rebuildPlan = null; root.hidden = false; rebuildPage.open = true; refresh(); say('New source offered. The current frozen material is unchanged.'); return; }
+      await active?.catch(() => {}); await loadSource(source);
+    }, state: () => Object.freeze({ morph: morphPane.state(), analysis: analysis.state(), derived: derived.state(), warp: warp.state(), warpSource: coreMaterial.state(), streaming: streamingMaterial.state(), streamingAudition: streamingAudition.state(), warpCurrent: warpCurrent(), composition: composition.state(), modal: modal.state(), rebuild: rebuild.state(), rebuildPlan, offeredSource: !!offeredSource, derivedSelection, modalSelection, instrument: instrument.state(), draft, candidateDraft, recipeDraft, compiledDraft, visible: !root.hidden }),
+    suspend() { scenePreparationController?.abort(new Error('Seed Lab suspended.')); streamingMaterial.cancel(); streamingAudition.stop(); morphPane.suspend(); analysis.cancel(); derived.cancel(); composition.cancel(); modal.cancel(); warp.cancel(); rebuild.stop(); instrument.stop(); },
+    dispose() {
+      if (retirement.getReceipt()) return retirement.getReceipt(); disposed = true; scenePreparationController?.abort(new Error('Seed Lab retired.')); sourceSelection++; streamingMaterial.cancel(); streamingAudition.stop(); analysis.cancel(); derived.cancel(); composition.cancel(); modal.cancel(); warp.cancel(); rebuild.stop(); instrument.stop();
+      const retire = async owner => { const receipt = owner.dispose(); await receipt.completion; if (receipt.outcome !== 'complete') throw new Error('Seed material retains unresolved producers or readers.'); };
+      const stopped = Promise.resolve(active).catch(() => {}), instrumentFinished = stopped.then(() => retire(instrument)), rebuildFinished = instrumentFinished.then(() => retire(rebuild)), modalFinished = rebuildFinished.then(() => retire(modal)), compositionFinished = modalFinished.then(() => retire(warp)).then(() => retire(composition)), derivedFinished = compositionFinished.then(() => retire(derived)), analysisFinished = derivedFinished.then(() => retire(analysis));
+      const streamingFinished = stopped.then(async () => { await retire(streamingAudition); await retire(streamingMaterial); });
+      return retirement.retire([{ name: 'seed-prepared-anatomy', run: () => preparedAnatomy.dispose() }, { name: 'seed-streaming-warp', run: () => streamingFinished }, { name: 'seed-instrument', run: () => instrumentFinished }, { name: 'seed-rebuild', run: () => rebuildFinished }, { name: 'seed-modal', run: () => modalFinished }, { name: 'seed-composition', run: () => compositionFinished }, { name: 'seed-derived', run: () => derivedFinished }, { name: 'seed-analysis', run: () => analysisFinished },
+        { name: 'seed-warp-source', run: async () => { await Promise.all([stopped, streamingFinished]); await retire(coreMaterial); } }, { name: 'seed-morph-review', run: async () => { const receipt = morphPane.dispose(); await receipt.completion; if (receipt.outcome !== 'complete') throw new Error('Morph review retains unresolved producers or readers.'); } }, { name: 'seed-display', run: () => surface.dispose() }, { name: 'seed-scheduler', run: () => { if (!displayScheduler) return scheduler.dispose(); } },
+        ...[...listeners.splice(0), ...modeListeners.splice(0)].map((remove, index) => ({ name: 'seed-listener-' + index, run: remove })), { name: 'seed-dock', run: () => root.remove() }]);
+    } });
 }

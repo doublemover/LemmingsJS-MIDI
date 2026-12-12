@@ -2204,7 +2204,11 @@ preserves the tick, actor, lane, site and onset time of every strike.
 
 Open **Scenes** and select **Palimpsest Walk**. The two lanes start with
 friction bodies so the route can run without saved material. To read a
-recording, keep a builder contact phrase as a frozen seed. Apply **Observed
+recording, keep a builder contact phrase as a frozen seed. After changing
+scenes, use **Sound tools → Reopen frozen seed** to review the retained PCM
+and the new lane mappings. This material stays available in the current tab.
+Select the cue-heavy audio budget for audition, then the live-heavy budget
+for performance once the cue has retired. Apply **Observed
 travel audio → modal body** to the first lane with the signed mapping
 `bow-orchard-travel-0`. Select the number of original source frames per
 world pixel. Release a fresh actor after applying the saved instrument.

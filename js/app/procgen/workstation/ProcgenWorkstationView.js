@@ -581,6 +581,7 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
     inMenu('World tools', button('Feedback…', () => handlers.openPhysicalFeedback?.(), 'Author, inspect and explicitly arm physical conductors and intervention layers')),
     inMenu('World tools', button('Junctions…', () => handlers.openPhysicalJunctions?.(), 'Request safe physical route changes and inspect pending versus applied configurations')),
     inMenu('Sound tools', button('Quarry Echo…', () => handlers.openQuarryEcho?.(), 'Prepare an original echo rack for the physical audio owner')),
+    inMenu('Sound tools', button('Reopen frozen seed', () => handlers.reopenFrozenSeed?.(), 'Review the retained frozen material with the current lane and travel mappings')),
     inMenu('Sound tools', button('Record audio…', () => handlers.openMasterCapture?.(), 'Capture the running shared browser master as a bounded stereo WAV')),
     inMenu('Sound tools', button('Prelisten', () => handlers.openPrelistenMonitor?.(), 'Choose cue routing and stop the foreground preview')), exportDesk);
   const importInput = input('', () => {}, { type: 'file' }); importInput.accept = '.json,.procgen'; importInput.hidden = true; footer.append(importInput);

@@ -25,7 +25,20 @@ const boundary = page => page.evaluate(async () => {
     tick: window.__PROCGEN_LANES__.world.tickIndex, sameWorld: window.__seedRebuildWorld === window.__PROCGEN_LANES__.world };
 });
 
-async function prepareBodyTake(page) {
+const changeBudget = async (page, profile) => {
+  const summary = page.locator('.studio-audio-runtime > summary');
+  await revealWorkstationControl(page, summary);
+  if (!await summary.evaluate(element => element.parentElement.open)) await summary.click();
+  const select = page.getByLabel('Live and cue DSP budget', { exact: true });
+  await select.selectOption(profile);
+  await expect(select).toHaveValue(profile);
+  await expect.poll(() => page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.audioRuntimeState().workloadProfile)).toBe(profile);
+  await summary.click();
+  const menu = page.locator('.studio-command-menu[open]').filter({ has: summary });
+  if (await menu.count()) await menu.locator(':scope > summary').click();
+};
+
+async function prepareBodyTake(page, { builder = false } = {}) {
   await page.goto('/dist/browser/procgen.html?e2e=1&workstation=1&seed=42&lanes=1');
   await page.waitForFunction(() => window.__PROCGEN_STUDIO__ && window.__PROCGEN_LANES__, null, { timeout: 90000 });
   await page.evaluate(() => { window.__PROCGEN_STUDIO__.transport.pause(); window.__PROCGEN_LANES__.pause(); window.__seedRebuildWorld = window.__PROCGEN_LANES__.world; });
@@ -36,12 +49,30 @@ async function prepareBodyTake(page) {
   await expect.poll(() => page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.audioRuntimeState().observation.actualSampleRate)).toBe(48000);
   const dock = await inspectLane(page, 'Variations'); await dock.getByRole('button', { name: 'PRELISTEN route…', exact: true }).click();
   await page.getByRole('button', { name: 'Rehearsal on live output', exact: true }).click();
-  await page.evaluate(() => { const studio = window.__PROCGEN_STUDIO__; studio.dispatch({ type: 'procgen/physicalGraph', graph: { version: 1,
-    revision: studio.getProject().procgen.physicalGraph.revision + 1, instruments: [{ id: 'seed-rebuild-crossing', sourceKind: 'MotionCommitted', gateX: 40,
-      crossingDirection: 'positive', pitchCents: 6000, velocity01: 0.8, role: 'crossing', route: 'local' }] } }); });
+  await page.evaluate(builder => { const studio = window.__PROCGEN_STUDIO__; studio.dispatch({ type: 'procgen/physicalGraph', graph: { version: 1,
+    revision: studio.getProject().procgen.physicalGraph.revision + 1, instruments: [builder ?
+      { id: 'builder-phrase', sourceKind: 'TerrainWorkCommitted', operationKind: 'build', pitchCents: 6000, velocity01: .75, role: 'percussion', route: 'local' } :
+      { id: 'seed-rebuild-crossing', sourceKind: 'MotionCommitted', gateX: 40,
+        crossingDirection: 'positive', pitchCents: 6000, velocity01: 0.8, role: 'crossing', route: 'local' }] } }); }, builder);
   await inspectLane(page, 'Physical'); await page.getByRole('button', { name: 'Record causal take', exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.causalTakeState().recording)).toBe(true);
-  await page.evaluate(() => { window.__PROCGEN_STUDIO__.play(); window.__PROCGEN_LANES__.pause(); window.__PROCGEN_LANES__.step(96); window.__PROCGEN_STUDIO__.transport.pause(); window.__PROCGEN_LANES__.pause(); });
+  await page.evaluate(builder => {
+    const studio = window.__PROCGEN_STUDIO__, lanes = window.__PROCGEN_LANES__, world = lanes.world;
+    studio.play(); lanes.pause();
+    if (builder) {
+      let actor;
+      for (let n = 0; n < 64 && !actor; ++n) {
+        lanes.step(1);
+        actor = world.actors.find(row => !row.removed && !row.disabled && world.hasGroundAt(row.x, row.y) &&
+          ['walk','walking'].includes(row.action?.getActionName?.() ?? row.action?.actionName));
+      }
+      if (!actor) throw new Error('No grounded actor to build the source phrase.');
+      const work = world.enqueueIntervention({ id: 'seed:builder', kind: 'assign-worker', origin: 'manual',
+        target: { generation: world.generation, actorId: actor.id }, parameters: { workerKind: 'builders' } });
+      if (work.status !== 'queued') throw new Error('Builder intervention was refused.');
+    }
+    lanes.step(96); studio.transport.pause(); lanes.pause();
+  }, builder);
   await page.getByRole('button', { name: 'Stop causal take', exact: true }).click();
   await expect.poll(() => page.evaluate(() => { const take = window.__PROCGEN_STUDIO__.handlers.causalTakeState(); return !!take.last?.takeId && !take.stopping; })).toBe(true);
   const before = await boundary(page);
@@ -205,25 +236,13 @@ test('a captured phrase durably branches a fitted body, preserves a shared froze
   expect(refusedGraft.instrument.compiledPatchReady).toBe(true); expect(refusedGraft.instrument.audibleAuditionReady).toBe(false); expect(refusedGraft.instrument.durable).toBe(false);
   await expect(lab.getByRole('button', { name: 'Apply derived branch to selected lane', exact: true })).toBeDisabled();
   expect((await state(page)).analysis.candidate.assetHash).toBe(frozen.assetHash); expect(await boundary(page)).toEqual(before);
-  const changeBudget = async profile => {
-    const summary = page.locator('.studio-audio-runtime > summary');
-    await revealWorkstationControl(page, summary);
-    if (!await summary.evaluate(element => element.parentElement.open)) await summary.click();
-    const select = page.getByLabel('Live and cue DSP budget', { exact: true });
-    await select.selectOption(profile);
-    await expect(select).toHaveValue(profile);
-    await expect.poll(() => page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.audioRuntimeState().workloadProfile)).toBe(profile);
-    await summary.click();
-    const menu = page.locator('.studio-command-menu[open]').filter({ has: summary });
-    if (await menu.count()) await menu.locator(':scope > summary').click();
-  };
-  await changeBudget('cue');
+  await changeBudget(page, 'cue');
   await lab.getByRole('button', { name: 'Audition derived branch', exact: true }).click();
   await readyInstrument(page, 'audibleAuditionReady', true);
   const admittedGraft = (await state(page)).rebuild;
   expect(admittedGraft.summary.planHash).toBe(graftPlan.planHash);
   expect(admittedGraft.instrument.durable).toBe(false);
-  await changeBudget('live');
+  await changeBudget(page, 'live');
   expect(await boundary(page)).toEqual(before);
   await lab.getByRole('button', { name: 'Save derived branch locally', exact: true }).click();
   await readyInstrument(page, 'durable', true);
@@ -288,7 +307,7 @@ test('a captured phrase durably branches a fitted body, preserves a shared froze
   expect(rejected.filter(row => row.stage !== 'none' || !['workload-source-reservations', 'reserved-interval-capacity'].includes(row.reason))).toEqual([]);
   expect(rejected.length).toBe(liveAfter.counters.rejected);
   await page.getByRole('button', { name: 'Pause world', exact: true }).click();
-  await changeBudget('balanced');
+  await changeBudget(page, 'balanced');
   await testInfo.attach('native-seed-rebuild-receipt', { body: JSON.stringify({ frozen, original: original.instrument, plan, prepared: prepared.rebuild, applied, before, offline, refusedGraft, admittedGraft, gate, liveBefore, liveAfter, persisted }), contentType: 'application/json' });
   await page.screenshot({ path: testInfo.outputPath('seed-rebuild-desktop.png') });
 });
@@ -330,4 +349,73 @@ test('manual MORPH returns to its exact graph after pointer loss, key release an
   await testInfo.attach('manual-morph-rail', { body: await rail.screenshot(), contentType: 'image/png' });
   await button('Neutral dry with morph tail').click(); await expect(position).toBeDisabled();
   expect(await boundary(page)).toEqual(before);
+});
+
+test('a frozen builder contact reopens on Palimpsest Walk and follows a committed turn @boundary', async ({ page }, testInfo) => {
+  const { dialog } = await prepareBodyTake(page, { builder: true });
+  await dialog.getByRole('button', { name: 'Harvest selected file as seed', exact: true }).click();
+  const lab = page.getByRole('region', { name: 'Sound seed laboratory' });
+  await lab.getByRole('button', { name: 'Freeze selected region', exact: true }).click();
+  await expect.poll(async () => (await state(page)).analysis.candidate?.assetReady).toBe(true);
+  const frozen = (await state(page)).analysis.candidate;
+  await lab.getByRole('button', { name: 'Close seed dock' }).press('Enter');
+  await page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.scenes());
+  const browser = page.getByRole('dialog', { name: 'Playable physical scores' });
+  await browser.getByRole('searchbox').fill('Palimpsest Walk');
+  await browser.getByRole('option', { name: /Palimpsest Walk/ }).press('Enter');
+  await browser.getByRole('button', { name: 'Prepare fresh' }).click();
+  const load = browser.getByRole('button', { name: 'Load fresh · stopped replacement' });
+  await expect.poll(() => page.evaluate(() => {
+    const state = window.__PROCGEN_STUDIO__.getScenePreparationState();
+    if (state.error) throw new Error(state.error.message);
+    return state.canApply;
+  }), { timeout: 60000 }).toBe(true);
+  await load.click();
+  const review = page.getByRole('region', { name: 'Review project replacement' });
+  await review.getByRole('button', { name: /^(?:Discard changes and replace|Replace project)$/ }).click();
+  await expect.poll(() => page.evaluate(() => window.__PROCGEN_STUDIO__.getProject().procgen.sceneOrigin?.manifest.id)).toBe('palimpsest-walk');
+  if (await browser.isVisible()) await browser.getByRole('button', { name: 'Close', exact: true }).click();
+  const reopen = page.locator('#procgenStudioFooter').getByRole('button', { name: 'Reopen frozen seed', exact: true });
+  await revealWorkstationControl(page, reopen, { button: 'Reopen frozen seed' }); await reopen.press('Enter');
+  await expect(lab.getByLabel('Seed recipe')).toBeFocused();
+  expect((await state(page)).analysis.candidate.assetHash).toBe(frozen.assetHash);
+  await lab.getByLabel('Seed recipe').selectOption('motion-body-graft');
+  await lab.getByLabel('Committed local travel mapping').selectOption('bow-orchard-travel-0');
+  await lab.getByLabel('Source frames per world pixel').fill('100');
+  await lab.getByLabel('Pitch declaration').selectOption('pitched');
+  await lab.getByLabel('Declared root · MIDI cents').fill('5700');
+  await lab.getByLabel('Graft body component').selectOption('wood');
+  await lab.getByRole('button', { name: 'Compile seed instrument' }).click();
+  await readyInstrument(page, 'compiledPatchReady');
+  const instrument = (await state(page)).instrument;
+  expect(instrument.assetHash).toBe(frozen.assetHash);
+  expect(instrument.recipe.traversalBinding).toMatchObject({ mappingId: 'bow-orchard-travel-0', orientation: 'signedX', framesPerWorldPixel: 100 });
+  await changeBudget(page, 'cue');
+  await lab.getByRole('button', { name: 'Audition seed controls' }).click();
+  await readyInstrument(page, 'audibleAuditionReady');
+  await lab.getByRole('button', { name: 'Save playable seed locally' }).click(); await readyInstrument(page, 'durable');
+  await lab.getByRole('button', { name: 'Apply to selected lane', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.__PROCGEN_STUDIO__.getProject().procgen.lanes[0].instrumentRef?.packHash)).toBe(instrument.contentHash);
+  await lab.getByRole('button', { name: 'Close seed dock' }).press('Enter');
+  await changeBudget(page, 'live');
+  const turn = await page.evaluate(() => {
+    const studio = window.__PROCGEN_STUDIO__, lanes = window.__PROCGEN_LANES__, world = lanes.world;
+    const request = studio.handlers.requestJunction('palimpsest-turn', 'short');
+    const changes = [];
+    const observe = batch => {
+      for (const fact of batch.facts) if (fact.kind === 'MotionCommitted' && fact.laneId === 0)
+        changes.push({ actor: fact.actorId, dx: fact.positionAfter.x - fact.positionBefore.x, tick: batch.tick });
+    };
+    world.soundEvents.onBatch.on(observe);
+    try { lanes.step(300); }
+    finally { world.soundEvents.onBatch.off(observe); }
+    return { requested: request.status, actual: world.queryJunction('palimpsest-turn').actual?.configurationId,
+      outbound: changes.find(row => row.dx > 0), reversed: changes.find(row => row.dx < 0),
+      reference: studio.getProject().procgen.lanes[0].instrumentRef.assetHashes };
+  });
+  expect(turn).toMatchObject({ requested: 'queued', actual: 'short' });
+  expect(turn.reference).toContain(frozen.assetHash);
+  expect(turn.reversed.actor).toBe(turn.outbound.actor);
+  expect(turn.reversed.tick).toBeGreaterThan(turn.outbound.tick);
+  await testInfo.attach('builder-travel.json', { body: JSON.stringify({ turn, assetHash: frozen.assetHash, binding: instrument.recipe.traversalBinding }), contentType: 'application/json' });
 });

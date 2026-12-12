@@ -3034,6 +3034,10 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
         quarryEchoView.open(request);
       });
     },
+    reopenFrozenSeed: safe(() => {
+      if (disposed || !soundSeedLab) throw new Error('Freeze a region from a completed render or master capture before reopening Seed Lab.');
+      return soundSeedLab.reopenFrozen();
+    }),
     harvestSoundSeed(source) {
       if (disposed || !resourceBudget || !legacy.local.audio) throw new Error('Sound-seed ownership is unavailable.');
 

@@ -86,6 +86,9 @@ describe('Bow Orchard authored score (runtime/browser/listening qualification de
     }) });
     const scene = catalog.registry.resolve(catalog.registry.findSupported({ id: 'palimpsest-walk' })), recipe = catalog.getRecipe(scene);
     await verifyPerformanceSceneOrigin(await catalog.origin(scene), { sourceHash: h('b') });
+    const voices = scene.patchRefs.reduce((sum, row) => sum + row.reference.definition.voicePolicy.maxVoices, 0);
+    expect(voices).to.equal(scene.cost.maximumVoices);
+    expect(voices).to.be.at.most(engines.find(row => row.engineId === 'worklet-friction').maximumVoices);
     const make = await createActualScoredWorldFactory({ masks: await loadProcgenMasks() }), turns = [], comparisons = [];
     for (const configurationId of ['short','middle','long']) {
       const owner = await make(recipe.initialTerrainLayout, { recipe, scene });
