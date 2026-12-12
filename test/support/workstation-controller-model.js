@@ -6,7 +6,7 @@ const flush = () => new Promise(resolve => setImmediate(resolve));
 const gainValue = value => Number.isFinite(value) && value >= 0 && value <= 2;
 
 export function createControllerReference() {
-  const state = { generation: 0, seed: 7, gain: 1, playing: false, undo: [], redo: [], version: 0, savedVersion: -1, documentId: null, revision: 0, name: 'Untitled session', stopRevision: 0, importOwner: null, disposed: false };
+  const state = { generation: 0, seed: 7, gain: 1, playing: false, undo: [], redo: [], version: 0, savedVersion: -1, documentId: null, revision: 0, name: 'Untitled session', stopRevision: 0, importOwner: null, suspendedBy: null, disposed: false };
   const saves = new Map(), imports = new Map();
   const apply = command => {
     if (!command || typeof command.kind !== 'string') return false;
@@ -27,6 +27,16 @@ export function createControllerReference() {
       return true;
     }
     if (state.disposed) return false;
+    if (['pagehide', 'freeze', 'hide'].includes(command.kind)) {
+      if (state.suspendedBy) return false;
+      state.suspendedBy = command.kind; state.playing = false; state.stopRevision++;
+      return true;
+    }
+    if (state.suspendedBy) {
+      if (command.kind === 'try-play') return true;
+      if (command.kind === 'return') { state.suspendedBy = null; state.playing = false; return true; }
+      if (command.kind !== 'dispose') return false;
+    }
     if (command.kind === 'import') {
       if (typeof command.id !== 'string' || !command.id || command.id.length > 64 || imports.has(command.id) || [...imports.values()].filter(job => !job.settled).length >= 2 || !Number.isSafeInteger(command.seed) || command.seed < 1 || command.seed > 0xffffffff || !gainValue(command.gain) || typeof command.name !== 'string' || !command.name.trim() || command.name.length > 64) return false;
       imports.set(command.id, { seed: command.seed, gain: command.gain, name: command.name, generation: state.generation, version: state.version, settled: false, accepted: false }); state.importOwner = command.id; state.stopRevision++;
@@ -63,7 +73,11 @@ export function generateControllerTrace(seed, { steps = 48 } = {}) {
     const state = model.state, pending = [...model.saves].filter(([, job]) => !job.settled), pendingImports = [...model.imports].filter(([, job]) => !job.settled), choices = [];
     for (const [id] of pending) choices.push({ kind: 'settle-save', id, outcome: draw(4) ? 'success' : 'failure' });
     for (const [id] of pendingImports) choices.push({ kind: 'settle-import', id, outcome: ['success', 'success', 'read-failure', 'malformed', 'restart-refused', 'presentation-error'][draw(6)] });
-    if (!state.disposed) {
+    if (!state.disposed && state.suspendedBy) {
+      choices.push({ kind: 'return' }, { kind: 'try-play' }, { kind: 'return' });
+      if (index > steps * 0.75) choices.push({ kind: 'dispose' });
+    } else if (!state.disposed) {
+      choices.push({ kind: ['hide', 'freeze', 'pagehide'][draw(3)] });
       if (pendingImports.length < 2) choices.push({ kind: 'import', id: 'import-' + serial++, seed: draw(0x7ffffffe) + 1, gain: draw(17) / 8, name: 'Imported ' + serial });
       let gain = draw(17) / 8; if (gain === state.gain) gain = gain === 2 ? 0 : gain + 0.125;
       choices.push({ kind: 'gain', value: gain }, { kind: 'play' }, { kind: 'pause' }, { kind: 'seek', beat: draw(64) / 4 });
@@ -85,7 +99,11 @@ export function generateControllerTrace(seed, { steps = 48 } = {}) {
 export async function replayControllerTrace(trace, { checkBudget = () => {}, workstationFactory } = {}) {
   if (!Array.isArray(trace) || !trace.length || trace.length > 512) return { valid: false, step: 0 };
   const model = createControllerReference(), jobs = new Map(), importJobs = new Map(), documents = new Map(), observations = []; let capturing = null, fixture, retirement = null, index = 0;
-  const storage = { close() {}, saveDocument(id, expectedRevision, session) {
+  const storage = { close() {}, async save(id, session) {
+    assert.equal(id, '__recovery__', 'controller-model:recovery-key');
+    assert.equal(session.world.seed, session.project.procgen.seed, 'controller-model:recovery-seed');
+    assert.equal(session.transport.playing, false, 'controller-model:recovery-paused');
+  }, saveDocument(id, expectedRevision, session) {
     const job = capturing; assert.ok(job && !job.native, 'controller-model:save-owner');
     assert.equal(documents.get(id)?.revision || 0, expectedRevision, 'controller-model:stored-revision');
     job.native = { id, revision: expectedRevision + 1, session: structuredClone(session) };
@@ -105,13 +123,17 @@ export async function replayControllerTrace(trace, { checkBudget = () => {}, wor
     const operation = fixture.studio.getOperationState();
     if (state.importOwner) { assert.ok(operation && operation.kind === 'import' && !operation.aborted, 'controller-model:current-import-owner'); }
     else assert.equal(operation, null, 'controller-model:no-permanent-operation');
+    if (state.suspendedBy && !state.disposed) {
+      assert.equal(fixture.studio.ports.getState().recording, false, 'controller-model:suspended-recording');
+      assert.equal(fixture.studio.ports.getState().thru, false, 'controller-model:suspended-thru');
+    }
     if (state.disposed) { assert.equal(fixture.physicalOwner, null, 'controller-model:retired-control-owner'); assert.equal(fixture.view.disposed, true, 'controller-model:retired-view'); }
-    observations.push({ step: index, seed: state.seed, gain: state.gain, document: { id: document.id, revision: document.revision, dirty: document.dirty, name: status.name }, history: { undo: history.undo, redo: history.redo }, playing: state.playing, disposed: state.disposed, pendingSaves: [...jobs.values()].filter(job => !job.settled).length, pendingImports: [...importJobs.values()].filter(job => !job.settled).length, importOwner: state.importOwner });
+    observations.push({ step: index, seed: state.seed, gain: state.gain, document: { id: document.id, revision: document.revision, dirty: document.dirty, name: status.name }, history: { undo: history.undo, redo: history.redo }, playing: state.playing, suspendedBy: state.suspendedBy, disposed: state.disposed, pendingSaves: [...jobs.values()].filter(job => !job.settled).length, pendingImports: [...importJobs.values()].filter(job => !job.settled).length, importOwner: state.importOwner });
   };
   try {
     inspect();
     for (const command of trace) {
-      checkBudget(); const priorWorld = fixture.runtime.world;
+      checkBudget(); const priorWorld = fixture.runtime.world, priorSuspension = model.state.suspendedBy;
       if (!model.apply(command)) return { valid: false, step: index };
       const state = model.state;
       if (command.kind === 'import') {
@@ -134,7 +156,15 @@ export async function replayControllerTrace(trace, { checkBudget = () => {}, wor
         } finally { fixture.failRestart(false); fixture.view.render = render; }
       } else if (command.kind === 'gain') fixture.studio.dispatch({ type: 'procgen/lane', laneId: fixture.studio.getProject().procgen.lanes[0].id, patch: { gain: command.value } });
       else if (command.kind === 'undo' || command.kind === 'redo') assert.equal(await fixture.studio.handlers[command.kind](), true, 'controller-model:history-admission');
-      else if (command.kind === 'play') fixture.studio.play();
+      else if (command.kind === 'play' || command.kind === 'try-play') fixture.studio.play();
+      else if (command.kind === 'pagehide') fixture.window.emit('pagehide', { persisted: true });
+      else if (command.kind === 'freeze') fixture.document.emit('freeze');
+      else if (command.kind === 'hide') { fixture.document.hidden = true; fixture.document.emit('visibilitychange'); }
+      else if (command.kind === 'return') {
+        if (priorSuspension === 'pagehide') fixture.window.emit('pageshow', { persisted: true });
+        else if (priorSuspension === 'freeze') fixture.document.emit('resume');
+        else { fixture.document.hidden = false; fixture.document.emit('visibilitychange'); }
+      }
       else if (command.kind === 'pause') fixture.studio.transport.pause();
       else if (command.kind === 'seek') { fixture.studio.transport.seek(command.beat); assert.equal(fixture.studio.transport.getState().beat, command.beat, 'controller-model:seek-position'); }
       else if (command.kind === 'save') {

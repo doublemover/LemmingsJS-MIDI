@@ -8,6 +8,14 @@ describe('coupled document, history, save and transport controller reference', f
   for (const seed of [1, 17, 101, 997, 4201, 9991186, 0xc47a31, 0x7fffffff]) it('preserves document/history/transport owners across mixed actions seed=' + seed, async () => {
     const result = await replayControllerTrace(generateControllerTrace(seed, { steps: 48 })); expect(result).to.include({ valid: true, complete: true });
   });
+  for (const kind of ['pagehide', 'hide', 'freeze']) it('forbids playback after a delayed save during ' + kind + ' until explicit resume', async () => {
+    const commands = [{ kind: 'play' }, { kind: 'save', id: 'held', name: 'Before hide' }, { kind }, { kind: 'try-play' },
+      { kind: 'settle-save', id: 'held', outcome: 'success' }, { kind: 'return' }, { kind: 'play' }, { kind: 'dispose' }];
+    const result = await replayControllerTrace(commands);
+    expect(result.complete).to.equal(true);
+    expect(result.observations.slice(3, 7).map(row => row.playing)).to.eql([false, false, false, false]);
+    expect(result.observations.at(-2).playing).to.equal(true);
+  });
   it('keeps an acknowledged save clean after a refused candidate without inventing accepted edits (#1271)', async () => {
     const trace = [{ kind: 'save', id: 'held', name: 'Held save' }, { kind: 'new-refused', seed: 91 }, { kind: 'settle-save', id: 'held', outcome: 'success' }, { kind: 'dispose' }];
     expect(await replayControllerTrace(trace)).to.include({ valid: true, complete: true, generations: 0, documents: 1 });
