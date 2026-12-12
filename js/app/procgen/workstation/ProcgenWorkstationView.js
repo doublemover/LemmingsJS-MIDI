@@ -444,13 +444,16 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
   const previousLanes = button('↑', () => moveLanes(-projection.count), 'Show previous lanes');
   const nextLanes = button('↓', () => moveLanes(projection.count), 'Show next lanes');
   const laneNavigation = node('span', null, 'studio-lane-navigation'); laneNavigation.append(previousLanes, laneRange, nextLanes); footer.append(laneNavigation, button('Clear all solos', () => handlers.clearSolos?.(), 'Clear solo on every lane; does not change self-mute or level'));
-  function revealLane(id, { selectLane = false } = {}) {
+  function revealLane(id, { selectLane = false, automatic = false } = {}) {
     if (disposed || !procgenLane(getProject().procgen.lanes, id)) return false;
-    navigationMetadata.reveal(id);
+    if (automatic) {
+      if (!navigationMetadata.visible(state.laneQuery).lanes.some(lane => lane.id === id)) return false;
+      if (projection?.laneIndices?.includes(getProject().procgen.lanes.findIndex(lane => lane.id === id))) return true;
+    } else navigationMetadata.reveal(id);
     if (!navigationMetadata.visible(state.laneQuery).lanes.some(lane => lane.id === id)) { state.laneQuery = ''; laneQueryAnchor = null; laneNavigator.setQuery('', false); }
     syncLaneNavigation(); if (navigator.jump(id) == null) return false;
     if (selectLane) { state.laneId = id; state.slot = procgenLane(getProject().procgen.lanes, id)?.activeSlot || 0; }
-    beginGeometry(); reflowGeometry(); if (selectLane) renderInspector(); handlers.preferences?.(); return true;
+    beginGeometry(); reflowGeometry(); if (selectLane) renderInspector(); if (!automatic) handlers.preferences?.(); return true;
   }
   const laneNavigator = createLaneNavigatorView({ document, navigator, getSelection: () => state.laneId, getArmed: getArmedLaneIds, onQuery: changeLaneQuery,
     onJump: id => { if (!revealLane(id, { selectLane: true })) return; chrome.close();

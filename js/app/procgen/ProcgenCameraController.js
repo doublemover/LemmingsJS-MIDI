@@ -49,12 +49,12 @@ const createProcgenCameraController = (renderer, { deferBinding = false } = {}) 
   const pan = (dx, dy) => {
     if (disposed) return false;
     if (!Number.isFinite(dx) || !Number.isFinite(dy) || Math.hypot(dx, dy) < 1) return false;
-    renderer.inspectionRowAnchor = null; renderer.follow = false; lastFollowMs = null; renderer.cameraX += dx / renderer.scale; renderer.cameraY += dy / renderer.scale;
+    renderer.directorManual?.('Manual · pan'); renderer.inspectionRowAnchor = null; renderer.follow = false; lastFollowMs = null; renderer.cameraX += dx / renderer.scale; renderer.cameraY += dy / renderer.scale;
     clamp(); renderer.render(false); return true;
   };
   const setZoom = scale => {
     if (disposed) return false;
-    renderer.inspectionRowAnchor = null;
+    renderer.directorManual?.('Manual · zoom'); renderer.inspectionRowAnchor = null;
     const previous = viewport(), pinnedX = renderer.cameraX === 0, pinnedY = renderer.cameraY === 0;
     const centerX = renderer.cameraX + previous.width / 2, centerY = renderer.cameraY + previous.height / 2;
     renderer.overviewActive = Number(scale) <= (renderer.overviewActive ? minimumScale() : fitScale(false)) + 1e-10;
@@ -76,7 +76,13 @@ const createProcgenCameraController = (renderer, { deferBinding = false } = {}) 
     const firstLane = projection ? selected ?? projection.firstLane : 0, lastLane = projection ? selected == null ? firstLane + projection.count : selected + 1 : world.laneCount ?? Infinity;
     const visibleLanes = projection?.mapped ? selected == null ? projection.laneIndices : [selected] : null;
     const visibleWindow = visibleLanes ? visibleLanes.join(',') : `${firstLane}:${lastLane}`;
-    if (!reuseLeader || cachedLeader?.failureReason || cachedLeader?.removed || leaderTick !== world.tickIndex || leaderGeneration !== world.generation || leaderActors !== world.actors || leaderCount !== world.actors.length || leaderWindow !== visibleWindow) {
+    if (renderer.followActorId != null) {
+      const target = renderer.actorVisibility?.actorById(renderer.followActorId);
+      if (!target || target.removed || target.failureReason || target.terminalReason || target.laneIndex !== selected) { lastFollowMs = null; return; }
+      cachedLeader = target; leaderTick = -1; leaderActors = null;
+      if (renderer.inspectionRowAnchor?.lane !== selected || renderer.inspectionRowAnchor.worldY !== target.y)
+        renderer.inspectionRowAnchor = { lane: selected, worldY: target.y };
+    } else if (!reuseLeader || cachedLeader?.failureReason || cachedLeader?.removed || leaderTick !== world.tickIndex || leaderGeneration !== world.generation || leaderActors !== world.actors || leaderCount !== world.actors.length || leaderWindow !== visibleWindow) {
       if (renderer.actorVisibility?.physicalLeader) {
         if (!visibleLanes) cachedLeader = renderer.actorVisibility.physicalLeader(firstLane, lastLane, immediate);
         else {
@@ -133,7 +139,7 @@ const createProcgenCameraController = (renderer, { deferBinding = false } = {}) 
   for (const type of ['pointercancel', 'lostpointercapture']) listen(type, event => { if (drag?.lease.owns(event)) drag.lease.cancel(type); });
   listen('blur', () => drag?.lease.cancel('blur'));
   listen('keydown', event => { if (event.key === 'Escape') drag?.lease.cancel('escape'); });
-  listen('dblclick', followFrontier);
+  listen('dblclick', () => { renderer.directorManual?.('Manual · frontier'); followFrontier(); });
   const getState = () => ({ cameraX: renderer.cameraX, cameraY: renderer.cameraY, scale: renderer.scale, follow: renderer.follow });
   const applyState = state => {
     if (!state || typeof state !== 'object') return;

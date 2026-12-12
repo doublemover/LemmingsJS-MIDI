@@ -5,6 +5,7 @@ import { validateSpatialAttachment } from '../../../midi/content/SpatialState.js
 import { prepareCavityGeometryControl } from './CavityGeometryControl.js';
 import { createAudioLatencyBreakdown } from '../../midi-ui/AudioLatencyBreakdown.js';
 import { createNativeMidiDisclosure } from '../../midi-ui/NativeMidiDisclosure.js';
+import { createWorkstationDirector } from './WorkstationDirector.js';
 import { createLazyWorkstationToolGate } from './LazyWorkstationToolGate.js';
 import { planRecordedMidiExport } from './RecordedMidiExportPlan.js';
 import { planOriginalUmpClip } from './OriginalUmpRecordingSnapshot.js';
@@ -168,7 +169,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
   let recoveryState = 'unsaved', recoveryError = null, durableRecoveryRevision = -1, durableRecoveryTick = null, durableRecoveryGeneration = null, recoveryRetirement = null, lastRecoveryCommit = null;
   let lastRecoveryError = -Infinity;
   let lastBudgetNotice = -Infinity;
-  let lastObserverAt = -Infinity, observerCursor = 0;
+  let director = null;
   let writingLegacy = false;
   let worldBusy = false, pendingWorldSettings = null;
   let laneObserver = null;
@@ -428,15 +429,25 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     const seed = runtime()?.world?.seed;
     if (Number.isFinite(seed) && seed !== project.procgen.seed) { project = sealMidiProjectSnapshot(markCanonicalMidiProject({ ...project, procgen: { ...project.procgen, seed } })); legacy.settings.seed = seed; setLegacyProject(project); persist(); }
   };
-  const observeFrame = timestamp => {
-    timestamp = renderer()?.motionPolicy?.presentationTime() ?? timestamp;
-    if (state.presentationTransition || renderer()?.junctionInspectionOwner || renderer()?.motionPolicy?.automaticCamera === false || state.observerMode !== 'director' || timestamp - lastObserverAt < Math.max(2, Number(state.observerHold) || 6) * 1000) return;
-    lastObserverAt = timestamp;
-    const world = runtime()?.world, render = renderer(); if (!world || !render) return;
-    const ranked = project.procgen.lanes.map((lane, index) => ({ index, distance: world.stall?.lanes?.[index]?.maxX || world.frontiers?.[index] || 0 })).sort((a, b) => b.distance - a.distance || a.index - b.index);
-    const count = Math.min(8, ranked.length), selectedLane = ranked[observerCursor++ % count];
-    if (selectedLane) { state.firstLane = selectedLane.index; render.followLaneIndex = selectedLane.index; render.camera?.followFrontier?.(); view?.layout?.(); view?.launched?.(); }
+  const observerBlock = () => {
+    const render = renderer();
+    if (document.hidden) return 'page hidden';
+    if (worldBusy || state.presentationTransition || render?.junctionInspectionOwner || physicalAuthoringAbort || pendingHistory) return 'editing';
+    if (render?.presentation?.leases?.size || render?.presentation?.suspensions?.size || worldInspector?.getState().draft) return 'world edit';
+    if (getPointerGestureArbiter(document).inspect()) return 'pointer gesture';
+    if (document.activeElement?.closest?.('input,textarea,[contenteditable="true"],.studio-lane-header,.studio-curve-editor')) return 'editing';
+    if (document.querySelector?.('dialog[open]')) return 'dialog open';
+    return null;
   };
+  const observeFrame = timestamp => director?.frame(renderer()?.motionPolicy?.presentationTime() ?? timestamp, state.observerHold);
+  const holdCamera = event => {
+    if (!director || event.target?.closest?.('[data-camera-command]')) return;
+    if (event.type === 'visibilitychange' && !document.hidden) return;
+    if (event.type === 'pointerdown' && !event.target?.closest?.('canvas,dialog,.studio-lane-header,.studio-lane-grid,.studio-inspector,.studio-grid,.studio-curve-editor')) return;
+    if (event.type === 'focusin' && !event.target?.closest?.('input,textarea,select,[contenteditable="true"],.studio-lane-header,.studio-curve-editor')) return;
+    director.hold(event.type === 'visibilitychange' ? 'page hidden' : 'editing');
+  };
+  for (const kind of ['pointerdown', 'focusin', 'visibilitychange']) listen(document, kind, holdCamera, true);
   const preferenceWriter = window.setTimeout ? createProcgenPreferenceWriter({ jobs: backgroundJobs, resourceBudget,
     authoredStorage: typeof storage.savePreferences === 'function' ? storage : null,
     storage: window.localStorage, key: STORAGE_KEY, getGeneration: () => documentGeneration,
@@ -1480,6 +1491,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
           physicalReceiptBuffer = []; physicalProvenanceBuffer = []; physicalProvenanceDropped = 0;
           const intents = physicalPlayback?.processBatch(batch, { bpm: transport.getState().bpm,
             playing: transport.getState().playing, position });
+          try { director?.observe(batch, intents); } catch { /* Presentation cannot interrupt the recorded batch. */ }
           try { laneDisplayEvidence.observe({ sourceKey: laneDisplaySource(next.world, batch.generation), batch, intents: intents || [], receipts: physicalReceiptBuffer, provenances: physicalProvenanceBuffer, provenanceDropped: physicalProvenanceDropped, lanes: playbackProject().procgen.lanes }); view?.refreshLaneDisplays?.(); } catch {}
           if (causalTake) {
             const receipt = causalTake.recordCommittedBatch({ batch, intents: intents || [], deliveryOutcomes: physicalReceiptBuffer, bodyCommands: physicalPlayback?.engine.bodyPreparations()?.batchId === batch.batchId ? physicalPlayback.engine.bodyPreparations().commands : [], probability: physicalPlayback?.engine.probabilityAnalysis()?.batchId === batch.batchId ? physicalPlayback.engine.probabilityAnalysis() : null });
@@ -1505,6 +1517,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
         unsubscribeDisplay?.();
         bus?.off?.(onGameEvent); physicalBus?.off?.(onPhysicalBatch);
         physicalFeedback?.dispose(); physicalFeedback = null;
+        director?.dispose(); director = null;
         worldInspector?.dispose(); worldInspector = null;
         physicalPlayback?.dispose(); physicalPlayback = null;
       };
@@ -1533,11 +1546,17 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
       bindingSession = false; prepareSettings(); legacy.setPaused(!transport.getState().playing); lastPlaying = transport.getState().playing;
       const timer = next.world?.timer; if (timer) timer.speedFactor = transport.getState().effectiveSpeed;
       syncPorts(); if (display) view?.displayState?.(display.getDisplayState?.()); view?.render(); view?.transport(transport.getState());
-      worldInspector = createProcgenWorldInspector({ renderer: display, document, window,
+      if (display && next.world) {
+        director = createWorkstationDirector({ world: next.world, renderer: display, blocked: observerBlock,
+          reveal: index => view?.revealLane?.(project.procgen.lanes[index]?.id, { automatic: true }),
+          onStatus: message => worldInspector?.cameraStatus?.(message) });
+        display.directorManual = detail => director?.manual(detail);
+      }
+      worldInspector = createProcgenWorldInspector({ renderer: display, document, window, onCamera: mode => handlers.cameraCommand(mode),
         paused: () => !disposed && !worldBusy && !transport.getState().playing && !causalTake && !causalTakeStart && !causalTakeStop,
         applyGates: draft => applyPausedPhysicalCommand((world, source, id) => preparePickupEdit(world, draft, id).command),
         parent: document.querySelector?.('.studio-inspector'), getLaneInfo: lane => project.procgen.lanes[lane] || null,
-        onRevealLane: lane => view?.revealLane?.(project.procgen.lanes[lane]?.id), onSelection: () => view?.renderInspector?.() });
+        onRevealLane: lane => { director?.manual('Manual · reveal'); view?.revealLane?.(project.procgen.lanes[lane]?.id); }, onSelection: () => view?.renderInspector?.() });
       if (legacy.local.getState().status === 'suspended') Promise.resolve(legacy.local.resumeGame?.()).catch(error => status(error?.message || 'Reconnect the audio output.'));
       if (autoplay && !session && !pendingResume && !project.procgen.sceneOrigin && (startupCommitted || !coldHistoryReturn)) play();
       if (!startupCommitted && coldHistoryReturn) status('Page restored paused. Press Play to resume.');
@@ -3431,12 +3450,19 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     new: safe(({ review = false } = {}) => { const perform = lease => rebuild({ seed: freshProcgenSeed(window.crypto, project.procgen.seed), fresh: true, admittedLease: lease }); return review ? runReviewedReplacement('rebuild', perform) : perform(null); }),
     reroll: safe(() => rebuild({ seed: freshProcgenSeed(window.crypto, project.procgen.seed) })),
     replay: safe(() => rebuild()), rebuild: safe(worldSettings => rebuild({ worldSettings })), seed: safe(seed => rebuild({ seed: Number(seed) >>> 0 })),
+    cameraState: () => director?.state(),
+    cameraCommand(mode) {
+      const selection = worldInspector?.getState().selection, render = renderer();
+      director?.select(mode, mode === 'pin' || mode === 'actor' ? selection : null, render?.motionPolicy?.presentationTime() ?? now());
+      return director?.state();
+    },
     observe(patch) {
       state.observerMode = patch.mode ?? state.observerMode; state.observerLane = patch.laneId ?? state.observerLane; state.observerHold = patch.holdSeconds ?? state.observerHold;
       const render = renderer(), index = project.procgen.lanes.findIndex(lane => lane.id === state.observerLane);
+      if (state.observerMode !== 'director') director?.manual();
       if (state.observerMode === 'overview') { if (render) render.followLaneIndex = null; render?.camera?.setZoom?.(render.camera.minimumScale()); }
-      else if (state.observerMode === 'follow') { if (index >= 0) { state.firstLane = index; if (render) render.followLaneIndex = index; } render?.camera?.followFrontier?.(); view.render(); }
-      else { render?.cctv?.setEnabled?.(true); render?.cctv?.setMode?.('director'); lastObserverAt = -Infinity; observeFrame(now()); }
+      else if (state.observerMode === 'follow') { if (index >= 0) { view?.revealLane?.(state.observerLane); if (render) render.followLaneIndex = index; } render?.camera?.followFrontier?.(); view.render(); }
+      else { render?.cctv?.setEnabled?.(true); render?.cctv?.setMode?.('director'); handlers.cameraCommand('director'); }
       persist();
     }
   };

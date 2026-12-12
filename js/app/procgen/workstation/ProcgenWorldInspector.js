@@ -7,7 +7,7 @@ const PAGE_SIZE = 32;
 const actionName = actor => actor?.actionName || actor?.action?.actionName || actor?.action?.getActionName?.() || 'Moving';
 
 // Owns presentation selection only. Musical and terrain edits remain engine commands.
-export function createProcgenWorldInspector({ renderer, document, window, parent, applyGates = null, paused = () => false, getLaneInfo = () => null, onRevealLane = () => {}, onSelection = () => {} }) {
+export function createProcgenWorldInspector({ renderer, document, window, parent, applyGates = null, paused = () => false, getLaneInfo = () => null, onRevealLane = () => {}, onSelection = () => {}, onCamera = null }) {
   const host = renderer?.presentation, canvas = renderer?.canvas;
   if (!host || !parent || !document?.createElement || !canvas?.addEventListener) return null;
   const listeners = [], node = (tag, text, className) => {
@@ -21,6 +21,15 @@ export function createProcgenWorldInspector({ renderer, document, window, parent
   const role = node('p', '', 'studio-world-role'), capability = node('p', 'Inspection only. Terrain, field and gate editing is unavailable here.', 'studio-world-capability');
   const actions = node('div', null, 'studio-world-actions'), revealButton = button('Reveal selected', () => reveal()), clearButton = button('Clear selection', () => clear()), nearestButton = button('Select nearest survivor', () => select(nearestId));
   actions.append(revealButton, clearButton, nearestButton);
+  const camera = node('p', 'Manual', 'studio-camera-status');
+  if (onCamera) {
+    const group = node('div', null, 'studio-world-actions'); group.dataset.cameraCommand = 'true';
+    group.setAttribute('role', 'group'); group.setAttribute('aria-label', 'World camera');
+    for (const [mode, label] of [['manual', 'Manual'], ['pin', 'Pin selection'], ['actor', 'Follow actor'], ['pinned', 'Follow pin'], ['director', 'Return to director'], ['resume', 'Resume camera']]) {
+      group.append(button(label, () => onCamera(mode)));
+    }
+    actions.append(group, camera);
+  }
   const listTitle = node('h3', 'Visible entities'), list = node('div', null, 'studio-world-entities'); list.setAttribute('aria-label', 'Visible world entities');
   const paging = node('div', null, 'studio-world-paging'), previous = button('Previous entities', () => changePage(-1)), next = button('Next entities', () => changePage(1)), count = node('span', '');
   paging.append(previous, count, next); section.append(title, summary, role, capability, actions, listTitle, list, paging); parent.append(section);
@@ -166,7 +175,7 @@ export function createProcgenWorldInspector({ renderer, document, window, parent
   };
   renderer.world.soundEvents?.onBatch?.on(terminal);
   const release = host.subscribe(refresh); renderer.render(false); refresh();
-  return { select, clear, reveal, cycle, observe, refresh: () => refresh(), getState: () => Object.freeze({ selection, available: !!snapshot, draft: !!draft, visibleEntities: snapshot?.entities.length || 0, page, nearestId }),
+  return { select, clear, reveal, cycle, observe, cameraStatus: message => { if (!disposed) camera.textContent = message; }, refresh: () => refresh(), getState: () => Object.freeze({ selection, available: !!snapshot, draft: !!draft, visibleEntities: snapshot?.entities.length || 0, page, nearestId }),
     dispose() {
       if (disposed) return; disposed = true; gates?.dispose(); effectInspector?.dispose(); cancel(); renderer.world?.soundEvents?.onBatch?.off(terminal); release();
       for (const stop of listeners) stop(); listeners.length = 0;

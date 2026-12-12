@@ -534,7 +534,7 @@ class ProcgenLaneRenderer {
       for (let row = 0; row < layout.count; row++) {
         const available = layout.rowHeight - layout.stripHeight, crop = Math.min(this.laneHeight, available / this.scale), lane = layout.firstLane + row;
         const focus = this.inspectionRowAnchor?.lane === lane ? this.inspectionRowAnchor.worldY - lane * this.laneHeight : leaders[row] ? leaders[row].y - lane * this.laneHeight : this.laneHeight - 25;
-        const sourceY = Math.max(0, Math.min(this.laneHeight - crop, focus - crop * 0.6));
+        const sourceY = Math.max(0, Math.min(this.laneHeight - crop, this.directorCrop?.get(lane) ?? (focus - crop * 0.6)));
         layout.rowSourceY[row] = sourceY;
         this.workstationRows.push({ lane, sourceY: lane * this.laneHeight + sourceY, sourceHeight: crop, destinationY: row * layout.rowHeight, destinationHeight: crop * this.scale });
         this.context.drawImage(this.buffer, 0, (row * this.laneHeight + sourceY) / this.rasterStep, width, crop / this.rasterStep, 0, row * layout.rowHeight * dpr, this.canvas.width, crop * scale);

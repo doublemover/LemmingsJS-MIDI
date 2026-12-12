@@ -95,7 +95,9 @@ for (const deviceScaleFactor of [1, 2]) test.describe('Gate drafting at DPR ' + 
       return { worldX: x, worldY: y, x: at.x, y: at.y };
     });
     const before = await source();
-    await draw.click(); const first = await point(); await page.mouse.click(first.x, first.y);
+    await region.getByRole('button', { name: 'Return to director', exact: true }).click();
+    await draw.click();
+    expect(await page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.cameraState().reason)).toBeTruthy(); const first = await point(); await page.mouse.click(first.x, first.y);
     await expect(page.locator('.studio-gate-ghost')).toBeVisible();
     expect(await source()).toEqual(before);
     await page.keyboard.press('Escape'); await expect(page.locator('.studio-gate-ghost')).toHaveCount(0);
@@ -210,4 +212,27 @@ test('keyboard group editing spans pages without moving objects until one physic
   const placed = await snapshot(); expect(placed.retained).toBeGreaterThan(0);
   expect(placed.coordinates.at(-1)).toBe(220); expect(placed.pitches).toEqual([...changed.pitches, 6301.5]);
   expect(placed.tick).toBe(changed.tick + 1);
+});
+
+test('desktop camera holds a selected actor through editing and resumes only on explicit handback @boundary', async ({ page }) => {
+  await ready(page); const target = await landmark(page);
+  await page.mouse.click(target.x, target.y); await inspectLane(page, 'Selection');
+  const panel = page.getByRole('group', { name: 'World camera' });
+  const camera = () => page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.cameraState());
+  const act = name => panel.getByRole('button', { name, exact: true }).click();
+  await page.evaluate(() => { window.__PROCGEN_STUDIO__.transport.pause(); window.__PROCGEN_LANES__.pause(); });
+  const before = await state(page);
+  await act('Pin selection'); expect((await camera()).pinned.actorId).toBe(target.actorId);
+  await act('Follow actor'); expect((await camera()).actor.actorId).toBe(target.actorId);
+  await inspectLane(page, 'World'); await page.getByLabel('Seed', { exact: true }).focus();
+  expect((await camera()).reason).toBeTruthy();
+  await page.keyboard.press('Escape'); await inspectLane(page, 'Selection');
+  const held = await camera(); expect(held.reason).toBeTruthy();
+  await act('Resume camera'); expect((await camera()).actor.actorId).toBe(target.actorId);
+  await act('Manual'); expect((await camera()).mode).toBe('manual');
+  await act('Follow pin'); expect((await camera()).actor.actorId).toBe(target.actorId);
+  await act('Return to director'); expect((await camera()).mode).toBe('director');
+  const after = await state(page);
+  expect(after.tick).toBe(before.tick); expect(after.sequence).toBe(before.sequence);
+  expect(after.terrainRevision).toBe(before.terrainRevision); expect(after.document).toEqual(before.document);
 });

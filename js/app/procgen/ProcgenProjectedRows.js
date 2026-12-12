@@ -70,7 +70,7 @@ class ProcgenProjectedRows {
         for (const actor of r.actorVisibility.physicalActors(lane)) if (!actor.failureReason && !actor.removed && actor.x >= r.originX && actor.x < r.originX + r.viewWidth && (!leader || actor.x > leader.x || actor.x === leader.x && actor.id < leader.id)) leader = actor;
         const availableHeight = Math.max(1, layout.rowHeight - layout.stripHeight), crop = Math.min(r.laneHeight, availableHeight / r.scale);
         const focus = r.inspectionRowAnchor?.lane === lane ? r.inspectionRowAnchor.worldY - lane * r.laneHeight : leader ? leader.y - lane * r.laneHeight : r.laneHeight - 25;
-        const sourceY = Math.max(0, Math.min(r.laneHeight - crop, focus - crop * 0.6)); layout.rowSourceY[row] = sourceY;
+        const sourceY = Math.max(0, Math.min(r.laneHeight - crop, r.directorCrop?.get(lane) ?? (focus - crop * 0.6))); layout.rowSourceY[row] = sourceY;
         r.workstationRows.push({ lane, sourceY: lane * r.laneHeight + sourceY, sourceHeight: crop, destinationY: row * layout.rowHeight, destinationHeight: crop * r.scale });
         r.context.drawImage(view.buffer, 0, sourceY / step, width, crop / step, 0, row * layout.rowHeight * dpr, r.canvas.width, crop * r.scale * dpr);
         if (r.presentation.entitiesDemanded) for (const entity of view._worldInspectionEntities()) if (!entities.has(entity.id)) entities.set(entity.id, entity);
