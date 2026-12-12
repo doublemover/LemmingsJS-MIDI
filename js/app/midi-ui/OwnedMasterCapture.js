@@ -65,7 +65,7 @@ export function createOwnedMasterCapture({ preview, resourceBudget, AudioWorklet
   const resources = createAudioResourceLeases({ resourceBudget, ownerPrefix: 'master-pcm', maxReservations: 8 });
   const retirement = createProcgenRetirementScope(), uncertain = new Set(); let current = null, disposed = false, ownershipFault = false;
   const hasUnknownOwnership = () => ownershipFault || uncertain.size > 0 || resources.diagnostics().unreconciledReservations > 0;
-  const state = () => Object.freeze({ state: current?.phase ?? (disposed ? 'disposed' : 'idle'), ownerId: current?.ownerId ?? null,
+  const state = () => Object.freeze({ state: current?.phase ?? (disposed ? 'disposed' : 'idle'), ownerId: current?.ownerId ?? null, takeId: current?.takeId ?? null, sourceStartFrame: current?.sourceStartFrame ?? null,
     sampleRate: current?.sampleRate ?? null, frames: current?.frames ?? 0, maxFrames: current?.maxFrames ?? 0,
     capturedFrames: current?.capturedFrames ?? 0, manifest: current?.manifest ?? null, artifact: current?.artifact ?? null,
     error: current?.error?.message ?? null, nativeRetirement: current?.nativeReceipt?.outcome ?? null,
@@ -152,7 +152,7 @@ export function createOwnedMasterCapture({ preview, resourceBudget, AudioWorklet
     const provenance = operation.provenance.finish({ sourceStartFrame: operation.sourceStartFrame, endFrameExclusive: end,
       terminationReason: reason || operation.stopRequested || 'capture-interrupted' });
     operation.manifest = freezeData({ schema: 'lemmings-master-pcm/v1', ownerId: operation.ownerId, contextEpoch: operation.contextEpoch,
-      tap: operation.monitorOutput === 'capture-only' ? 'post-protection-private-capture-only-browser-graph' : 'post-protection-shared-browser-master', monitorOutput: operation.monitorOutput, ...(operation.printMetadata ? { renderJob: operation.printMetadata } : {}), includesCurrentMasterOwnersAndAuditions: true, separateCueBusExcluded: true,
+      ...(operation.takeId ? { takeId: operation.takeId } : {}), tap: operation.monitorOutput === 'capture-only' ? 'post-protection-private-capture-only-browser-graph' : 'post-protection-shared-browser-master', monitorOutput: operation.monitorOutput, ...(operation.printMetadata ? { renderJob: operation.printMetadata } : {}), includesCurrentMasterOwnersAndAuditions: true, separateCueBusExcluded: true,
       rehearsalOnMasterIncluded: true, monitorAtStart: operation.monitorAtStart,
       provenance, segments: provenance.segments,
       externalMidiAudio: false, microphone: false, acousticEvidence: false, sampleRate: operation.sampleRate, channels: CHANNELS, format: 'float32-le',
@@ -169,7 +169,7 @@ export function createOwnedMasterCapture({ preview, resourceBudget, AudioWorklet
       else operation.storageLease.release();
       operation.storage = null;
     } catch (error) { operation.error = error; operation.phase = 'failed'; ownershipFault = true; }
-    operation.complete(operation.manifest); report();
+    operation.signalReady(); operation.complete(operation.manifest); report();
   };
   const stop = (reason = 'user-stop') => {
     const operation = current;
@@ -188,7 +188,8 @@ export function createOwnedMasterCapture({ preview, resourceBudget, AudioWorklet
     if (operation.context.state !== 'running') finish(operation, null, reason);
     report(); return operation.completion;
   };
-  const start = async ({ seconds = 60, includeCue = false, targetStartFrame = null, renderJob = null } = {}) => {
+  const start = async ({ seconds = 60, includeCue = false, targetStartFrame = null, renderJob = null, takeId = null } = {}) => {
+    if (takeId !== null && (typeof takeId !== 'string' || !/^take:[a-z0-9-]{1,128}$/i.test(takeId) || renderJob !== null || targetStartFrame !== null)) throw fail('Invalid live master take identity.');
     if (disposed || hasUnknownOwnership() || current && !current.finished || current?.artifact?.metadata().retained ||
         includeCue !== false || typeof AudioWorkletNodeType !== 'function' || !Number.isFinite(seconds) || seconds <= 0 || seconds > 300 || targetStartFrame !== null && (!integer(targetStartFrame) || targetStartFrame < 0)) throw fail('Master capture is unavailable; finish and discard the previous capture first. Separate cue inclusion is unsupported.');
     const context = preview.getAudioContext(), source = preview.getState(), sampleRate = context?.sampleRate;
@@ -203,9 +204,10 @@ export function createOwnedMasterCapture({ preview, resourceBudget, AudioWorklet
     let storageLease;
     try { storageLease = resources.reserve({ kind: 'captured-pcm-f32', owner: ownerId, generation: contextEpoch, bytes: maxFrames * CHANNELS * 4 + 512 * 1024 }); }
     catch (error) { try { nativeLease.release(); } catch { ownershipFault = true; } throw error; }
-    const operation = { ownerId, context, contextEpoch, sampleRate, maxFrames, nativeLease, storageLease, storage: null, phase: 'preparing',
+    const operation = { ownerId, takeId, context, contextEpoch, sampleRate, maxFrames, nativeLease, storageLease, storage: null, phase: 'preparing',
       frames: 0, capturedFrames: 0, sequence: 0, tokens: new Uint32Array(poolSize), sourceStartFrame: null, lastFrame: null, packetGaps: [], finished: false,
       complete: null, completion: null, targetStartFrame: 0, error: null, monitorAtStart: source.monitorRoute || null, monitorOutput: source.monitorOutput || 'audible', printMetadata };
+    const readiness = new Promise(resolve => { operation.signalReady = resolve; });
     operation.completion = new Promise(resolve => { operation.complete = resolve; }); current = operation; report();
     operation.provenance = createMasterCaptureProvenance({ contextEpoch, sampleRate });
     try {
@@ -236,7 +238,7 @@ export function createOwnedMasterCapture({ preview, resourceBudget, AudioWorklet
           if (message.type === 'ready') {
             if (operation.ready || message.sampleRate !== sampleRate || message.channels !== CHANNELS || message.chunkFrames !== CHUNK_FRAMES || message.pool !== poolSize ||
                 message.targetStartFrame !== operation.targetStartFrame) throw fail('Invalid capture readiness receipt.');
-            operation.ready = true; clearTimeout(operation.readyTimer); operation.phase = operation.stopRequested ? 'stopping' : 'recording'; report(); return;
+            operation.ready = true; clearTimeout(operation.readyTimer); operation.phase = operation.stopRequested ? 'stopping' : 'recording'; operation.signalReady(); report(); return;
           }
           if (!operation.ready) throw fail('Capture data preceded readiness.');
           if (message.type === 'stopped') { finish(operation, message); return; }
@@ -270,7 +272,10 @@ export function createOwnedMasterCapture({ preview, resourceBudget, AudioWorklet
       operation.onContextState = () => { if (context.state !== 'running') void stop('context-interrupted'); };
       context.addEventListener?.('statechange', operation.onContextState);
       operation.watchdog = setTimeout(() => { if (!operation.finished) void stop('context-interrupted'); }, Math.max(0, operation.targetStartFrame / sampleRate - context.currentTime) * 1000 + seconds * 1000 + 5000);
-      report(); return state();
+      report();
+      // Linked takes cannot publish their first source boundary until the tap acknowledges readiness.
+      if (takeId) await readiness;
+      return state();
     } catch (error) { operation.error = error; finish(operation, null, 'capture-start-failed'); throw error; }
   };
   return Object.freeze({ start, stop, state, discard() {

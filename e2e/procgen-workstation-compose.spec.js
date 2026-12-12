@@ -246,3 +246,38 @@ test('keyboard rule review uses a real recorded take without changing live state
   await press('Inspect live rule evidence'); await expect(rules.getByRole('status')).toContainText('separate receipts');
   await press('Close'); await expect(dialog).toHaveCount(0);
 });
+
+test('desktop physical take links an acknowledged live master and retains separate physical and WAV boundaries', { tag: ['@boundary', '@workstation-physical-music'] }, async ({ page }) => {
+  await loadTwoWalls(page);
+  await page.locator('#procgenListen').click();
+  await page.evaluate(() => window.__PROCGEN_STUDIO__.play());
+  await inspectLane(page, 'Physical');
+  await page.getByLabel('Include live master', { exact: true }).check();
+  await page.getByRole('button', { name: 'Record causal take', exact: true }).click();
+  const read = () => page.evaluate(() => {
+    const state = window.__PROCGEN_STUDIO__.handlers.causalTakeState();
+    return { recording: state.recording, active: state.active, last: state.last, master: state.liveMaster, midi: window.composeMidiRequests };
+  });
+  await expect.poll(async () => (await read()).master?.capturedFrames, { timeout: 30000 }).toBeGreaterThan(0);
+  const first = await read();
+  expect(first.recording).toBe(true); expect(first.midi).toBe(0); expect(first.master.takeId).toBe(first.active.takeId);
+  await page.evaluate(() => {
+    const runtime = window.__PROCGEN_LANES__, studio = window.__PROCGEN_STUDIO__;
+    studio.transport.play(); for (let n = 0; n < 16; n++) runtime.world.step(0);
+    studio.transport.pause(); runtime.pause();
+  });
+  await page.getByRole('button', { name: 'Mark latest tick', exact: true }).click();
+  await page.getByRole('button', { name: 'Stop causal take', exact: true }).click();
+  await expect.poll(async () => (await read()).last?.takeId).toBe(first.active.takeId);
+  const { last, recording, master } = await read();
+  expect(recording).toBe(false); expect(master).toBeNull();
+  expect(last.sourceRange.lastTick - last.sourceRange.firstTick).toBeGreaterThanOrEqual(15);
+  expect(last.durableSequence).toBe(last.admittedSequence);
+  expect(last.master.ownerId).toBe(first.master.ownerId); expect(last.master.capturedFrames).toBeGreaterThan(0);
+  expect(last.master.endFrameExclusive - last.master.sourceStartFrame).toBeGreaterThanOrEqual(last.master.capturedFrames);
+  const range = page.locator('.studio-recording-range');
+  await expect(range).toContainText(last.durableSequence + ' durable records');
+  await expect(range).toContainText(last.master.capturedFrames + ' stereo frames');
+  await page.getByRole('button', { name: 'Review master WAV', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Discard captured PCM', exact: true })).toBeEnabled();
+});

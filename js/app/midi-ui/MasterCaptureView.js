@@ -19,6 +19,7 @@ export function createMasterCaptureView({ document, window, preview, resourceBud
   const say = message => { if (!disposed) { deliveryStatus.textContent = message; try { onStatus(message); } catch { /* Status cannot retire a recording. */ } } };
   const run = action => async () => { try { await action(); } catch (error) { say(error.message); } render(); };
   const button = (label, callback) => { const element = node('button', label); element.type = 'button'; listen(element, 'click', callback); actions.append(element); return element; };
+  const closeDialog = () => { if (!owner.state().takeId) void owner.stop(); dialog.close(); };
   const start = button('Start master capture', run(() => owner.start({ seconds: Number(duration.value) })));
   const stop = button('Stop capture', run(() => owner.stop()));
   const save = button('Save captured WAV', run(async () => {
@@ -44,7 +45,7 @@ export function createMasterCaptureView({ document, window, preview, resourceBud
   }));
   const cancel = button('Cancel save', () => delivery?.abort());
   const discard = button('Discard captured PCM', run(() => { delivery?.abort(); owner.discard(); say('Captured PCM discarded.'); }));
-  button('Close', () => { void owner.stop(); dialog.close(); });
+  button('Close', closeDialog);
   const render = () => {
     if (disposed || !owner) return;
     const snapshot = owner.state(), active = ['preparing', 'recording', 'stopping'].includes(snapshot.state), artifact = snapshot.artifact?.metadata();
@@ -64,9 +65,17 @@ export function createMasterCaptureView({ document, window, preview, resourceBud
   };
   owner = createOwnedMasterCapture({ preview, resourceBudget, AudioWorkletNodeType: window.AudioWorkletNode, onChange: render });
   const unhook = preview.subscribe?.(render);
-  listen(dialog, 'cancel', event => { event.preventDefault(); void owner.stop(); dialog.close(); });
+  listen(dialog, 'cancel', event => { event.preventDefault(); closeDialog(); });
   dialog.append(title, description, memory, duration, status, details, deliveryStatus, actions); document.body.append(dialog);
   return Object.freeze({ open() { if (disposed) return; render(); if (!dialog.open) dialog.showModal(); },
+    async startForTake(takeId) {
+      const receipt = await owner.start({ takeId, seconds: Number(duration.value) });
+      if (receipt.takeId !== takeId || receipt.state !== 'recording') throw new Error(receipt.error || 'Live master did not arm. Retry or choose physical only.');
+      return receipt.ownerId;
+    },
+    stopForTake(takeId, reason = 'user-stop') {
+      return takeId && owner.state().takeId === takeId ? owner.stop(reason) : Promise.resolve(null);
+    },
     state: () => Object.freeze({ capture: owner.state(), delivery: deliveryReceipt, pickingFile: picker, writing: !!delivery }),
     suspend() { delivery?.abort(); return owner.stop('context-interrupted'); },
     dispose() {

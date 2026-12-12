@@ -365,17 +365,21 @@ describe('ProcGen workstation orchestration', () => {
   it('bounds unresolved archive reads and lets Discard cancel preparation before any artifact exists', async () => {
     const memory = createMemoryCausalStore(); let held = false, release, reads = 0;
     const gate = new Promise(resolve => { release = resolve; });
-    const storage = { ...memory.storage, close() {}, async loadCausalTake(id) {
-      if (held) { reads++; await gate; } return memory.storage.loadCausalTake(id);
+    // Hold the first storage await. Superseded heads must never advance to a full manifest read.
+    let manifests = 0;
+    const storage = { ...memory.storage, close() {}, async loadCausalTakeHead(id) {
+      if (held) { reads++; await gate; } return memory.storage.loadCausalTakeHead(id);
+    }, async loadCausalTake(id, options) {
+      manifests++; return memory.storage.loadCausalTake(id, options);
     } };
     const jobs = createTestBackgroundJobs(), f = setup({ storageOverride: storage, backgroundJobs: jobs }); f.studio.bindRuntime();
     try {
-      await f.studio.handlers.startCausalTake(); await f.studio.stopCausalTake(); held = true;
+      await f.studio.handlers.startCausalTake(); await f.studio.stopCausalTake(); held = true; const baseline = manifests;
       const pending = Array.from({ length: 4 }, () => f.studio.handlers.prepareCausalArchive());
       expect(await f.studio.handlers.prepareCausalArchive()).to.equal(false); expect(f.statuses.at(-1)).to.include('still retiring');
       expect(reads).to.equal(4); expect(f.studio.handlers.discardExport()).to.equal(true); expect(f.studio.getExportState().preparation).to.equal(null);
       held = false; release(); expect((await Promise.all(pending)).every(value => value.status === 'superseded')).to.equal(true);
-      expect(f.studio.getExportState().artifact).to.equal(null);
+      expect(f.studio.getExportState().artifact).to.equal(null); expect(manifests).to.equal(baseline);
       expect((await f.studio.handlers.prepareCausalArchive()).retained).to.equal(true);
     } finally { release(); await f.studio.dispose().completion; jobs.dispose(); }
   });

@@ -203,7 +203,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
   let physicalScoreProjection = null, physicalScore = null, physicalScoreQuery = null, physicalScoreAbort = null, physicalScoreSerial = 0, physicalScoreParent = null;
   let physicalScoreLease = null, physicalScoreParentLease = null, scoreViewRetirement = null;
   let soundLibrary = null, nativeSoundSelection = null, patchVariations = null;
-  let masterCapture = null, soundSeedLab = null, shapeFoundry = null;
+  let linkedMasterId = null, masterCapture = null, soundSeedLab = null, shapeFoundry = null;
   let releaseGestureView = null, releaseGestureSerial = 0, physicalAuthoringView = null, quarryEchoView = null, crossExcitationView = null, travelColorationView = null, spectralFreezeView = null, sympatheticMapView = null, rectangularMembraneView = null, physicalJunctionView = null, junctionRequestSerial = 0, cavityEditSerial = 0;
   let stageSession = null;
   let sceneCatalog = null, sceneLoader = null, sceneBrowser = null, physicalLessonView = null, physicalLessonDefaultId = null, sceneToolsPending = null;
@@ -868,12 +868,24 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
       ...(physical?.tonalInterpretation ? { 'tonal-interpretation': physical.tonalInterpretation } : {}),
       timeline: physicalScoreClock.snapshot() };
   };
+  const ensureMasterCapture = () => {
+    if (disposed || !resourceBudget || !legacy.local.audio) throw new Error('Browser master capture is unavailable.');
+    return masterCapture ||= createMasterCaptureView({ document, window, preview: legacy.local.audio, resourceBudget, onHarvest: source => handlers.harvestSoundSeed(source), onStatus: status });
+  };
+  const takeAudio = takeId => {
+    if (!takeId || !masterCapture) return null;
+    const audio = masterCapture.state().capture;
+    if (audio.takeId !== takeId) return null;
+    return Object.freeze({ ownerId: audio.ownerId, takeId, state: audio.state, sampleRate: audio.sampleRate,
+      sourceStartFrame: audio.sourceStartFrame, capturedFrames: audio.capturedFrames,
+      endFrameExclusive: audio.manifest?.endFrameExclusive ?? (audio.sourceStartFrame == null ? null : audio.sourceStartFrame + audio.frames), reason: audio.manifest?.stopReason ?? audio.error });
+  };
   const causalTakeState = () => Object.freeze({ recording: !!causalTake && !causalTake.status().captureStopped,
     recovering: !!causalTake?.status().captureStopped && !causalTake.canReplaceDocument(),
     starting: !!causalTakeStart, stopping: !!causalTakeStop, ownedArm: ownedCausalArm?.state() || null,
     ownedCaptureAvailable: !project.procgen.lanes.some(lane => lane.mode === 'pattern') && !!transport.getState().playing && transport.getState().clockSource === 'internal' && physicalPlayback?.audioContinuation.capabilities().ready === true,
     physicalRecoveryRequired: physicalPlayback?.engine.diagnostics().recoveryRequired === true,
-    active: causalTake?.status() || null, last: lastCausalTake, inspection: lastCausalInspection,
+    liveMaster: takeAudio(linkedMasterId), active: causalTake?.status() || null, last: lastCausalTake, inspection: lastCausalInspection,
     publication: lastCausalBranchPublication, selectedTakeId: selectedCausalTakeId, takePage: causalTakePage, takePageNumber: causalTakeBack.length + 1,
     hasPreviousTakePage: causalTakeBack.length > 0, physicalScore, physicalScoreParent,
     scoreRetirement: scoreViewRetirement?.outcome === 'partial' ? { state: scoreViewRetirement.state, outcome: scoreViewRetirement.outcome } : null,
@@ -1077,6 +1089,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     /** @type {(reason: any) => void} */ let rejectStop = () => {};
     const operation = new Promise((resolve, reject) => { resolveStop = resolve; rejectStop = reject; });
     causalTakeStop = operation;
+    if (causalTakeStart && !ownedCausalArm) cancelCausalTakeArm();
     const run = async () => {
       if (causalTakeStart) { try { await causalTakeStart; } catch { if (!causalTake) return lastCausalTake; } }
       if (causalMarkerCheckpoint) await causalMarkerCheckpoint.catch(() => {});
@@ -1105,11 +1118,13 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
           catch { /* The recorder still owns its pending durable prefix. */ }
           status('Causal take final checkpoint unavailable: ' + error.message);
         }
-        const receipt = await recorder.stop({ boundaryState: { ...causalBoundary(), ...(ownedAudioClock ? { 'owned-audio-clock': ownedAudioClock } : {}) }, finalCheckpoint, reason });
-        invalidateInspection(); lastCausalTake = receipt; selectedCausalTakeId = receipt.takeId;
+        const finalizing = recorder.stop({ boundaryState: { ...causalBoundary(), ...(ownedAudioClock ? { 'owned-audio-clock': ownedAudioClock } : {}) }, finalCheckpoint, reason });
+        const [receipt] = await Promise.all([finalizing, linkedMasterId && masterCapture?.stopForTake(linkedMasterId, reason === 'user-stop' ? 'user-stop' : 'context-interrupted')]);
+        const master = takeAudio(receipt.takeId) || (lastCausalTake?.takeId === receipt.takeId ? lastCausalTake.master : null);
+        invalidateInspection(); lastCausalTake = Object.freeze({ ...receipt, sourceRange: recorder.status().coverage.sourceRange, master }); selectedCausalTakeId = receipt.takeId;
         physicalAuthoringAbort?.abort(); physicalScoreAbort?.abort(); physicalScoreSerial++; retirePhysicalScoreViews();
         if (!recorder.canReplaceDocument()) throw new Error('Causal take saving needs recovery. Retry saving, or explicitly discard the unsaved tail before replacing the world.');
-        if (causalTake === recorder) causalTake = null;
+        if (causalTake === recorder) { causalTake = null; linkedMasterId = null; }
         status(receipt.complete ? `Causal take ${receipt.takeId} saved.` : `Causal take ${receipt.takeId} saved as partial. Inspect its coverage before relying on it.`);
         return receipt;
       } finally { persistenceHold.release(); }
@@ -1200,13 +1215,14 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
       }, onState: () => { if (!disposed) view?.renderInspector?.(); } });
     return runOwnedCausalArm({ takeName });
   };
-  const startCausalTake = async ({ takeName = 'Untitled take', ownedAudio = false } = {}) => {
+  const startCausalTake = async ({ takeName = 'Untitled take', ownedAudio = false, captureMaster = false } = {}) => {
     if (causalWorkbench?.state().busy || causalWorkbenchLoading) throw new Error('Finish the take comparison or physical loop before recording.');
     if (causalTake || causalTakeStart || causalTakeStop) throw new Error('Finish the current causal take first.');
     if (simulationWorkbench?.state().active || simulationWorkbench?.state().busy || simulationWorkbench?.state().checkpointHeld) throw new Error('Close the isolated worker candidate/checkpoint before recording a live causal take.');
     if (worldBusy || !runtime()?.world || !physicalPlayback) throw new Error('Wait for the committed world before recording a causal take.');
     if (!['commitCausalTake', 'loadCausalTake', 'loadCausalChunk', 'loadCausalCheckpoint'].every(key => typeof storage[key] === 'function'))
       throw new Error('Causal take storage is unavailable in this browser.');
+    if (typeof captureMaster !== 'boolean' || captureMaster && ownedAudio) throw new Error('Choose either live master or held sound capture.');
     if (ownedAudio) return startOwnedCausalTake({ takeName });
     if (ownedCausalArm) throw new Error('Restore or discard retained owned sound before starting another take.');
     const wasPlaying = transport.getState().playing;
@@ -1222,13 +1238,19 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
       const takeId = createProcgenDocumentId(window.crypto).replace(/^doc:/, 'take:');
       const sourceVersions = causalRuntimeSourceVersions(sourceRuntime.world, project.procgen.physicalGraph.revision, capturedWorld.version);
       const journal = causalJournal ||= createProcgenCausalJournal({ storage, resourceBudget, jobs: backgroundJobs });
+      if (captureMaster) {
+        const master = ensureMasterCapture();
+        linkedMasterId = takeId;
+        await master.startForTake(takeId);
+        if (disposed || causalTakeArmCanceled || runtime() !== sourceRuntime) throw new Error('The linked take was canceled during preparation.');
+      }
       const recorder = await createCausalTakeRecorder({ journal, takeId, takeName, documentId: documentId || `unsaved:${takeId}`,
         sourceVersions, initialCheckpoint: { world: capturedWorld, engine: physical, timeline,
           replay: { version: 2, bpm: sourceBpm, scoreTimeline: true, playing: replayPlaying } },
         mapping: project.procgen.physicalGraph, assetRefs: capturedWorld.assets || [], boundaryState: causalBoundary() });
-      if (disposed || causalTakeArmCanceled || runtime() !== sourceRuntime) {
+      if (disposed || causalTakeArmCanceled || runtime() !== sourceRuntime || captureMaster && takeAudio(takeId)?.state !== 'recording') {
         await recorder.stop({ boundaryState: causalBoundary(), reason: 'source-replaced-during-arm' });
-        throw new Error(causalTakeArmCanceled ? 'Causal take arming was canceled.' : 'The world changed while the causal take was arming.');
+        throw new Error(causalTakeArmCanceled ? 'Causal take arming was canceled.' : 'The world or live master changed while the causal take was arming.');
       }
       causalTake = recorder; causalClockBlocked = false; sampledMacroPerformance = captureCausalPerformanceState(project.procgen.lanes, project.procgen.actorTimbreLocks); sampledMacroRevision = macroGestures.revision();
       lastCausalTransport = { playing: replayPlaying, bpm: sourceBpm, speedFactor: sourceRuntime.world.timer.speedFactor };
@@ -1240,6 +1262,10 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     causalTakeStart = operation;
     try { return await operation; }
     finally {
+      if (!causalTake && linkedMasterId) {
+        await masterCapture?.stopForTake(linkedMasterId, 'context-interrupted');
+        linkedMasterId = null;
+      }
       if (causalTakeStart === operation) causalTakeStart = null;
       persistenceHold.release();
       if (wasPlaying && !disposed && runtime() === sourceRuntime && resumeStopGeneration === transportStopGeneration) play();
@@ -1249,7 +1275,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
   const cancelCausalTakeArm = () => {
     if (ownedCausalArm?.cancel()) { status('Canceling owned source preparation; captured sound remains retained for recovery.'); return true; }
     if (!causalTakeStart) return false;
-    causalTakeArmCanceled = true; status('Canceling causal take preparation after storage responds.');
+    causalTakeArmCanceled = true; if (linkedMasterId) void masterCapture?.stopForTake(linkedMasterId, 'context-interrupted'); status('Canceling causal take preparation after storage responds.');
     return true;
   };
   const markCausalTake = async (label, { checkpoint = false } = {}) => {
@@ -2819,8 +2845,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     },
     openMasterCapture() {
       if (disposed || !resourceBudget || !legacy.local.audio) { status('Browser master capture is unavailable.'); return; }
-      masterCapture ||= createMasterCaptureView({ document, window, preview: legacy.local.audio, resourceBudget, onHarvest: source => handlers.harvestSoundSeed(source), onStatus: status });
-      masterCapture.open();
+      ensureMasterCapture().open();
     },
     applyMatchingWorld(laneId = selected().id) { const lane = procgenLane(project.procgen.lanes, laneId); if (!lane?.linkedThemePresetId) throw new Error('This sound has no matching physical world suggestion.'); return dispatch({ type: 'procgen/worldTheme', laneId, worldThemeId: lane.linkedThemePresetId }); },
     gestureSoundTakeIdentity: () => JSON.stringify([documentGeneration, selectedCausalTakeId || lastCausalTake?.takeId || null, lastCausalTake?.revision || null, lastCausalTake?.canonicalHash || null]),

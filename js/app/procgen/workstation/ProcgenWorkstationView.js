@@ -206,8 +206,30 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
     configure: value => handlers.configureAudioRuntime?.(value), chooseOutput: () => handlers.chooseAudioOutput?.(),
     useDefault: () => handlers.configureAudioRuntime?.({ sinkPreference: '' }), resetLatency: () => handlers.resetAudioLatency?.() || false });
   topbar.append(audioSettings.element);
+  let includeLiveMaster = false, updatingTake = false;
+  const recordingSummary = take => {
+    const receipt = take.active || take.last, audio = take.liveMaster || receipt?.master;
+    if (take.starting) return 'Preparing a source checkpoint and requested tracks…';
+    if (!receipt) return 'No causal take started.';
+    const range = receipt.coverage?.sourceRange || receipt.sourceRange;
+    const ticks = range?.firstTick == null ? 'No physical ticks' : 'Physical ticks ' + range.firstTick + '–' + range.lastTick;
+    const phase = take.stopping ? 'finalizing' : take.recording && range?.firstTick == null ? 'armed for next tick' : receipt.state;
+    const frames = audio?.sourceStartFrame == null ? '' : ' [' + audio.sourceStartFrame + ', ' + audio.endFrameExclusive + ')';
+    return [receipt.takeName || receipt.takeId, phase, ticks + ' · ' + receipt.admittedSequence + ' admitted',
+      receipt.durableSequence + ' durable records' + (receipt.pendingBytes ? ' · ' + receipt.pendingBytes + ' bytes pending' : ''),
+      audio ? 'LIVE MASTER ' + audio.state + ' · ' + audio.capturedFrames + ' stereo frames' + frames + ' · ' + audio.sampleRate + ' Hz float32' + (audio.reason ? ' · ' + audio.reason : '') : 'Physical only'].join(' · ');
+  };
+  const refreshRecording = () => {
+    if (!updatingTake) return;
+    const output = fields.querySelector('.studio-recording-range');
+    if (!output) return;
+    const snapshot = handlers.causalTakeState(), summary = recordingSummary(snapshot);
+    if (output.textContent !== summary) output.textContent = summary;
+    const cap = fields.querySelector('[data-take-phase]');
+    if (cap && snapshot.active?.coverage.sourceRange.firstTick != null) cap.dataset.takePhase = 'recording';
+  };
   const operationalSurface = displayScheduler.register({ id: 'workstation-operational', element: operationalView.element, intervalMs: 100,
-    write: () => { const snapshot = handlers.operationalState?.() || null; operationalView.render(snapshot); audioSettings.render(); noticeView.refresh(snapshot); replacementDialog.refresh(); nameDialog.refresh(); refreshCommandControls(); refreshProjectStatus(); } }); operationalSurface.invalidate();
+    write: () => { const snapshot = handlers.operationalState?.() || null; operationalView.render(snapshot); audioSettings.render(); noticeView.refresh(snapshot); replacementDialog.refresh(); nameDialog.refresh(); refreshCommandControls(); refreshProjectStatus(); refreshRecording(); } }); operationalSurface.invalidate();
   let geometryPending = false, geometryRelease = null, geometryUnsubscribe = null;
   let nativePairingDraft = '', nativeAddressDraft = (window.location?.protocol === 'https:' ? 'wss:' : 'ws:') + '//127.0.0.1:8765/midi', nativeEndpointDraft = 0, nativeGrantDraft = '', nativeGroupMaskDraft = 1, nativeProtocolDraft = 'midi2', nativeApiDraft = '';
   let nativeNetworkReviewKey = null, nativeNetworkReviewed = false;
@@ -819,9 +841,15 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
         labeled('Take name', input(state.takeNameDraft, takeName => {
           state.takeNameDraft = takeName.slice(0, 120); handlers.preferences?.();
         }, { type: 'text', max: 120 }), controls);
+        if (!take.starting && !take.recording && !take.recovering && !take.ownedArm) {
+          const tap = node('input'); tap.type = 'checkbox'; tap.checked = includeLiveMaster;
+          labeled('Include live master', controlTree.bind(tap, { change: event => { includeLiveMaster = event.target.checked; } }), controls);
+          controls.append(node('p', 'Enable browser audio first for stereo WAV. Live master includes shared output, excludes cue, microphones and external devices. Audio stays in memory until saved. Uncheck for physical only.', 'studio-hint'));
+        }
         const toggle = button(take.starting ? 'Cancel arming' : take.recovering ? 'Retry saving take' : take.recording ? 'Stop causal take' : 'Record causal take', () =>
           take.starting ? handlers.cancelCausalTakeArm?.() : take.recording || take.recovering ? handlers.stopCausalTake?.() :
-            handlers.startCausalTake?.({ takeName: state.takeNameDraft }));
+            handlers.startCausalTake?.({ takeName: state.takeNameDraft, captureMaster: includeLiveMaster }));
+        toggle.dataset.takePhase = take.starting ? 'preparing' : take.recording ? take.active?.coverage?.sourceRange?.firstTick == null ? 'armed' : 'recording' : 'idle';
         toggle.disabled = take.stopping || !!take.ownedArm && !take.starting && !take.recording && !take.recovering;
         controls.append(toggle);
         if (!take.recording && !take.recovering && !take.starting && !take.ownedArm) {
@@ -847,10 +875,10 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
           controls.append(button('Mark latest tick', () => handlers.markCausalTake?.(state.takeMarkerDraft),
             'Annotate the last committed physical tick without creating a musical onset'));
         }
+        updatingTake = take.recording || take.starting || take.stopping;
         const receipt = take.active || take.last;
-        const summary = receipt ? `${receipt.state} · ${receipt.durableSequence} durable records${receipt.pendingBytes ? ` · ${receipt.pendingBytes} bytes pending` : ''}${receipt.complete === false && receipt.state !== 'recording' ? ' · partial coverage' : ''}` :
-          take.starting ? 'Preparing a source checkpoint…' : 'No causal take started.';
-        controls.append(node('output', summary, 'studio-physical-take-status'));
+        controls.append(node('p', recordingSummary(take), 'studio-physical-take-status studio-recording-range'));
+        if (take.liveMaster || receipt?.master) controls.append(button('Review master WAV', () => handlers.openMasterCapture?.()));
         if ((take.selectedTakeId || take.last) && !take.recording) {
           controls.append(button('Inspect take', () => handlers.inspectLastCausalTake?.(), 'Verify the stored causal take and show its durable range'));
           controls.append(button('Prepare take archive', () => handlers.prepareCausalArchive?.(), 'Prepare a verified, replayable causal take file'));

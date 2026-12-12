@@ -97,7 +97,7 @@ const createProcgenCausalJournal = ({ storage, maxRecordBytes = 1048576, maxChun
     let state = 'recording', draining = null, checkpointing = null, finishing = false, stopping = null, stopRequest = null, failure = null, rejectedRange = null;
     const discardedRanges = [];
     const notify = () => { try { onState(status()); } catch { /* Inspection does not change recording admission. */ } };
-    const status = () => freezeJournalData({ takeId: manifest.takeId, documentId: manifest.documentId, state,
+    const status = () => freezeJournalData({ takeId: manifest.takeId, takeName: manifest.takeName, documentId: manifest.documentId, state,
       revision: manifest.revision, durableSequence: manifest.durableSequence, admittedSequence, pendingBytes,
       complete: state === 'finalized' && manifest.complete, failure: failure ? { code: failure.code || failure.name || 'storage', message: String(failure.message) } : null,
       rejectedRange, recoveryRequired: state === 'recovery-required', captureStopped: finishing,

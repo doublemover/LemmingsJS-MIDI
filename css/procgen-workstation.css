@@ -203,6 +203,9 @@ body.procgen-workstation {
 .studio-inspector-fields > input[type=search] { box-sizing: border-box; width: 100%; margin: 8px 0; }
 .studio-physical-list { max-height: min(65vh, 620px); overflow: auto; scrollbar-width: thin; }
 .studio-physical-take { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.studio-physical-take [data-take-phase="preparing"], .studio-physical-take [data-take-phase="armed"] { box-shadow: inset 0 0 0 2px #a42b37; }
+.studio-physical-take [data-take-phase="recording"] { background: #972232; color: #fff; }
+.studio-recording-range { flex-basis: 100%; overflow-wrap: anywhere; margin: 0; }
 .studio-physical-take-status { color: #425e6d; font: 10px ui-monospace, monospace; line-height: 1.4; }
 .studio-causal-take-page { display: grid; gap: 4px; flex-basis: 100%; max-height: 220px; overflow: auto; }
 .studio-causal-take-page button { text-align: left; }

@@ -172,3 +172,24 @@ describe('owned browser master PCM capture', () => {
     expect(f.budget.diagnostics().accountedBytes).to.equal(0);
   });
 });
+
+describe('physical take master readiness', () => {
+  it('holds publication until the matching ready packet and embeds the take identity without changing the tap', async () => {
+    const { nodes, owner } = fixture();
+    let admitted = false;
+    const pending = owner.start({ takeId: 'take:linked', seconds: 1 }).then(value => { admitted = true; return value; });
+    await Promise.resolve(); await Promise.resolve();
+    expect(admitted).to.equal(false); expect(owner.state()).to.include({ takeId: 'take:linked', state: 'preparing' });
+    nodes[0].ready(); expect((await pending).state).to.equal('recording');
+    nodes[0].pcm(); const stopping = owner.stop(); nodes[0].end();
+    expect(await stopping).to.include({ takeId: 'take:linked', capturedFrames: 4, sourceStartFrame: 0, endFrameExclusive: 4, transferBuffers: 2 });
+    owner.discard(); await owner.dispose().completion;
+  });
+  it('settles a waiting linked recording even when the processor fails before ready', async () => {
+    const { nodes, owner } = fixture();
+    const pending = owner.start({ takeId: 'take:pending', seconds: 1 });
+    await Promise.resolve(); nodes[0].emit({ type: 'ready', channels: 3 });
+    expect((await pending).state).to.equal('failed');
+    expect(owner.state().artifact).to.equal(null); await owner.dispose().completion;
+  });
+});
