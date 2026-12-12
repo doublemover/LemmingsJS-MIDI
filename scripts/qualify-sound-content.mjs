@@ -12,7 +12,7 @@ import { canonicalDataText } from '../js/core/CanonicalData.js';
 import { launchAudioEvidenceBrowser } from './audio-evidence-browser.js';
 const root = fileURLToPath(new URL('../', import.meta.url)), args = process.argv.slice(2), options = {};
 for (const arg of args) { const match = /^--(input|patch|traces|out-dir|sample-rates|control-profile|case-ids|engine-stack-only|browser-build|include-macro-grid|include-engine-stack|maximum-cases|maximum-render-seconds|maximum-output-bytes|browser|channel|executable)=(.+)$/.exec(arg); if (!match || options[match[1]]) throw new Error('Unknown or repeated sound qualification option.'); options[match[1]] = match[2]; }
-if (options['control-profile'] && (options['control-profile'] !== 'endpoints' || options['case-ids'] || options['include-engine-stack'] || options['include-macro-grid'] !== 'false' || !options.traces)) throw new Error('Control endpoints require physical traces and the paired grid disabled.');
+if (options['control-profile'] && (!['endpoints','physical'].includes(options['control-profile']) || options['case-ids'] || options['include-engine-stack'] || options['include-macro-grid'] !== 'false' || !options.traces)) throw new Error('Control endpoints require physical traces and the paired grid disabled.');
 if (options['engine-stack-only'] && (options['engine-stack-only']!=='true' || options['case-ids'] || options['include-engine-stack']!=='true'))
   throw new Error('Select engine stack cases explicitly and independently of case IDs.');
 if (options['case-ids'] && (!/^\d{1,4}(?:,\d{1,4}){0,127}$/.test(options['case-ids']) ||
@@ -124,7 +124,9 @@ try {
     if (options['case-ids'] || options['engine-stack-only'] || options['control-profile']) {
       const { planHash: parentPlanHash, ...data } = fullPlan;
       if (options['control-profile'] && !fullPlan.fixtures.some(f => f.physicalTakeEvidence && f.density === 'medium')) throw new Error('Missing medium physical fixture.');
-      const ids = new Set(options['control-profile'] ? fullPlan.cases.flatMap((row, index) =>
+      const ids = new Set(options['control-profile']==='physical' ? fullPlan.cases.flatMap((row,index) =>
+        ['macro-endpoint','baseline'].includes(row.role) && fullPlan.fixtures.some(f=>f.id===row.fixtureId && f.physicalTakeEvidence && f.density==='medium') ? [index] : []) :
+        options['control-profile'] ? fullPlan.cases.flatMap((row, index) =>
         ['macro-endpoint', 'repeat', 'panic'].includes(row.role) || row.role === 'baseline' && fullPlan.fixtures.some(f => f.id === row.fixtureId && (f.note != null || f.density === 'medium')) ? [index] : []) :
         options['engine-stack-only'] ? fullPlan.cases.flatMap((row,index)=>row.fixtureId.startsWith('engine-stack-')?[index]:[]) :
         options['case-ids'].split(',').map(Number));
