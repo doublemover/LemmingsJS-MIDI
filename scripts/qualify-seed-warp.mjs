@@ -9,7 +9,7 @@ import { canonicalDataText } from '../js/core/CanonicalData.js';
 
 // An actual offline bake matrix, not a build step or an automatic quality-tier
 // publisher. Run only in the deferred combined validation phase.
-export async function qualifySeedWarp({ wasmBytes, onProgress = () => {} } = {}) {
+export async function qualifySeedWarp({ wasmBytes, collectFailures = false, onProgress = () => {} } = {}) {
   const sampleRate = 32000, frames = 9600, pcm = new Uint8Array(frames * 8), view = new DataView(pcm.buffer);
   for (let frame = 0; frame < frames; frame++) { const value = Math.sin(2 * Math.PI * 440 * frame / sampleRate) * 0.1; view.setFloat32(frame * 8, value, true); view.setFloat32(frame * 8 + 4, -value, true); }
   const origin = { schema: 'lemmings-sound-seed/v1', frames, sampleRate, channels: 2, tap: 'synthetic-warp-qualification-fixture', bakedEffects: 'none-declared', bakedCausePolicy: 'synthetic-fixture;no-physical-events', coverage: { status: 'known-material', gaps: [] }, ancestry: [{ originKind: 'SYNTHETIC FIXTURE', completeParentArtifactHash: '0'.repeat(64) }] }, bytes = encodeOwnedAudioWav(pcm, frames, sampleRate, origin), assetHash = await seedDigest(bytes), rows = [];
@@ -20,8 +20,8 @@ export async function qualifySeedWarp({ wasmBytes, onProgress = () => {} } = {})
     let previous = 0, antiPhaseMaximumError = 0;
     for (let frame = 0; frame < recipe.bodyFrames; frame++) { const value = output.getFloat32(frame * 8, true), right = output.getFloat32(frame * 8 + 4, true); antiPhaseMaximumError = Math.max(antiPhaseMaximumError, Math.abs(value + right)); if (frame > outputRate * 0.08 && frame < recipe.bodyFrames - outputRate * 0.04 && previous <= 0 && value > 0) crossings.push(frame - 1 + -previous / (value - previous)); previous = value; }
     const measuredHz = crossings.length > 2 ? outputRate * (crossings.length - 1) / (crossings.at(-1) - crossings[0]) : null, targetHz = 440 * pitchRatio;
-    if (measuredHz === null || Math.abs(measuredHz - targetHz) > Math.max(10, targetHz * 0.05) || antiPhaseMaximumError > 1e-5) throw new Error('The coarse pitch/stereo smoke gate failed.');
-    rows.push({ outputRate, rateRatio, pitchRatio, elapsedMs: performance.now() - started, assetHash: result.assetHash, bodyFrames: recipe.bodyFrames, tailFrames: recipe.tailFrames, measuredHz, targetHz, antiPhaseMaximumError, configurationHash: recipe.coreConfigurationHash, pcmHash: result.manifest.pcmHash }); onProgress({ completed: rows.length, total: 27 });
+    const failed = measuredHz === null || Math.abs(measuredHz - targetHz) > Math.max(10, targetHz * 0.05) || antiPhaseMaximumError > 1e-5; if (failed && !collectFailures) throw new Error('The coarse pitch/stereo smoke gate failed.');
+    rows.push({ failed, outputRate, rateRatio, pitchRatio, elapsedMs: performance.now() - started, assetHash: result.assetHash, bodyFrames: recipe.bodyFrames, tailFrames: recipe.tailFrames, measuredHz, targetHz, antiPhaseMaximumError, configurationHash: recipe.coreConfigurationHash, pcmHash: result.manifest.pcmHash }); onProgress({ completed: rows.length, total: 27 });
   }
   return { schema: 'lemmings-seed-warp-bake-smoke/v1', rows, evidence: 'Node-offline-buffered-core;coarse-held-sine-crossings-and-anti-phase-only', qualifiedTier: false, onsetImpulseEvidence: false, aliasSpectraEvidence: false, browserCostEvidence: false, listeningEvidence: false };
 }

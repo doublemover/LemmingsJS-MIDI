@@ -500,6 +500,7 @@
         "js/app/resources/StreamingWarpMaterial.js",
         "js/app/resources/StreamingWarpPatchMaterial.js",
         "js/app/resources/StretchCoreImageAbi.js",
+        "js/app/resources/StretchStereoHistory.js",
         "js/app/resources/TimbreTuningAnalysis.js",
         "js/app/resources/WarpSourcePcm.js",
         "js/app/resources/WaveSourceDecode.js",
@@ -764,8 +765,8 @@
         "js/util/Range.js",
         "js/util/performanceInstrumentation.js"
       ],
-      "fileCount": 610,
-      "sha256": "e467333c53f7738a4511a3b3791d7ebf9807570445de9ee15e73a3d409fec668",
+      "fileCount": 611,
+      "sha256": "611e1fc5a4dce8385f118faa400e30995c9fb2a9a746e25b64a8603812c79c31",
       "inventoryScope": "first-party-artifact"
     },
     {
@@ -1262,6 +1263,7 @@
         "js/app/resources/StreamingWarpMaterial.js",
         "js/app/resources/StreamingWarpPatchMaterial.js",
         "js/app/resources/StretchCoreImageAbi.js",
+        "js/app/resources/StretchStereoHistory.js",
         "js/app/resources/TimbreTuningAnalysis.js",
         "js/app/resources/WarpSourcePcm.js",
         "js/app/resources/WaveSourceDecode.js",
@@ -1562,8 +1564,8 @@
         "js/util/Range.js",
         "js/util/performanceInstrumentation.js"
       ],
-      "fileCount": 646,
-      "sha256": "225d4bda13122dfe503bb013b4de4f2333bd95d3bf1564e5a2ec323a0d4daa3e",
+      "fileCount": 647,
+      "sha256": "4562f9d15a6e77c7ec1c0861e015213f22d24bbb2340f13623a148951fe35663",
       "inventoryScope": "first-party-artifact"
     },
     {
@@ -1940,6 +1942,7 @@
         "js/app/resources/StreamingWarpMaterial.js",
         "js/app/resources/StreamingWarpPatchMaterial.js",
         "js/app/resources/StretchCoreImageAbi.js",
+        "js/app/resources/StretchStereoHistory.js",
         "js/app/resources/TimbreTuningAnalysis.js",
         "js/app/resources/WarpSourcePcm.js",
         "js/app/resources/WaveSourceDecode.js",
@@ -2202,8 +2205,8 @@
         "js/util/Range.js",
         "js/util/performanceInstrumentation.js"
       ],
-      "fileCount": 623,
-      "sha256": "2b11f6055f0e63e39063852d4d5b6ac37f5c5ec6662235cd3c778c88127b4d2b",
+      "fileCount": 624,
+      "sha256": "134ef0cd3a787b9fe6ac2cf9541076c9a18dce31e855c3785440a2cb85d9a075",
       "inventoryScope": "first-party-artifact"
     },
     {
@@ -2731,6 +2734,7 @@
         "js/app/resources/StreamingWarpMaterial.js",
         "js/app/resources/StreamingWarpPatchMaterial.js",
         "js/app/resources/StretchCoreImageAbi.js",
+        "js/app/resources/StretchStereoHistory.js",
         "js/app/resources/TimbreTuningAnalysis.js",
         "js/app/resources/WarpSourcePcm.js",
         "js/app/resources/WaveSourceDecode.js",
@@ -3004,8 +3008,8 @@
         "js/util/Range.js",
         "js/util/performanceInstrumentation.js"
       ],
-      "fileCount": 697,
-      "sha256": "7556995e3b430a107381c47a310832155d252468ff8b934be95e292be5be3d3f",
+      "fileCount": 698,
+      "sha256": "0823f75d05bfe88c5004d801006fee1aab36c3e110ff41c9e23739018d077f73",
       "inventoryScope": "first-party-artifact"
     }
   ]

@@ -1,3 +1,4 @@
+import { StretchStereoHistory } from './StretchStereoHistory.js';
 import { validateStretchImageMetadata, inspectStretchCompiledModule } from '../../midi/content/StretchImageProfile.js';
 import { acceptsWarpPitch, acceptsWarpRate } from '../../midi/content/BufferedWarpPlan.js';
 
@@ -24,8 +25,9 @@ export function instantiateStretchInitialImage(material, { applicationBuildId, e
   const alive = () => { if (disposed || faulted || !core || memory.buffer !== heap.buffer) fail('The initial-image runtime is not active or its heap changed.'); };
   const frontier = () => { if (core[metadata.stackExport].value !== metadata.expectedQuiescentStack) { faulted = true; fail('The source did not return to its quiescent stack frontier.'); } };
   const outputs = (left, right, offset, count) => plane(left, offset, count) && plane(right, offset, count) && (left.buffer !== right.buffer || left.byteOffset + (offset + count) * 4 <= right.byteOffset + offset * 4 || right.byteOffset + (offset + count) * 4 <= left.byteOffset + offset * 4);
-  const write = (left, right, offset, count) => { for (let frame = 0; frame < count; frame++) { const l = left[offset + frame], r = right[offset + frame]; if (!Number.isFinite(l) || !Number.isFinite(r) || Math.max(Math.abs(l), Math.abs(r)) > 16) fail('Input exceeds its finite immutable-source bound.'); leftIn[frame] = l; rightIn[frame] = r; } };
-  const read = (left, right, offset, count) => { for (let frame = 0; frame < count; frame++) { const l = leftOut[frame], r = rightOut[frame]; if (!Number.isFinite(l) || !Number.isFinite(r) || Math.max(Math.abs(l), Math.abs(r)) > 32) { faulted = true; left.fill(0, offset, offset + count); right.fill(0, offset, offset + count); fail('Output exceeds its finite absolute bound.'); } left[offset + frame] = l; right[offset + frame] = r; } framesProcessed += count; };
+  const stereo = new StretchStereoHistory();
+  const write = (left, right, offset, count) => { for (let frame = 0; frame < count; frame++) { const l = left[offset + frame], r = right[offset + frame]; if (!Number.isFinite(l) || !Number.isFinite(r) || Math.max(Math.abs(l), Math.abs(r)) > 16) fail('Input exceeds its finite immutable-source bound.'); leftIn[frame] = l; rightIn[frame] = r; } stereo.observe(leftIn, rightIn, count); };
+  const read = (left, right, offset, count) => { for (let frame = 0; frame < count; frame++) { const l = leftOut[frame], r = rightOut[frame]; if (!Number.isFinite(l) || !Number.isFinite(r) || Math.max(Math.abs(l), Math.abs(r)) > 32) { faulted = true; left.fill(0, offset, offset + count); right.fill(0, offset, offset + count); fail('Output exceeds its finite absolute bound.'); } stereo.write(left, right, offset + frame, l, r); } framesProcessed += count; };
   try {
     instance = new WebAssembly.Instance(material.compiledModule, imports); core = instance.exports; memory = core.e;
     const pages = (metadata.heapBytes - memory.buffer.byteLength) / 65536;
@@ -35,7 +37,7 @@ export function instantiateStretchInitialImage(material, { applicationBuildId, e
     frontier(); if (core.i() !== c.blockFrames || core.j() !== c.intervalFrames || core.k() !== c.inputLatencyFrames || core.l() !== c.outputLatencyFrames) fail('The restored heap configuration differs from its complete source receipt.'); frontier();
     return Object.freeze({ configuration: c, configurationHash: metadata.configurationHash,
       setPitch(value) { alive(); if (!acceptsWarpPitch(value)) fail('Choose a pitch in the explicit starting matrix.'); if (value !== pitchRatio) { try { bufferedHistoryReady = false; core.q(value, 8000 / c.sampleRate); frontier(); pitchRatio = value; } catch (error) { faulted = true; throw error; } } },
-      resetSpectralHistory() { alive(); try { bufferedHistoryReady = false; core.m(); frontier(); } catch (error) { faulted = true; throw error; } },
+      resetSpectralHistory() { alive(); try { bufferedHistoryReady = false; core.m(); stereo.reset(); frontier(); } catch (error) { faulted = true; throw error; } },
       seek(left, right, offset, count, rateRatio) {
         alive(); if (!plane(left, offset, count) || !plane(right, offset, count) || !integer(count, 1, frames) || !acceptsWarpRate(rateRatio)) fail('Seek requires bounded actual prepared-rate history.'); write(left, right, offset, count); try { bufferedHistoryReady = false; core.v(count, rateRatio); frontier(); bufferedHistoryReady = bufferedEver = true; } catch (error) { faulted = true; throw error; }
       },

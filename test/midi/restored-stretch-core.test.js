@@ -17,6 +17,35 @@ describe('sealed initial stretch image restoration (authored unrun; no listening
     original = await prepareOwnedStretchCore(bytes, { captureInitialImage: true, estimatedPeakBytes: 192 * 1048576, yieldControl: async () => {} }); raw = { ...original.getInitialImage(), applicationBuildId: build }; material = await sealStretchImageMaterial(raw, options);
   });
   after(() => { material?.dispose(); original?.dispose(); });
+  it('preserves exact linked stereo through rate and pitch changes, and releases the constraint for independent channels', async () => {
+    const direct = await prepareOwnedStretchCore(bytes, { captureInitialImage: true, estimatedPeakBytes: options.estimatedPeakBytes, yieldControl: async () => {} });
+    const restored = instantiateStretchInitialImage(material, options);
+    try {
+      for (const engine of [direct, restored]) {
+        engine.setPitch(2);
+        const input = new Float32Array(96), other = input.slice(), left = new Float32Array(128), right = left.slice();
+        for (const polarity of [1, -1, 0]) {
+          engine.resetSpectralHistory();
+          let maximum = 0, difference = 0;
+          for (let block = 0; block < 80; block++) {
+            for (let i = 0; i < 96; i++) {
+              const phase = (block * 96 + i) / 48000 * 2 * Math.PI;
+              input[i] = 0.1 * Math.sin(440 * phase);
+              other[i] = polarity ? polarity * input[i] : 0.1 * Math.sin(630 * phase);
+            }
+            engine.process(input, other, 0, 96, left, right, 0, 128);
+            for (let i = 0; i < 128; i++) {
+              maximum = Math.max(maximum, Math.abs(left[i]));
+              difference = Math.max(difference, Math.abs(left[i] - (polarity || 1) * right[i]));
+            }
+          }
+          expect(maximum).to.be.greaterThan(0.001);
+          if (polarity) expect(difference).to.equal(0);
+          else expect(difference).to.be.greaterThan(0.01);
+        }
+      }
+    } finally { direct.dispose(); restored.dispose(); }
+  });
   it('matches direct and restored buffered seek/output history and refuses stale or multiply consumed windows', async () => {
     const direct = await prepareOwnedStretchCore(bytes, { captureInitialImage: true, estimatedPeakBytes: options.estimatedPeakBytes, yieldControl: async () => {} }), restored = instantiateStretchInitialImage(material, options), count = direct.configuration.inputLatencyFrames + direct.configuration.outputLatencyFrames, left = new Float32Array(count), right = new Float32Array(count), a = [new Float32Array(128), new Float32Array(128)], b = [new Float32Array(128), new Float32Array(128)];
     try {

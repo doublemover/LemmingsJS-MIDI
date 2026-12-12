@@ -11,7 +11,7 @@ import { materializePinnedStretchCore } from './materialize-stretch-core.mjs';
 // Deliberately separate from ordinary format/build. This executes real DSP and
 // belongs to the deferred combined qualification pass. Finite stereo output and
 // heap observations alone never publish a spectral/perceptual/device quality tier.
-export async function qualifyStretchCore({ wasmBytes, onProgress = () => {} } = {}) {
+export async function qualifyStretchCore({ wasmBytes, collectFailures = false, onProgress = () => {} } = {}) {
   const budget = createResourceBudget(), material = createOwnedStretchMaterial({ resourceBudget: budget, getBuild: () => ({ buildId: 'b'.repeat(64) }), getRoot: () => new URL('https://fixture.invalid/immutable/'), fetchImpl: async () => new Response(new Blob([wasmBytes]), { headers: { 'content-length': String(OWNED_STRETCH_CORE.wasmBytes) } }) });
   const copyWorkspace = createOwnedResourceReservation({ budget, owner: 'stretch-core-material-probe', kind: 'independent-reader-copy', bytes: 1048576 }), copyOnlyBytes = budget.diagnostics().accountedBytes; let first, second;
   try { first = await material.borrow(); second = await material.borrow(); const retirement = material.dispose(); await retirement.completion; if (retirement.outcome !== 'complete' || budget.diagnostics().accountedBytes <= copyOnlyBytes) throw new Error('The independent core readers lost their charged lifetime.'); const bytes = new Uint8Array(await first.blob.arrayBuffer()); if (bytes.length !== OWNED_STRETCH_CORE.wasmBytes) throw new Error('The independent copied core reader changed.'); }
@@ -29,8 +29,8 @@ export async function qualifyStretchCore({ wasmBytes, onProgress = () => {} } = 
         const at = performance.now(); core.process(left, right, 0, inputFrames, outLeft, outRight, 0, 128); costs.push(performance.now() - at); sourceFrame += inputFrames;
         for (let frame = 0; frame < 128; frame++) { if (!Number.isFinite(outLeft[frame]) || !Number.isFinite(outRight[frame])) throw new Error('The pinned core produced nonfinite PCM.'); peak = Math.max(peak, Math.abs(outLeft[frame]), Math.abs(outRight[frame])); antiPhaseMaximumError = Math.max(antiPhaseMaximumError, Math.abs(outLeft[frame] + outRight[frame])); squares += outLeft[frame] ** 2 + outRight[frame] ** 2; } outputFrames += 128;
       }
-      const rms = Math.sqrt(squares / (outputFrames * 2)); if (rms < 1e-8 || peak > 32 || antiPhaseMaximumError > 1e-5) throw new Error('The pinned core finite/stereo smoke gate failed.');
-      costs.sort((a, b) => a - b); const row = { sampleRate, rateRatio, pitchRatio, preparedMs, peak, rms, antiPhaseMaximumError, inputFrames: sourceFrame, outputFrames, blockCostMs: { p50: costs[Math.floor(costs.length * 0.5)], p95: costs[Math.floor(costs.length * 0.95)], max: costs.at(-1) }, core: core.diagnostics(), configuration: core.configuration };
+      const rms = Math.sqrt(squares / (outputFrames * 2)); const failed = rms < 1e-8 || peak > 32 || antiPhaseMaximumError > 1e-5; if (failed && !collectFailures) throw new Error('The pinned core finite/stereo smoke gate failed.');
+      costs.sort((a, b) => a - b); const row = { failed, sampleRate, rateRatio, pitchRatio, preparedMs, peak, rms, antiPhaseMaximumError, inputFrames: sourceFrame, outputFrames, blockCostMs: { p50: costs[Math.floor(costs.length * 0.5)], p95: costs[Math.floor(costs.length * 0.95)], max: costs.at(-1) }, core: core.diagnostics(), configuration: core.configuration };
       rows.push(row); onProgress({ completed: rows.length, total: 27 });
     } finally { core.dispose(); }
   }
