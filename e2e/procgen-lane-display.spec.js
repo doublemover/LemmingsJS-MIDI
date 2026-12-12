@@ -96,7 +96,12 @@ test('selected physical lane meter is opt-in and releases observation when its d
   await ready(page, 2, 'synth');
   await page.locator('#procgenListen').click();
   await expect.poll(() => page.evaluate(() => window.__PROCGEN_STUDIO__.getPlaybackState().enabled)).toBe(true);
-  await page.evaluate(() => window.__PROCGEN_STUDIO__.play());
+  // The meter needs an armed physical session, not continuous playback
+  // while the driver is time-sliced. Step one completed tick from Play.
+  await page.evaluate(() => {
+    const studio=window.__PROCGEN_STUDIO__, lanes=window.__PROCGEN_LANES__;
+    studio.play(); lanes.pause(); lanes.step(1);
+  });
   await expect.poll(() => page.evaluate(() => window.__PROCGEN_STUDIO__.getPhysicalOutputDiagnostics()?.audioEnabled)).toBe(true);
   await page.locator('summary[aria-label="View actions"]').click();
   await page.getByRole('button', { name: 'Read selected lane display', exact: true }).click();

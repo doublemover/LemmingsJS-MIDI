@@ -44,7 +44,7 @@ export async function createPhysicalAudioClockFixture({ sourceRoot, presentation
     })));
     return { schema: 'lemmings-native-physical-clock/v1', presentationDelayMs, viewport: { width: window.innerWidth, height: window.innerHeight }, context: { sampleRate: audio.getAudioContext().sampleRate,
       seconds: audio.getAudioContext().currentTime }, source: { worldId: world.worldId, generation: world.generation, tick: world.tickIndex,
-      sourcePrecision: 'committed-tick-and-endpoint-crossing', nominalSpeed: 3, sourceProducer: 'cooperative-committed-batches;prepared-muted-prefix;original-clock-anchor-retained', sourcePreparation, preparedSourceTick, actorsPosed: false, processorsOverridden: false, graph }, batches, intents, receipts,
+      sourcePrecision: 'committed-tick-and-endpoint-crossing', nominalSpeed: 3, sourceProducer: 'bounded-single-turn-committed-batches;prepared-muted-prefix;original-clock-anchor-retained', sourcePreparation, preparedSourceTick, actorsPosed: false, processorsOverridden: false, graph }, batches, intents, receipts,
     nodes: probes.map((probe, index) => ({ ...probe.start, ...values[index] })), stops: window.__nativeClockObservation.stops, ends: window.__nativeClockObservation.ends,
     observer: { crossOriginIsolated: window.crossOriginIsolated, sharedBytes: observation.byteLength, warmed: probes.every(probe => Number.isSafeInteger(probe.readyFrame)), slots: probes.length,
       clock: 'native-audio-worklet-shared-observer', documentHeaders: window.__nativeClockHeaderReceipt },
@@ -100,13 +100,11 @@ export async function createPhysicalAudioClockFixture({ sourceRoot, presentation
     async produce() {
       const started = performance.now();
       producing = true;
-      let sliceStarted = performance.now();
+      // Submit the bounded eight-gate phrase as one producer turn. Yielding
+      // halfway lets a browser task (including a GC or cold paint) consume
+      // the lead before the deliberate stall being measured even starts.
       for (let count = 0; count < 16 && intents.filter(intent => intent.kind === 'begin').length < copies * 8; count++) {
         step();
-        if (performance.now() - sliceStarted >= 8) {
-          await new Promise(resolve => { const channel = new window.MessageChannel(); channel.port1.onmessage = () => { channel.port1.close(); channel.port2.close(); resolve(); }; channel.port2.postMessage(null); });
-          sliceStarted = performance.now();
-        }
       }
       if (intents.filter(intent => intent.kind === 'begin').length !== copies * 8 || probes.some(probe => !probe.start)) throw new Error('Native source onsets were not all admitted at their original times.');
       return { firstTargetSeconds: Math.min(...probes.map(probe => probe.start.targetSeconds)), lastTargetSeconds: Math.max(...probes.map(probe => probe.start.targetSeconds)),

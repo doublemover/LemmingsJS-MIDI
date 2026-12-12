@@ -31,7 +31,9 @@ const setup = async (page, mode) => {
     const output = makeOutput(Array.from({ length: 16 }, (_, index) => index + 1), calls, 'combined-virtual-port');
     ports.setNoteOutputs([output]); calls.length = 0;
     if (mode === 'midi-refused') ports.setNoteOutput(null);
-    const presentationDelayMs = ['both', 'cancel-before-submit'].includes(mode) ? 512 : 24;
+    // This is a sink-isolation probe. Keep the same future scheduling
+    // window when one owner is suspended or intentionally unavailable.
+    const presentationDelayMs = 512;
     const midi = createCausalMidiSink({ ports, getLanes: () => soundLanes, isEnabled: () => true, now, delayMs: presentationDelayMs, onReceipt: receipt => rawMidi.push(receipt) });
     const timeline = createProcgenPhysicalScoreClock();
     const playback = createProcgenPhysicalPlayback({ audio, world, getLanes: () => soundLanes, getGraph: () => graph, scoreTimeline: timeline, now, presentationDelayMs, additionalOutputs: [midi], onReceipt: receipt => receipts.push(receipt) });
@@ -56,7 +58,8 @@ const setup = async (page, mode) => {
         const stopped = playback.stop(); await stopped.completion; f.stopOutcome = stopped.outcome;
       }
       const throughFrame = Math.ceil(Math.max(context.currentTime * context.sampleRate, scheduledAudio.targetFrame || 0) + context.sampleRate * .35);
-      const end = performance.now() + Math.max(350, (throughFrame / context.sampleRate - context.currentTime) * 1000);
+      const end = Math.max(performance.now() + Math.max(350, (throughFrame / context.sampleRate - context.currentTime) * 1000),
+        Number.isSafeInteger(scheduledMidi.targetFrame) ? scheduledMidi.targetFrame / 1000 + 350 : 0);
       const watchdog = end + 5000;
       while (performance.now() < end || capture && context.currentTime * context.sampleRate < throughFrame) {
         if (performance.now() > watchdog) throw new Error('The combined native observation did not reach its declared source frame.');
