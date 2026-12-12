@@ -22,11 +22,11 @@ const source = tick => ({ version: 1, worldId: 'world:score', generation: 1, tic
 const intents = tick => [{ version: 1, kind: 'begin', intentId: `intent:${tick}`, voiceId: `voice:${tick}`, sourceEventIds: [`work:${tick}`],
   actorId: 7, role: 'builder', mappingId: 'work', generation: 1, batchId: `batch:${tick}`,
   scoreTime: { beat: tick / 8, epoch: 'score:1', simTick: tick, subTick: 0, precision: 'tick', sourceTimeMs: tick * 20 } }];
-const fixture = async ({ ticks = 10, gaps = false, sparse = false, ...bounds } = {}) => {
+const fixture = async ({ ticks = 10, gaps = false, sparse = false, makeBatch = source, ...bounds } = {}) => {
   const store = createMemoryCausalStore(), journal = createProcgenCausalJournal({ storage: store.storage, resourceBudget: bounds.resourceBudget, jobs: bounds.jobs });
   const recorder = await createCausalTakeRecorder({ journal, takeId: 'take:score', documentId: 'doc:score', sourceVersions: { physicalBatch: 1 },
     mapping: graph, initialCheckpoint: { tick: 0 }, boundaryState: { voices: [], timeline: { epoch: 'score:1', segments: [{ simTickOrigin: 0, tempoBpm: 120 }] } } });
-  for (let tick = 1; tick <= ticks; tick++) recorder.recordCommittedBatch({ batch: source(tick), intents: sparse && tick !== ticks ? [] : intents(tick),
+  for (let tick = 1; tick <= ticks; tick++) recorder.recordCommittedBatch({ batch: makeBatch(tick), intents: sparse && tick !== ticks ? [] : intents(tick),
     deliveryOutcomes: tick === 3 ? [{ intentId: `intent:${tick}`, sinkId: 'midi', stage: 'none', status: 'rejected', reason: 'driver-drop' }] : [] });
   if (gaps) recorder.markGap({ kind: 'physical-facts', firstTick: 4, lastTick: 4, generation: 1, reason: 'missing-source' });
   await recorder.stop();
@@ -173,6 +173,22 @@ describe('read-only PhysicalScore projection', function() {
     expect(results[0].status).to.equal('rejected'); expect(results[0].reason.code).to.equal('cancelled'); expect(results[1].status).to.equal('fulfilled');
   });
 
+  it('preserves crossings, work, transfers, encounters, rests and dropped delivery on the same strand and in the same order', async () => {
+    const kinds = ['PickupCrossing', 'TerrainWorkCommitted', 'TerrainWorkCommitted', 'ActorLaneTransferred', 'EncounterBegan', 'RestStarted', 'RestEnded'];
+    const { request, queryPhysicalScore } = await fixture({ ticks: kinds.length, makeBatch(tick) {
+      const batch = source(tick);
+      return { ...batch, facts: [{ ...batch.facts[0], kind: kinds[tick - 1], laneId: tick < 4 ? 0 : 1,
+        parentCauseIds: tick > 1 ? ['work:' + (tick - 1)] : [] }] };
+    } });
+    const page = await queryPhysicalScore(request), marks = scoreMarks(page);
+    expect(marks.rows).to.equal(1);
+    expect(marks.points.map(point => point.kind)).to.eql(['crossing', 'work-cycle', 'work-cycle', 'transfer', 'encounter', 'rest', 'rest']);
+    expect(marks.points.map(point => point.label)).to.eql(kinds);
+    expect(marks.points.filter(point => point.dropped).map(point => point.id)).to.eql(['work:3']);
+    expect(page.actorStrands[0].laneHistory.map(change => change.laneId)).to.eql([0, 1]);
+    expect(page.glyphs.map(glyph => glyph.source.sourceTimeMs)).to.eql([20, 40, 60, 80, 100, 120, 140]);
+    expect((await queryPhysicalScore({ ...request, actorOrRoleFilter: { actorIds: [99] } })).glyphs).to.be.empty;
+  });
   it('keeps vector marks in textual order, distinguishes dropped output and does bounded work at the 30-minute frontier', async () => {
     const { request, queryPhysicalScore } = await fixture({ ticks: 32 });
     const score = await queryPhysicalScore(request), marks = scoreMarks(score);

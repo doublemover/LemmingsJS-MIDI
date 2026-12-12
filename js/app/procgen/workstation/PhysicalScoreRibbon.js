@@ -41,6 +41,13 @@ export function createScoreRibbon(document, score, selected) {
   const svg = vector('svg', { viewBox: '0 0 660 ' + height, role: 'img', 'aria-label': 'Frozen physical score. ' + points.length +
     ' events on ' + rows + ' actor strands. The question mark column contains events without a captured coordinate.' });
   svg.append(vector('text', { x: 633, y: 12 }, '?'));
+  if (score.unknownRegions.length) {
+    const gap = vector('g', { 'data-coverage': 'uncertain' });
+    gap.append(vector('title', {}, score.unknownRegions.slice(0, 8).map(region => region.reason || region.kind).join(', ')));
+    // The strip marks uncertainty for the page. Unknown coordinates must not be plotted as exact times.
+    gap.append(vector('path', { d: Array.from({ length: 67 }, (_, index) => 'M' + (70 + index * 8) + ' 10 l5 -6').join(' '), stroke: 'currentColor' }));
+    svg.append(gap);
+  }
   const shown = new Set(), labels = new Set();
   for (const point of points) {
     const { id, row, x, key, dropped, kind } = point, y = 26 + 28 * row;
@@ -64,7 +71,7 @@ export function createScoreRibbon(document, score, selected) {
   const legend = document.createElement('details'), heading = document.createElement('summary');
   heading.textContent = 'Score legend and coverage'; legend.append(heading);
   const explanation = document.createElement('p');
-  explanation.textContent = 'Arrows show travel and transfers. Arcs show flight, triangles show work, diamonds show encounters, and bars show contact or rest. A cross below a mark indicates rejected or dropped output. Counts combine events at the same display position. Missing evidence stays unknown.';
+  explanation.textContent = 'Arrows show travel and transfers. Arcs show flight, triangles show work, diamonds show encounters, and bars show contact or rest. A cross below a mark indicates rejected or dropped output. Counts combine events at the same display position. Hatching at the top flags uncertain coverage on this page. Missing evidence stays unknown.';
   legend.append(explanation);
   for (const region of score.unknownRegions.slice(0, 8)) {
     const note = document.createElement('p'); note.textContent = region.kind + ' · ' + (region.reason || 'unknown coverage');

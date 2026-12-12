@@ -887,9 +887,10 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     starting: !!causalTakeStart, stopping: !!causalTakeStop, ownedArm: ownedCausalArm?.state() || null,
     ownedCaptureAvailable: !project.procgen.lanes.some(lane => lane.mode === 'pattern') && !!transport.getState().playing && transport.getState().clockSource === 'internal' && physicalPlayback?.audioContinuation.capabilities().ready === true,
     physicalRecoveryRequired: physicalPlayback?.engine.diagnostics().recoveryRequired === true,
+    scoreInterpretation: physicalScore && causalAudioRender?.scoreInterpretation?.(physicalScore.takeId, physicalScore.takeRevision, physicalScore.sourceCanonicalHash),
     commandPage, liveMaster: takeAudio(linkedMasterId), active: causalTake?.status() || null, last: lastCausalTake, inspection: lastCausalInspection,
     publication: lastCausalBranchPublication, selectedTakeId: selectedCausalTakeId, takePage: causalTakePage, takePageNumber: causalTakeBack.length + 1,
-    hasPreviousTakePage: causalTakeBack.length > 0, physicalScore, physicalScoreParent,
+    hasPreviousTakePage: causalTakeBack.length > 0, physicalScore, physicalScoreParent, scoreWindowTicks: physicalScoreQuery?.windowTicks ?? 64, scoreActor: physicalScoreQuery?.actorId ?? null,
     scoreRetirement: scoreViewRetirement?.outcome === 'partial' ? { state: scoreViewRetirement.state, outcome: scoreViewRetirement.outcome } : null,
     branchAvailable: typeof prepareInspectionWorld === 'function' && !!resourceBudget,
     workbench: causalWorkbench?.state() || (causalWorkbenchLoading ? { phase: 'loading', busy: true } : null) });
@@ -1040,7 +1041,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     invalidateInspection(); selectedCausalTakeId = takeId; view?.renderInspector?.();
     return takeId;
   };
-  const readPhysicalScore = async ({ timeDomain = 'physical-source-time', more = false, firstTick = null } = {}) => {
+  const readPhysicalScore = async ({ timeDomain = 'physical-source-time', more = false, firstTick = null, actorId = undefined, windowTicks = undefined } = {}) => {
     if (firstTick != null && (!Number.isSafeInteger(firstTick) || firstTick < 0 || more)) throw new Error('Select one valid first score tick.');
     const takeId = selectedCausalTakeId || lastCausalTake?.takeId;
     if (!takeId) throw new Error('Select a saved causal take before reading its score.');
@@ -1050,6 +1051,11 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     const controller = new AbortController(), serial = ++physicalScoreSerial; physicalScoreAbort = controller;
     const journal = causalJournal ||= createProcgenCausalJournal({ storage, resourceBudget, jobs: backgroundJobs });
     let query = physicalScoreQuery;
+    const previous = query?.takeId === takeId ? query : null;
+    const span = windowTicks ?? previous?.windowTicks ?? 64;
+    const actor = actorId === undefined ? previous?.actorId ?? null : actorId;
+    if (![8, 16, 32, 64].includes(span) || actor != null && (!Number.isSafeInteger(actor) || actor < 0))
+      throw new Error('Choose an actor ID and a supported score window.');
     const requestedStart = firstTick ?? (query?.takeId === takeId && query.timeDomain !== timeDomain ? query.coverageRange.firstTick : null);
     if (!more) {
       const metadata = await borrowCausalTake(journal, takeId, { signal: controller.signal });
@@ -1065,7 +1071,8 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
           if (!batch || manifest.coverage?.sourceRange?.firstTick == null || manifest.coverage.sourceRange.lastTick == null)
             throw new Error('This take has no committed physical score range to read.');
           query = { takeId, takeRevision: manifest.revision, generation: batch.generation,
-            coverageRange: { firstTick: start, lastTick: Math.min(range.lastTick, start + 63) },
+            windowTicks: span, actorId: actor, actorOrRoleFilter: { actorIds: actor == null ? [] : [actor] },
+            coverageRange: { firstTick: start, lastTick: Math.min(range.lastTick, start + span - 1) },
             timeDomain, resolution: { mode: 'exact' } };
         } finally { retireCausalRead(source); }
       } finally { retireCausalRead(metadata); }
@@ -2519,7 +2526,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
       await causalWorkbench?.releaseComparisonCache();
       if (disposed || generation !== documentGeneration || takeId !== (selectedCausalTakeId || lastCausalTake?.takeId)) throw new Error('The selected take changed while releasing comparison resources.');
       const journal = causalJournal ||= createProcgenCausalJournal({ storage, resourceBudget, jobs: backgroundJobs });
-      causalAudioRender ||= createCausalTakeAudioRenderView({ document, window, journal, resourceBudget, jobs: backgroundJobs,
+      causalAudioRender ||= createCausalTakeAudioRenderView({ document, window, journal, resourceBudget, jobs: backgroundJobs, onClose: () => { if (!disposed && physicalScore) view?.renderInspector?.(); },
         audio: legacy.local.audio, onPrelisten: () => handlers.openPrelistenMonitor(),
         getMaterialProvider: () => legacy.local.audio?.getSoundMaterialProvider(),
         getSavedRack: () => project.procgen.effectRack || null,

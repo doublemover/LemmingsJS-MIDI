@@ -53,7 +53,9 @@ test('recorded source and ordinal rulers remain historical after live tempo and 
   const ids = locator => locator.evaluateAll(nodes => nodes.map(node => node.dataset.eventId));
   await expect(ribbon).toBeVisible(); expect(await ids(ribbon.locator('g[data-event-id]'))).toEqual(await ids(text));
   await page.evaluate(() => { document.documentElement.style.zoom = '2'; });
-  await text.first().focus(); await text.first().press('Enter');
+  await text.first().focus(); await text.first().press('ArrowDown'); await expect(text.nth(1)).toBeFocused();
+  await text.nth(1).press('Home'); await expect(text.first()).toBeFocused();
+  await text.first().press('Enter');
   await expect(ribbon.locator('g[data-selected=true]')).toHaveCount(1);
   await page.evaluate(() => { document.documentElement.style.zoom = ''; }); const correspondence = page.getByLabel('Recorded coordinate correspondence', { exact: true }); await expect(correspondence).toContainText('Co-observed at this recorded cause'); const coordinates = await correspondence.textContent();
   const captured = await ruler.textContent(), state = await sourceState(page);
@@ -67,5 +69,10 @@ test('recorded source and ordinal rulers remain historical after live tempo and 
   expect(await ids(text)).not.toEqual(firstIds); expect(await ids(ribbon.locator('g[data-event-id]'))).toEqual(await ids(text));
   await page.getByRole('button', { name: 'Previous 64 ticks', exact: true }).press('Enter');
   await expect.poll(() => ids(text)).toEqual(firstIds);
+  await page.getByLabel('Ticks per score window').selectOption('8');
+  await expect(page.getByRole('button', { name: 'Next 8 ticks', exact: true })).toBeVisible();
+  const actor = page.getByLabel('Score actor ID');
+  await actor.fill('999999'); await actor.blur(); await expect(text).toHaveCount(0);
+  await actor.fill(''); await actor.blur(); await expect(text.first()).toBeVisible();
   const unchanged = await sourceState(page); expect(unchanged.project).toBe(after.project); expect(unchanged.hash).toBe(after.hash); expect(unchanged.sent).toBe(after.sent);
 });

@@ -314,6 +314,14 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
   on(inspector, 'focusin', () => dock.update());
   on(inspector, 'input', () => dock.update());
   on(inspector, 'click', () => dock.update());
+  on(fields, 'keydown', event => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !event.target.matches?.('.studio-physical-score button[data-event-id]')) return;
+    const rows = [...fields.querySelectorAll('.studio-physical-score button[data-event-id]')], index = rows.indexOf(event.target);
+    if (index < 0) return;
+    const row = event.key === 'ArrowDown' ? rows[index + 1] : event.key === 'ArrowUp' ? rows[index - 1] :
+      event.key === 'Home' ? rows[0] : event.key === 'End' ? rows.at(-1) : null;
+    if (row) { event.preventDefault(); event.stopPropagation(); row.focus(); }
+  });
   on(stage, 'pointerup', () => dock.update()); on(stage, 'keydown', event => { if (event.key === 'Escape') dock.update(); });
   function cancelPresentationGestures(reason) { stroke?.lease.cancel(reason); dock.cancel(reason); for (const control of parameterControls) control.cancel(reason); for (const control of laneMixControls.values()) control.cancel(reason); for (const control of lanePanControls.values()) control.cancel(reason); for (const entry of curveEditors.values()) entry.control.cancel(reason); }
   const layoutMode = select([['strip', 'Strip'], ['overlay', 'Overlay']], state.layout, value => { state.layout = value; render(); handlers.preferences?.(); }, 'Sequencer layout');
@@ -1003,23 +1011,48 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
           const score = take.physicalScore, scoreList = node('div', null, 'studio-physical-score');
           if (score.axis) { const axis = formatAxisDescriptor(score.axis), ruler = node('p', axis.compact, 'studio-axis-ruler'); ruler.dataset.axisDomain = score.axis.domain; ruler.tabIndex = 0; ruler.title = axis.details; ruler.setAttribute('aria-label', axis.details); scoreList.append(ruler); }
           scoreList.append(node('p', `${score.counts.glyphs} source glyphs · ${score.counts.physicalBatches} captured batches · ${score.unknownRegions.length} uncertain regions · inspection paused`, 'studio-hint'));
+          if (take.scoreInterpretation) {
+            const sound = take.scoreInterpretation;
+            scoreList.append(node('p', 'Prepared revoice · ' + sound.patchId + ' · ' + sound.engineId + ' · ' + sound.first + '–' + sound.last +
+              ' s · original source times and output evidence retained', 'studio-score-sound'));
+          }
           const coordinatePreview = node('output', 'Choose a recorded cause to compare its captured coordinates.', 'studio-axis-conversion'); coordinatePreview.setAttribute('role', 'status'); coordinatePreview.setAttribute('aria-live', 'polite'); coordinatePreview.setAttribute('aria-label', 'Recorded coordinate correspondence'); scoreList.append(coordinatePreview);
           const showCoordinates = glyph => { const sample = describeCapturedCoordinateSample(glyph); coordinatePreview.textContent = sample.text; coordinatePreview.dataset.sourceEventId = sample.sourceEventId || ''; coordinatePreview.dataset.conversionMethod = sample.method; };
-          if (scoreAxisSelection?.documentIdentity === getDocumentIdentity() && scoreAxisSelection.takeId === score.takeId && scoreAxisSelection.revision === score.takeRevision) { const glyph = score.glyphs.find(value => value.glyphId === scoreAxisSelection.eventId); if (glyph) showCoordinates(glyph); }
+          const focusedCause = scoreAxisSelection?.documentIdentity === getDocumentIdentity() && scoreAxisSelection.takeId === score.takeId &&
+            scoreAxisSelection.revision === score.takeRevision ? score.glyphs.find(value => value.glyphId === scoreAxisSelection.eventId) : null;
+          if (focusedCause) showCoordinates(focusedCause);
           if (score.axis && document.createElementNS) {
-            scoreList.append(createScoreRibbon(document, score, take.physicalScoreParent?.eventId));
+            scoreList.append(createScoreRibbon(document, score, focusedCause?.glyphId));
           }
           for (const glyph of score.glyphs) {
             const axis = glyph.axis.status === 'known' ? `${glyph.axis.value} ${glyph.axis.unit}${glyph.axis.epoch ? ' · epoch ' + glyph.axis.epoch : ''}` : `${glyph.axis.unit} unavailable`;
             const outcomes = glyph.intents.flatMap(intent => intent.sinkEvidence);
-            const evidence = outcomes.length ? outcomes.map(outcome => outcome.status).join(', ') : 'output unknown';
+            const evidence = outcomes.length ? outcomes.slice(0, 4).map(outcome => [outcome.sinkId, outcome.stage, outcome.status, outcome.reason].filter(Boolean).join(' ')).join(', ') +
+              (outcomes.length > 4 ? ' · ' + (outcomes.length - 4) + ' more' : '') : glyph.intents.length ? 'output unknown' :
+              glyph.interpretationCoverage === 'captured-companion' ? 'no mapped intent' : 'mapping unknown';
             const row = button(`Tick ${glyph.source.tick} · ${glyph.factKind} · actor ${glyph.actorId ?? 'world'} · ${axis} · ${glyph.intents.length} intents · ${evidence}`,
               () => { scoreAxisSelection = { documentIdentity: getDocumentIdentity(), takeId: score.takeId, revision: score.takeRevision, eventId: glyph.glyphId }; showCoordinates(glyph); return handlers.inspectPhysicalScoreCause?.({ sourceSequence: glyph.source.sequence, eventId: glyph.glyphId }); },
               'Inspect the exact recorded causal parent of this source fact');
             row.dataset.eventId = glyph.glyphId;
             row.dataset.controlKey = 'recorded-event:' + score.takeId + ':' + score.takeRevision + ':' + glyph.glyphId;
-            row.setAttribute('aria-pressed', String(take.physicalScoreParent?.eventId === glyph.glyphId));
+            row.setAttribute('aria-pressed', String(focusedCause === glyph));
             scoreList.append(row);
+          }
+          if (focusedCause) {
+            const details = node('div', null, 'studio-score-links');
+            const strand = score.actorStrands.find(item => item.strandId === focusedCause.strandId);
+            if (strand) details.append(node('p', 'Frozen strand · ' + strand.laneHistory.map(item => item.laneId == null ? 'world' : 'lane ' + (item.laneId + 1)).join(' → ') +
+              ' · ' + (strand.voiceIds.slice(0, 8).join(', ') || 'no recorded voices') + (strand.voiceIds.length > 8 ? ' and ' + (strand.voiceIds.length - 8) + ' more' : ''), 'studio-hint'));
+            const related = score.glyphs.filter(other => focusedCause.source.parentCauseIds.includes(other.glyphId) || other.source.parentCauseIds.includes(focusedCause.glyphId));
+            for (const other of related.slice(0, 12)) {
+              const relation = focusedCause.source.parentCauseIds.includes(other.glyphId) ? 'Parent' : 'Child';
+              details.append(button(relation + ' · ' + other.glyphId, () => {
+                const target = [...fields.querySelectorAll('.studio-physical-score button[data-event-id]')].find(row => row.dataset.eventId === other.glyphId);
+                target?.focus(); target?.click();
+              }));
+            }
+            details.append(node('p', 'Showing ' + Math.min(12, related.length) + ' of ' + related.length + ' linked events on this page.', 'studio-hint'));
+            scoreList.append(details);
           }
           if (score.continuation) scoreList.append(button('More source glyphs', () => handlers.readPhysicalScore?.({ timeDomain: state.scoreTimeDomain, more: true })));
           if (take.physicalScoreParent) scoreList.append(node('p', `${take.physicalScoreParent.eventId} · parents ${take.physicalScoreParent.parentCauseIds.join(', ') || 'none recorded'} · command ${take.physicalScoreParent.commandId || 'none recorded'}`, 'studio-hint'));
@@ -1029,11 +1062,15 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
           const range = score.sourceCoverage?.sourceRange, start = score.requestedCoverage.firstTick;
           if (range) {
             const jump = tick => handlers.readPhysicalScore?.({ timeDomain: score.timeDomain, firstTick: tick });
-            const previous = button('Previous 64 ticks', () => jump(Math.max(range.firstTick, start - 64)));
-            const next = button('Next 64 ticks', () => jump(score.requestedCoverage.lastTick + 1));
+            const span = take.scoreWindowTicks ?? 64;
+            const previous = button('Previous ' + span + ' ticks', () => jump(Math.max(range.firstTick, start - span)));
+            const next = button('Next ' + span + ' ticks', () => jump(score.requestedCoverage.lastTick + 1));
             previous.disabled = start <= range.firstTick; next.disabled = score.requestedCoverage.lastTick >= range.lastTick;
             const navigation = node('div', null, 'studio-score-navigation');
             navigation.append(previous, next);
+            const filter = options => handlers.readPhysicalScore?.({ timeDomain: score.timeDomain, firstTick: start, ...options });
+            labeled('Ticks per score window', select([8, 16, 32, 64], span, value => filter({ windowTicks: Number(value) }), 'Ticks per score window'), navigation);
+            labeled('Score actor ID', input(take.scoreActor ?? '', actorId => filter({ actorId }), { min: 0, step: 1, nullable: true, placeholder: 'All actors' }), navigation);
             labeled('Start score at tick', input(start, jump, { min: range.firstTick, max: range.lastTick, step: 1 }), navigation);
             scoreList.append(navigation);
           }
