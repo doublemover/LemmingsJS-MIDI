@@ -66,7 +66,7 @@ const makeOwner = (channels, sampleRate, { mixed = false, processorMode = 'valid
     removeEventListener(type, listener) { if (type === 'statechange') this.listeners.delete(listener); }
     createBuffer(channels, length, rate) { const planes = Array.from({ length: channels }, () => new Float32Array(length)); return { numberOfChannels: channels, length, sampleRate: rate, getChannelData: channel => planes[channel] }; }
     createBufferSource() { return { ...node(), start() { events.push('source-start'); }, stop() { events.push('source-stop'); }, set buffer(value) { events.push(value ? 'source-buffer-set' : 'source-buffer-clear'); } }; }
-    createGain() { return node(); } createStereoPanner() { return node(); } createDelay() { return node(); }
+    createGain() { return node(); } createStereoPanner() { return node(); } createDelay() { const delay = node(); delay.connect = () => events.push('predelay:' + delay.channelCount + ':' + delay.channelCountMode); return delay; }
     createChannelMerger() { return node(); } createChannelSplitter() { return node(); }
     createConvolver() {
       convolver = { ...node(), set normalize(value) { events.push('normalize:' + value); },
@@ -108,6 +108,7 @@ describe('native shared convolution rendering (API/codec fixtures, no acoustic q
         effectGraph: owner.definition, effectReturnNodeIds: ['body'] }, { resources: owner.resources, resourceBudget: owner.budget, admission: owner.admission,
         getMaterialProvider: () => owner.provider, jobs: owner.jobs, OfflineAudioContext: owner.OfflineDouble });
       expect(rendered.channels).to.equal(6); expect(owner.pins()).to.equal(0);
+      expect(owner.events).to.include('predelay:2:explicit');
       expect(owner.events.indexOf('normalize:true')).to.be.lessThan(owner.events.indexOf('buffer-set'));
       expect(owner.events.indexOf('render')).to.be.lessThan(owner.events.indexOf('buffer-clear'));
       expect(owner.events.indexOf('buffer-clear')).to.be.lessThan(owner.events.indexOf('pin-release'));

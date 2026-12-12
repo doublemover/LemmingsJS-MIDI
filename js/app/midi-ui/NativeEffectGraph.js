@@ -196,7 +196,9 @@ export async function prepareNativeEffectGraph(definition, { context, resources,
         const convolver = node(context.createConvolver()); record.convolver = convolver;
         convolver.channelCount = 2; convolver.channelCountMode = 'clamped-max'; convolver.channelInterpretation = 'speakers';
         convolver.normalize = entry.impulse.normalizationMode === 'native-rms'; convolver.buffer = material.pin.buffer;
-        if (entry.impulse.predelaySeconds) { const predelay = node(context.createDelay(0.1)); predelay.delayTime.setValueAtTime(entry.impulse.predelaySeconds, context.currentTime); value.connect(predelay); predelay.connect(convolver); }
+        if (entry.impulse.predelaySeconds) { const predelay = node(context.createDelay(0.1));
+          // Keep the delayed stereo tail when the last input disconnects.
+          predelay.channelCount = 2; predelay.channelCountMode = 'explicit'; predelay.delayTime.setValueAtTime(entry.impulse.predelaySeconds, context.currentTime); value.connect(predelay); predelay.connect(convolver); }
         else value.connect(convolver);
         outputValue = convolver;
       } else if (entry.kind === 'resonator-blend-body') {

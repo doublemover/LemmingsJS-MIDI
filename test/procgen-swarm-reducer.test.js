@@ -30,6 +30,32 @@ describe('semantic swarm reduction before backend capacity', () => {
     reducer.configure(null); auditOwnership(live, reducer.reduce(batch(3), []).intents); expect(live.size).to.equal(2);
     auditOwnership(live, reducer.reduce(batch(4), [intent(1, 4, 'end'), intent(2, 4, 'end')]).intents); expect(live.size).to.equal(0); expect(reducer.snapshot().held).to.have.length(0);
   });
+  it('keeps source thinning distinct from aggregate handovers and never suppresses a new generation reusing a batch id', () => {
+    const reducer = make(policy('individual', { groupBy: ['role'] })), live = new Set();
+    const first = batch(1); first.completeness = { status: 'partial', dropped: 3 };
+    const raw = [intent(1), intent(2)], result = reducer.reduce(first, raw);
+    auditOwnership(live, result.intents); expect(live.size).to.equal(2);
+    expect(result.summary).to.include({ rawSourceCoverage: 'partial', rawFactsModified: false, intentionallyUnrepresentedEvents: 0 });
+    expect(reducer.reduce(first, raw).intents).to.be.empty;
+    for (let tick = 2; tick <= 101; tick++) {
+      const individual = tick % 2 === 1;
+      reducer.configure(policy(individual ? 'individual' : 'densityCloud', { groupBy: ['role'] }));
+      const transition = reducer.reduce(batch(tick, actors.slice(0, 3)), []);
+      auditOwnership(live, transition.intents);
+      expect(live.size).to.equal(individual ? 2 : 1);
+      expect(transition.summary).to.include({ rawSourceCoverage: 'complete', requestedEventCount: 0, heldSources: 2 });
+      expect(transition.intents.filter(item => item.kind === 'begin').every(item => item.swarm.handover && item.swarm.rawJournalRequired)).to.equal(true);
+    }
+    const next = { ...batch(101), generation: 2 };
+    const reset = reducer.reduce(next, [intent(1, 101, 'begin', { generation: 2, sourceEventIds: ['原因:1'] })]);
+    auditOwnership(live, reset.intents);
+    expect(reset.intents.map(item => item.kind)).to.deep.equal(['end', 'end', 'begin']);
+    expect(reset.intents.slice(0, 2).every(item => item.terminationReason === 'generation-change')).to.equal(true);
+    const held = reducer.snapshot().held[0][1];
+    expect(held.bytes).to.equal(Buffer.byteLength(JSON.stringify({ ...held, bytes: 0 })));
+    auditOwnership(live, reducer.reduce({ ...batch(102), generation: 2 }, [intent(1, 102, 'end', { generation: 2 })]).intents);
+    expect(live.size).to.equal(0);
+  });
   it('does not resurrect an omitted held voice just because a slot opens', () => {
     const reducer = make(policy('individual', { groupBy: ['role'], maxVoices: 1 })); const first = reducer.reduce(batch(1), [intent(1), intent(2)]); expect(first.intents.filter(value => value.kind === 'begin')).to.have.length(1);
     const ended = reducer.reduce(batch(2), [intent(1, 2, 'end')]); expect(ended.intents.filter(value => value.kind === 'begin')).to.have.length(0); expect(reducer.reduce(batch(3), []).intents).to.have.length(0);

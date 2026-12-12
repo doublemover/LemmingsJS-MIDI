@@ -13,7 +13,7 @@ const externalGraph = () => ({ schema: 'lemmings-effect-graph/v1', id: 'test.sid
     { id: 'target', kind: 'modulated-gain', parameters: {} }, { id: 'output', kind: 'bus-out', parameters: {} }],
   edges: [route('source', 'audio', 'target', 'audio'), route('donor', 'audio', 'follow', 'audio'), route('follow', 'envelope', 'map', 'envelope'), route('map', 'modulation', 'target', 'gain'), route('target', 'audio', 'output', 'audio')] });
 
-describe('typed signal-rate sidechains (authored; qualification deferred)', () => {
+describe('typed signal-rate sidechains', () => {
   for (const sampleRate of [44100, 48000, 96000]) {
     it('uses amplitude 1/e timing and releases missing input at ' + sampleRate, () => {
       const kernel = new EnvelopeFollowerKernel({ sampleRate, parameters: { attackSeconds: 0.01, releaseSeconds: 0.02 } });
@@ -46,6 +46,8 @@ describe('typed signal-rate sidechains (authored; qualification deferred)', () =
       render.sample(0.5, -0.5, donor); expect(render.leftSample).to.be.closeTo(0.1, 1e-7);
       for (let i = 0; i < sampleRate; i++) render.sample(0.5, -0.5);
       expect(render.leftSample).to.be.closeTo(0.5, 1e-7); expect(render.plan.nodes.filter(node => node.detector)).to.have.length(1);
+      expect(render.plan.processingCost.envelopeFollowersPerFrame).to.equal(1);
+      expect(render.plan.latencyFrames).to.equal(0);
     });
   }
   it('maps depth and polarity in declared units with bounded dB interpolation error', () => {

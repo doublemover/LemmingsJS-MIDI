@@ -4,7 +4,12 @@ import { plain, integer, freeze, copy } from './PhysicalSchema.js';
 const MODES = ['individual', 'centroidChord', 'densityCloud', 'representativeStrikes'];
 const KEYS = ['neighborhood', 'action', 'cohort', 'lane', 'mapping', 'role'];
 const LIMITS = Object.freeze({ sources: 4096, groups: 512, buckets: 4096, window: 600, bytes: 8 * 1024 * 1024, intentBytes: 32768, ownerBytes: 524288, setSample: 8 });
-const bytes = value => new TextEncoder().encode(JSON.stringify(value)).length;
+const encoder = new TextEncoder();
+const bytes = value => {
+  const json = JSON.stringify(value);
+  // Most intent records are ASCII. Avoid allocating a second copy for every strike.
+  return /[^\x00-\x7f]/.test(json) ? encoder.encode(json).length : json.length;
+};
 const compare = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 const hash = values => { let h = 2166136261; for (const value of values) for (const c of `${value}\0`) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0).toString(16).padStart(8, '0'); };
 const named = value => typeof value === 'string' && value.length > 0 && value.length <= 512;
@@ -26,14 +31,19 @@ const stamp = (batch, source) => ({ ...source, simTick: batch.tick, subTick: 0, 
 export const createSwarmReducer = () => {
   let config = null, applied = 'null', serial = 0, cursor = { worldId: null, generation: null, tick: -1, batchId: null }, summary = null;
   let held = new Map(), audible = new Map(), groups = new Map(), heldBytes = 0;
-  const configure = value => { config = validateSwarmReducer(value); };
-  const sourcePriority = record => (config?.priorityRules || []).reduce((priority, rule) => Object.entries(rule.match).every(([key, value]) => (key === 'sourceKind' ? record.intent.physicalSourceKind : key === 'action' ? record.action : record.intent[key]) === value) ? Math.max(priority, rule.priority) : priority, 0);
-  const sourceOrder = (a, b) => sourcePriority(b) - sourcePriority(a) || compare(String(a.intent.actorId), String(b.intent.actorId)) || compare(a.intent.voiceId, b.intent.voiceId);
+  let priorityRules = [];
+  const configure = value => {
+    const next = validateSwarmReducer(value);
+    priorityRules = (next?.priorityRules || []).map(rule => ({ tests: Object.entries(rule.match), priority: rule.priority }));
+    config = next;
+  };
+  const sourcePriority = record => priorityRules.reduce((priority, rule) => rule.tests.every(([key, value]) => (key === 'sourceKind' ? record.intent.physicalSourceKind : key === 'action' ? record.action : record.intent[key]) === value) ? Math.max(priority, rule.priority) : priority, 0);
+  const identityOrder = (a, b) => compare(String(a.intent.actorId), String(b.intent.actorId)) || compare(a.intent.voiceId, b.intent.voiceId);
   const groupKey = record => JSON.stringify([record.intent.route, ...(config?.groupBy || ['mapping']).map(key => key === 'neighborhood' ? [Math.floor(record.x / config.neighborhoodSize), Math.floor(record.y / config.neighborhoodSize)] : key === 'action' ? record.action : key === 'cohort' ? record.cohort : key === 'lane' ? record.intent.laneId : key === 'mapping' ? record.intent.mappingId : record.intent.role)]);
   const snapshot = () => freeze(copy({ version: 1, config, applied, serial, cursor, held: [...held], audible: [...audible], groups: [...groups] }));
   const reduce = (batch, intents) => {
     if (!Array.isArray(intents) || intents.length > 16384 || !named(batch?.batchId) || !integer(batch.tick) || !integer(batch.generation) || !named(batch.worldId) || (batch.snapshot?.actors?.length || 0) > 16384) throw new Error('Invalid swarm source boundary.');
-    if (cursor.batchId === batch.batchId && cursor.worldId === batch.worldId) return freeze({ intents: [], summary });
+    if (cursor.batchId === batch.batchId && cursor.worldId === batch.worldId && cursor.generation === batch.generation) return freeze({ intents: [], summary });
     if (cursor.worldId === batch.worldId && cursor.generation === batch.generation && batch.tick <= cursor.tick) throw new Error('Stale swarm boundary.');
     for (const intent of intents) if (!validIntent(intent)) throw new Error('Malformed semantic swarm intent.');
     const output = [], ended = new Map(), updates = new Map(), fresh = new Set(), temporary = [], reasons = new Set();
@@ -73,18 +83,20 @@ export const createSwarmReducer = () => {
       applied = JSON.stringify(config); cursor = { worldId: batch.worldId, generation: batch.generation, tick: batch.tick, batchId: batch.batchId }; const released = new Set(output.filter(intent => intent.kind === 'end').map(intent => intent.voiceId)); return freeze({ intents: [...output, ...intents.filter(intent => intent.kind !== 'end' || !released.has(intent.voiceId))], summary });
     }
     for (const [key, state] of groups) { state.window = state.window.filter(bucket => batch.tick - bucket.tick < (config?.windowInSimTime || 1)); if (!state.window.length) groups.delete(key); }
-    const candidates = new Map(), raw = [...held.values(), ...temporary].sort(sourceOrder);
+    const candidates = new Map(), raw = [...held.values(), ...temporary];
+    const priorities = priorityRules.length ? new Map(raw.map(record => [record, sourcePriority(record)])) : null;
+    raw.sort(priorities ? (a, b) => priorities.get(b) - priorities.get(a) || identityOrder(a, b) : identityOrder);
     for (const record of raw) {
       const key = config ? groupKey(record) : 'disabled'; let group = candidates.get(key);
       if (!group) { group = { key, members: [], priority: 0, fresh: false }; candidates.set(key, group); }
-      group.members.push(record); group.priority = Math.max(group.priority, sourcePriority(record)); group.fresh ||= fresh.has(record.intent.voiceId);
+      group.members.push(record); group.priority = Math.max(group.priority, priorities?.get(record) ?? 0); group.fresh ||= fresh.has(record.intent.voiceId);
     }
     let bucketCount = [...groups.values()].reduce((sum, value) => sum + value.window.length, 0);
     if (candidates.size > LIMITS.groups) reasons.add('group-capacity');
     for (const group of candidates.values()) if (group.fresh && candidates.size <= LIMITS.groups) {
       const members = group.members.filter(record => fresh.has(record.intent.voiceId)); let state = groups.get(group.key);
-      if (!state) { if (groups.size >= LIMITS.groups) { reasons.add('window-group-capacity'); break; } state = { lastServed: -1, window: [] }; groups.set(group.key, state); }
       if (bucketCount >= LIMITS.buckets) { reasons.add('window-bucket-capacity'); break; }
+      if (!state) { if (groups.size >= LIMITS.groups) { reasons.add('window-group-capacity'); break; } state = { lastServed: -1, window: [] }; groups.set(group.key, state); }
       const pitches = members.map(record => record.intent.pitch.cents); state.window.push({ tick: batch.tick, count: members.length, sum: pitches.reduce((a, b) => a + b, 0), min: Math.min(...pitches), max: Math.max(...pitches) }); bucketCount++;
     }
     const mode = reasons.size ? 'representativeStrikes' : config?.representation || 'individual', budget = config?.maxVoices || 512;

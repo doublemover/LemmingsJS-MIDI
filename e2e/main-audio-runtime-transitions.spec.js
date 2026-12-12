@@ -57,6 +57,66 @@ test('the running master WAV preserves a calibrated stereo phrase at the post-pr
   expect(result.maxError).toBeLessThan(0.00001);
 });
 
+test('signal-rate sidechain worklets match offline detector and mapping through delay, mute and epoch changes @boundary', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1920, height: 1080 }); await page.goto('/README.md');
+  const records = await page.evaluate(async () => {
+    const { EnvelopeFollowerKernel } = await import('/js/app/midi-ui/worklet/EnvelopeFollowerKernel.js');
+    const { EnvelopeMappingKernel } = await import('/js/app/midi-ui/worklet/EnvelopeMappingKernel.js');
+    const measurements = [];
+    for (const sampleRate of [44100, 48000, 96000]) {
+      const delay = 256, length = 16384, ctx = new globalThis.OfflineAudioContext(5, length, sampleRate);
+      await ctx.audioWorklet.addModule('/js/app/midi-ui/worklet/SidechainProcessors.js');
+      const donor = ctx.createBufferSource(), buffer = ctx.createBuffer(2, 4096, sampleRate);
+      for (const channel of [0, 1]) {
+        const data = buffer.getChannelData(channel); data.fill(channel ? -0.8 : 0.8); data.fill(0, 1024, 2048);
+      }
+      donor.buffer = buffer;
+      const lag = ctx.createDelay(1); lag.channelCount = 2; lag.channelCountMode = 'explicit'; lag.delayTime.value = delay / sampleRate; donor.connect(lag);
+      const params = { kind: 'rms', windowFrames: 31, attackSeconds: 0.002, releaseSeconds: 0.01, stereoLink: 'mean-power' };
+      const node = (name, parameters, channels) => new globalThis.AudioWorkletNode(ctx, name, {
+        channelCount: channels, channelCountMode: 'explicit', outputChannelCount: [1], processorOptions: { parameters, sourceEpoch: 7 }
+      });
+      const detector = node('lemmings-envelope-follower-v1', params, 2), retired = node('lemmings-envelope-follower-v1', params, 2);
+      const ready = target => new Promise((resolve, reject) => {
+        target.onprocessorerror = () => reject(new Error('Detector worklet failed'));
+        target.port.onmessage = event => { if (event.data.type === 'ready') resolve(); };
+      });
+      await Promise.all([ready(detector), ready(retired)]);
+      lag.connect(detector); lag.connect(retired);
+      detector.port.postMessage({ type: 'source-status', sourceEpoch: 6, present: false });
+      retired.port.postMessage({ type: 'source-status', sourceEpoch: 7, present: false });
+      const merger = ctx.createChannelMerger(5), targets = [], split = ctx.createChannelSplitter(2);
+      lag.connect(split); split.connect(merger, 0, 3); split.connect(merger, 1, 4);
+      for (const polarity of [-1, 1]) {
+        const parameters = { mapping: 'linear-amplitude', neutral01: 0.5, depth01: 0.4, polarity };
+        const mapper = node('lemmings-envelope-gain-map-v1', parameters, 1);
+        detector.connect(mapper); mapper.connect(merger, 0, targets.length);
+        targets.push(new EnvelopeMappingKernel({ sampleRate, parameters }));
+      }
+      retired.connect(merger, 0, 2); merger.connect(ctx.destination); donor.start(0);
+      const signal = await ctx.startRendering(), reference = new EnvelopeFollowerKernel({ sampleRate, parameters: params });
+      let error = 0, peak = 0, stale = 0, inputError = 0;
+      for (let i = 0; i < length; i++) {
+        const frame = i - delay;
+        const left = signal.getChannelData(3)[i], right = signal.getChannelData(4)[i];
+        inputError = Math.max(inputError, Math.abs(left - (buffer.getChannelData(0)[frame] ?? 0)), Math.abs(right - (buffer.getChannelData(1)[frame] ?? 0)));
+        reference.sample(left, right);
+        peak = Math.max(peak, reference.output); stale = Math.max(stale, Math.abs(signal.getChannelData(2)[i]));
+        for (let channel = 0; channel < targets.length; channel++) {
+          targets[channel].sample(Math.fround(reference.output));
+          error = Math.max(error, Math.abs(signal.getChannelData(channel)[i] - targets[channel].output));
+        }
+      }
+      measurements.push({ sampleRate, delay, length, error, peak, stale, inputError });
+    }
+    return measurements;
+  });
+  await testInfo.attach('sidechain-kernel-parity.json', { body: JSON.stringify(records), contentType: 'application/json' });
+  for (const row of records) {
+    expect(row.peak).toBeGreaterThan(0.7); expect(row.stale).toBe(0); expect(row.inputError).toBeLessThan(0.0001); expect(row.error).toBeLessThan(0.00001);
+  }
+});
+
 test('main audio profile controls retire native contexts and preserve truthful route/rate observations @boundary', async ({ page }, testInfo) => {
   test.setTimeout(120000); await page.setViewportSize({ width: 1920, height: 1080 }); await page.goto('/README.md');
   await page.evaluate(async () => {
