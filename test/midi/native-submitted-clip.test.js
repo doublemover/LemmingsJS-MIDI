@@ -1,0 +1,95 @@
+import { expect } from 'chai';
+import JZZ from 'jzz';
+import installSmf from 'jzz-midi-smf';
+import { createNativeUmpCapture, nativeUmpCaptureBlob } from '../../js/midi/native/NativeUmpCapture.js';
+import { createNativeMidiBatchQueue } from '../../js/midi/native/NativeMidiBatchQueue.js';
+import { encodeNativeSubmittedClip } from '../../js/midi/native/NativeSubmittedClip.js';
+import { createResourceBudget } from '../../js/app/resources/ResourceBudget.js';
+installSmf(JZZ);
+
+const empty = 'empty-at-quiescent-boundary';
+const fixed = { sourceLayer: 'driver-submitted', timeProjection: 'native-SDK-call-start', metadataPolicy: 'fixed-seconds-omit-tempo-meter', scope: 'single-captured-grant' };
+const strict = { ...fixed, scope: 'selected-group', group: 1, metadataPolicy: 'strict-original-context' };
+const on = [0x41933c00, 0x98760000], off = [0x41833c00, 0x12340000], tempo = [0xd1100000, 50000000, 0, 0];
+const start = () => {
+  const capture = createNativeUmpCapture({ resourceBudget: createResourceBudget({ limitBytes: 128 * 1048576 }) });
+  capture.start({ session: 5, grant: 7, outputId: 'venue', groupMask: 3, initialOwnedNotes: empty, hostTimeMs: 0 });
+  let sequence = 100;
+  return { capture, record: (words, beginMonoUs, overrides = {}) => capture.record({ session: 5, grant: 7, execution: 2, nativeBatchId: 4,
+    driverSequence: sequence++, kind: 'batch-packet', words, accepted: true, beginMonoUs, endMonoUs: beginMonoUs + 1, ...overrides }) };
+};
+const assertError = async (operation, message) => {
+  let caught; try { await operation; } catch (error) { caught = error; }
+  expect(caught?.message).to.match(message);
+};
+const events = bytes => Array.from(new JZZ.MIDI.Clip(bytes), message => [message.tt, ...Array.from({ length: message.length / 4 }, (_, i) =>
+  new DataView(Uint8Array.from(message).buffer).getUint32(4 * i))]).filter(([, header]) => header !== 0xf0210000);
+
+describe('native submitted output Clip attribution', () => {
+  it('links identical notes by actual submission ranges, excluding JR and other endpoints without deduplicating unisons', async () => {
+    const { capture, record } = start();
+    const client = { session: 5, now: () => 0, sendBatch: async ({ words }) => {
+      expect(words).to.deep.equal([...on, ...on]);
+      record([0x00100001], 0, { kind: 'jr-clock' });
+      record(on, 100); record(on, 100);
+      return { kind: 'driver-submitted', firstPacketSequence: 101, nativeBatchId: 4, acceptedWords: words.length };
+    } };
+    const queue = createNativeMidiBatchQueue({ client });
+    const jobs = ['actor-1','actor-2'].map(intentId => queue.enqueue({ grant: 7, execution: 2, targetTimeMs: 1, words: on,
+      provenance: { intentId, onsetId: intentId + '-gate', batchId: 'batch', worldId: 'world', generation: 5 } }));
+    const receipts = await Promise.all(jobs.map(job => job.completion));
+    expect(receipts.map(receipt => receipt.nativeBatch.packetOffset)).to.deep.equal([0, 1]);
+    for (const receipt of receipts.reverse()) expect(capture.attribute({ receipt, provenance: receipt.provenance })).to.equal(true);
+    expect(capture.attribute({ receipt: receipts[0], provenance: receipts[0].provenance })).to.equal(false);
+    expect(record(off, 200, { grant: 8 })).to.equal(false);
+    record(off, 250100); record(off, 500100);
+    capture.stop({ finalOwnedNotes: empty });
+    const lease = await capture.snapshot();
+    try {
+      expect(() => capture.clear()).to.throw('finish');
+      expect(nativeUmpCaptureBlob(lease.snapshot).size).to.be.greaterThan(0);
+      const result = await encodeNativeSubmittedClip(lease.snapshot, fixed);
+      expect(events(result.bytes).slice(1)).to.deep.equal([[0,...on],[0,...on],[12000,...off],[24000,...off]]);
+      const manifest = JSON.parse(new TextDecoder().decode(result.manifestBytes));
+      expect(manifest.sources.map(source => source.intentId)).to.deep.equal(['actor-1','actor-2']);
+      expect(manifest.attribution.slice(1).map(row => row.sourceRange)).to.deep.equal([0,1,undefined,undefined]);
+      expect(manifest.sourceLinkage).to.deep.equal({ linkedPackets: 2, unlinkedPackets: 2, omittedRanges: 0 });
+      expect(manifest).to.include({ outputId: 'venue', incomplete: false, grant: 7 });
+      expect((await encodeNativeSubmittedClip(lease.snapshot, fixed)).bytes).to.deep.equal(result.bytes);
+    } finally { lease.release(); queue.dispose(); capture.dispose(); }
+  });
+  it('integrates the actual piecewise tempo and admits a whole-note meter at its bar boundary', async () => {
+    const { capture, record } = start();
+    const meter = [0xd1100001,0x01000800,0,0], slower = [0xd1100000,100000000,0,0];
+    record(tempo, 100); record(meter, 100); record(on, 100); record(slower, 500100);
+    record([0x41633c00,0x98765432], 1000100); record(off, 3500100);
+    record([0xd1100001,0x07030800,0,0], 3500100);
+    capture.stop({ finalOwnedNotes: empty });
+    const lease = await capture.snapshot();
+    try {
+      const result = await encodeNativeSubmittedClip(lease.snapshot, strict);
+      expect(events(result.bytes).map(([tick]) => tick)).to.deep.equal([0,0,0,48000,72000,192000,192000]);
+      expect(new JZZ.MIDI.Clip(result.bytes).player().durationMS()).to.be.closeTo(3500, .001);
+      expect(result.report.quantization.maximumTimingErrorUs).to.be.lessThan(.001);
+      const uniform = await encodeNativeSubmittedClip(lease.snapshot, fixed);
+      expect(uniform.report.exclusions).to.include({ tempoPackets: 2, meterPackets: 2 });
+      expect(new JZZ.MIDI.Clip(uniform.bytes).player().durationMS()).to.be.closeTo(3500, .001);
+    } finally { lease.release(); capture.dispose(); }
+  });
+  for (const fault of ['unknown stop', 'future release', 'unconfirmed release']) it('requires explicit partial selection for ' + fault, async () => {
+    const { capture, record } = start(); record(on, 0);
+    if (fault !== 'future release') record(off, 500000, { accepted: fault === 'unknown stop' });
+    capture.stop(fault === 'unknown stop' ? {} : { finalOwnedNotes: empty });
+    expect(record(off, 1000000)).to.equal(false);
+    const lease = await capture.snapshot();
+    try {
+      await assertError(encodeNativeSubmittedClip(lease.snapshot, fixed), /incomplete export/);
+      const result = await encodeNativeSubmittedClip(lease.snapshot, { ...fixed, allowIncomplete: true });
+      expect(result.report.incomplete).to.equal(true);
+      expect(result.report.noteBoundaries.openNotes).to.equal(Number(fault !== 'unknown stop'));
+      expect(events(result.bytes).slice(1).length).to.equal(fault === 'unknown stop' ? 2 : 1);
+      await assertError(encodeNativeSubmittedClip({ ...lease.snapshot, clockDomain: 'unknown' }, fixed), /projection/);
+      await assertError(encodeNativeSubmittedClip({ ...lease.snapshot, unconfirmed: 3 }, fixed), /confirmation counts/);
+    } finally { lease.release(); capture.dispose(); }
+  });
+});

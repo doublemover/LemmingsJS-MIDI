@@ -21,7 +21,7 @@ export function createNativeMidiBatchQueue({ client, maximumWords = 65536, maxim
     return Object.freeze({ ...row, session: group.session, grant: group.grant, execution: group.execution, kind: complete ? 'driver-submitted' : accepted ? 'partial' : row.kind === 'cancelled' ? 'cancelled' : 'rejected',
       acceptedWords: accepted, acceptedPackets: packets, failureWordOffset: failedHere ? row.failureWordOffset - job.offset : accepted,
       failedPacketUnconfirmed: unconfirmed, submissionExtent: !observed && unconfirmed ? 'unobserved-batch' : 'observed-prefix', provenance: job.provenance,
-      nativeBatch: Object.freeze({ requestId: row.requestId ?? null, acceptedWords: observed ? row.acceptedWords : null, wordOffset: job.offset, totalWords: group.wordCount,
+      nativeBatch: Object.freeze({ requestId: row.requestId ?? null, packetOffset: job.packetOffset, acceptedWords: observed ? row.acceptedWords : null, wordOffset: job.offset, totalWords: group.wordCount,
         failedPacketUnconfirmed: !!row.failedPacketUnconfirmed, reason: row.reason ?? null }) });
   };
   const settle = (group, row) => { if (group.settled) return; for (const job of group.jobs) job.resolve(receiptFor(group, job, row)); release(group); };
@@ -76,10 +76,10 @@ export function createNativeMidiBatchQueue({ client, maximumWords = 65536, maxim
       let group = tails.get(key); if (group && (group.wordCount + owned.length > 4096 || group.jobs.length >= 1024 || group.dependencies.length + dependencies.length > 64 || dependencies.some(row => group.completions.has(row.completion)) || new Set([...group.leasePolicyIds, ...policies]).size > 64)) group = null;
       if (queuedWords + owned.length > maximumWords - (priority === 0 ? 0 : 4096) || jobs >= maximumJobs || retainedBytes + bytes > maximumBytes ||
           !group && groups.size >= maximumBatches - (priority === 0 ? 0 : 8)) return { status: 'rejected', reason: 'native-batch-capacity' };
-      if (!group) { group = { key, session: client.session, grant, execution, targetTimeMs, priority, wordCount: 0, retainedBytes: 0, jobs: [], leasePolicyIds: new Set(), dependencies: [], completions: new Set(), submitted: false, started: false, settled: false }; groups.add(group); tails.set(key, group); }
+      if (!group) { group = { key, session: client.session, grant, execution, targetTimeMs, priority, wordCount: 0, packetCount: 0, retainedBytes: 0, jobs: [], leasePolicyIds: new Set(), dependencies: [], completions: new Set(), submitted: false, started: false, settled: false }; groups.add(group); tails.set(key, group); }
       let resolve; const completion = new Promise(done => { resolve = done; });
       group.completions.add(completion); group.dependencies.push(...dependencies);
-      group.jobs.push({ offset: group.wordCount, words: owned, packetEnds, provenance: metadata, onReceipt, resolve }); group.wordCount += owned.length; group.retainedBytes += bytes;
+      group.jobs.push({ packetOffset: group.packetCount, offset: group.wordCount, words: owned, packetEnds, provenance: metadata, onReceipt, resolve }); group.packetCount += packetEnds.length; group.wordCount += owned.length; group.retainedBytes += bytes;
       for (const id of policies) group.leasePolicyIds.add(id);
       queuedWords += owned.length; jobs++; retainedBytes += bytes;
       if (!flushPending) { flushPending = true; queueMicrotask(flush); }

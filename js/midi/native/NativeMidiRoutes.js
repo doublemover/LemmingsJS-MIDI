@@ -435,6 +435,7 @@ export function createNativeMidiRoutes({ client = new NativeMidiBridgeClient(), 
     state() { return Object.freeze({ state: client.state, connectionEpoch: client.session, revision, inventory, grants: Object.freeze([...grants.values()]), routes: Object.freeze([...routes.values()].map(route => Object.freeze({ ...route, active: !!current(route) }))),
       clock: client.clockStatus(), nativeRetirements: Object.freeze([...nativeRetirements.values()]), endpointRegistries: Object.freeze([...endpointRegistries.values()].map(registry => registry.state())), ingress: ingress.state(), traceRecords: trace.length, traceWords, omittedTrace }); },
     recordSubmission({ words, receipt, provenance }) {
+      if (receipt.nativeBatch) outputCapture.attribute({ receipt, provenance });
       const retained = Object.freeze({ connectionEpoch: receipt.session, grant: receipt.grant, execution: receipt.execution, receipt: Object.freeze({ ...receipt }), provenance,
         words: Object.freeze(words.slice(0, receipt.acceptedWords || 0)), unconfirmedWords: receipt.submissionExtent === 'unobserved-batch' ? Object.freeze([...words]) : null, unconfirmedPacket: receipt.failedPacketUnconfirmed && receipt.submissionExtent !== 'unobserved-batch' ? Object.freeze(words.slice(receipt.failureWordOffset, receipt.failureWordOffset + UMP_WORD_COUNTS[words[receipt.failureWordOffset] >>> 28])) : null });
       traceWords += retained.words.length + (retained.unconfirmedPacket?.length || 0) + (retained.unconfirmedWords?.length || 0); trace.push(retained);

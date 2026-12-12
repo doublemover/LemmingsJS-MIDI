@@ -847,6 +847,7 @@ class Companion {
       Grant &owner;
       const PendingBatch &batch;
       bool entered_driver{}, prefixed{};
+      std::uint64_t first_packet_sequence{};
       NativeJrEnvelope envelope{};
       const char *refused{};
       stdx::error send_ump(const std::uint32_t *words, std::size_t count) {
@@ -864,6 +865,7 @@ class Companion {
             refused = "native-jr-envelope-failed-or-cancelled"; return std::errc::io_error;
           }
         }
+        if (words == batch.words.data()) first_packet_sequence = self.egress_sequence_;
         entered_driver = true;
         const auto result = self.observed_write(owner, {words, count}, batch.execution, batch.request, "batch-packet");
         if (!result.is_set() && !owner.fence->fault.load()) {
@@ -908,6 +910,7 @@ class Companion {
         "\"grant\":" + std::to_string(batch.grant) +
             ",\"nativeBatchId\":" + std::to_string(batch.request) + jr +
             ",\"execution\":" + std::to_string(batch.execution) +
+            ",\"firstPacketSequence\":" + std::to_string(sender.first_packet_sequence) +
             ",\"acceptedPackets\":" + std::to_string(result.accepted_packets) +
             ",\"acceptedWords\":" + std::to_string(result.accepted_words) +
             ",\"failureWordOffset\":" +

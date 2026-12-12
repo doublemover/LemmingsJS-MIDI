@@ -6,7 +6,7 @@ const safe = value => Number.isSafeInteger(value) && value >= 0;
 const rowAt = (snapshot, index) => { const page = snapshot.pages[Math.floor(index / snapshot.pageSize)], at = index % snapshot.pageSize; return { page, at }; };
 export async function encodeNativeSubmittedClip(snapshot, options = {}, controls = {}) {
   const { sourceLayer, timeProjection, metadataPolicy, scope, group, initialTempoBpm, ppq = 48000, allowIncomplete = false, allowBaselineDependentRelative = false } = options;
-  if (snapshot?.schema !== 'lemmings-native-SDK-output-capture/v1' || !Number.isInteger(snapshot.count) || snapshot.count < 1 || snapshot.count > 65536 || snapshot.pageSize !== 512 ||
+  if (snapshot?.schema !== 'lemmings-native-SDK-output-capture/v1' || snapshot.sourceLayer !== 'native-SDK-call-observations' || snapshot.clockDomain !== 'companion-steady-microseconds' || !Number.isInteger(snapshot.count) || snapshot.count < 1 || snapshot.count > 65536 || snapshot.pageSize !== 512 ||
       !Array.isArray(snapshot.pages) || snapshot.pages.length !== Math.ceil(snapshot.count / 512) || sourceLayer !== 'driver-submitted' || timeProjection !== 'native-SDK-call-start' ||
       !['fixed-seconds-omit-tempo-meter', 'strict-original-context'].includes(metadataPolicy) || !['single-captured-grant', 'selected-group'].includes(scope) ||
       scope === 'selected-group' && (!Number.isInteger(group) || group < 0 || group > 15) || metadataPolicy === 'strict-original-context' && scope !== 'selected-group' ||
@@ -56,7 +56,7 @@ export async function encodeNativeSubmittedClip(snapshot, options = {}, controls
       quarterUs = renderedQuarterUs = value.tenNanosecondsPerQuarter / 100;
     } else if (kind === 'meter') {
       if (tick !== 0 && (barLength == null || Math.abs((beat - barStartBeat) / barLength - Math.round((beat - barStartBeat) / barLength)) > 0.5 / ppq)) throw new Error('A captured meter change lacks a qualified bar boundary; select the explicit fixed-seconds metadata omission plan');
-      if (!value.denominatorExponent || value.denominatorExponent > 30) throw new Error('This meter has no qualified standard bar duration');
+      if (value.denominatorExponent > 30) throw new Error('This meter has no qualified standard bar duration');
       barStartBeat = beat; barLength = value.numerator * 32 / (2 ** value.denominatorExponent * value.thirtySecondsPerQuarter);
     }
     const midi1 = packet.kind === 'midi1-channel-voice', status = packet.status, data = packet.data;
@@ -71,25 +71,44 @@ export async function encodeNativeSubmittedClip(snapshot, options = {}, controls
   if (textStreams.size) throw new Error('The native capture ends inside a multipart Flex message');
   if (!count || !firstTempoWords) throw new Error('No accepted channel/score packets exist in this selected capture scope');
   const openNotes = [...notes.values()].reduce((total, value) => total + value, 0), knownStart = snapshot.initialOwnedNotes === 'empty-at-quiescent-boundary';
-  const incomplete = snapshot.dropped > 0 || snapshot.unconfirmed > 0 || unmatchedReleases > 0 || openNotes > 0 || !knownStart;
+  if (snapshot.unconfirmed !== exclusions.unconfirmedPackets) throw new Error('Native capture confirmation counts disagree');
+  const knownEnd = snapshot.latest?.finalOwnedNotes === 'empty-at-quiescent-boundary';
+  const incomplete = !knownEnd || snapshot.dropped > 0 || snapshot.unconfirmed > 0 || unmatchedReleases > 0 || openNotes > 0 || !knownStart;
   if (incomplete && allowIncomplete !== true) throw new Error('This accepted-output range has unknown/open note boundaries or missing/unconfirmed data; explicitly select incomplete export');
   if (relativeControllers && allowBaselineDependentRelative !== true) throw new Error('Actual relative controller output is baseline-dependent; explicitly select raw relative replay');
   const first = rowAt(snapshot, selected[0]), firstPacket = decodeUmpPacket(Array.from(first.page.words.subarray(first.at * 4, first.at * 4 + first.page.lengths[first.at])));
   const initialTempoAdded = firstPacket.scoreContext?.kind === 'tempo' && ticks[0] === 0 && firstPacket.words[1] === firstTempoWords[1] ? 0 : 1;
   const sequence = { ticks: new Float64Array(count + initialTempoAdded), offsets: new Uint32Array(count + initialTempoAdded + 1), words: new Uint32Array(words + initialTempoAdded * 4) };
   sequence.ticks.set(ticks.subarray(0, count), initialTempoAdded);
-  const attribution = []; let offset = 0;
+  if (snapshot.sources != null && (!Array.isArray(snapshot.sources) || snapshot.sources.length > snapshot.count)) throw new Error('Invalid native capture source ranges');
+  const sources = [...(snapshot.sources || [])].sort((a, b) => a.first - b.first);
+  let previousEnd = -1;
+  for (const range of sources) {
+    if (!safe(range.first) || !safe(range.last) || range.last < range.first || range.first <= previousEnd || range.last - range.first >= 4096 ||
+        !safe(range.execution) || !safe(range.nativeBatchId)) throw new Error('Invalid native capture source range');
+    previousEnd = range.last;
+  }
+  const attribution = [], linkedSources = []; let offset = 0, sourceCursor = 0, linkedPackets = 0;
   if (initialTempoAdded) { sequence.words.set(firstTempoWords); offset = 4; sequence.offsets[1] = 4; attribution.push({ sequenceIndex: 0, derived: 'explicit-initial-Clip-tempo-for-selected-time-projection' }); }
   for (let index = 0; index < count; index++) {
     const sourceIndex = selected[index], { page, at } = rowAt(snapshot, sourceIndex), length = page.lengths[at];
     sequence.offsets[index + initialTempoAdded] = offset; sequence.words.set(page.words.subarray(at * 4, at * 4 + length), offset); offset += length; sequence.offsets[index + initialTempoAdded + 1] = offset;
-    attribution.push({ sequenceIndex: index + initialTempoAdded, sourceIndex, driverSequence: page.sequences[at], execution: page.executions[at], nativeBatchId: page.batchIds[at], beginMonoUs: page.beginMonoUs[at], endMonoUs: page.endMonoUs[at], kind: snapshot.kinds[page.kinds[at]] });
+    const driverSequence = page.sequences[at];
+    while (sourceCursor < sources.length && sources[sourceCursor].last < driverSequence) sourceCursor++;
+    const source = sources[sourceCursor], linked = source && source.first <= driverSequence &&
+      page.executions[at] === source.execution && page.batchIds[at] === source.nativeBatchId && snapshot.kinds[page.kinds[at]] === 'batch-packet';
+    if (linked) {
+      linkedPackets++;
+      if (linkedSources.at(-1) !== source) linkedSources.push(source);
+    }
+    attribution.push({ sequenceIndex: index + initialTempoAdded, sourceIndex, driverSequence, ...(linked ? { sourceRange: linkedSources.length - 1 } : {}), execution: page.executions[at], nativeBatchId: page.batchIds[at], beginMonoUs: page.beginMonoUs[at], endMonoUs: page.endMonoUs[at], kind: snapshot.kinds[page.kinds[at]] });
     if (index % 1024 === 1023) await pulse(snapshot.count);
   }
   const configuration = { ticks: new Float64Array([0]), offsets: new Uint32Array([0, 4]), words: Uint32Array.from(firstTempoWords) };
   const result = await encodeMidiClipFile({ ppq, configurationEndTick: 0, endTick: sequence.ticks.at(-1), configuration, sequence }, { ...controls, maximumEvents: 262144, estimatedPeakBytes: 128 * 1048576, coalesceEqualClockstamps: true, yieldControl });
   guard(); const digest = Array.from(new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', result.bytes)), byte => byte.toString(16).padStart(2, '0')).join(''); guard();
   const report = Object.freeze({ schema: 'lemmings-native-submitted-clip/v1', captureId: snapshot.captureId, session: snapshot.session, grant: snapshot.grant, sourceLayer, timeProjection,
+    outputId: snapshot.outputId, groupMask: snapshot.groupMask, sourceLinkage: Object.freeze({ linkedPackets, unlinkedPackets: count - linkedPackets, omittedRanges: snapshot.omittedSources ?? 0 }),
     originMonoUs: originUs, placement: 'rebased-first-included-SDK-call', metadataPolicy, scope, group: scope === 'selected-group' ? group : null, ppq, packets: count,
     sourcePackets: snapshot.count, exclusions: Object.freeze(exclusions), incomplete, omittedCapturePackets: snapshot.dropped, unconfirmedCapturePackets: snapshot.unconfirmed,
     noteBoundaries: Object.freeze({ initial: snapshot.initialOwnedNotes, final: snapshot.latest?.finalOwnedNotes || 'unknown', unmatchedReleases, openNotes, repair: 'none' }),
@@ -97,7 +116,7 @@ export async function encodeNativeSubmittedClip(snapshot, options = {}, controls
     multipartText: Object.freeze({ pinnedTextPackets, maximumTextShiftUs, policy: 'one-event-time-for-complete-multipart-text-original-call-times-in-attribution' }),
     quantization: Object.freeze({ maximumTimingErrorUs, collapsedDistinctTimes, policy: 'nearest-integer-Clip-tick-preserving-source-order' }),
     claim: 'accepted-native-SDK-observation-projection-not-physical-render-receiver-or-acoustic-time', clipSha256: digest, derivedConfiguration: 'explicit-Clip-time-projection', initialTempoAdded: !!initialTempoAdded, clip: result.report });
-  const manifestBytes = new TextEncoder().encode(JSON.stringify({ ...report, omittedScoreContext, attribution }));
+  const manifestBytes = new TextEncoder().encode(JSON.stringify({ ...report, omittedScoreContext, sources: linkedSources, attribution }));
   if (manifestBytes.length > 32 * 1048576) throw new Error('Native Clip attribution capacity');
   guard(); return Object.freeze({ bytes: result.bytes, manifestBytes, report });
 }
