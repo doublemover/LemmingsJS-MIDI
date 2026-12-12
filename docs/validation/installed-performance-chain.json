@@ -1,0 +1,467 @@
+{
+  "schema": "installed-performance-chain/v1",
+  "browser": "Chromium",
+  "fixtureSha256": "541ae89d3079469887091b30b92affd5c849dabe45b629b0759cd983c9104149",
+  "takeId": "take:a2904562-3daa-4f93-aab7-092941ad1d2b",
+  "sourceVersions": {
+    "applicationExecution": {
+      "activeExecution": "bound",
+      "assetDigest": "73db27f05054ef868391acfad8b786b52352655fdfac9f8787f555a2783e176a",
+      "binding": "immutable-application-generation",
+      "buildId": "a91d022159867e8b3956f98dca89b261f4df5637046048aab9f8b8b92fcca637",
+      "capabilityProfile": "browser-survey-core",
+      "closureDigest": "2d93d3128344d7b8feab522b9916812897a7c729dbc9b3bf7083ece1958c0cbf",
+      "codeDigest": "75ab6506d89ca04d65d8f7d511d20271143828ad1cac072a01eb5529c847b65d",
+      "harnessVersion": "browser-survey-v1",
+      "identityRecipe": "normalized-data-slot-v2-instruments",
+      "realmId": "a0e27817-1770-4758-b773-85dffdb03e20",
+      "receiptVersion": 3,
+      "stateSchema": 11
+    },
+    "causalProbabilityPolicy": 1,
+    "causalRandom": "fnv1a32-avalanche-v1",
+    "generator": "procgen-workstation-2",
+    "instrumentPerformance": 5,
+    "mappingRevision": 2,
+    "numericCanonicalization": "finite-f64-minus-zero-v1",
+    "phraseCargo": 2,
+    "physicalBatch": 1,
+    "physicalFeedback": 1,
+    "physicalMusic": 16,
+    "physicalPlaybackAdmission": 1,
+    "populationRandom": 1,
+    "project": 2,
+    "releaseGesture": 1,
+    "stallCascade": 2,
+    "swarmReducer": 1,
+    "terrainChallenge": 3,
+    "worldCheckpoint": 2
+  },
+  "canonicalHash": "7865328b5c81934e4818fb13961cd24c4914eb521bc2626480a28d2387a5ce69",
+  "sourceStatus": "complete",
+  "physicalHash": "d83a8835b122ad1aeceb858b3c8527f37e8b35ff6a2708081bea0bfac96ca6d7",
+  "intents": "b1bd678b89ff5570e1c7180c07867670dab331e97fcadcd25816c3c13643c787",
+  "alternate": "b1bd678b89ff5570e1c7180c07867670dab331e97fcadcd25816c3c13643c787",
+  "onsets": 3,
+  "unrooted": 0,
+  "revoices": [
+    {
+      "epoch": "review:worklet-sine",
+      "hash": "7865328b5c81934e4818fb13961cd24c4914eb521bc2626480a28d2387a5ce69",
+      "complete": true
+    },
+    {
+      "epoch": "review:worklet-pluck",
+      "hash": "7865328b5c81934e4818fb13961cd24c4914eb521bc2626480a28d2387a5ce69",
+      "complete": true
+    }
+  ],
+  "edits": [
+    {
+      "commandId": "journey:spacing",
+      "kind": "CommandApplied",
+      "reason": "applied",
+      "status": "accepted"
+    },
+    {
+      "commandId": "journey:stale",
+      "kind": "CommandRejected",
+      "reason": "stale-generation",
+      "status": "stale"
+    },
+    {
+      "commandId": "journey:work",
+      "kind": "ContactSpanEnded",
+      "reason": "action-change"
+    },
+    {
+      "commandId": "journey:work",
+      "kind": "ActionExited"
+    },
+    {
+      "commandId": "journey:work",
+      "kind": "ActionEntered"
+    },
+    {
+      "commandId": "journey:work",
+      "kind": "CommandApplied",
+      "reason": "applied",
+      "status": "accepted"
+    }
+  ],
+  "faults": {
+    "truncate": {
+      "name": "Error",
+      "message": "NDJSON source ended before its final newline."
+    },
+    "cancel": {
+      "name": "AbortError",
+      "message": "signal is aborted without reason"
+    }
+  },
+  "maximum": 2,
+  "remaining": 0,
+  "crop": {
+    "origin": {
+      "epoch": "procgen:42:1:0",
+      "simTick": 13
+    },
+    "end": {
+      "epoch": "procgen:42:1:0",
+      "simTick": 14
+    },
+    "refusal": "A semantic note crosses the selected crop origin; no pickup was invented.",
+    "derived": {
+      "pickups": 1,
+      "releases": 1,
+      "state": "captured-pitch-expression-and-velocity",
+      "loss": "new-attacks-and-terminal-releases-no-original-envelope-or-receiver-state"
+    }
+  },
+  "routeSupported": false,
+  "route": {
+    "kind": "route-coordinate-history-v2",
+    "owner": "route-atlas",
+    "type": "state",
+    "status": "unavailable",
+    "reason": "route-definition-history-not-captured"
+  },
+  "inspection": {
+    "schema": "lemmings-causal-take-archive/v1",
+    "takeId": "take:a2904562-3daa-4f93-aab7-092941ad1d2b",
+    "takeName": "Actual physical clock MIDI matrix",
+    "revision": 66,
+    "complete": true,
+    "canonicalHash": "7865328b5c81934e4818fb13961cd24c4914eb521bc2626480a28d2387a5ce69",
+    "coverage": {
+      "available": {
+        "descriptorKinds": [
+          "actor-spacing-v1",
+          "movement-path",
+          "work-phase-v2",
+          "topology-geometry-v1"
+        ],
+        "factKinds": [
+          "ReleaseGestureRequested",
+          "ReleaseScheduleCommitted",
+          "CrewRouteOpened",
+          "CrewRouteConnected",
+          "CrewMemberArrived",
+          "RouteCompleted",
+          "RouteFailed",
+          "MotionCommitted",
+          "DirectionChanged",
+          "ContactResolved",
+          "ActionEntered",
+          "ActionExited",
+          "AbilityChanged",
+          "ActionCycleCompleted",
+          "FlightArcStarted",
+          "FlightArcUpdated",
+          "FlightArcEnded",
+          "ActorTerminated",
+          "ActorBorn",
+          "BirthAdmissionMissed",
+          "ActorLaneTransferred",
+          "TerrainWorkCommitted",
+          "CommandApplied",
+          "CommandWaiting",
+          "CommandRejected",
+          "ContactSpanBegan",
+          "ContactSpanUpdated",
+          "ContactSpanEnded"
+        ],
+        "stateKinds": [
+          "voices",
+          "travel",
+          "contactSpans",
+          "instrument-performance",
+          "action-admission",
+          "physical-feedback",
+          "swarm"
+        ]
+      },
+      "gaps": [
+        {
+          "firstTick": 1,
+          "generation": 1,
+          "kind": "topology-geometry-v1",
+          "lastTick": 61,
+          "reason": "qualified-topology-not-captured"
+        },
+        {
+          "firstTick": 2,
+          "generation": 1,
+          "kind": "movement-path",
+          "lastTick": 11,
+          "reason": "endpoint-only-evidence"
+        },
+        {
+          "firstTick": 56,
+          "generation": 1,
+          "kind": "movement-path",
+          "lastTick": 61,
+          "reason": "endpoint-only-evidence"
+        }
+      ],
+      "intentKinds": [
+        "begin",
+        "end"
+      ],
+      "mappingRevisions": [
+        2
+      ],
+      "observedFactKinds": [
+        "ActionCycleCompleted",
+        "ActionEntered",
+        "ActionExited",
+        "ActorBorn",
+        "CommandApplied",
+        "CommandRejected",
+        "ContactSpanBegan",
+        "ContactSpanEnded",
+        "ContactSpanUpdated",
+        "FlightArcEnded",
+        "FlightArcStarted",
+        "FlightArcUpdated",
+        "MotionCommitted",
+        "TerrainWorkCommitted"
+      ],
+      "routeDefinitions": [],
+      "sourceRange": {
+        "firstTick": 1,
+        "lastTick": 61,
+        "worldId": "procgen:42"
+      },
+      "status": "complete",
+      "topologyRegions": []
+    },
+    "checkpoints": 2,
+    "chunks": 63,
+    "bytes": 386441,
+    "inspection": {
+      "paused": true,
+      "recording": false,
+      "hardware": false,
+      "thru": false
+    }
+  },
+  "reopened": {
+    "takeId": "take:a2904562-3daa-4f93-aab7-092941ad1d2b",
+    "operations": {
+      "sound": "direct",
+      "interpretation": "direct",
+      "requirements": [
+        "MotionCommitted",
+        "action-admission",
+        "ActionExited",
+        "ActionEntered",
+        "voices"
+      ],
+      "missing": 0,
+      "opening": {
+        "voices": 0,
+        "references": []
+      },
+      "closing": {
+        "voices": 0,
+        "references": []
+      },
+      "mappingRevision": 2,
+      "build": "a91d022159867e8b3956f98dca89b261f4df5637046048aab9f8b8b92fcca637",
+      "execution": "matched",
+      "checkpoint": true
+    },
+    "takeName": "Actual physical clock MIDI matrix",
+    "revision": 66,
+    "hash": "7865328b5c81934e4818fb13961cd24c4914eb521bc2626480a28d2387a5ce69",
+    "assets": 1,
+    "complete": true,
+    "status": "complete",
+    "durableSequence": 128,
+    "firstTick": 1,
+    "lastTick": 61,
+    "gaps": 3,
+    "gapSummary": [
+      {
+        "kind": "topology-geometry-v1",
+        "firstTick": 1,
+        "lastTick": 61,
+        "reason": "qualified-topology-not-captured"
+      },
+      {
+        "kind": "movement-path",
+        "firstTick": 2,
+        "lastTick": 11,
+        "reason": "endpoint-only-evidence"
+      },
+      {
+        "kind": "movement-path",
+        "firstTick": 56,
+        "lastTick": 61,
+        "reason": "endpoint-only-evidence"
+      }
+    ],
+    "paused": true
+  },
+  "currentTick": 61,
+  "playing": false,
+  "notes": 0,
+  "midiRequests": 0,
+  "peak": 0.03967297077178955,
+  "nonfinite": false,
+  "frames": {
+    "sink": "physical-browser-audio",
+    "checked": 6,
+    "admittedBegins": 3,
+    "degradedBegins": 0,
+    "lateAttacks": 0,
+    "repairedReleases": 0,
+    "timeDomain": "audio-sample-frames"
+  },
+  "midi": {
+    "independentReader": "jzz-midi-smf@1.9.9/jzz@1.9.6",
+    "sourceNotes": 6,
+    "ticks": [
+      1382,
+      1843,
+      1843,
+      2074,
+      2074,
+      2765
+    ],
+    "tempos": [
+      {
+        "tick": 0,
+        "value": 500000
+      }
+    ],
+    "maximumMeasuredErrorMs": 0.20833333333337123,
+    "manifest": {
+      "schema": "procgen-physical-take-midi/v1",
+      "takeId": "take:a2904562-3daa-4f93-aab7-092941ad1d2b",
+      "takeRevision": 66,
+      "sourceCanonicalHash": "7865328b5c81934e4818fb13961cd24c4914eb521bc2626480a28d2387a5ce69",
+      "epochSelection": {
+        "epoch": "procgen:42:1:0",
+        "ordinal": 1,
+        "available": 1,
+        "selectedIntents": 6,
+        "excludedIntents": 0,
+        "boundaryPolicy": "retained-closed-no-crossing-notes"
+      },
+      "cropSelection": {
+        "selectedIntents": 6,
+        "excludedIntents": 0,
+        "boundaryPolicy": "inclusive-closed-no-crossing-notes"
+      },
+      "sourceComplete": true,
+      "noteBoundaries": "retained-closed-no-derived-pickups-or-releases",
+      "timing": {
+        "schema": "procgen-physical-midi-timing/v1",
+        "mode": "source-score",
+        "sourceTimeDomain": "simulation-tick",
+        "exportTimeDomain": "smf-tick",
+        "worldId": "procgen:42",
+        "epoch": "procgen:42:1:0",
+        "origin": {
+          "epoch": "procgen:42:1:0",
+          "simTick": 0,
+          "subTick": 0,
+          "precision": "tick",
+          "beat": 0
+        },
+        "end": {
+          "epoch": "procgen:42:1:0",
+          "simTick": 61,
+          "subTick": 0,
+          "precision": "tick",
+          "beat": 7.32
+        },
+        "endTick": 7027,
+        "ppq": 960,
+        "eventCount": 41,
+        "tempoChanges": 0,
+        "ordering": "canonical-intent-order-stable-protocol-expansion-on-quantized-ties",
+        "cropPolicy": "reject-outside-explicit-range",
+        "liveLatenessApplied": false,
+        "quantization": {
+          "rounding": "nearest-tick-math-round",
+          "tempoEncoding": "rounded-microseconds-per-quarter",
+          "maximumBeatError": 0.0004166666666667318,
+          "maximumTimingErrorMs": 0.20833333333337123,
+          "collapsedDistinctTimes": 0,
+          "collapsedTempoChanges": 0,
+          "collisionScope": "physical-events",
+          "errorScope": "events-tempo-boundaries-and-crop-end"
+        }
+      },
+      "lowering": {
+        "schema": "procgen-physical-midi-lowering/v1",
+        "sourceLayer": "captured-musical-intent",
+        "evidence": "new-midi1-revoice-not-submitted-output",
+        "protocol": "midi1-independent-melodic-channels",
+        "channels": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16
+        ],
+        "program": 0,
+        "bendRangeSemitones": 2,
+        "capacity": 15,
+        "capacityPolicy": "reject-no-steal-no-merge",
+        "peakVoices": 2,
+        "begins": 3,
+        "updates": 0,
+        "ends": 3,
+        "losses": {
+          "velocity7bit": 3,
+          "minimumNonzeroVelocity": 0,
+          "pressure7bit": 0,
+          "pan7bit": 0,
+          "pitch14bit": 2,
+          "maximumVelocityError": 0.0031496062992125706,
+          "maximumPressureError": 0,
+          "maximumPanError": 0,
+          "maximumPitchErrorCents": 0.009353806617887983,
+          "sourceIntentsWithoutFactSequence": 1,
+          "originalTimbreReplaced": true,
+          "releaseVelocityUnobserved": 3
+        }
+      }
+    }
+  },
+  "journey": {
+    "edits": [
+      {
+        "status": "queued",
+        "commandId": "journey:stale",
+        "applyAtTick": 26
+      },
+      {
+        "status": "queued",
+        "commandId": "journey:work",
+        "applyAtTick": 26
+      },
+      {
+        "status": "queued",
+        "commandId": "journey:spacing",
+        "applyAtTick": 26
+      }
+    ]
+  },
+  "midiHash": "09c8270e86629b3965fe76c319e482c64b788dda430c9e3cf7108d196ccef066",
+  "scope": "Installed world, observed music roots, sink admission and aggregate digital peak. No per-voice acoustic attribution. Hardware unrun."
+}

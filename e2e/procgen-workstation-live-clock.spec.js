@@ -166,11 +166,26 @@ for (const backend of ['audio', 'midi']) for (const scenario of ['rates-pause-st
 test('a live installed scene retains its physical roots across audio, two revoices, MIDI and archive reopen @boundary', { tag: ['@boundary', '@workstation-physical-music'] }, async ({ page }, testInfo) => {
   test.setTimeout(150000);
   await installLiveObservation(page);
-  const armed = await armActualPhysicalClock(page, { speed: 1 });
+  const armed = await armActualPhysicalClock(page, { speed: 1, action: true });
   const before = await page.evaluate(() => ({ output: window.__PROCGEN_STUDIO__.getPlaybackState().enabled, midi: window.__WEBMIDI_STUB__.metrics().requests }));
   expect(before).toEqual({ output: false, midi: 0 });
   const journey = {};
-  await enableLiveOutput(page, 'audio'); await startLive(page); await advanceLive(page, 48, journey);
+  await enableLiveOutput(page, 'audio'); await startLive(page); await advanceLive(page, 24, journey);
+  journey.edits = await page.evaluate(() => {
+    const { world } = window.__PROCGEN_LANES__;
+    const actor = world.actors.find(a => !a.removed && !a.disabled && world.hasGroundAt(a.x, a.y) &&
+      ['walk', 'walking'].includes(a.action?.getActionName?.() ?? a.action?.actionName));
+    if (!actor) throw new Error('Expected a grounded walking actor for the installed work command.');
+    const { generation } = world;
+    const work = { kind: 'assign-worker', origin: 'manual', parameters: { workerKind: 'builders' } };
+    return [
+      world.enqueueIntervention({ ...work, id: 'journey:stale', target: { generation: generation + 1, actorId: actor.id } }),
+      world.enqueueIntervention({ ...work, id: 'journey:work', target: { generation, actorId: actor.id } }),
+      world.enqueueIntervention({ kind: 'set-release-policy', origin: 'manual', id: 'journey:spacing', target: { generation }, parameters: { spawnBeatTicks: 16 } })
+    ];
+  });
+  expect(journey.edits.map(edit => edit.status)).toEqual(['queued', 'queued', 'queued']);
+  await advanceLive(page, 60, journey);
   const actual = await finishActualPhysicalClock(page, armed.takeId);
   const frames = assertLiveFrames(actual, 'audio');
   expect(frames.admittedBegins).toBeGreaterThan(0);
@@ -179,8 +194,8 @@ test('a live installed scene retains its physical roots across audio, two revoic
   const file = await downloadActualPhysicalMidi(page), midi = assertCapturedClockMidi(actual, file);
   const result = await page.evaluate(async id => {
     const root = new URL('./js/app/procgen/workstation/', location.href);
-    const [{ createProcgenSessionStorage }, { createProcgenCausalJournal }, { querySoundOnlyRevoice },
-      { prepareCausalTakeArchive, inspectCausalTakeArchive }] = await Promise.all(['ProcgenSessionStorage','ProcgenCausalJournal','CausalTake','CausalTakeArchive']
+    const [{ createProcgenSessionStorage }, { createProcgenCausalJournal }, { querySoundOnlyRevoice, planCausalReinterpretation },
+      { prepareCausalTakeArchive, inspectCausalTakeArchive }, { encodePhysicalTakeMidi }] = await Promise.all(['ProcgenSessionStorage','ProcgenCausalJournal','CausalTake','CausalTakeArchive','PhysicalTakeMidiProjection']
       .map(name => import(new URL(name + '.js', root))));
     const digest = async value => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(value)))))
       .map(byte => byte.toString(16).padStart(2, '0')).join('');
@@ -195,19 +210,69 @@ test('a live installed scene retains its physical roots across audio, two revoic
       const roots = new Map(batches.flatMap(batch => batch.facts.map(fact => [fact.eventId, fact])));
       const starts = first.intents.filter(intent => intent.kind === 'begin');
       const unrooted = starts.filter(intent => !intent.sourceEventIds.some(key => {
-        const fact = roots.get(key); return fact?.kind === 'MotionCommitted' && fact.actorId === intent.actorId;
+        const fact = roots.get(key); return ['MotionCommitted', 'ActionEntered'].includes(fact?.kind) && fact.actorId === intent.actorId;
       }));
+      const edits = batches.flatMap(batch => batch.facts).filter(fact => fact.commandId?.startsWith('journey:'))
+        .map(({ commandId, kind, reason, status }) => ({ commandId, kind, reason, status }));
+      const route = planCausalReinterpretation({ manifest, graph: {
+        version: 1, revision: 3, instruments: [],
+        pickups: [40, 42].map(x => ({ id: 'gate-' + x, revision: 1, laneScope: [0], directionPolicy: 'positive',
+          geometry: { kind: 'segment', points: [{ x, y: 35 }, { x, y: 45 }] } })),
+        routes: [{ id: 'uncaptured', revision: 1, branchId: 'out', entryAction: 'walk', tolerancePixels: 0,
+          markers: [{ gateId: 'gate-40' }, { gateId: 'gate-42' }], segments: [{ id: 'path', path: [{ x: 40, y: 40 }, { x: 42, y: 40 }] }] }]
+      } });
+      const active = new Map();
+      let held, maximum = 0;
+      for (const intent of first.intents) {
+        if (intent.kind === 'begin') {
+          if (active.has(intent.voiceId)) throw new Error('Duplicate physical voice.');
+          active.set(intent.voiceId, intent.scoreTime); maximum = Math.max(maximum, active.size);
+        } else {
+          const begin = active.get(intent.voiceId);
+          if (!begin) throw new Error('Unowned physical voice.');
+          if (intent.kind === 'end') {
+            if (!held && intent.scoreTime.simTick >= begin.simTick + 3) held = begin;
+            active.delete(intent.voiceId);
+          }
+        }
+      }
+      if (!held || active.size) throw new Error('Expected a closed phrase with a sustained voice.');
+      const crop = { origin: { epoch: held.epoch, simTick: held.simTick + 1 }, end: { epoch: held.epoch, simTick: held.simTick + 2 } };
+      const encode = options => encodePhysicalTakeMidi({ revoice: first, options }, { estimatedPeakBytes: 96 * 1048576 });
+      let refusal;
+      try { await encode(crop); } catch (error) { refusal = error.message; }
+      const derived = await encode({ ...crop, deriveBoundary: true });
       const { artifact } = await prepareCausalTakeArchive({ journal, storage, takeId: id });
       let inspection;
-      try {
-        const lease = artifact.borrow();
-        try { inspection = await inspectCausalTakeArchive(lease.openChunks()); }
+      const inspect = async (mode = 'full') => {
+        const lease = artifact.borrow(), controller = new AbortController();
+        async function* readChunks() {
+          for await (const bytes of lease.openChunks()) {
+            if (mode === 'truncate') {
+              // Exercise a partial line even when delivery aligns with a record.
+              yield bytes.subarray(0, 1);
+              return;
+            }
+            yield bytes;
+            if (mode === 'cancel') controller.abort();
+          }
+        }
+        try { return await inspectCausalTakeArchive(readChunks(), { signal: controller.signal }); }
         finally { lease.release(); }
+      };
+      const faults = {};
+      try {
+        for (const mode of ['truncate', 'cancel']) {
+          try { await inspect(mode); } catch (error) { faults[mode] = { name: error.name, message: error.message }; }
+        }
+        inspection = await inspect();
       } finally { artifact.discard(); }
       const current = await journal.verify(id), studio = window.__PROCGEN_STUDIO__, reopened = await studio.handlers.inspectLastCausalTake();
       return { takeId: id, sourceVersions: manifest.sourceVersions, canonicalHash: current.canonicalHash, sourceStatus: current.status,
         physicalHash: await digest(batches), intents: await digest(first.intents), alternate: await digest(second.intents), onsets: starts.length, unrooted: unrooted.length,
         revoices: [first, second].map(value => ({ epoch: value.executionEpoch, hash: value.sourceCanonicalHash, complete: value.sourceComplete })),
+        edits, faults, maximum, remaining: active.size, crop: { ...crop, refusal, derived: derived.manifest.derivedBoundary },
+        routeSupported: route.supported, route: route.requirements.find(req => req.kind === 'route-coordinate-history-v2'),
         inspection, reopened, currentTick: window.__PROCGEN_LANES__.world.tickIndex, playing: studio.transport.getState().playing,
         notes: studio.getPlaybackState().activeNotes, midiRequests: window.__WEBMIDI_STUB__.metrics().requests,
         peak: window.__liveClockPeak, nonfinite: window.__liveClockNonfinite };
@@ -218,6 +283,20 @@ test('a live installed scene retains its physical roots across audio, two revoic
   expect(result).toMatchObject({ canonicalHash: actual.canonicalHash, sourceStatus: 'complete', unrooted: 0, notes: 0, playing: false,
     midiRequests: 0, nonfinite: false, currentTick: actual.tick, reopened: { takeId: armed.takeId, paused: true, status: 'complete' },
     inspection: { complete: true, canonicalHash: actual.canonicalHash, inspection: { paused: true, hardware: false, recording: false, thru: false } } });
+  expect(result.edits).toEqual(expect.arrayContaining([
+    expect.objectContaining({ commandId: 'journey:work', status: 'accepted', kind: 'CommandApplied' }),
+    expect.objectContaining({ commandId: 'journey:spacing', status: 'accepted', kind: 'CommandApplied' }),
+    expect.objectContaining({ commandId: 'journey:stale', status: 'stale', kind: 'CommandRejected', reason: 'stale-generation' })
+  ]));
+  expect(result.edits.filter(edit => edit.commandId === 'journey:stale')).toHaveLength(1);
+  expect(result.edits).toContainEqual(expect.objectContaining({ commandId: 'journey:work', kind: 'ActionEntered' }));
+  expect(result.maximum).toBeGreaterThan(0); expect(result.remaining).toBe(0);
+  expect(result.crop.refusal).toMatch(/crosses the selected crop origin/);
+  expect(result.crop.derived.pickups).toBeGreaterThan(0); expect(result.crop.derived.releases).toBeGreaterThan(0);
+  expect(result.routeSupported).toBe(false);
+  expect(result.route).toMatchObject({ status: 'unavailable', reason: 'route-definition-history-not-captured' });
+  expect(result.faults.truncate.message).toContain('before its final newline');
+  expect(result.faults.cancel.name).toBe('AbortError');
   expect(result.intents).toBe(result.alternate); expect(result.onsets).toBe(actual.intents.filter(intent => intent.kind === 'begin').length);
   expect(result.onsets).toBeGreaterThan(0); expect(result.peak).toBeGreaterThan(1e-8);
   expect(result.revoices[0].epoch).not.toBe(result.revoices[1].epoch);
