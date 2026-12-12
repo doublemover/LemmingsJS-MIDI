@@ -57,7 +57,7 @@ const createProcgenCameraController = (renderer, { deferBinding = false } = {}) 
     renderer.directorManual?.('Manual · zoom'); renderer.inspectionRowAnchor = null;
     const previous = viewport(), pinnedX = renderer.cameraX === 0, pinnedY = renderer.cameraY === 0;
     const centerX = renderer.cameraX + previous.width / 2, centerY = renderer.cameraY + previous.height / 2;
-    renderer.overviewActive = Number(scale) <= (renderer.overviewActive ? minimumScale() : fitScale(false)) + 1e-10;
+    renderer.overviewActive = Number(scale) <= (renderer.workstationLayout || renderer.overviewActive ? minimumScale() : fitScale(false)) + 1e-10;
     renderer.scale = boundedScale(scale);
     const next = viewport();
     renderer.cameraX = pinnedX ? 0 : centerX - next.width / 2;

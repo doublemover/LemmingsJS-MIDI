@@ -17,6 +17,21 @@ const setup = (options = {}) => {
 };
 
 describe('Procgen workstation musical domain', function() {
+  it('reuses unchanged recovery cursors and isolates later steps and delayed observations', async () => {
+    const { engine, beat, project } = setup({ lanes: Array.from({ length: 128 }, () => ({})) });
+    const id = project.procgen.lanes[0].id;
+    beat(0); const copy = async () => engine.snapshotCooperative({ yieldTask: async () => {} });
+    const first = await copy(), second = await copy();
+    expect(first.lanes[id]).to.equal(second.lanes[id]); expect(first).to.deep.equal(engine.snapshot());
+    beat(1);
+    const advanced = await copy();
+    expect(advanced.lanes[id]).not.to.equal(first.lanes[id]); expect(advanced).to.deep.equal(engine.snapshot());
+    engine.onGameEvent({ laneIndex: 0, sfxId: 2, action: 'dig', x: 10, y: 7, tick: 10 });
+    const changed = await copy();
+    expect(changed.lanes[id]).not.to.equal(advanced.lanes[id]); expect(changed).to.deep.equal(engine.snapshot());
+    expect(Object.isFrozen(changed.lanes[id].eventMeta)).to.equal(true);
+    expect(first.lanes[id].events).to.equal(0);
+  });
   it('migrates family-only lanes to independent sound, world, recipe and external mapping identities', () => {
     const legacy = createProcgenLane(0, { family: 'dirt', role: 'bass' }), sound = resolveProcgenSound('dirt', 'bass');
     expect(legacy).to.include({ worldThemeId: 'dirt', instrumentPatchId: sound.id, performanceRecipeId: sound.id, linkedThemePresetId: 'dirt', soundChangePolicy: 'new-notes-only', externalProgram: sound.program });

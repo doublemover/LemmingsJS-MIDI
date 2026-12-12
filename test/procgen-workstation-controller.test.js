@@ -1,3 +1,4 @@
+import { createProcgenWorkstation } from '../js/app/procgen/workstation/ProcgenWorkstation.js';
 import { createPhysicalMusicStarterGoal } from '../js/app/procgen/workstation/PhysicalMusicStarter.js';
 import { setup, target } from './helpers/workstation-fixture.js';
 import { createMidiWorkstationAdapterOwner } from '../js/midi/router/MidiWorkstationAdapter.js';
@@ -16,6 +17,10 @@ import { createResourceBudget, ResourceBudgetError } from '../js/app/resources/R
 import { createTestBackgroundJobs } from './helpers/background-worker.js';
 
 
+// Force a scheduling boundary even when an entire small capture fits one turn.
+const interleavedRecovery = options => createProcgenWorkstation({ ...options, continuationScheduler: () => ({
+  pause: () => new Promise(resolve => setTimeout(resolve, 0)), finish() {}
+}) });
 const waitForController = async predicate => { for (let count = 0; count < 1000; count++) { if (predicate()) return; await new Promise(resolve => setTimeout(resolve, 1)); } throw new Error('Controller did not reach the expected owned boundary.'); };
 const setupRecovery = async (options = {}) => {
   const masks = await loadProcgenMasks(), worlds = [], f = setup({ ...options, worldFactory: ({ laneCount, seed }) => { const world = new ProcgenLaneWorld({ masks, seed, laneCount, assists: false }); worlds.push(world); return world; } });
@@ -785,7 +790,7 @@ describe('ProcGen workstation orchestration', () => {
   });
   it('joins an active recovery observer copy before finalizing a complete causal take', async () => {
     const masks = await loadProcgenMasks(), memory = createMemoryCausalStore(), budget = createResourceBudget();
-    const storage = { ...memory.storage, close() {} }, f = setup({ storageOverride: storage, resourceBudget: budget, physicalOnly: true,
+    const storage = { ...memory.storage, close() {} }, f = setup({ workstationFactory: interleavedRecovery, storageOverride: storage, resourceBudget: budget, physicalOnly: true,
       worldFactory: () => new ProcgenLaneWorld({ masks, assists: false, seed: 7, laneCount: 1 }) });
     f.studio.bindRuntime(); f.studio.transport.pause(); const world = f.runtime.world; f.runtime.lanes.step = () => world.step(); let recovering;
     try {
@@ -811,7 +816,7 @@ describe('ProcGen workstation orchestration', () => {
   });
   it('joins recovery before take arm and preserves an intervening explicit Pause', async () => {
     const masks = await loadProcgenMasks(), memory = createMemoryCausalStore(), budget = createResourceBudget();
-    const f = setup({ storageOverride: { ...memory.storage, close() {} }, resourceBudget: budget, physicalOnly: true,
+    const f = setup({ workstationFactory: interleavedRecovery, storageOverride: { ...memory.storage, close() {} }, resourceBudget: budget, physicalOnly: true,
       worldFactory: () => new ProcgenLaneWorld({ masks, assists: false, seed: 7, laneCount: 1 }) });
     f.studio.bindRuntime(); f.studio.play(); const world = f.runtime.world; let recovering;
     try {

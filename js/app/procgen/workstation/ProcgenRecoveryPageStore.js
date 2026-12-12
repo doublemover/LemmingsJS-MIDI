@@ -1,5 +1,6 @@
 import { createProcgenProjectSummary } from './ProcgenProjectSummary.js';
 import { MAX_RECOVERY_REFERENCES, recoveryPartCount, recoveryReferenceKeys, storedRecoveryChunks, readRecoveryChunk } from './ProcgenRecoveryChunks.js';
+import { inspectBackgroundSnapshot } from '../../resources/BackgroundSnapshotPages.js';
 import { yieldBackgroundTask } from '../../resources/BackgroundTaskYield.js';
 import { encodeRecoveryProject, decodeRecoveryProject } from './ProcgenRecoveryProjectPages.js';
 import { GENERATION_PIN_STORE, recoveryGenerationPin, withBrowserGenerationRetentionLock } from '../../../runtime/BrowserGenerationPins.js';
@@ -13,6 +14,9 @@ const validReference = ref => ref && typeof ref.key === 'string' && ref.key.star
 // Immutable base/pages are encoded once. The two manifest generations and every
 // newly referenced chunk commit in one transaction; failed writes publish no head.
 export function createProcgenRecoveryPageStore({ open, jobs, resourceBudget, isCurrent, validateSession }) {
+  // Large graph nodes are immutable after publication. Sharing references
+  // by their base object avoids slicing and encoding a second time.
+  const splitBases = new WeakMap();
   let cache = new WeakMap(); const entriesByKey = new Map(), controllers = new Set(); let serial = 0, retired = false, writing = false;
   const linked = source => {
     const controller = new AbortController(), abort = () => controller.abort(source.reason);
@@ -32,19 +36,48 @@ export function createProcgenRecoveryPageStore({ open, jobs, resourceBudget, isC
       const encode = async (value, kind, maxBytes, peak, reusable = true) => {
         check(signal); if (performance.now() - pageSliceStarted >= 3) { await yieldBackgroundTask({ signal }); pageSliceStarted = performance.now(); }
         const prior = reusable && cache.get(value); if (prior?.stored) { stats.reusedPages++; referenced.set(prior.ref.key, prior.ref); return prior.ref; }
-        const result = await compute('encode-recovery-page', value, signal, documentRevision, maxBytes, peak); stats.encodedPages++; retained.push(result); pageSliceStarted = performance.now(); check(signal);
+        // Size large continuation and manifest jobs by this boundary's data.
+        // The wire and worker retain their independent hard admission checks.
+        if (peak >= 64 * 1048576 && kind !== 'checkpoint') {
+          const inventory = await inspectBackgroundSnapshot(value, { maxBytes, signal, isCurrent: () => !retired && isCurrent() });
+          peak = Math.min(peak, 1048576 + Math.max(inventory.retainedEstimateBytes, inventory.canonicalMaxBytes * 8 + inventory.nodes * 64));
+        }
+        let result;
+        try { result = await compute('encode-recovery-page', value, signal, documentRevision, maxBytes, peak); }
+        catch (error) {
+          if (!signal.aborted && error instanceof Error && Object.isExtensible(error)) error.recoveryPage = kind;
+          throw error;
+        }
+        stats.encodedPages++; retained.push(result); pageSliceStarted = performance.now(); check(signal);
         const page = result.value, key = chunkPrefix + nonce + ':' + writes.length, ref = reference(key, page), entry = { ref, stored: false };
         if (reusable && value && typeof value === 'object') cache.set(value, entry); entriesByKey.set(key, entry); published.push(entry); referenced.set(key, ref); writes.push({ id: key, kind: 'recovery-chunk', content: kind, ...page }); return ref;
       };
       try {
-        const base = await encode(session.world, 'checkpoint', Math.min(64 * 1048576, Math.max(1048576, (session.world.graph?.estimatedBytes || 8 * 1048576) * 2)), (session.world.graph?.estimatedBytes || 8 * 1048576) * 4 + 1048576), pages = [];
+        const world = session.world, graph = world.graph, split = graph?.estimatedBytes > 8 * 1048576 && Array.isArray(graph.nodes) && graph.nodes.length > 1024;
+        let base;
+        if (split) {
+          let cut = splitBases.get(world);
+          if (!cut) {
+            const { nodes, ...header } = graph;
+            cut = { root: { ...world, graph: header }, segments: [] };
+            for (let start = 0; start < nodes.length; start += 1024) cut.segments.push(nodes.slice(start, start + 1024));
+            splitBases.set(world, cut);
+          }
+          const segments = [];
+          for (const segment of cut.segments) segments.push(await encode(segment, 'checkpoint-nodes', 64 * 1048576, 128 * 1048576));
+          base = { header: await encode(cut.root, 'checkpoint-header', 64 * 1048576, 128 * 1048576), segments, count: graph.nodes.length };
+        } else {
+          const estimate = graph?.estimatedBytes || 8 * 1048576;
+          base = await encode(world, 'checkpoint', Math.min(64 * 1048576, Math.max(1048576, estimate * 2)), estimate * 5 + 1048576);
+        }
+        const pages = [];
         for (const page of session.recoveryJournal.pages) pages.push(await encode(page, 'journal', 1048576));
         const { world: _world, recoveryJournal: journal, project, patterns, physicalState, ...header } = session;
         const { pages: _pages, ...journalHeader } = journal;
         const projectPages = await encodeRecoveryProject(project, encode);
         const patternsPage = patterns == null ? null : await encode(patterns, 'patterns', 16 * 1048576, 129 * 1048576, false);
         const physicalPage = physicalState == null ? null : await encode(physicalState, 'physical-state', 16 * 1048576, 129 * 1048576, false);
-        const manifest = { schema: 'procgen-paged-recovery/v2', session: header, project: projectPages, patterns: patternsPage, physicalState: physicalPage, base, journal: { ...journalHeader, pages } };
+        const manifest = { schema: split ? 'procgen-paged-recovery/v3' : 'procgen-paged-recovery/v2', session: header, project: projectPages, patterns: patternsPage, physicalState: physicalPage, base, journal: { ...journalHeader, pages } };
         const root = await encode(manifest, 'manifest', 8 * 1048576, 65 * 1048576, false);
         let referenceCount = 0, storedBytes = 0;
         for (const ref of referenced.values()) { referenceCount += 1 + (ref.partCount || 0); storedBytes += ref.storedBytes; }
@@ -137,10 +170,25 @@ export function createProcgenRecoveryPageStore({ open, jobs, resourceBudget, isC
           transaction.onabort = () => { signal.removeEventListener('abort', abort); reject(Object.assign(failed || new Error('Recovery chunk read was incomplete.'), { name: 'RecoveryCandidateError' })); };
         });
         const manifest = await decode(record.paged);
-        if (!['procgen-paged-recovery/v1', 'procgen-paged-recovery/v2'].includes(manifest.schema) || !Array.isArray(manifest.journal?.pages) || manifest.journal.pages.length > 8192 || record.checksum !== record.paged.sha256) throw Object.assign(new Error('Invalid recovery manifest.'), { name: 'RecoveryCandidateError' });
-        const world = await decode(manifest.base), pages = [];
+        if (!['procgen-paged-recovery/v1', 'procgen-paged-recovery/v2', 'procgen-paged-recovery/v3'].includes(manifest.schema) || !Array.isArray(manifest.journal?.pages) || manifest.journal.pages.length > 8192 || record.checksum !== record.paged.sha256) throw Object.assign(new Error('Invalid recovery manifest.'), { name: 'RecoveryCandidateError' });
+        let world;
+        if (manifest.schema === 'procgen-paged-recovery/v3') {
+          const { header, segments, count } = manifest.base;
+          if (!Number.isSafeInteger(count) || count <= 1024 || count > 4000000 || !Array.isArray(segments) || segments.length !== Math.ceil(count / 1024) ||
+              new Set(segments.map(ref => ref.key)).size !== segments.length) throw new Error('Invalid recovery checkpoint segment inventory.');
+          const saved = await decode(header);
+          if (!saved?.graph || Object.hasOwn(saved.graph, 'nodes')) throw new Error('Conflicting recovery checkpoint header.');
+          const nodes = [];
+          for (const ref of segments) {
+            const segment = await decode(ref);
+            if (!Array.isArray(segment) || segment.length !== Math.min(count - nodes.length, 1024)) throw new Error('Incomplete recovery checkpoint segment.');
+            nodes.push(...segment);
+          }
+          world = { ...saved, graph: { ...saved.graph, nodes } };
+        } else world = await decode(manifest.base);
+        const pages = [];
         for (const ref of manifest.journal.pages) pages.push(await decode(ref));
-        const components = manifest.schema === 'procgen-paged-recovery/v2' ? { project: await decodeRecoveryProject(manifest.project, decode), patterns: manifest.patterns ? await decode(manifest.patterns) : null, physicalState: manifest.physicalState ? await decode(manifest.physicalState) : null } : {};
+        const components = manifest.schema !== 'procgen-paged-recovery/v1' ? { project: await decodeRecoveryProject(manifest.project, decode), patterns: manifest.patterns ? await decode(manifest.patterns) : null, physicalState: manifest.physicalState ? await decode(manifest.physicalState) : null } : {};
         if (used.size !== record.references.length || record.references.some(key => !used.has(key))) throw new Error('Recovery manifest has unreachable or missing pages.');
         let session = { ...manifest.session, ...components, world, recoveryJournal: { ...manifest.journal, pages } }; await validateProcgenRecoveryJournalCooperative(session.recoveryJournal, { signal }); validateSession(session); check(signal);
         if (!owned) {

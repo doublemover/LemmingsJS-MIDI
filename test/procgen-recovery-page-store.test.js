@@ -21,6 +21,22 @@ const setup = ({ releasePhase = 'released', failWorkerAt = () => false } = {}) =
   return { ...adapter, store, budget };
 };
 describe('atomic incremental recovery page publication', () => {
+  it('loads segmented large checkpoints in node order and refuses missing verified segments', async () => {
+    const f = setup(), value = session('large');
+    value.world = { ...base, graph: { estimatedBytes: 9 * 1048576, owners: [], nodes: Array.from({ length: 2055 }, (_, i) => ({ type: 'Object', props: { tick: i } })) } };
+    await f.store.save(value, { documentRevision: 1, tick: 1 });
+    await f.store.save(value, { documentRevision: 2, tick: 1 });
+    const head = f.records.get('recovery:head'), record = f.records.get('recovery:slot:' + head.slot);
+    const source = await f.store.load(record, { owned: true });
+    expect(source.session.world).to.eql(value.world); source.release();
+    expect(f.store.stats().reusedPages).to.be.at.least(5);
+    const chunks = [...f.records.values()].filter(entry => entry.content === 'checkpoint-nodes');
+    expect(chunks).to.have.length(3);
+    f.records.delete(chunks[1].id);
+    const error = await f.store.load(record, { owned: true }).catch(value => value);
+    expect(error).to.be.instanceOf(Error); expect(f.budget.diagnostics().accountedBytes).to.equal(0);
+    f.store.dispose();
+  });
   it('reuses immutable base/pages and keeps two reachable generations only', async () => {
     const f = setup();
     for (let revision = 0; revision < 5; revision++) await f.store.save(session('revision ' + revision), { documentRevision: revision, tick: 1 });

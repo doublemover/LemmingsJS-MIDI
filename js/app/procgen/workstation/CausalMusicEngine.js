@@ -630,8 +630,7 @@ const createCausalMusicEngine = ({ getGraph, deliver = () => {}, scoreTimeline =
         ['encounters', sourceGraph.encounters?.length, () => encounters.snapshotCooperative(settings)], ['tonalInterpretation', tones.enabled(), () => tones.snapshotCooperative(settings)],
         ['travel', true, () => travel.snapshotCooperative(settings)], ['actionAdmission', sourceGraph.instruments.some(instrument => instrument.actionVoicePolicy), () => actionAdmission.snapshotCooperative(settings)],
         ['rhythmicResponses', sourceGraph.instruments.some(instrument => instrument.response), () => rhythmic.snapshotCooperative(settings)],
-        ['physicalDomain', sourceGraph.pickups?.length || sourceGraph.ensembles?.length || sourceGraph.routes?.length, () => physical.snapshotCooperative(settings)],
-        ['performanceInputs', !!performance, () => validateCausalPerformanceState(performance)]
+        ['physicalDomain', sourceGraph.pickups?.length || sourceGraph.ensembles?.length || sourceGraph.routes?.length, () => physical.snapshotCooperative(settings)]
       ];
       for (const [key, enabled, capture] of parts) {
         if (!enabled) continue; check(); const started = globalThis.performance.now(), pending = capture();
@@ -641,7 +640,10 @@ const createCausalMusicEngine = ({ getGraph, deliver = () => {}, scoreTimeline =
       if (sourceGraph.topologyRegions?.length) result.topologyDefinitions = await collectContinuationEntries((function*() { for (const region of sourceGraph.topologyRegions) yield [region.id, topologyDefinitionSignature(region)]; })(), settings);
       result.active = await collectContinuationEntries((function*() { for (const record of active.values()) yield serializeVoice(record); })(), settings);
       if (suppressed.size) result.suppressed = await collectContinuationEntries((function*() { for (const record of suppressed.values()) yield serializeVoice(record); })(), settings);
-      check(); return copyContinuationCooperative(result, settings);
+      check(); const copied = await copyContinuationCooperative(result, settings); check();
+      // Already immutable after validation. Preserve shared lane inputs without
+      // traversing every patch again inside the live recovery window.
+      return performance ? Object.freeze({ ...copied, performanceInputs: validateCausalPerformanceState(performance) }) : copied;
     }, options.maxBytes, options.estimatedPeakBytes).finally(() => { options.signal?.removeEventListener('abort', cancel); continuationWork = null; continuationAbort = null; });
     return continuationWork;
   };

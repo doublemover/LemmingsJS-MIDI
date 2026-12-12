@@ -1,3 +1,4 @@
+import { isSealedMidiProjectNode } from '../../../midi/project/MidiProjectSnapshot.js';
 import { validateMaterialPalette } from '../../../midi/content/MaterialPalette.js';
 import { validateTimeTransform } from '../../../midi/content/TimeTransform.js';
 import { validateActorTimbreLocks, actorTimbreControls } from '../../../midi/content/InstrumentActorLocks.js';
@@ -14,11 +15,12 @@ export const causalLanePhysicalControlKinds = entry => [...new Set([...(getSuppo
   ...(entry?.organ?.profiles !== 'organ' && entry?.organ?.rotarySource === 'cohort-circulation' ? ['MotionCommitted'] : []), ...(entry?.deviceParameters || []).flatMap(mapping => ['positionYWorldPixels', 'displacementPixels'].includes(mapping.source) ? ['MotionCommitted'] : mapping.source === 'changedSolidCells' ? ['TerrainWorkCommitted'] : [])])];
 
 const plain = value => value && Object.getPrototypeOf(value) === Object.prototype;
-const validatedPerformance = new WeakSet();
+const validatedPerformance = new WeakSet(), validatedLanes = new WeakSet(), sealedInputs = new WeakMap();
 const fail = () => { throw new TypeError('Invalid causal lane performance state.'); };
 const keys = (value, allowed) => plain(value) && Object.keys(value).every(key => allowed.includes(key));
 const identifier = value => typeof value === 'string' && value.length > 0 && value.length <= 128;
 const lane = value => {
+  if (validatedLanes.has(value)) return value;
   if (!keys(value, ['id', 'sourceIndex', 'materialPalette', 'controls', 'physicalSourceKinds', 'mix', 'percussion', 'orchestral', 'piano', 'pianoControls', 'organ', 'organControls', 'scoreContext', 'timeTransform']) || !identifier(value.id) || !Number.isSafeInteger(value.sourceIndex) || value.sourceIndex < 0 || value.sourceIndex >= 1024 ||
       !Array.isArray(value.physicalSourceKinds) || value.physicalSourceKinds.length > INSTRUMENT_PHYSICAL_SOURCE_KINDS.length ||
       new Set(value.physicalSourceKinds).size !== value.physicalSourceKinds.length || value.physicalSourceKinds.some(kind => !INSTRUMENT_PHYSICAL_SOURCE_KINDS.includes(kind))) fail();
@@ -34,10 +36,20 @@ export function validateCausalPerformanceState(value) {
   const actorTimbreLocks = validateActorTimbreLocks(value.actorTimbreLocks);
   const result = Object.freeze({ version: 1, lanes: Object.freeze(lanes), ...(actorTimbreLocks.length ? { actorTimbreLocks } : {}) }); validatedPerformance.add(result); return result;
 }
+// The project sealer verifies the complete tree. Mutable gesture overlays
+// must continue through full validation on every observation.
+const captureLane = (entry, sourceIndex) => {
+  const reusable = isSealedMidiProjectNode(entry), previous = reusable && sealedInputs.get(entry);
+  if (previous && previous.sourceIndex === sourceIndex) return previous;
+  const result = lane({ id: entry.id, sourceIndex, ...(entry.materialPalette ? { materialPalette: entry.materialPalette } : {}), controls: entry.instrumentControls || {}, mix: { gain: entry.gain ?? 1, pan: entry.pan ?? 0, mute: !!entry.mute, solo: !!entry.solo },
+    ...(entry.timeTransform ? { timeTransform: entry.timeTransform } : {}), ...(entry.scoreContext ? { scoreContext: entry.scoreContext } : {}), ...(entry.organ ? { organ: entry.organ } : {}), ...(entry.organControls ? { organControls: entry.organControls } : {}), ...(entry.piano ? { piano: entry.piano } : {}), ...(entry.pianoControls ? { pianoControls: entry.pianoControls } : {}), ...(entry.orchestral ? { orchestral: entry.orchestral } : {}), ...(entry.percussion ? { percussion: entry.percussion } : {}), physicalSourceKinds: causalLanePhysicalControlKinds(entry) });
+  validatedLanes.add(result);
+  if (reusable) sealedInputs.set(entry, result);
+  return result;
+};
 export function captureCausalPerformanceState(lanes, actorTimbreLocks) {
   if (!Array.isArray(lanes) || lanes.length > 1024) fail();
-  return validateCausalPerformanceState({ version: 1, actorTimbreLocks, lanes: lanes.map((entry, sourceIndex) => ({ id: entry.id, sourceIndex, ...(entry.materialPalette ? { materialPalette: entry.materialPalette } : {}), controls: entry.instrumentControls || {}, mix: { gain: entry.gain ?? 1, pan: entry.pan ?? 0, mute: !!entry.mute, solo: !!entry.solo },
-    ...(entry.timeTransform ? { timeTransform: entry.timeTransform } : {}), ...(entry.scoreContext ? { scoreContext: entry.scoreContext } : {}), ...(entry.organ ? { organ: entry.organ } : {}), ...(entry.organControls ? { organControls: entry.organControls } : {}), ...(entry.piano ? { piano: entry.piano } : {}), ...(entry.pianoControls ? { pianoControls: entry.pianoControls } : {}), ...(entry.orchestral ? { orchestral: entry.orchestral } : {}), ...(entry.percussion ? { percussion: entry.percussion } : {}), physicalSourceKinds: causalLanePhysicalControlKinds(entry) })) });
+  return validateCausalPerformanceState({ version: 1, actorTimbreLocks, lanes: lanes.map(captureLane) });
 }
 export function diffCausalLanePerformance(before, after, ids) {
   const capture = (lanes, id) => {

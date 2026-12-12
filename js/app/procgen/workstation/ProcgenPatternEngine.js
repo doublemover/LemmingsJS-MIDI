@@ -1,3 +1,4 @@
+import { yieldBackgroundTask } from '../../resources/BackgroundTaskYield.js';
 import { procgenLane, procgenLaneIndex, procgenProjectChange } from './ProcgenProjectIndex.js';
 import { resolveProcgenSound } from './ProcgenSoundCollections.js';
 import { MidiAutomationSpans } from '../../../midi/router/MidiAutomationSpans.js';
@@ -57,7 +58,7 @@ const createProcgenPatternEngine = ({ getProject, emit, emitCC, getSinkKey = () 
       if (!state.lanes[id]) continue;
       if (procgenLane(previous.procgen.lanes, id)?.ccAutomation === liveLanes.get(id)?.ccAutomation) continue;
       for (const entry of deferred.values()) if (entry.meta.laneId === id && entry.meta.source === 'automation') cancelEntry(entry, 'controller-definition-changed');
-      Object.assign(state.lanes[id], { cc: {}, ccBySink: {}, ccTargets: {} });
+      cachedLaneCuts.delete(state.lanes[id]); Object.assign(state.lanes[id], { cc: {}, ccBySink: {}, ccTargets: {} });
     }
     if (!change || change.structural) for (const id of Object.keys(state.lanes)) if (!liveLanes.has(id)) delete state.lanes[id];
     cachedProject = project;
@@ -239,7 +240,7 @@ const createProcgenPatternEngine = ({ getProject, emit, emitCC, getSinkKey = () 
   const automate = (project, lane, laneIndex, current, beat, timestamp) => {
     if (!emitCC || !audible(project, lane)) return;
     const sinkKey = String(getSinkKey(lane));
-    if (current.ccRoute !== sinkKey) { current.cc = {}; current.ccBySink = {}; current.ccTargets = {}; current.ccRoute = sinkKey; }
+    if (current.ccRoute !== sinkKey) { cachedLaneCuts.delete(current); current.cc = {}; current.ccBySink = {}; current.ccTargets = {}; current.ccRoute = sinkKey; }
     current.cc ||= {};
     current.ccBySink ||= {}; current.ccTargets ||= {};
     for (const curve of lane.ccAutomation || []) {
@@ -266,9 +267,9 @@ const createProcgenPatternEngine = ({ getProject, emit, emitCC, getSinkKey = () 
       const meta = { laneId: lane.id, laneIndex, source: 'automation', beat, ...(known.length ? { targetSinkIds: targets } : {}) };
       dispatchAdmission(emitCC, spec, meta, receipt => {
         if (current.ccRoute !== sinkKey) return;
-        current.ccBySink[JSON.stringify([identity, receipt.sinkId])] = value;
+        cachedLaneCuts.delete(current); current.ccBySink[JSON.stringify([identity, receipt.sinkId])] = value;
         if (current.ccTargets[identity].every(sinkId => current.ccBySink[JSON.stringify([identity, sinkId])] === value)) current.cc[identity] = value;
-      }, { coalesceKey, onTargets: sinkIds => { current.ccTargets[identity] = [...new Set([...known, ...sinkIds])]; } });
+      }, { coalesceKey, onTargets: sinkIds => { cachedLaneCuts.delete(current); current.ccTargets[identity] = [...new Set([...known, ...sinkIds])]; } });
     }
   };
   const onBeat = position => {
@@ -304,7 +305,7 @@ const createProcgenPatternEngine = ({ getProject, emit, emitCC, getSinkKey = () 
       const current = laneState(lane);
       automate(project, lane, laneIndex, current, beat, position.timestamp);
       if (lane.queuedSlot != null && lane.launchSerial !== current.launchSerial) {
-        current.queuedMeter ??= bar;
+        cachedLaneCuts.delete(current); current.queuedMeter ??= bar;
         if (current.queuedSerial !== lane.launchSerial || current.queuedMeter !== bar) {
           current.queuedSerial = lane.launchSerial;
           current.queuedMeter = bar;
@@ -323,6 +324,7 @@ const createProcgenPatternEngine = ({ getProject, emit, emitCC, getSinkKey = () 
       if (!pattern) continue;
       const absolute = Math.floor((beat - current.origin) * 4 * pattern.rate + 1e-6);
       if (absolute <= current.lastStep) continue;
+      cachedLaneCuts.delete(current);
       // A seek or delayed pulse skips missed cells; it cannot create a burst of old notes.
       const start = current.lastStep >= 0 && beat - previousBeat <= 1 / 12 + 1e-6 ? current.lastStep + 1 : absolute;
       for (let step = start; step <= absolute; step++) {
@@ -347,7 +349,7 @@ const createProcgenPatternEngine = ({ getProject, emit, emitCC, getSinkKey = () 
     // next pattern cell, even if a caller accidentally forwards a legacy SFX.
     if (lane.mode !== 'pattern') return false;
     const current = laneState(lane);
-    current.events++;
+    cachedLaneCuts.delete(current); current.events++;
     const source = project.sources?.find(item => event.triggerType != null ? ['trigger', 'midiFlag'].includes(item.kind) && item.sourceKey === String(event.triggerType) : item.kind === 'sfx' && item.sourceKey === String(event.sfxId));
     current.eventMeta = { automationEventId: ++state.automationSerial, laneIndex, trackId: source?.trackId ?? project.tracks?.[0]?.id,
       sfxId: event.sfxId, triggerType: event.triggerType ?? null, lemmingId: event.lemmingId, x: event.x, y: event.y, tick: event.tick };
@@ -363,13 +365,46 @@ const createProcgenPatternEngine = ({ getProject, emit, emitCC, getSinkKey = () 
   };
   const reset = () => { admissionGeneration++; sweepAdmissions('engine-reset'); state = emptyState(); automation.reset(); };
   const snapshot = () => clone({ ...state, automation: automation.exportState(), admissionCursor: { ...admissions.counters(), eventSerial }, pendingAdmissions: [...deferred.values()].map(entry => ({ receipt: entry.receipt, cancelling: !!entry.cancelling, cancellationUnconfirmed: !!entry.cancellationUnconfirmed })) });
+  const cachedLaneCuts = new WeakMap();
+  const cursorFields = new Set(['slot', 'launchSerial', 'origin', 'lastStep', 'events', 'attempts', 'observed', 'cc', 'ccBySink',
+    'ccTargets', 'ccRoute', 'queuedMeter', 'queuedSerial', 'launchBeat', 'eventMeta']);
+  const scalarRecord = object => object && Object.getPrototypeOf(object) === Object.prototype &&
+    Object.values(object).every(value => value == null || ['string', 'boolean', 'number'].includes(typeof value));
+  const copyLaneCut = current => {
+    const known = cachedLaneCuts.get(current);
+    if (known) return known;
+    // Only the engine's scalar lane cursor has a cheap fixed shape.
+    // Rich restored state and controller maps take the bounded general path.
+    if (Object.keys(current).some(key => !cursorFields.has(key) ||
+      (typeof current[key] === 'object' && current[key] !== null && !['observed', 'cc', 'ccBySink', 'ccTargets', 'eventMeta'].includes(key)))) return null;
+    if (current.eventMeta != null && !scalarRecord(current.eventMeta)) return null;
+    if (['cc', 'ccBySink', 'ccTargets'].some(key => current[key] != null && Object.keys(current[key]).length) ||
+        !current.observed || Object.keys(current.observed).some(key => typeof current.observed[key] !== 'string')) return null;
+    const result = Object.freeze({ ...current, ...(current.eventMeta ? { eventMeta: Object.freeze(clone(current.eventMeta)) } : {}), observed: Object.freeze({ ...current.observed }), cc: Object.freeze({}),
+      ...(current.ccBySink ? { ccBySink: Object.freeze({}) } : {}), ...(current.ccTargets ? { ccTargets: Object.freeze({}) } : {}) });
+    cachedLaneCuts.set(current, result); return result;
+  };
   const snapshotCooperative = async (options = {}) => {
     const revision = continuationRevision, project = getProject(), check = () => {
         options.signal?.throwIfAborted(); if (continuationRevision !== revision || getProject() !== project || options.isCurrent?.() === false) throw continuationCaptureStale();
       }, settings = { ...options, check, isCurrent: () => continuationRevision === revision && getProject() === project && options.isCurrent?.() !== false };
     check(); const source = { ...state }, automationState = await automation.exportStateCooperative(collectContinuationEntries, settings);
     const pendingAdmissions = await collectContinuationEntries((function*() { for (const entry of deferred.values()) yield { receipt: entry.receipt, cancelling: !!entry.cancelling, cancellationUnconfirmed: !!entry.cancellationUnconfirmed }; })(), settings);
-    check(); return copyContinuationCooperative({ ...source, automation: automationState, admissionCursor: { ...admissions.counters(), eventSerial }, pendingAdmissions }, settings);
+    check();
+    const lanes = Object.create(null), remaining = Object.create(null), ids = Object.keys(source.lanes);
+    let started = performance.now();
+    for (let i = 0; i < ids.length; i++) {
+      const id = ids[i], item = source.lanes[id], cached = copyLaneCut(item);
+      if (['__proto__', 'constructor', 'prototype'].includes(id)) throw new Error('Invalid continuation lane key.');
+      if (cached) lanes[id] = cached; else remaining[id] = item;
+      if (i % 32 === 31 && performance.now() - started >= 2) {
+        options.onSlice?.({ phase: 'pattern-lanes', durationMs: performance.now() - started });
+        await (options.yieldTask || yieldBackgroundTask)(); check(); started = performance.now();
+      }
+    }
+    options.onSlice?.({ phase: 'pattern-lanes', durationMs: performance.now() - started });
+    const snapshot = await copyContinuationCooperative({ ...source, lanes: remaining, automation: automationState, admissionCursor: { ...admissions.counters(), eventSerial }, pendingAdmissions }, settings);
+    check(); return Object.freeze({ ...snapshot, lanes: Object.freeze({ ...lanes, ...snapshot.lanes }) });
   };
   const restore = value => {
     reset();

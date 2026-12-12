@@ -9,6 +9,12 @@ const fixture = () => {
 };
 
 describe('monotonic ProcGen camera presentation time', () => {
+  it('enters workstation overview at the row minimum even on a 1024-lane world', () => {
+    const { renderer, camera } = fixture();
+    renderer.workstationLayout = { firstLane: 0, count: 4 };
+    camera.setZoom(camera.minimumScale()); expect(renderer.overviewActive).to.equal(true);
+    camera.setZoom(2); expect(renderer.overviewActive).to.equal(false); camera.dispose();
+  });
   it('chooses an automatic leader only from the mapped physical rows', () => {
     const f = fixture(), calls = []; f.renderer.workstationLayout = { firstLane: 7, count: 2, mapped: true, laneIndices: [7, 1] };
     f.renderer.actorVisibility = { physicalLeader(first, last) { calls.push([first, last]); return { id: first, x: first === 7 ? 600 : 700, y: first * 96 + 64 }; } };

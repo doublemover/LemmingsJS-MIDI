@@ -1,6 +1,22 @@
 import { encodeBackgroundSnapshotPages, createBackgroundSnapshotReceiver } from '../../resources/BackgroundSnapshotPages.js';
 import { yieldBackgroundTask } from '../../resources/BackgroundTaskYield.js';
 
+// Several tiny component snapshots share a single main-thread turn. Do
+// not wait a whole browser task for each short packet or empty collection.
+export function createContinuationYield({ signal, now = () => performance.now(), yieldTask = yieldBackgroundTask, onSlice, sliceMs = 2 } = {}) {
+  let start = now(), count = 0;
+  const record = () => {
+    const elapsed = Math.max(0, now() - start);
+    onSlice?.({ phase: 'continuation-turn', durationMs: elapsed }); return elapsed;
+  };
+  const pause = async () => {
+    signal?.throwIfAborted();
+    if (++count < 64 && now() - start < sliceMs) return;
+    record(); await yieldTask({ signal }); signal?.throwIfAborted(); start = now(); count = 0;
+  };
+  return { pause, finish: record };
+}
+
 export const continuationCaptureStale = () => Object.assign(new Error('Continuation changed while recovery copied its completed boundary. The prior durable checkpoint is preserved.'), { code: 'continuation-source-changed' });
 export async function copyContinuationCooperative(value, { signal, isCurrent = () => true, yieldTask = yieldBackgroundTask,
   onSlice = () => {}, maxBytes = 32 * 1048576, estimatedPeakBytes = 128 * 1048576, now = () => performance.now() } = {}) {

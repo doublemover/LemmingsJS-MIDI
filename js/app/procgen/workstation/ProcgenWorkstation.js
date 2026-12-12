@@ -44,7 +44,7 @@ import { createProcgenMidiPorts } from './ProcgenMidiPorts.js';
 import { createProcgenWorkstationView } from './ProcgenWorkstationView.js';
 import { createLaneDisplayEvidence } from './LaneDisplayEvidence.js';
 import { captureProcgenCheckpoint, captureProcgenCheckpointCooperative, assetIdentity } from './ProcgenCheckpoint.js';
-import { continuationCaptureStale } from './CooperativeContinuationCapture.js';
+import { createContinuationYield, continuationCaptureStale } from './CooperativeContinuationCapture.js';
 import { causalRuntimeSourceVersions, describeCausalReperformance } from './CausalRuntimeIdentity.js';
 import { borrowCausalPage, borrowCausalTake, retireCausalRead } from './CausalReadLeases.js';
 import { createProcgenLaneObserver } from './ProcgenLaneObservation.js';
@@ -124,7 +124,7 @@ function rollbackWorldProject(previous, staged, current) {
 
 export function createProcgenWorkstation({ document, window, legacy, getRuntime, restart,
   createView = createProcgenWorkstationView, storage = createProcgenSessionStorage(window.indexedDB),
-  captureCheckpoint = captureProcgenCheckpoint, transportOptions = {}, historyBytesLimit = 32 * 1024 * 1024,
+  captureCheckpoint = captureProcgenCheckpoint, continuationScheduler = createContinuationYield, transportOptions = {}, historyBytesLimit = 32 * 1024 * 1024,
   resourceBudget = null, startupIntent, startupSource = null, savedPreferences, backgroundJobs = backgroundJobService, prepareInspectionWorld = null, prepareSceneWorld = null, getInstrumentCatalog }) {
   if (!Number.isSafeInteger(historyBytesLimit) || historyBytesLimit < 1024) throw new Error('Invalid history byte limit.');
   /** @returns {import('./AudioClockContracts.js').HostMilliseconds} */
@@ -165,7 +165,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
   let recoveryCompletion = Promise.resolve(null);
   let recoveryOwnershipFailure = null;
   const persistenceReadHolds = new Set();
-  const recoverySnapshotStats = { calls: 0, totalMs: 0, maximumMs: 0, lastMs: null, slices: 0, maximumSliceMs: 0, deferred: 0, lastDeferredReason: null };
+  const recoverySnapshotStats = { calls: 0, totalMs: 0, maximumMs: 0, lastMs: null, slices: 0, maximumSliceMs: 0, lastMaximumSliceMs: null, deferred: 0, lastDeferredReason: null };
   let recoveryState = 'unsaved', recoveryError = null, durableRecoveryRevision = -1, durableRecoveryTick = null, durableRecoveryGeneration = null, recoveryRetirement = null, lastRecoveryCommit = null;
   let lastRecoveryError = -Infinity;
   let lastBudgetNotice = -Infinity;
@@ -1814,8 +1814,11 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     let settleRecovery = () => {};
     let recoveryCleanupFailure = recoveryOwnershipFailure; recoveryCompletion = new Promise(resolve => { settleRecovery = resolve; });
     const sourceDocumentGeneration = documentGeneration;
+    const pausedPreferences = preferenceWriter?.suspend();
     let capturedRevision = editRevision, capturedTick = runtime().world.tickIndex ?? null, capturedDocumentId = documentId, capturedStoredRevision = documentRevision;
     try {
+      if (pausedPreferences) await pausedPreferences.completion;
+      controller.signal.throwIfAborted();
       const world = runtime().world, journal = getProcgenRecoveryJournal(world);
       if (journal && !journal.stats().complete) {
         if (transport.getState().playing) throw new Error('Recovery journal needs compaction. Pause playback to capture a new bounded checkpoint.');
@@ -1824,15 +1827,18 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
       }
       const captureRecovery = async () => {
         if (disposed || documentGeneration !== sourceDocumentGeneration) throw new Error('Recovery document changed before snapshot admission.');
+        let maxSlice = 0;
         syncWorldSeed(); const sourceProject = project, sourceWorld = runtime().world, sourceTick = sourceWorld.tickIndex, sourcePhysical = physicalPlayback,
           sourceRevision = editRevision, sourceStoredRevision = documentRevision, sourceDocumentId = documentId,
           current = () => !disposed && documentGeneration === sourceDocumentGeneration && project === sourceProject && runtime()?.world === sourceWorld &&
             sourceWorld.tickIndex === sourceTick && physicalPlayback === sourcePhysical && !worldBusy,
-          onSlice = slice => { recoverySnapshotStats.slices++; recoverySnapshotStats.maximumSliceMs = Math.max(recoverySnapshotStats.maximumSliceMs, slice.durationMs || 0); },
-          options = { signal: controller.signal, isCurrent: current, onSlice };
+          onSlice = slice => { maxSlice = Math.max(maxSlice, slice.durationMs || 0); recoverySnapshotStats.slices++; recoverySnapshotStats.maximumSliceMs = Math.max(recoverySnapshotStats.maximumSliceMs, slice.durationMs || 0); },
+          turns = continuationScheduler({ signal: controller.signal, onSlice }),
+          options = { signal: controller.signal, isCurrent: current, onSlice, yieldTask: turns.pause };
         const snapshotStarted = now(); let session;
         try {
-          const patterns = await engine.snapshotCooperative(options), physicalState = sourcePhysical ? await sourcePhysical.engine.snapshotCooperative(options) : null;
+          const patterns = await engine.snapshotCooperative(options), physicalState = sourcePhysical ? await sourcePhysical.engine.snapshotCooperative({ ...options,
+            ...(sourceWorld.laneCount >= 128 ? { estimatedPeakBytes: 16 * 1048576 } : {}) }) : null;
           controller.signal.throwIfAborted(); if (!current()) throw continuationCaptureStale();
           const journal = getProcgenRecoveryJournal(sourceWorld);
           if (!journal && transport.getState().playing) throw continuationCaptureStale();
@@ -1845,7 +1851,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
             ui: { ...state, hazardSpacing: acceptedWorldSettings.hazardSpacing, recording: false, thru: false, lastMidi: '' } });
           if (!current()) throw continuationCaptureStale();
         }
-        finally { const elapsed = Math.max(0, now() - snapshotStarted); recoverySnapshotStats.calls++; recoverySnapshotStats.lastMs = elapsed; recoverySnapshotStats.totalMs += elapsed; recoverySnapshotStats.maximumMs = Math.max(recoverySnapshotStats.maximumMs, elapsed); }
+        finally { turns.finish(); recoverySnapshotStats.lastMaximumSliceMs = maxSlice; const elapsed = Math.max(0, now() - snapshotStarted); recoverySnapshotStats.calls++; recoverySnapshotStats.lastMs = elapsed; recoverySnapshotStats.totalMs += elapsed; recoverySnapshotStats.maximumMs = Math.max(recoverySnapshotStats.maximumMs, elapsed); }
         capturedRevision = sourceRevision; capturedTick = sourceTick; capturedDocumentId = sourceDocumentId; capturedStoredRevision = sourceStoredRevision; recoverySnapshotStats.lastDeferredReason = null; return session;
       };
       const source = storage.supportsRecoveryFactory ? captureRecovery : await captureRecovery();
@@ -1884,7 +1890,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     finally {
       if (recoveryAbort === controller) recoveryAbort = null;
       recoveryOwnershipFailure ||= recoveryCleanupFailure;
-      recoveryPending = false; settleRecovery(recoveryOwnershipFailure);
+      recoveryPending = false; settleRecovery(recoveryOwnershipFailure); pausedPreferences?.release();
       if (!disposed && ['pending', 'deferred'].includes(recoveryState) && !transport.getState().playing) scheduleRecovery();
     }
   };

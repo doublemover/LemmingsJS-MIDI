@@ -1,3 +1,4 @@
+import { sealMidiProjectSnapshot } from '../js/midi/project/MidiProjectSnapshot.js';
 import { expect } from 'chai';
 import { captureCausalPerformanceState, createCausalPerformanceState, diffCausalPerformanceState } from '../js/app/procgen/workstation/CausalPerformanceState.js';
 import { createCausalMusicEngine } from '../js/app/procgen/workstation/CausalMusicEngine.js';
@@ -5,6 +6,17 @@ import { createCausalMusicEngine } from '../js/app/procgen/workstation/CausalMus
 describe('captured causal lane performance inputs', () => {
   const lanes = () => [{ id: 'first', instrumentControls: { macros: { breath: 0.2 } }, instrumentRef: { definition: { schemaVersion: 2, causalBindings: [{ mode: 'continuous', sourceKind: 'MotionCommitted' }] } } },
     { id: 'second', instrumentControls: { macros: {}, variationSeed: 42 } }];
+  it('only shares deeply sealed authoring inputs at the same numeric source position', () => {
+    const source = sealMidiProjectSnapshot(lanes()), first = captureCausalPerformanceState(source);
+    expect(captureCausalPerformanceState(source).lanes[0]).to.equal(first.lanes[0]);
+    const reverse = captureCausalPerformanceState([...source].reverse());
+    expect(reverse.lanes[0].sourceIndex).to.equal(0); expect(reverse.lanes[1].id).to.equal('first');
+    expect(reverse.lanes[1]).not.to.equal(first.lanes[0]);
+    const mutable = lanes(); Object.freeze(mutable[0]); const captured = captureCausalPerformanceState(mutable);
+    mutable[0].instrumentControls.macros.breath = 0.91;
+    expect(captureCausalPerformanceState(mutable).lanes[0].controls.macros.breath).to.equal(0.91);
+    expect(captured.lanes[0].controls.macros.breath).to.equal(0.2);
+  });
   it('addresses numeric physical lanes and stable IDs, copies author values and retains only changed lanes', () => {
     const source = lanes(), before = captureCausalPerformanceState(source), provider = createCausalPerformanceState(before);
     source[0].instrumentControls.macros.breath = 0.8;

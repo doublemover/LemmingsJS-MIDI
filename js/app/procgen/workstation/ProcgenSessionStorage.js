@@ -405,7 +405,9 @@ const createProcgenSessionStorage = (indexedDB = globalThis.indexedDB, { openTim
     /** @param {unknown} source @param {import('./ProcgenBoundaryContracts.js').RecoveryWriteOptions} options */
     async saveRecovery(source, { signal, documentRevision = null, tick = null, sourceDocumentId = null, sourceStoredRevision = null, laneCount = recoverySourceLaneCount(source), snapshotMetadata = null, incremental = false } = {}) {
       if (incremental) {
-        const token = {}, bytes = 8 * 1048576 + Math.max(1, Math.min(1024, laneCount || 1024)) * 131072;
+        // Project lanes and the checkpoint base are immutable, already pinned
+        // by the journal. This reservation owns new semantic continuation data.
+        const token = {}, bytes = 8 * 1048576 + Math.max(1, Math.min(1024, laneCount || 1024)) * 16384;
         budgetAdapter?.reserve({ token, owner: 'incremental-recovery-snapshot', category: 'checkpoint', bytes, pinned: true, reloadable: false });
         let durableReceipt = null, operationError = null;
         try {
