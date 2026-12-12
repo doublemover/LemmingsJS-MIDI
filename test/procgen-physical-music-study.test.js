@@ -123,6 +123,7 @@ describe('real physical musical-goal composition', function() {
       const timed = await run({ now: () => time += 5 });
       expect(timed.status).to.equal('timeout'); expect(timed.selected).to.equal(null);
       expect(timed.coverage).to.include({ completeDomain: false, untestedCandidates: 3 });
+      expect(summarizePhysicalMusicSensitivity(timed).qualification.ratioCoverage[0]).to.include({ preservedAtDeclaredPoints: false, untested: 3 });
       delete goal.budgets.wallTimeMs; goal.allowedEdits[0].values = [81];
       for (const stale of [false, true]) {
         let done = false; const controller = new AbortController();
@@ -368,9 +369,30 @@ describe('real physical musical-goal composition', function() {
   it('samples118/120/122 without interpolating unsafe or untested worlds', async () => {
     const fixture = await setup();
     try { const result = await runWorkbenchProfileStudy({ ...fixture.input, mode: 'sensitivity', goal: createPhysicalMusicStarterGoal() }, { createWorld: fixture.createWorld, executionIdentity }), report = summarizePhysicalMusicSensitivity(result);
+      const [left, middle, right] = report.samples, [ratio] = report.qualification.ratioCoverage;
+      expect(ratio).to.deep.include({ preservedAtDeclaredPoints: false, met: [middle.candidateId], failed: [left.candidateId, right.candidateId], unknown: [], untested: 0 });
+      expect(report.requestedInvariantCoverage.failingPoints.map(point => point.values['right-wall-0'])).to.deep.equal([80, 82]);
       expect(report.samples.map(sample => sample.periods[0].meanTicks)).to.deep.equal([118, 120, 122]); expect(report.domain.completeFiniteGrid).to.equal(true);
       expect(report.edges.every(edge => edge.continuousSafetyClaim === false && edge.continuousDerivativeClaim === false)).to.equal(true);
       expect(report.samples.every(sample => sample.safetyFailures.length === 0)).to.equal(true); expect(result.selected).to.equal(null);
+    } finally { await fixture.dispose(); }
+  });
+  it('identifies a one-tick skill conflict without inventing a continuous slope across rejection', async () => {
+    const fixture = await setup(), goal = mutable(createPhysicalMusicStarterGoal());
+    const actorId = fixture.world.actors[0].id;
+    goal.allowedEdits = [{ id: 'build', kind: 'worker-tick', skillType: 'builder', actorId, values: [4] },
+      { id: 'second', kind: 'worker-tick', skillType: 'digger', actorId, values: [3, 4, 5] }];
+    goal.skillInventory.builder = 1; goal.skillInventory.digger = 1; goal.horizon = 16;
+    goal.periodGoals = []; goal.periodRatios = []; goal.requiredCauseKinds = []; goal.targetOnsets = [{ time: 1, tolerance: 0 }];
+    try {
+      const run = () => runPhysicalMusicStudy({ ...fixture.input, goal, mode: 'sensitivity' }, { createWorld: fixture.createWorld, executionIdentity });
+      const study = await run(), report = summarizePhysicalMusicSensitivity(study);
+      const conflict = report.samples.find(sample => sample.values.second === 4);
+      expect(conflict.rejectedInputs, JSON.stringify(report.samples.map(row => [row.values, row.status, row.reason]))).not.to.be.empty;
+      expect(report.edges).to.have.length(2);
+      expect(report.edges.every(edge => edge.status === 'discontinuity-or-unknown' && !edge.onsetDeltas.length && edge.scorePerIntegerUnit == null)).to.equal(true);
+      const repeated = summarizePhysicalMusicSensitivity(await run());
+      expect(repeated.samples).to.deep.equal(report.samples); expect(repeated.edges).to.deep.equal(report.edges);
     } finally { await fixture.dispose(); }
   });
   it('cannot use one actual attack for two simultaneous desired onsets', () => {

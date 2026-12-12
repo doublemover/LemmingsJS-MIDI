@@ -34,7 +34,9 @@ export function createPhysicalMusicComposeView({ document, readSource, readState
   const json = node('textarea'); json.rows = 18; json.setAttribute('aria-label', 'Complete physical music goal JSON'); json.style.width = '100%'; advanced.append(json);
   const editor = choice(drafts, 'Goal editor', [['fields', 'Numeric fields and handles'], ['json', 'Complete goal JSON']]);
   let edits = [], protectedRegions = [], goal = null, draftDirty = false, jsonDirty = false, jsonAuthority = false, disposed = false;
-  const markDraft = () => { draftDirty = true; applyButton.disabled = true; onDraftChange(); };
+  const markDraft = () => { draftDirty = true; applyButton.disabled = true; audition.disabled = true;
+    if (readState()?.study) message.textContent = 'Goal changed. Results describe the previous draft. Run the study again for the new goal.';
+    onDraftChange(); };
   const setEditor = mode => { jsonAuthority = mode === 'json'; editor.value = mode; basic.disabled = handles.disabled = inventory.disabled = jsonAuthority; json.disabled = !jsonAuthority; };
   const numbers = input => { if (!input.value.trim()) return []; const list = input.value.split(',').map(value => { if (!value.trim()) throw new Error('Every comma separated value needs a number.'); return Number(value.trim()); }); if (list.some(value => !Number.isFinite(value))) throw new Error('Use finite numeric values.'); return list; };
   const numeric = input => { if (!input.value.trim() || !Number.isFinite(Number(input.value))) throw new Error('Enter a finite value for ' + input.getAttribute('aria-label') + '.'); return Number(input.value); };
@@ -118,6 +120,7 @@ export function createPhysicalMusicComposeView({ document, readSource, readState
     search.disabled = sensitivity.disabled = !current || !!ownedState?.busy || !!audio?.active || !!audio?.checkpointHeld; stop.disabled = !state?.busy; applyButton.disabled = !state?.canApply || draftDirty;
     if (state?.progress) message.textContent = state.progress.phase + ' · ' + (state.progress.completedUnits ?? 0) + '/' + (state.progress.totalUnits ?? '?');
     else if (state?.error) message.textContent = state.error;
+    else if (state?.study && draftDirty) message.textContent = 'Goal changed. Results describe the previous draft. Run the study again for the new goal.';
     else if (state?.study) message.textContent = state.study.status + (state.stale ? ' · source changed; Apply unavailable' : state.applied ? ' · queued paused with one Undo step' : ' · source unchanged; output off');
     if (!state?.study) results.replaceChildren();
     ghost.replaceChildren();
@@ -146,6 +149,13 @@ export function createPhysicalMusicComposeView({ document, readSource, readState
         ghost.append(node('p', 'Sampled points · ' + state.sensitivity.samples.length + ' observed · ' + coverage.failingPoints.length +
           ' failed · ' + coverage.unknownPoints.length + ' unknown · ' + coverage.untestedCandidates + ' untested'));
         const issues = node('ul');
+        for (const check of state.sensitivity.qualification?.ratioCoverage || []) {
+          const label = check.ratio.numerator + '/' + check.ratio.denominator;
+          const status = check.met.includes(row.id) ? 'met' : check.failed.includes(row.id) ? 'failed' : 'unknown';
+          issues.append(node('li', 'Ratio ' + label + ' · selected point ' + status + ' · ' + check.met.length + ' met · ' +
+            check.failed.length + ' failed · ' + check.unknown.length + ' unknown · ' + check.untested + ' untested' +
+            (check.preservedAtDeclaredPoints ? ' · preserved at all declared points only' : '')));
+        }
         for (const control of metrics?.pendingControls || []) issues.append(node('li', control.kind + ' · ' + control.status + (control.reason ? ' · ' + control.reason : '')));
         for (const edge of state.sensitivity.edges.filter(item => item.from === row.id || item.to === row.id)) {
           issues.append(node('li', edge.handleId + ' · ' + edge.fromValue + ' → ' + edge.toValue + ' · ' +

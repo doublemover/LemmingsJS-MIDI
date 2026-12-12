@@ -28,6 +28,12 @@ test('desktop Compose searches an authored finite crew, keeps selection private 
   });
   await inspectLane(page, 'Compose'); await compose(page).getByRole('button', { name: 'Use120/160 goal · three wall samples', exact: true }).click();
   const draft = compose(page).getByRole('textbox', { name: 'Complete physical music goal JSON', exact: true }); const originalDraft = await draft.inputValue();
+  await compose(page).getByRole('button', { name: 'Sample musical sensitivity', exact: true }).click();
+  await expect(compose(page)).toContainText('Ratio 3/4 · selected point failed · 1 met · 2 failed · 0 unknown · 0 untested', { timeout: 120000 });
+  await expect(compose(page).getByRole('button', { name: 'Apply verified candidate · one undo step' })).toBeDisabled();
+  await draft.fill(originalDraft + ' ');
+  await expect(compose(page)).toContainText('Results describe the previous draft');
+  await draft.fill(originalDraft);
   await compose(page).getByRole('button', { name: 'Search physical candidates', exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.physicalMusicStudyState()?.study?.status), { timeout: 120000 }).toBe('qualified');
   const evidence = await page.evaluate(() => {
