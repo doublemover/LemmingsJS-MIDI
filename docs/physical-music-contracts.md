@@ -544,3 +544,32 @@ receipt. Canceled work retains its slot until cancellation is confirmed.
 Run `npm run typecheck:critical` to check these implementations and the
 negative fixtures in [test/types](../test/types). A new boundary needs a
 typed call site, a failure example and a runtime test for stale ownership.
+
+### Worker and survey results
+
+[BackgroundJobService](../js/app/resources/BackgroundJobService.js) accepts a
+snapshot for one owner, epoch and source revision. The transfer window
+acknowledges a contiguous sequence of copied pages. A worker result returns
+with `state: 'computed'` and `publication: 'not-committed'`. The consumer
+must recheck its generation, retain the value through publication and release
+the source lease. Transferred buffers have one owner. A released result
+cannot be read again. This work queue never advances the simulation clock.
+
+[ResourceRetirement](../js/app/resources/ResourceRetirement.js) requires an
+explicitly finished background lease in the released or canceled phase.
+A synchronous cleanup that returns false or a promise has not acknowledged
+release. The aggregate summary counts all failures and retains up to sixteen
+bounded messages. An unknown outcome leaves the affected reservation charged.
+A successful sibling cannot certify a failed native disconnection.
+
+[Survey evidence and controls](procgen-survey-evidence.md) defines the
+separate worker computation, transfer and persistence records. Bound pending
+writes and publish success only after the corresponding storage callback.
+When comparing two runs, use the acknowledged control ID and each trial’s
+reached tick. A terminal trial can stop short. Canonical numeric encoding
+version 3 preserves signed zero, typed elements, NaN and both infinities.
+Missing replay evidence is unknown. Survey state schema 5 records terminal
+actors only after the committed termination or explicit generation reset.
+The compact record retains the final cause after the runtime releases the
+actor. Checkpoint, survey, artifact preparation and file delivery each
+have their own version and completion criteria.
