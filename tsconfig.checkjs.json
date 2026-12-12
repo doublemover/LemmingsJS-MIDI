@@ -52,6 +52,8 @@
     "js/app/procgen/workstation/ProcgenOperationView.js",
     "js/app/procgen/workstation/PerformanceSceneLoader.js",
     "js/app/procgen/workstation/ProcgenNotices.js",
+    "js/app/procgen/workstation/ProcgenCheckpointContracts.d.ts",
+    "js/app/procgen/workstation/ProcgenCheckpointSchema.js",
     "js/app/procgen/workstation/ProcgenBoundaryContracts.d.ts",
     "js/app/procgen/workstation/ProcgenSessionStorage.js",
     "js/app/procgen/workstation/ProcgenWorkstationView.js",

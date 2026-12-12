@@ -398,6 +398,7 @@
         "js/app/procgen/workstation/PreparedSurfaceBodyOwner.js",
         "js/app/procgen/workstation/ProcgenCheckpoint.js",
         "js/app/procgen/workstation/ProcgenCheckpointProvenance.js",
+        "js/app/procgen/workstation/ProcgenCheckpointSchema.js",
         "js/app/procgen/workstation/ProcgenInspectionWorld.js",
         "js/app/procgen/workstation/ProcgenPhysicalScoreClock.js",
         "js/app/procgen/workstation/ProcgenPreferencePages.js",
@@ -762,8 +763,8 @@
         "js/util/Range.js",
         "js/util/performanceInstrumentation.js"
       ],
-      "fileCount": 608,
-      "sha256": "c093d26aa893ec2c131e37e813b9d98dda15e838d39ce83cd893678258e5cb7e",
+      "fileCount": 609,
+      "sha256": "fbb459a9c9e44bd2878162748762d5494566c4604bfeb7fe34d0e7e1777d0e20",
       "inventoryScope": "first-party-artifact"
     },
     {
@@ -1156,6 +1157,7 @@
         "js/app/procgen/workstation/PreparedSurfaceBodyOwner.js",
         "js/app/procgen/workstation/ProcgenCheckpoint.js",
         "js/app/procgen/workstation/ProcgenCheckpointProvenance.js",
+        "js/app/procgen/workstation/ProcgenCheckpointSchema.js",
         "js/app/procgen/workstation/ProcgenInspectionWorld.js",
         "js/app/procgen/workstation/ProcgenPhysicalScoreClock.js",
         "js/app/procgen/workstation/ProcgenProjectIndex.js",
@@ -1552,8 +1554,8 @@
         "js/util/Range.js",
         "js/util/performanceInstrumentation.js"
       ],
-      "fileCount": 642,
-      "sha256": "e2e728789c25fc01f5a846c7aba500653c61cbb8a7fa2e77dc3a8b9627883904",
+      "fileCount": 643,
+      "sha256": "072b7b3b902199137186476cc34b3c0e93425c294ad7982ebfab210aaa4efe4f",
       "inventoryScope": "first-party-artifact"
     },
     {
@@ -1824,6 +1826,7 @@
         "js/app/procgen/workstation/PreparedSurfaceBodyOwner.js",
         "js/app/procgen/workstation/ProcgenCheckpoint.js",
         "js/app/procgen/workstation/ProcgenCheckpointProvenance.js",
+        "js/app/procgen/workstation/ProcgenCheckpointSchema.js",
         "js/app/procgen/workstation/ProcgenInspectionWorld.js",
         "js/app/procgen/workstation/ProcgenPhysicalScoreClock.js",
         "js/app/procgen/workstation/ProcgenProjectIndex.js",
@@ -2189,8 +2192,8 @@
         "js/util/Range.js",
         "js/util/performanceInstrumentation.js"
       ],
-      "fileCount": 620,
-      "sha256": "f407c6c002ed99e64f7ea7cdf0007742e532131e2d980de991a08c99e7d80672",
+      "fileCount": 621,
+      "sha256": "a6d84a03d876d2d38bad6a480d29a3892474f3768b8e11051f58fb6ec9528b2b",
       "inventoryScope": "first-party-artifact"
     },
     {
@@ -2610,6 +2613,7 @@
         "js/app/procgen/workstation/PreparedSurfaceBodyOwner.js",
         "js/app/procgen/workstation/ProcgenCheckpoint.js",
         "js/app/procgen/workstation/ProcgenCheckpointProvenance.js",
+        "js/app/procgen/workstation/ProcgenCheckpointSchema.js",
         "js/app/procgen/workstation/ProcgenInspectionWorld.js",
         "js/app/procgen/workstation/ProcgenPhysicalScoreClock.js",
         "js/app/procgen/workstation/ProcgenProjectIndex.js",
@@ -2987,8 +2991,8 @@
         "js/util/Range.js",
         "js/util/performanceInstrumentation.js"
       ],
-      "fileCount": 694,
-      "sha256": "f8b69e3ce5e41977b417b9adcdd8e8e21d6148dd164ea985ef8136c2ca416410",
+      "fileCount": 695,
+      "sha256": "baeef46ce9f9e56e3ccc4eec0a09872ad72480dd7f0ba80fa1bda0e333c78ee1",
       "inventoryScope": "first-party-artifact"
     }
   ]

@@ -94,3 +94,29 @@ test('production project imports reject malformed graphs without changing the li
   console.log('PROJECT_IMPORT_ADMISSION_RECEIPT ' + JSON.stringify(result));
   await testInfo.attach('project-import-admission-receipt', { contentType: 'application/json', body: JSON.stringify(result, null, 2) });
 });
+
+test('deep checkpoint chains survive real import, recapture and refusal of an invalid terminal reference', { tag: ['@boundary', '@workstation-import-refusal'] }, async ({ page }) => {
+  test.setTimeout(120000);
+  await page.goto('/procgen.html?e2e=1&seed=42&lanes=2');
+  await page.waitForFunction(() => window.__PROCGEN_STUDIO__ && window.__PROCGEN_LANES__?.world?.terrain);
+  const result = await page.evaluate(async () => {
+    const studio = window.__PROCGEN_STUDIO__, original = window.__PROCGEN_LANES__.world;
+    studio.transport.pause(); window.__PROCGEN_LANES__.pause();
+    const session = structuredClone(studio.capture()), graph = session.world.graph, first = graph.nodes.length, count = 5001;
+    const root = graph.owners.find(item => item.name === 'world').props;
+    root.checkpointHazardFixture = { ref: first };
+    for (let i = 0; i < count; i++) graph.nodes.push({ type: 'Object', props: i === count - 1 ? { end: 42 } : { next: { ref: first + i + 1 } } });
+    const load = () => studio.handlers.import(new File([JSON.stringify(session)], 'chain.json', { type: 'application/json' }));
+    const admitted = await load(), world = window.__PROCGEN_LANES__.world;
+    if (!admitted) return { admitted, status: document.querySelector('.studio-status')?.textContent };
+    let link = world.checkpointHazardFixture;
+    for (let i = 1; i < count; i++) link = link.next;
+    const saved = JSON.stringify(studio.capture().world), project = studio.getProject(), history = JSON.stringify(studio.handlers.historyState());
+    graph.nodes.at(-1).props.next = { ref: graph.nodes.length };
+    const rejected = !await load();
+    return { admitted, replaced: world !== original, terminal: link.end, rejected, retained: world === window.__PROCGEN_LANES__.world &&
+      saved === JSON.stringify(studio.capture().world) && project === studio.getProject() && history === JSON.stringify(studio.handlers.historyState()),
+    settled: studio.getOperationState() === null };
+  });
+  expect(result).toEqual({ admitted: true, replaced: true, terminal: 42, rejected: true, retained: true, settled: true });
+});

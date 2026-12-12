@@ -12,18 +12,10 @@ import { validatePhysicalEventIdentity } from '../ProcgenSoundEventBus.js';
 import { PROCGEN_TRIGGER_INDEX_FIELDS } from '../ProcgenTriggerManager.js';
 import { COUNTER_LIMIT } from '../../../core/constants.js';
 
+import { CHECKPOINT_COMPONENT_CODECS, CHECKPOINT_VIEW_TYPES as TYPES, validateCheckpointCodecs } from './ProcgenCheckpointSchema.js';
 const VERSION = 2;
-const CHECKPOINT_COMPONENT_CODECS = Object.freeze({ worldGraph: 2, physicalIdentity: 1, clock: 1,
-  terrainAssignments: 1, terrainGrowth: 1, presentationScenery: 1, causalRandom: 1 });
-const validateCheckpointCodecs = saved => {
-  if (saved.schema != null && saved.schema !== 'lemmings-procgen-checkpoint' || saved.numericEncoding != null && saved.numericEncoding !== 'typed-f64-sentinels-v2') throw new Error('Unsupported checkpoint schema or numeric encoding.');
-  if (saved.physicsAlgorithms?.causalRandom !== 'fnv1a32-avalanche-v1' || saved.physicsAlgorithms?.populationRandom !== 1 || saved.physicsAlgorithms?.terrainChallenge !== 3) throw new Error('Checkpoint random/terrain source version requires its original runtime; no implicit reseed migration.');
-  if (saved.physicsAlgorithms != null && ![1, 2].includes(saved.physicsAlgorithms.stallCascade)) throw new Error('Unsupported checkpoint physical policy.');
-  if (saved.componentCodecs != null && (Object.keys(saved.componentCodecs).length !== Object.keys(CHECKPOINT_COMPONENT_CODECS).length ||
-      Object.entries(CHECKPOINT_COMPONENT_CODECS).some(([key, version]) => saved.componentCodecs[key] !== version && !(key === 'terrainAssignments' && saved.componentCodecs[key] === 2)))) throw new Error('Unsupported checkpoint component codec.');
-};
 const OMIT = new Set(['_physicalWorkBounds', 'log', 'gameResources', 'render', 'characterParticles', '_collisionSlots', '_collisionIndices', '_laneChunk', '_laneChunkIndex', '_laneEdits', '_laneEditIndex', '_editCache', '_editIndices', '_edgeWallCache', 'challengeCache']);
-const TYPES = { Uint8Array, Uint8ClampedArray, Int8Array, Uint16Array, Int16Array, Uint32Array, Int32Array, Float32Array, Float64Array };
+
 const NODE_PROTOTYPES = { Object: Object.prototype, Array: Array.prototype, Map: Map.prototype, Set: Set.prototype,
   Lemming: Lemming.prototype, Trigger: Trigger.prototype, Animation: Animation.prototype, MapObject: MapObject.prototype };
 const INTEGER_VIEW_RANGES = { Uint8Array: [0, 255], Uint8ClampedArray: [0, 255], Int8Array: [-128, 127],
@@ -155,6 +147,7 @@ function* graphSteps(world, { maxBytes = MAX_GRAPH_BYTES, admitGraph = null } = 
   }
   return { nodes, owners, estimatedBytes };
 }
+/** @returns {import('./ProcgenCheckpointContracts.js').CapturedCheckpoint} */
 const checkpointEnvelope = (world, graph) => {
   if (world._stepping || world._failedTick) throw new Error('Cannot checkpoint an incomplete physical boundary.');
   assertTopologyEvidenceBoundary(world);
@@ -170,11 +163,17 @@ const checkpointEnvelope = (world, graph) => {
     clock: { speedFactor: world.timer.speedFactor, eventTimeMs: world.eventTimeMs, simulationTimeMs: world.simulationTimeMs } };
 };
 
+/** @param {import('../ProcgenLaneWorld.js').ProcgenLaneWorld} world */
 const captureProcgenCheckpoint = world => {
   if (world._stepping || world._failedTick) throw new Error('Cannot checkpoint an incomplete physical boundary.');
   assertTopologyEvidenceBoundary(world);
   return checkpointEnvelope(world, exhaust(graphSteps(world)));
 };
+/**
+ * @param {import('../ProcgenLaneWorld.js').ProcgenLaneWorld} world
+ * @param {import('./ProcgenCheckpointContracts.js').CheckpointReadOptions} options
+ * @returns {Promise<import('./ProcgenCheckpointContracts.js').CapturedCheckpoint>}
+ */
 async function captureProcgenCheckpointCooperative(world, { signal, isCurrent, now = () => performance.now(), yieldTask = () => new Promise(resolve => setTimeout(resolve, 0)), sliceMs = 3, maxGraphBytes = MAX_GRAPH_BYTES, admitGraph = null, onSlice = () => {} } = {}) {
   if (!Number.isSafeInteger(maxGraphBytes) || maxGraphBytes < 4096 || maxGraphBytes > MAX_GRAPH_BYTES || typeof isCurrent !== 'function' || !Number.isFinite(sliceMs) || sliceMs <= 0 || sliceMs > 16) throw new Error('Cooperative checkpoints require an exclusive paused owner.');
   const boundary = [world.tickIndex, world.generation, world.terrainRevision, world.interventionState?.sequence, world.timer.speedFactor];
