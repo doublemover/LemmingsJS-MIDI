@@ -1,0 +1,1493 @@
+{
+  "schema": "installed-scene-boundaries/v1",
+  "agent": "rook",
+  "node": "v20.20.2",
+  "descriptorHash": "827b637ff27a4ee563d6950a81cc5b6e16e3e49841cc8c680c4b4a5191b09b5e",
+  "script": "10625bcbb66c356c7458cc6aa1722e2f4a0d99cbf4ee172c36772161b53107a0",
+  "scope": "Installed recipe geometry with production masks, simulated worker transport, actual world and causal engine. Empty runs pause birth admission. No device, listening or mixer inference.",
+  "rows": [
+    {
+      "scene": "builder-miner.converging.dry-modal",
+      "recipe": "1c0bd8717c2a75849c844550c2c652bf7ff2b49bcde317162b688992c780fef0",
+      "stopAt": null,
+      "active": {
+        "ticks": 700,
+        "simulatedMs": 42000,
+        "actorsAtCut": 3,
+        "lastIntentTick": 635,
+        "firstRoleTicks": {
+          "successful-tool-contact": 60
+        },
+        "articulations": {},
+        "firstTick": 60,
+        "begins": 100,
+        "ends": 100,
+        "heldAtCut": 0,
+        "maximum": 1,
+        "contributingActors": 3,
+        "commands": 3,
+        "motion": "914b1ce33b1f874baf78c9f90c099dd25f0731fad239f9f1fda9e00dfcfb4c37",
+        "semantic": "f78888cf0b3a82930f3030e718eb511eefa71fa62a06f8a3c9be0929657fc937",
+        "facts": {
+          "ReleaseScheduleCommitted": 13,
+          "ActorBorn": 3,
+          "ActionEntered": 20,
+          "FlightArcStarted": 5,
+          "undefined": 112,
+          "FlightArcUpdated": 28,
+          "MotionCommitted": 1262,
+          "ActionExited": 17,
+          "FlightArcEnded": 5,
+          "ContactSpanBegan": 12,
+          "ContactSpanUpdated": 2028,
+          "ContactSpanEnded": 9,
+          "CommandApplied": 3,
+          "TerrainWorkCommitted": 106,
+          "ActionCycleCompleted": 46,
+          "ContactResolved": 3,
+          "DirectionChanged": 3
+        },
+        "roles": {
+          "successful-tool-contact": 100
+        }
+      }
+    },
+    {
+      "scene": "builder-miner.staggered.dry-modal",
+      "recipe": "aac78e55345bc168f3867a3bee0d87808be665f30476d7de26004e92cdc433d1",
+      "stopAt": null,
+      "active": {
+        "ticks": 700,
+        "simulatedMs": 42000,
+        "actorsAtCut": 2,
+        "lastIntentTick": 647,
+        "firstRoleTicks": {
+          "successful-tool-contact": 61
+        },
+        "articulations": {},
+        "firstTick": 61,
+        "begins": 60,
+        "ends": 60,
+        "heldAtCut": 0,
+        "maximum": 1,
+        "contributingActors": 2,
+        "commands": 2,
+        "motion": "acaf6e90832d7e67fd2ec2d97dc8888cb6e3d9c88a809f093faf1049c4cbf3b1",
+        "semantic": "6c6091a7e43e66e95906cb5f6b088e8ea299d90c7a9ff9ea460896fe1406fe90",
+        "facts": {
+          "ReleaseScheduleCommitted": 13,
+          "ActorBorn": 2,
+          "ActionEntered": 16,
+          "FlightArcStarted": 4,
+          "undefined": 70,
+          "FlightArcUpdated": 20,
+          "MotionCommitted": 678,
+          "ActionExited": 14,
+          "FlightArcEnded": 4,
+          "ContactSpanBegan": 9,
+          "ContactSpanUpdated": 1338,
+          "ContactSpanEnded": 7,
+          "CommandApplied": 2,
+          "TerrainWorkCommitted": 62,
+          "ActionCycleCompleted": 36,
+          "ContactResolved": 2,
+          "DirectionChanged": 2
+        },
+        "roles": {
+          "successful-tool-contact": 60
+        }
+      }
+    },
+    {
+      "scene": "builder-miner.dialogue.dry-modal",
+      "recipe": "2643e4bf06f67ddd7b56503f10ff146b773f54c982d05166a9cab48c788ef5af",
+      "stopAt": null,
+      "active": {
+        "ticks": 700,
+        "simulatedMs": 42000,
+        "actorsAtCut": 2,
+        "lastIntentTick": 629,
+        "firstRoleTicks": {
+          "successful-tool-contact": 54
+        },
+        "articulations": {},
+        "firstTick": 54,
+        "begins": 60,
+        "ends": 60,
+        "heldAtCut": 0,
+        "maximum": 1,
+        "contributingActors": 2,
+        "commands": 2,
+        "motion": "2b75a95b1534f2773c06ffefac2ef54bcee295425ef2755562cb704a37cf3b93",
+        "semantic": "7c8c03d7880fa138c7833ce015a71971e4130d355b632362269f835eef160529",
+        "facts": {
+          "ReleaseScheduleCommitted": 13,
+          "ActorBorn": 2,
+          "ActionEntered": 16,
+          "FlightArcStarted": 4,
+          "undefined": 70,
+          "FlightArcUpdated": 20,
+          "MotionCommitted": 696,
+          "ActionExited": 14,
+          "FlightArcEnded": 4,
+          "ContactSpanBegan": 9,
+          "ContactSpanUpdated": 1356,
+          "ContactSpanEnded": 7,
+          "CommandApplied": 2,
+          "TerrainWorkCommitted": 62,
+          "ActionCycleCompleted": 36,
+          "ContactResolved": 2,
+          "DirectionChanged": 2
+        },
+        "roles": {
+          "successful-tool-contact": 60
+        }
+      }
+    },
+    {
+      "scene": "builder-miner.converging.dry-modal.circuit.a102f5fff347c3a6362a9ef3",
+      "recipe": "1c0bd8717c2a75849c844550c2c652bf7ff2b49bcde317162b688992c780fef0",
+      "stopAt": null,
+      "active": {
+        "ticks": 700,
+        "simulatedMs": 42000,
+        "actorsAtCut": 3,
+        "lastIntentTick": 635,
+        "firstRoleTicks": {
+          "actual-work-snare": 60,
+          "actual-work-deep-kick": 77,
+          "actual-work-closed-hat": 122
+        },
+        "articulations": {
+          "actual-work-snare/snare": 48,
+          "actual-work-deep-kick/deep-kick": 12,
+          "actual-work-closed-hat/closed-hat": 40
+        },
+        "firstTick": 60,
+        "begins": 100,
+        "ends": 100,
+        "heldAtCut": 0,
+        "maximum": 1,
+        "contributingActors": 3,
+        "commands": 3,
+        "motion": "914b1ce33b1f874baf78c9f90c099dd25f0731fad239f9f1fda9e00dfcfb4c37",
+        "semantic": "fa244667ef0de3c7ef9e27267e7477a688bedf10362275a824c12d9dc623d9a4",
+        "facts": {
+          "ReleaseScheduleCommitted": 13,
+          "ActorBorn": 3,
+          "ActionEntered": 20,
+          "FlightArcStarted": 5,
+          "undefined": 112,
+          "FlightArcUpdated": 28,
+          "MotionCommitted": 1262,
+          "ActionExited": 17,
+          "FlightArcEnded": 5,
+          "ContactSpanBegan": 12,
+          "ContactSpanUpdated": 2028,
+          "ContactSpanEnded": 9,
+          "CommandApplied": 3,
+          "TerrainWorkCommitted": 106,
+          "ActionCycleCompleted": 46,
+          "ContactResolved": 3,
+          "DirectionChanged": 3
+        },
+        "roles": {
+          "actual-work-snare": 48,
+          "actual-work-deep-kick": 12,
+          "actual-work-closed-hat": 40
+        },
+        "emptyStarts": 0
+      }
+    },
+    {
+      "scene": "builder-miner.staggered.dry-modal.circuit.a102f5fff347c3a6362a9ef3",
+      "recipe": "aac78e55345bc168f3867a3bee0d87808be665f30476d7de26004e92cdc433d1",
+      "stopAt": null,
+      "active": {
+        "ticks": 700,
+        "simulatedMs": 42000,
+        "actorsAtCut": 2,
+        "lastIntentTick": 647,
+        "firstRoleTicks": {
+          "actual-work-deep-kick": 61,
+          "actual-work-snare": 72
+        },
+        "articulations": {
+          "actual-work-deep-kick/deep-kick": 12,
+          "actual-work-snare/snare": 48
+        },
+        "firstTick": 61,
+        "begins": 60,
+        "ends": 60,
+        "heldAtCut": 0,
+        "maximum": 1,
+        "contributingActors": 2,
+        "commands": 2,
+        "motion": "acaf6e90832d7e67fd2ec2d97dc8888cb6e3d9c88a809f093faf1049c4cbf3b1",
+        "semantic": "cee7d7be2bedab25d4315cfec8aedf5dcf1af5a3917cc1ee4f96c6b678fdddfe",
+        "facts": {
+          "ReleaseScheduleCommitted": 13,
+          "ActorBorn": 2,
+          "ActionEntered": 16,
+          "FlightArcStarted": 4,
+          "undefined": 70,
+          "FlightArcUpdated": 20,
+          "MotionCommitted": 678,
+          "ActionExited": 14,
+          "FlightArcEnded": 4,
+          "ContactSpanBegan": 9,
+          "ContactSpanUpdated": 1338,
+          "ContactSpanEnded": 7,
+          "CommandApplied": 2,
+          "TerrainWorkCommitted": 62,
+          "ActionCycleCompleted": 36,
+          "ContactResolved": 2,
+          "DirectionChanged": 2
+        },
+        "roles": {
+          "actual-work-deep-kick": 12,
+          "actual-work-snare": 48
+        },
+        "emptyStarts": 0
+      }
+    },
+    {
+      "scene": "builder-miner.dialogue.dry-modal.circuit.a102f5fff347c3a6362a9ef3",
+      "recipe": "2643e4bf06f67ddd7b56503f10ff146b773f54c982d05166a9cab48c788ef5af",
+      "stopAt": null,
+      "active": {
+        "ticks": 700,
+        "simulatedMs": 42000,
+        "actorsAtCut": 2,
+        "lastIntentTick": 629,
+        "firstRoleTicks": {
+          "actual-work-snare": 54,
+          "actual-work-deep-kick": 61
+        },
+        "articulations": {
+          "actual-work-snare/snare": 48,
+          "actual-work-deep-kick/deep-kick": 12
+        },
+        "firstTick": 54,
+        "begins": 60,
+        "ends": 60,
+        "heldAtCut": 0,
+        "maximum": 1,
+        "contributingActors": 2,
+        "commands": 2,
+        "motion": "2b75a95b1534f2773c06ffefac2ef54bcee295425ef2755562cb704a37cf3b93",
+        "semantic": "6083fd0cc1fa38c380ad75217f717b266c137d10eaab2ac2c0c1100c86ce07db",
+        "facts": {
+          "ReleaseScheduleCommitted": 13,
+          "ActorBorn": 2,
+          "ActionEntered": 16,
+          "FlightArcStarted": 4,
+          "undefined": 70,
+          "FlightArcUpdated": 20,
+          "MotionCommitted": 696,
+          "ActionExited": 14,
+          "FlightArcEnded": 4,
+          "ContactSpanBegan": 9,
+          "ContactSpanUpdated": 1356,
+          "ContactSpanEnded": 7,
+          "CommandApplied": 2,
+          "TerrainWorkCommitted": 62,
+          "ActionCycleCompleted": 36,
+          "ContactResolved": 2,
+          "DirectionChanged": 2
+        },
+        "roles": {
+          "actual-work-snare": 48,
+          "actual-work-deep-kick": 12
+        },
+        "emptyStarts": 0
+      }
+    },
+    {
+      "scene": "dub-quarry.echo-gallery.pluck-echo",
+      "recipe": "2e9f699bb7f18c5ccc98a98a71417bf6e2c0f8a3ffc4718ffa47728e518bfb22",
+      "stopAt": null,
+      "active": {
+        "ticks": 1200,
+        "simulatedMs": 72000,
+        "actorsAtCut": 3,
+        "lastIntentTick": 1048,
+        "firstRoleTicks": {
+          "bass-arrival": 71,
+          "wood-arrival": 171,
+          "reply-arrival": 857
+        },
+        "articulations": {},
+        "firstTick": 71,
+        "begins": 4,
+        "ends": 4,
+        "heldAtCut": 0,
+        "maximum": 1,
+        "contributingActors": 3,
+        "commands": 0,
+        "motion": "0a6bba9d4db3c68011fc28ba83bd4ce8268c1c2c8e535b0da14da879c9716a16",
+        "semantic": "62d1943ad760509ca80a7e946769229f87b34ec606f3faa9212fe114fdbb51b3",
+        "facts": {
+          "ReleaseScheduleCommitted": 23,
+          "ActorBorn": 3,
+          "ActionEntered": 6,
+          "FlightArcStarted": 3,
+          "undefined": 6,
+          "FlightArcUpdated": 33,
+          "MotionCommitted": 3540,
+          "ActionExited": 3,
+          "FlightArcEnded": 3,
+          "ContactSpanBegan": 3,
+          "ContactSpanUpdated": 3513,
+          "ContactResolved": 3,
+          "DirectionChanged": 3
+        },
+        "roles": {
+          "bass-arrival": 1,
+          "wood-arrival": 1,
+          "reply-arrival": 2
+        }
+      }
+    },
+    {
+      "scene": "dub-quarry.open-courtyard.pluck-echo",
+      "recipe": "c97360d3f972107655341256ad6fedc8bc63e0014cbcf280bf25cf99f22df8b7",
+      "stopAt": null,
+      "active": {
+        "ticks": 1200,
+        "simulatedMs": 72000,
+        "actorsAtCut": 3,
+        "lastIntentTick": 786,
+        "firstRoleTicks": {
+          "bass-arrival": 71,
+          "wood-arrival": 159,
+          "reply-arrival": 595
+        },
+        "articulations": {},
+        "firstTick": 71,
+        "begins": 4,
+        "ends": 4,
+        "heldAtCut": 0,
+        "maximum": 1,
+        "contributingActors": 3,
+        "commands": 0,
+        "motion": "8ed12dc8a98b7e010f90c431425ca0416b640d0128edc9dd41dbc756ff273a35",
+        "semantic": "5af0898ca89ebda1263d2955dec6dc92de1cedfa3dae87f0763c3d5f065bf93e",
+        "facts": {
+          "ReleaseScheduleCommitted": 23,
+          "ActorBorn": 3,
+          "ActionEntered": 6,
+          "FlightArcStarted": 3,
+          "undefined": 6,
+          "FlightArcUpdated": 33,
+          "MotionCommitted": 3558,
+          "ActionExited": 3,
+          "FlightArcEnded": 3,
+          "ContactSpanBegan": 3,
+          "ContactSpanUpdated": 3531,
+          "ContactResolved": 3,
+          "DirectionChanged": 3
+        },
+        "roles": {
+          "bass-arrival": 1,
+          "wood-arrival": 1,
+          "reply-arrival": 2
+        }
+      }
+    },
+    {
+      "scene": "dub-quarry.tight-tunnel.pluck-echo",
+      "recipe": "359c19d7041402c5cb5886e29fa09091e0215ec90676f1698ffd5b3e094b2db4",
+      "stopAt": null,
+      "active": {
+        "ticks": 1200,
+        "simulatedMs": 72000,
+        "actorsAtCut": 0,
+        "lastIntentTick": 774,
+        "firstRoleTicks": {
+          "bass-arrival": 71,
+          "wood-arrival": 151,
+          "reply-arrival": 335
+        },
+        "articulations": {},
+        "firstTick": 71,
+        "begins": 6,
+        "ends": 6,
+        "heldAtCut": 0,
+        "maximum": 1,
+        "contributingActors": 3,
+        "commands": 0,
+        "motion": "e2275d830f24e920e7aaec23bf3b71a2f0da659a0a89e75b8e6b5d835ad934f6",
+        "semantic": "25b8d69b0109899c960249caaabb5f1819d4271ee69e4116a6de05c9d8c99425",
+        "facts": {
+          "ReleaseScheduleCommitted": 23,
+          "ActorBorn": 3,
+          "ActionEntered": 9,
+          "FlightArcStarted": 6,
+          "undefined": 9,
+          "FlightArcUpdated": 159,
+          "MotionCommitted": 2706,
+          "ActionExited": 9,
+          "FlightArcEnded": 6,
+          "ContactSpanBegan": 3,
+          "ContactSpanUpdated": 2553,
+          "ContactResolved": 3,
+          "DirectionChanged": 3,
+          "ContactSpanEnded": 3,
+          "ActorLaneTransferred": 3,
+          "ActorTerminated": 3
+        },
+        "roles": {
+          "bass-arrival": 2,
+          "wood-arrival": 2,
+          "reply-arrival": 2
+        }
+      }
+    },
+    {
+      "scene": "glacier-choir.one-falling-voice.dry-choir",
+      "recipe": "b2ba96cc439f401cdc93c5030c12c2171146bc4fbb6305d7b7f3ca44204d60f7",
+      "stopAt": 1200,
+      "active": {
+        "ticks": 1400,
+        "simulatedMs": 84000,
+        "actorsAtCut": 0,
+        "lastIntentTick": 232,
+        "firstRoleTicks": {
+          "hollow-flight": 111
+        },
+        "articulations": {},
+        "firstTick": 111,
+        "begins": 4,
+        "ends": 4,
+        "heldAtCut": 0,
+        "maximum": 1,
+        "contributingActors": 1,
+        "commands": 0,
+        "motion": "6c2a7a5f0fcfdedd45de40501c90f6d9ba24885b5f9642870428ae506aea82fe",
+        "semantic": "06cd5de58c8498458419ea4b1aa63d9928ccb34636fb6704f55a2603dcbc26e9",
+        "facts": {
+          "ReleaseScheduleCommitted": 24,
+          "ActorBorn": 1,
+          "ActionEntered": 8,
+          "FlightArcStarted": 3,
+          "undefined": 6,
+          "FlightArcUpdated": 12,
+          "MotionCommitted": 1197,
+          "ActionExited": 8,
+          "FlightArcEnded": 3,
+          "ContactSpanBegan": 3,
+          "ContactSpanUpdated": 1186,
+          "ContactSpanEnded": 3,
+          "ContactResolved": 3,
+          "DirectionChanged": 3,
+          "CommandApplied": 1,
+          "ActorTerminated": 1
+        },
+        "roles": {
+          "hollow-flight": 4
+        }
+      }
+    },
+    {
+      "scene": "glacier-choir.small-glacier-choir.prism-descent",
+      "recipe": "d7bf3438f9b288a86ab888f3ac9fb2d1a401f9122bbe8ba97cd4c827bcc5c1d4",
+      "stopAt": 1200,
+      "active": {
+        "ticks": 1400,
+        "simulatedMs": 84000,
+        "actorsAtCut": 0,
+        "lastIntentTick": 1201,
+        "firstRoleTicks": {
+          "explicit-held-support-drone": 3,
+          "hollow-flight": 111,
+          "prism-flight": 171
+        },
+        "articulations": {},
+        "firstTick": 3,
+        "begins": 21,
+        "ends": 21,
+        "heldAtCut": 0,
+        "maximum": 3,
+        "contributingActors": 3,
+        "commands": 0,
+        "motion": "596aa3f0beace17cb5f2d60b01953ad96e7d1e7b4816c185dec3e22b691c0d66",
+        "semantic": "eb19b6f69c1486853223e0cb64e2a1ec398b8768dad9e22d3f8438fc5ab52e56",
+        "facts": {
+          "ReleaseScheduleCommitted": 24,
+          "ActorBorn": 3,
+          "ActionEntered": 24,
+          "FlightArcStarted": 9,
+          "undefined": 18,
+          "FlightArcUpdated": 36,
+          "MotionCommitted": 3555,
+          "ActionExited": 24,
+          "FlightArcEnded": 9,
+          "ContactSpanBegan": 9,
+          "ContactSpanUpdated": 3522,
+          "ContactSpanEnded": 9,
+          "ContactResolved": 9,
+          "DirectionChanged": 9,
+          "CommandApplied": 3,
+          "ActorTerminated": 3
+        },
+        "roles": {
+          "explicit-held-support-drone": 9,
+          "hollow-flight": 8,
+          "prism-flight": 4
+        }
+      }
+    },
+    {
+      "scene": "glacier-choir.small-glacier-choir.dry-choir",
+      "recipe": "d7bf3438f9b288a86ab888f3ac9fb2d1a401f9122bbe8ba97cd4c827bcc5c1d4",
+      "stopAt": 1200,
+      "active": {
+        "ticks": 1400,
+        "simulatedMs": 84000,
+        "actorsAtCut": 0,
+        "lastIntentTick": 1201,
+        "firstRoleTicks": {
+          "explicit-held-support-drone": 3,
+          "hollow-flight": 111
+        },
+        "articulations": {},
+        "firstTick": 3,
+        "begins": 21,
+        "ends": 21,
+        "heldAtCut": 0,
+        "maximum": 3,
+        "contributingActors": 3,
+        "commands": 0,
+        "motion": "596aa3f0beace17cb5f2d60b01953ad96e7d1e7b4816c185dec3e22b691c0d66",
+        "semantic": "eb19b6f69c1486853223e0cb64e2a1ec398b8768dad9e22d3f8438fc5ab52e56",
+        "facts": {
+          "ReleaseScheduleCommitted": 24,
+          "ActorBorn": 3,
+          "ActionEntered": 24,
+          "FlightArcStarted": 9,
+          "undefined": 18,
+          "FlightArcUpdated": 36,
+          "MotionCommitted": 3555,
+          "ActionExited": 24,
+          "FlightArcEnded": 9,
+          "ContactSpanBegan": 9,
+          "ContactSpanUpdated": 3522,
+          "ContactSpanEnded": 9,
+          "ContactResolved": 9,
+          "DirectionChanged": 9,
+          "CommandApplied": 3,
+          "ActorTerminated": 3
+        },
+        "roles": {
+          "explicit-held-support-drone": 9,
+          "hollow-flight": 12
+        }
+      }
+    },
+    {
+      "scene": "glacier-choir.two-crossing-winds.dry-choir",
+      "recipe": "d0bd08c2173b2cfab46d1e0746fd7de00ba4b6a2542d961b1cb42e55bd222e77",
+      "stopAt": 1200,
+      "active": {
+        "ticks": 1400,
+        "simulatedMs": 84000,
+        "actorsAtCut": 0,
+        "lastIntentTick": 298,
+        "firstRoleTicks": {
+          "hollow-flight": 111
+        },
+        "articulations": {},
+        "firstTick": 111,
+        "begins": 8,
+        "ends": 8,
+        "heldAtCut": 0,
+        "maximum": 1,
+        "contributingActors": 2,
+        "commands": 0,
+        "motion": "a590c00396d909e571c12e39b891cc2c5d73cda176a986dd9a422a22cac5f528",
+        "semantic": "51472f315f0b9c32a302129cb6aae10f3809390557016a4376979350d26ed64b",
+        "facts": {
+          "ReleaseScheduleCommitted": 24,
+          "ActorBorn": 2,
+          "ActionEntered": 16,
+          "FlightArcStarted": 6,
+          "undefined": 12,
+          "FlightArcUpdated": 24,
+          "MotionCommitted": 2376,
+          "ActionExited": 16,
+          "FlightArcEnded": 6,
+          "ContactSpanBegan": 6,
+          "ContactSpanUpdated": 2354,
+          "ContactSpanEnded": 6,
+          "ContactResolved": 6,
+          "DirectionChanged": 6,
+          "CommandApplied": 2,
+          "ActorTerminated": 2
+        },
+        "roles": {
+          "hollow-flight": 8
+        }
+      }
+    },
+    {
+      "scene": "glass-orbit.duet.pentatonic",
+      "recipe": "24529461678cbb80b10855a57d3df4a8f4441864137ff87d442d4a0e9f99d774",
+      "stopAt": null,
+      "active": {
+        "ticks": 5100,
+        "simulatedMs": 306000,
+        "actorsAtCut": 0,
+        "lastIntentTick": 1688,
+        "firstRoleTicks": {
+          "tuned-glass-crossing": 71
+        },
+        "articulations": {},
+        "firstTick": 71,
+        "begins": 20,
+        "ends": 20,
+        "heldAtCut": 0,
+        "maximum": 1,
+        "contributingActors": 2,
+        "commands": 0,
+        "motion": "850d5876b5b43ebb97273c0027353225cbf0ab8e5b2709ff3d9306e362623450",
+        "semantic": "e417444d715891ddc755e2dfaefa5ce8a6e98b79bbda014f0c2339aeefde9777",
+        "facts": {
+          "ReleaseScheduleCommitted": 95,
+          "ActorBorn": 2,
+          "ActionEntered": 6,
+          "FlightArcStarted": 4,
+          "undefined": 6,
+          "FlightArcUpdated": 74,
+          "MotionCommitted": 3564,
+          "ActionExited": 6,
+          "FlightArcEnded": 4,
+          "ContactSpanBegan": 2,
+          "ContactSpanUpdated": 3494,
+          "ContactResolved": 2,
+          "DirectionChanged": 2,
+          "ContactSpanEnded": 2,
+          "ActorLaneTransferred": 1,
+          "ActorTerminated": 2
+        },
+        "roles": {
+          "tuned-glass-crossing": 20
+        }
+      }
+    },
+    {
+      "scene": "glass-orbit.duet.edo19",
+      "recipe": "24529461678cbb80b10855a57d3df4a8f4441864137ff87d442d4a0e9f99d774",
+      "stopAt": null,
+      "active": {
+        "ticks": 5100,
+        "simulatedMs": 306000,
+        "actorsAtCut": 0,
+        "lastIntentTick": 1688,
+        "firstRoleTicks": {
+          "tuned-glass-crossing": 71
+        },
+        "articulations": {},
+        "firstTick": 71,
+        "begins": 20,
+        "ends": 20,
+        "heldAtCut": 0,
+        "maximum": 1,
+        "contributingActors": 2,
+        "commands": 0,
+        "motion": "850d5876b5b43ebb97273c0027353225cbf0ab8e5b2709ff3d9306e362623450",
+        "semantic": "2ab7ba871421e8d59d889c719e570f93129323c9d4afb71b450d3c295040f596",
+        "facts": {
+          "ReleaseScheduleCommitted": 95,
+          "ActorBorn": 2,
+          "ActionEntered": 6,
+          "FlightArcStarted": 4,
+          "undefined": 6,
+          "FlightArcUpdated": 74,
+          "MotionCommitted": 3564,
+          "ActionExited": 6,
+          "FlightArcEnded": 4,
+          "ContactSpanBegan": 2,
+          "ContactSpanUpdated": 3494,
+          "ContactResolved": 2,
+          "DirectionChanged": 2,
+          "ContactSpanEnded": 2,
+          "ActorLaneTransferred": 1,
+          "ActorTerminated": 2
+        },
+        "roles": {
+          "tuned-glass-crossing": 20
+        }
+      }
+    },
+    {
+      "scene": "glass-orbit.duet.ratios",
+      "recipe": "24529461678cbb80b10855a57d3df4a8f4441864137ff87d442d4a0e9f99d774",
+      "stopAt": null,
+      "active": {
+        "ticks": 5100,
+        "simulatedMs": 306000,
+        "actorsAtCut": 0,
+        "lastIntentTick": 1688,
+        "firstRoleTicks": {
+          "tuned-glass-crossing": 71
+        },
+        "articulations": {},
+        "firstTick": 71,
+        "begins": 20,
+        "ends": 20,
+        "heldAtCut": 0,
+        "maximum": 1,
+        "contributingActors": 2,
+        "commands": 0,
+        "motion": "850d5876b5b43ebb97273c0027353225cbf0ab8e5b2709ff3d9306e362623450",
+        "semantic": "bc4b4cb4367a9cbd5c5737daacb9d1e8f83c4a11c447ce1cbc8c1ee1b07617a4",
+        "facts": {
+          "ReleaseScheduleCommitted": 95,
+          "ActorBorn": 2,
+          "ActionEntered": 6,
+          "FlightArcStarted": 4,
+          "undefined": 6,
+          "FlightArcUpdated": 74,
+          "MotionCommitted": 3564,
+          "ActionExited": 6,
+          "FlightArcEnded": 4,
+          "ContactSpanBegan": 2,
+          "ContactSpanUpdated": 3494,
+          "ContactResolved": 2,
+          "DirectionChanged": 2,
+          "ContactSpanEnded": 2,
+          "ActorLaneTransferred": 1,
+          "ActorTerminated": 2
+        },
+        "roles": {
+          "tuned-glass-crossing": 20
+        }
+      }
+    },
+    {
+      "scene": "glass-orbit.flock.pentatonic",
+      "recipe": "0a2d528326e6a14960f77cfa6ebce6155f4dcdfe4a21ad3e9ce72ca11f6b184c",
+      "stopAt": null,
+      "active": {
+        "ticks": 5100,
+        "simulatedMs": 306000,
+        "actorsAtCut": 0,
+        "lastIntentTick": 1682,
+        "firstRoleTicks": {
+          "tuned-glass-crossing": 71
+        },
+        "articulations": {},
+        "firstTick": 71,
+        "begins": 30,
+        "ends": 30,
+        "heldAtCut": 0,
+        "maximum": 1,
+        "contributingActors": 3,
+        "commands": 0,
+        "motion": "0706ee4ad937d6202cb227cab3a5724b42734f4348763405807b4cc71687c9e4",
+        "semantic": "c67ebe5c10298629fd87f4e6dcadfba185b4980ca8ef1cb7745b9e5756b03684",
+        "facts": {
+          "ReleaseScheduleCommitted": 95,
+          "ActorBorn": 3,
+          "ActionEntered": 9,
+          "FlightArcStarted": 6,
+          "undefined": 9,
+          "FlightArcUpdated": 159,
+          "MotionCommitted": 5394,
+          "ActionExited": 9,
+          "FlightArcEnded": 6,
+          "ContactSpanBegan": 3,
+          "ContactSpanUpdated": 5241,
+          "ContactResolved": 3,
+          "DirectionChanged": 3,
+          "ContactSpanEnded": 3,
+          "ActorLaneTransferred": 3,
+          "ActorTerminated": 3
+        },
+        "roles": {
+          "tuned-glass-crossing": 30
+        }
+      }
+    },
+    {
+      "scene": "glass-orbit.flock.edo19",
+      "recipe": "0a2d528326e6a14960f77cfa6ebce6155f4dcdfe4a21ad3e9ce72ca11f6b184c",
+      "stopAt": null,
+      "active": {
+        "ticks": 5100,
+        "simulatedMs": 306000,
+        "actorsAtCut": 0,
+        "lastIntentTick": 1682,
+        "firstRoleTicks": {
+          "tuned-glass-crossing": 71
+        },
+        "articulations": {},
+        "firstTick": 71,
+        "begins": 30,
+        "ends": 30,
+        "heldAtCut": 0,
+        "maximum": 1,
+        "contributingActors": 3,
+        "commands": 0,
+        "motion": "0706ee4ad937d6202cb227cab3a5724b42734f4348763405807b4cc71687c9e4",
+        "semantic": "d14258326cfabe8cdf57125944ce2bc27571f88218560e1eddc85851c8ce7093",
+        "facts": {
+          "ReleaseScheduleCommitted": 95,
+          "ActorBorn": 3,
+          "ActionEntered": 9,
+          "FlightArcStarted": 6,
+          "undefined": 9,
+          "FlightArcUpdated": 159,
+          "MotionCommitted": 5394,
+          "ActionExited": 9,
+          "FlightArcEnded": 6,
+          "ContactSpanBegan": 3,
+          "ContactSpanUpdated": 5241,
+          "ContactResolved": 3,
+          "DirectionChanged": 3,
+          "ContactSpanEnded": 3,
+          "ActorLaneTransferred": 3,
+          "ActorTerminated": 3
+        },
+        "roles": {
+          "tuned-glass-crossing": 30
+        }
+      }
+    },
+    {
+      "scene": "glass-orbit.flock.ratios",
+      "recipe": "0a2d528326e6a14960f77cfa6ebce6155f4dcdfe4a21ad3e9ce72ca11f6b184c",
+      "stopAt": null,
+      "active": {
+        "ticks": 5100,
+        "simulatedMs": 306000,
+        "actorsAtCut": 0,
+        "lastIntentTick": 1682,
+        "firstRoleTicks": {
+          "tuned-glass-crossing": 71
+        },
+        "articulations": {},
+        "firstTick": 71,
+        "begins": 30,
+        "ends": 30,
+        "heldAtCut": 0,
+        "maximum": 1,
+        "contributingActors": 3,
+        "commands": 0,
+        "motion": "0706ee4ad937d6202cb227cab3a5724b42734f4348763405807b4cc71687c9e4",
+        "semantic": "acc77d42b6cfd3049beebcd1810900d13ba35c764a8efb6953de030dfc2cc1a8",
+        "facts": {
+          "ReleaseScheduleCommitted": 95,
+          "ActorBorn": 3,
+          "ActionEntered": 9,
+          "FlightArcStarted": 6,
+          "undefined": 9,
+          "FlightArcUpdated": 159,
+          "MotionCommitted": 5394,
+          "ActionExited": 9,
+          "FlightArcEnded": 6,
+          "ContactSpanBegan": 3,
+          "ContactSpanUpdated": 5241,
+          "ContactResolved": 3,
+          "DirectionChanged": 3,
+          "ContactSpanEnded": 3,
+          "ActorLaneTransferred": 3,
+          "ActorTerminated": 3
+        },
+        "roles": {
+          "tuned-glass-crossing": 30
+        }
+      }
+    },
+    {
+      "scene": "glass-orbit.solo.pentatonic",
+      "recipe": "54a8151ae3f9c53f37785ed269450c367c9999fd143071c6ecb112d4cf77258c",
+      "stopAt": null,
+      "active": {
+        "ticks": 5100,
+        "simulatedMs": 306000,
+        "actorsAtCut": 0,
+        "lastIntentTick": 1670,
+        "firstRoleTicks": {
+          "tuned-glass-crossing": 71
+        },
+        "articulations": {},
+        "firstTick": 71,
+        "begins": 10,
+        "ends": 10,
+        "heldAtCut": 0,
+        "maximum": 1,
+        "contributingActors": 1,
+        "commands": 0,
+        "motion": "89c2e91d2c345a3541825db3c8ad9904f223f7a3c2ddf6277ef77873948b4b20",
+        "semantic": "179fcf2da917b6139b2826d345d8cfd183564443691dec1fbc4e36325d18868b",
+        "facts": {
+          "ReleaseScheduleCommitted": 95,
+          "ActorBorn": 1,
+          "ActionEntered": 3,
+          "FlightArcStarted": 2,
+          "undefined": 3,
+          "FlightArcUpdated": 21,
+          "MotionCommitted": 1766,
+          "ActionExited": 3,
+          "FlightArcEnded": 2,
+          "ContactSpanBegan": 1,
+          "ContactSpanUpdated": 1747,
+          "ContactResolved": 1,
+          "DirectionChanged": 1,
+          "ContactSpanEnded": 1,
+          "ActorTerminated": 1
+        },
+        "roles": {
+          "tuned-glass-crossing": 10
+        }
+      }
+    },
+    {
+      "scene": "glass-orbit.solo.edo19",
+      "recipe": "54a8151ae3f9c53f37785ed269450c367c9999fd143071c6ecb112d4cf77258c",
+      "stopAt": null,
+      "active": {
+        "ticks": 5100,
+        "simulatedMs": 306000,
+        "actorsAtCut": 0,
+        "lastIntentTick": 1670,
+        "firstRoleTicks": {
+          "tuned-glass-crossing": 71
+        },
+        "articulations": {},
+        "firstTick": 71,
+        "begins": 10,
+        "ends": 10,
+        "heldAtCut": 0,
+        "maximum": 1,
+        "contributingActors": 1,
+        "commands": 0,
+        "motion": "89c2e91d2c345a3541825db3c8ad9904f223f7a3c2ddf6277ef77873948b4b20",
+        "semantic": "076fc0fa8963fc3866f0727a904142a755f785f91510b048f32be6d836bf8a3e",
+        "facts": {
+          "ReleaseScheduleCommitted": 95,
+          "ActorBorn": 1,
+          "ActionEntered": 3,
+          "FlightArcStarted": 2,
+          "undefined": 3,
+          "FlightArcUpdated": 21,
+          "MotionCommitted": 1766,
+          "ActionExited": 3,
+          "FlightArcEnded": 2,
+          "ContactSpanBegan": 1,
+          "ContactSpanUpdated": 1747,
+          "ContactResolved": 1,
+          "DirectionChanged": 1,
+          "ContactSpanEnded": 1,
+          "ActorTerminated": 1
+        },
+        "roles": {
+          "tuned-glass-crossing": 10
+        }
+      }
+    },
+    {
+      "scene": "glass-orbit.solo.ratios",
+      "recipe": "54a8151ae3f9c53f37785ed269450c367c9999fd143071c6ecb112d4cf77258c",
+      "stopAt": null,
+      "active": {
+        "ticks": 5100,
+        "simulatedMs": 306000,
+        "actorsAtCut": 0,
+        "lastIntentTick": 1670,
+        "firstRoleTicks": {
+          "tuned-glass-crossing": 71
+        },
+        "articulations": {},
+        "firstTick": 71,
+        "begins": 10,
+        "ends": 10,
+        "heldAtCut": 0,
+        "maximum": 1,
+        "contributingActors": 1,
+        "commands": 0,
+        "motion": "89c2e91d2c345a3541825db3c8ad9904f223f7a3c2ddf6277ef77873948b4b20",
+        "semantic": "b49f3f2643d7a2c0310eb406cff3bd121d135a8569795eab8d7d7d811c948021",
+        "facts": {
+          "ReleaseScheduleCommitted": 95,
+          "ActorBorn": 1,
+          "ActionEntered": 3,
+          "FlightArcStarted": 2,
+          "undefined": 3,
+          "FlightArcUpdated": 21,
+          "MotionCommitted": 1766,
+          "ActionExited": 3,
+          "FlightArcEnded": 2,
+          "ContactSpanBegan": 1,
+          "ContactSpanUpdated": 1747,
+          "ContactResolved": 1,
+          "DirectionChanged": 1,
+          "ContactSpanEnded": 1,
+          "ActorTerminated": 1
+        },
+        "roles": {
+          "tuned-glass-crossing": 10
+        }
+      }
+    },
+    {
+      "scene": "rescue-orchestra.true-loss.wooden-crew",
+      "recipe": "2466bd47491c6f0c9462d8ef19d59302ac1130bce4033b55a9f1d1bb58fe7f56",
+      "stopAt": null,
+      "active": {
+        "ticks": 1800,
+        "simulatedMs": 108000,
+        "actorsAtCut": 0,
+        "lastIntentTick": 264,
+        "firstRoleTicks": {
+          "held-worker": 73,
+          "actual-effort": 81
+        },
+        "articulations": {},
+        "firstTick": 73,
+        "begins": 13,
+        "ends": 13,
+        "heldAtCut": 0,
+        "maximum": 2,
+        "contributingActors": 1,
+        "commands": 1,
+        "motion": "520cdd1c9be60dd3d866d26abdb760efdf25f84607292242c65dcf047105f93a",
+        "semantic": "5462f4c116f57542a370e10eec4391e5a842d3e3707d5a64e3996bb50ef1481f",
+        "facts": {
+          "ReleaseScheduleCommitted": 1800,
+          "ActorBorn": 3,
+          "ActionEntered": 12,
+          "FlightArcStarted": 6,
+          "undefined": 24,
+          "FlightArcUpdated": 51,
+          "MotionCommitted": 304,
+          "ActionExited": 12,
+          "FlightArcEnded": 6,
+          "ContactSpanBegan": 5,
+          "ContactSpanUpdated": 407,
+          "ContactSpanEnded": 5,
+          "CrewRouteOpened": 1,
+          "CommandApplied": 1,
+          "TerrainWorkCommitted": 12,
+          "ActionCycleCompleted": 12,
+          "RouteFailed": 1,
+          "ActorTerminated": 3
+        },
+        "roles": {
+          "held-worker": 1,
+          "actual-effort": 12
+        }
+      }
+    },
+    {
+      "scene": "rescue-orchestra.crossing-study.wooden-crew",
+      "recipe": "81d4f94121c99bc9f94649290c3d10487cd399d13570b38472c3e30f90b9d2fe",
+      "stopAt": null,
+      "active": {
+        "ticks": 1800,
+        "simulatedMs": 108000,
+        "actorsAtCut": 3,
+        "lastIntentTick": 343,
+        "firstRoleTicks": {
+          "held-worker": 73,
+          "actual-effort": 81,
+          "actual-member-arrival": 285,
+          "verified-passage-chord": 343
+        },
+        "articulations": {},
+        "firstTick": 73,
+        "begins": 19,
+        "ends": 19,
+        "heldAtCut": 0,
+        "maximum": 2,
+        "contributingActors": 3,
+        "commands": 1,
+        "motion": "351c2c45830382891ff3517883f4a9d456db4b2adf4375a8a2a34d1c2ad6769c",
+        "semantic": "8a75094a200f2573ae576c30f5b88256608ee465f5b7ba10f809774d0f3f2a86",
+        "facts": {
+          "ReleaseScheduleCommitted": 1800,
+          "ActorBorn": 3,
+          "ActionEntered": 13,
+          "FlightArcStarted": 3,
+          "undefined": 21,
+          "FlightArcUpdated": 24,
+          "MotionCommitted": 5220,
+          "ActionExited": 10,
+          "FlightArcEnded": 3,
+          "ContactSpanBegan": 7,
+          "ContactSpanUpdated": 5359,
+          "ContactSpanEnded": 4,
+          "CrewRouteOpened": 1,
+          "CommandApplied": 1,
+          "TerrainWorkCommitted": 12,
+          "ActionCycleCompleted": 12,
+          "ContactResolved": 13,
+          "DirectionChanged": 13,
+          "CrewRouteConnected": 1,
+          "CrewMemberArrived": 3,
+          "RouteCompleted": 1,
+          "builders": 1
+        },
+        "roles": {
+          "held-worker": 1,
+          "actual-effort": 12,
+          "actual-member-arrival": 3,
+          "verified-passage-chord": 3
+        }
+      }
+    },
+    {
+      "scene": "rescue-orchestra.recoverable-delay.wooden-crew",
+      "recipe": "25882ff22e74f4a2217420b05a1cd9c238b4232d3c3b72b984fd8162e9845738",
+      "stopAt": null,
+      "active": {
+        "ticks": 1800,
+        "simulatedMs": 108000,
+        "actorsAtCut": 3,
+        "lastIntentTick": 0,
+        "firstRoleTicks": {},
+        "articulations": {},
+        "firstTick": null,
+        "begins": 0,
+        "ends": 0,
+        "heldAtCut": 0,
+        "maximum": 0,
+        "contributingActors": 0,
+        "commands": 0,
+        "motion": "70f6c66750d94a55bea898979f3a178762a8baf42a40e96eabd6c27756caf864",
+        "semantic": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "facts": {
+          "ReleaseScheduleCommitted": 1800,
+          "ActorBorn": 3,
+          "ActionEntered": 6,
+          "FlightArcStarted": 3,
+          "undefined": 6,
+          "FlightArcUpdated": 24,
+          "MotionCommitted": 5352,
+          "ActionExited": 3,
+          "FlightArcEnded": 3,
+          "ContactSpanBegan": 3,
+          "ContactSpanUpdated": 5373,
+          "ContactResolved": 45,
+          "DirectionChanged": 45
+        },
+        "roles": {}
+      }
+    },
+    {
+      "scene": "switchyard-breakbeat.broken-switch.circuit.a102f5fff347c3a6362a9ef3",
+      "recipe": "c5962ef142ec755b81403e8565ee5ee4fd74ea13185604121e596268d79fd373",
+      "stopAt": null,
+      "active": {
+        "ticks": 1400,
+        "simulatedMs": 84000,
+        "actorsAtCut": 7,
+        "lastIntentTick": 658,
+        "firstRoleTicks": {
+          "builder-hat": 61,
+          "landing-kick": 121,
+          "blocker-reply": 616
+        },
+        "articulations": {
+          "builder-hat/closed-hat": 12,
+          "landing-kick/deep-kick": 3,
+          "blocker-reply/snare": 2
+        },
+        "firstTick": 61,
+        "begins": 17,
+        "ends": 17,
+        "heldAtCut": 0,
+        "maximum": 1,
+        "contributingActors": 6,
+        "commands": 2,
+        "motion": "8736bd33f3bb6d921050a2291443bd86047dfaf4b657280775ae3f4234c095aa",
+        "semantic": "cecec1edd562e0f4d21fac2014db490d6b5ed96fe1e669e9ee5117822dcef931",
+        "facts": {
+          "ReleaseScheduleCommitted": 34,
+          "ActorBorn": 9,
+          "ActionEntered": 38,
+          "FlightArcStarted": 16,
+          "undefined": 44,
+          "FlightArcUpdated": 117,
+          "MotionCommitted": 10914,
+          "ActionExited": 31,
+          "FlightArcEnded": 16,
+          "ContactSpanBegan": 19,
+          "ContactSpanUpdated": 11773,
+          "ContactSpanEnded": 12,
+          "CommandApplied": 2,
+          "TerrainWorkCommitted": 12,
+          "ActionCycleCompleted": 12,
+          "ContactResolved": 11,
+          "DirectionChanged": 11,
+          "ActorTerminated": 2
+        },
+        "roles": {
+          "builder-hat": 12,
+          "landing-kick": 3,
+          "blocker-reply": 2
+        },
+        "emptyStarts": 0
+      }
+    },
+    {
+      "scene": "switchyard-breakbeat.broken-switch.dry-fm",
+      "recipe": "c5962ef142ec755b81403e8565ee5ee4fd74ea13185604121e596268d79fd373",
+      "stopAt": null,
+      "active": {
+        "ticks": 1400,
+        "simulatedMs": 84000,
+        "actorsAtCut": 7,
+        "lastIntentTick": 658,
+        "firstRoleTicks": {
+          "builder-hat": 61,
+          "landing-kick": 121,
+          "blocker-reply": 616
+        },
+        "articulations": {},
+        "firstTick": 61,
+        "begins": 17,
+        "ends": 17,
+        "heldAtCut": 0,
+        "maximum": 1,
+        "contributingActors": 6,
+        "commands": 2,
+        "motion": "8736bd33f3bb6d921050a2291443bd86047dfaf4b657280775ae3f4234c095aa",
+        "semantic": "e0a9e10f913a5cb18e31411874bd07e51c0a2392e1d70a1413e54aa7c078e1b9",
+        "facts": {
+          "ReleaseScheduleCommitted": 34,
+          "ActorBorn": 9,
+          "ActionEntered": 38,
+          "FlightArcStarted": 16,
+          "undefined": 44,
+          "FlightArcUpdated": 117,
+          "MotionCommitted": 10914,
+          "ActionExited": 31,
+          "FlightArcEnded": 16,
+          "ContactSpanBegan": 19,
+          "ContactSpanUpdated": 11773,
+          "ContactSpanEnded": 12,
+          "CommandApplied": 2,
+          "TerrainWorkCommitted": 12,
+          "ActionCycleCompleted": 12,
+          "ContactResolved": 11,
+          "DirectionChanged": 11,
+          "ActorTerminated": 2
+        },
+        "roles": {
+          "builder-hat": 12,
+          "landing-kick": 3,
+          "blocker-reply": 2
+        }
+      }
+    },
+    {
+      "scene": "switchyard-breakbeat.sparse-broken.circuit.a102f5fff347c3a6362a9ef3",
+      "recipe": "328298c1f09219f204dc830190547eff7190a3e4cb8994abaab2844d18853295",
+      "stopAt": null,
+      "active": {
+        "ticks": 1400,
+        "simulatedMs": 84000,
+        "actorsAtCut": 3,
+        "lastIntentTick": 265,
+        "firstRoleTicks": {
+          "builder-hat": 61,
+          "landing-kick": 121
+        },
+        "articulations": {
+          "builder-hat/closed-hat": 12,
+          "landing-kick/deep-kick": 3
+        },
+        "firstTick": 61,
+        "begins": 15,
+        "ends": 15,
+        "heldAtCut": 0,
+        "maximum": 1,
+        "contributingActors": 4,
+        "commands": 1,
+        "motion": "99e60b8ce6373f6d22b91ed784e2eead0b6a8948fe18f1fe57d7e4d48101fe47",
+        "semantic": "2d0abfe92d11c5bf9cded1b5933047551a8b3cb552eb182b03aa86a92695c4e1",
+        "facts": {
+          "ReleaseScheduleCommitted": 20,
+          "ActorBorn": 9,
+          "ActionEntered": 45,
+          "FlightArcStarted": 21,
+          "undefined": 45,
+          "FlightArcUpdated": 298,
+          "MotionCommitted": 9249,
+          "ActionExited": 42,
+          "FlightArcEnded": 21,
+          "ContactSpanBegan": 20,
+          "ContactSpanUpdated": 9109,
+          "ContactSpanEnded": 17,
+          "CommandApplied": 1,
+          "TerrainWorkCommitted": 12,
+          "ActionCycleCompleted": 12,
+          "ContactResolved": 12,
+          "DirectionChanged": 12,
+          "ActorTerminated": 6,
+          "ActorLaneTransferred": 3
+        },
+        "roles": {
+          "builder-hat": 12,
+          "landing-kick": 3
+        },
+        "emptyStarts": 0
+      }
+    },
+    {
+      "scene": "switchyard-breakbeat.sparse-broken.dry-fm",
+      "recipe": "328298c1f09219f204dc830190547eff7190a3e4cb8994abaab2844d18853295",
+      "stopAt": null,
+      "active": {
+        "ticks": 1400,
+        "simulatedMs": 84000,
+        "actorsAtCut": 3,
+        "lastIntentTick": 265,
+        "firstRoleTicks": {
+          "builder-hat": 61,
+          "landing-kick": 121
+        },
+        "articulations": {},
+        "firstTick": 61,
+        "begins": 15,
+        "ends": 15,
+        "heldAtCut": 0,
+        "maximum": 1,
+        "contributingActors": 4,
+        "commands": 1,
+        "motion": "99e60b8ce6373f6d22b91ed784e2eead0b6a8948fe18f1fe57d7e4d48101fe47",
+        "semantic": "3e88e652c51e18ef6775316675174358c788b31ea31a7496fcfc1189c020f5d8",
+        "facts": {
+          "ReleaseScheduleCommitted": 20,
+          "ActorBorn": 9,
+          "ActionEntered": 45,
+          "FlightArcStarted": 21,
+          "undefined": 45,
+          "FlightArcUpdated": 298,
+          "MotionCommitted": 9249,
+          "ActionExited": 42,
+          "FlightArcEnded": 21,
+          "ContactSpanBegan": 20,
+          "ContactSpanUpdated": 9109,
+          "ContactSpanEnded": 17,
+          "CommandApplied": 1,
+          "TerrainWorkCommitted": 12,
+          "ActionCycleCompleted": 12,
+          "ContactResolved": 12,
+          "DirectionChanged": 12,
+          "ActorTerminated": 6,
+          "ActorLaneTransferred": 3
+        },
+        "roles": {
+          "builder-hat": 12,
+          "landing-kick": 3
+        }
+      }
+    },
+    {
+      "scene": "switchyard-breakbeat.dry-pocket.circuit.a102f5fff347c3a6362a9ef3",
+      "recipe": "5379cdfe50309801bff34736a9d34c9020b6f801dd2cb09cdff7a60bdb9c544a",
+      "stopAt": null,
+      "active": {
+        "ticks": 1400,
+        "simulatedMs": 84000,
+        "actorsAtCut": 3,
+        "lastIntentTick": 237,
+        "firstRoleTicks": {
+          "builder-hat": 61,
+          "landing-kick": 121
+        },
+        "articulations": {
+          "builder-hat/closed-hat": 12,
+          "landing-kick/deep-kick": 3
+        },
+        "firstTick": 61,
+        "begins": 15,
+        "ends": 15,
+        "heldAtCut": 0,
+        "maximum": 1,
+        "contributingActors": 4,
+        "commands": 1,
+        "motion": "1c482a6f88b66550362f7ffebf73e0483e542fe3763f034375263a2ec3af794b",
+        "semantic": "0f789ba122deb8aa8a2d0816beeebfb10f5ed0c3c2817eb5e31fd2fdfa06c118",
+        "facts": {
+          "ReleaseScheduleCommitted": 26,
+          "ActorBorn": 6,
+          "ActionEntered": 36,
+          "FlightArcStarted": 15,
+          "undefined": 35,
+          "FlightArcUpdated": 108,
+          "MotionCommitted": 6654,
+          "ActionExited": 33,
+          "FlightArcEnded": 15,
+          "ContactSpanBegan": 17,
+          "ContactSpanUpdated": 6706,
+          "ContactSpanEnded": 14,
+          "CommandApplied": 1,
+          "TerrainWorkCommitted": 12,
+          "ActionCycleCompleted": 12,
+          "ContactResolved": 14,
+          "DirectionChanged": 14,
+          "ActorTerminated": 3
+        },
+        "roles": {
+          "builder-hat": 12,
+          "landing-kick": 3
+        },
+        "emptyStarts": 0
+      }
+    },
+    {
+      "scene": "switchyard-breakbeat.dry-pocket.dry-fm",
+      "recipe": "5379cdfe50309801bff34736a9d34c9020b6f801dd2cb09cdff7a60bdb9c544a",
+      "stopAt": null,
+      "active": {
+        "ticks": 1400,
+        "simulatedMs": 84000,
+        "actorsAtCut": 3,
+        "lastIntentTick": 237,
+        "firstRoleTicks": {
+          "builder-hat": 61,
+          "landing-kick": 121
+        },
+        "articulations": {},
+        "firstTick": 61,
+        "begins": 15,
+        "ends": 15,
+        "heldAtCut": 0,
+        "maximum": 1,
+        "contributingActors": 4,
+        "commands": 1,
+        "motion": "1c482a6f88b66550362f7ffebf73e0483e542fe3763f034375263a2ec3af794b",
+        "semantic": "067c6dbd3122c7c6d1a6062791ecbbb9a97fde871541089868ae18f7445853c9",
+        "facts": {
+          "ReleaseScheduleCommitted": 26,
+          "ActorBorn": 6,
+          "ActionEntered": 36,
+          "FlightArcStarted": 15,
+          "undefined": 35,
+          "FlightArcUpdated": 108,
+          "MotionCommitted": 6654,
+          "ActionExited": 33,
+          "FlightArcEnded": 15,
+          "ContactSpanBegan": 17,
+          "ContactSpanUpdated": 6706,
+          "ContactSpanEnded": 14,
+          "CommandApplied": 1,
+          "TerrainWorkCommitted": 12,
+          "ActionCycleCompleted": 12,
+          "ContactResolved": 14,
+          "DirectionChanged": 14,
+          "ActorTerminated": 3
+        },
+        "roles": {
+          "builder-hat": 12,
+          "landing-kick": 3
+        }
+      }
+    }
+  ]
+}

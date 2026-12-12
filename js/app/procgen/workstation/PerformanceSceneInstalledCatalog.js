@@ -54,14 +54,14 @@ export async function createInstalledPerformanceSceneCatalog({ getCatalog = getN
   let registry;
   try { registry = createPerformanceSceneRegistry({ resourceBudget }); } catch (error) { await auxiliary.dispose(); throw error; }
   const recipes = auxiliary.makeMap(), available = auxiliary.makeMap(), embeddedAssets = auxiliary.makeMap(), preparedNurseries = auxiliary.makeMap(), preparedFoundries = auxiliary.makeMap(), preparedFoundBells = auxiliary.makeMap(), preparedWeather = auxiliary.makeMap(), preparedWorkshops = auxiliary.makeMap(), preparedSampleWorkshops = auxiliary.makeMap(), preparedCircuitWorkshops = auxiliary.makeMap(); let workshopPending = false, nurseryPending = false, foundryPending = false, foundBellPending = false, weatherPending = false;
-  const retirement = createProcgenRetirementScope(); let disposed = false, quarryScores = [], glassOrbitScores = [], modalWorkshopScores = [], installedLessons = null, lessonsPending = null;
+  const retirement = createProcgenRetirementScope(); let disposed = false, quarryScores = [], switchyardScores = [], glassOrbitScores = [], modalWorkshopScores = [], installedLessons = null, lessonsPending = null;
   const checkActive = () => { if (disposed) throw new Error('The installed scene catalog has retired.'); };
   const dispose = () => {
     if (retirement.getReceipt()) return retirement.getReceipt(); disposed = true; auxiliary.closeAdmission();
     const factoryComplete = auxiliary.settled();
     const registryReceipt = registry.dispose(), registryComplete = Promise.resolve(registryReceipt.completion).then(() => { if (registryReceipt.outcome !== 'complete') throw new Error('Scene registry ownership remains unresolved.'); });
     return retirement.retire([{ name: 'scene-registry', run: () => registryComplete }, { name: 'scene-factories', run: () => factoryComplete },
-      { name: 'installed-scene-caches', run: async () => { await Promise.all([registryComplete, factoryComplete]); quarryScores = []; glassOrbitScores = []; modalWorkshopScores = []; installedLessons = lessonsPending = null; await auxiliary.dispose(); } }]);
+      { name: 'installed-scene-caches', run: async () => { await Promise.all([registryComplete, factoryComplete]); quarryScores = []; switchyardScores = []; glassOrbitScores = []; modalWorkshopScores = []; installedLessons = lessonsPending = null; await auxiliary.dispose(); } }]);
   };
   try {
     if (catalog.state !== 'bound-application-engines' || !/^[a-f0-9]{64}$/.test(catalog.executionIdentity?.buildId) || !catalog.descriptors.some(value => value.engineId === 'worklet-sine')) return (auxiliary.finishConstruction(), Object.freeze({ registry, dispose, available: false, reason: 'Scene scores require an immutable application build with pinned world and audio artifacts.', resolveDependency: async () => ({ status: 'unavailable', reason: 'Executing source is unbound.' }), getRecipe() { throw new Error('Scene source is unbound.'); } }));
@@ -165,7 +165,8 @@ export async function createInstalledPerformanceSceneCatalog({ getCatalog = getN
     if (fm?.capabilities.perVoicePitch && fm.maximumVoices >= 8) {
       put('engine', fm.engineId, fm.engineVersion, fm.artifactHash); put('parameter-schema', fm.engineId, fm.engineVersion, fm.parameterSchemaHash);
       glassOrbitScores = await createGlassOrbitScores({ sourceHash, descriptor: fm, signal });
-      for (const item of [...await createSwitchyardScores({ sourceHash, descriptor: fm, signal }), ...glassOrbitScores, ...await createBuilderMinerScores({ sourceHash, descriptor: fm, signal })]) {
+      switchyardScores = await createSwitchyardScores({ sourceHash, descriptor: fm, signal });
+      for (const item of [...switchyardScores, ...glassOrbitScores, ...await createBuilderMinerScores({ sourceHash, descriptor: fm, signal })]) {
         recipes.set(item.recipeHash, item.recipe); put('score-recipe', item.recipe.id, 1, item.recipeHash, 'embedded');
         for (const dependency of item.dependencies) put(dependency.kind, dependency.id, dependency.revision, dependency.hash);
         for (const patch of item.scene.patchRefs) put('patch', patch.reference.patchId, patch.reference.revision, patch.reference.definitionHash, 'embedded');
@@ -228,7 +229,7 @@ export async function createInstalledPerformanceSceneCatalog({ getCatalog = getN
       workspace.resize(16 * 1048576); auxiliary.retainWindow('lesson-observation-and-view', 4 * 1048576, 'graphics');
       const value = await builder(); checkActive(); auxiliary.retain('installed-lessons', value); installedLessons = value; return value;
     });
-    auxiliary.finishConstruction([quarryScores, glassOrbitScores, modalWorkshopScores]);
+    auxiliary.finishConstruction([quarryScores, switchyardScores, glassOrbitScores, modalWorkshopScores]);
     return Object.freeze({ registry, dispose, metadataState: () => Object.freeze({ ...registry.diagnostics(), auxiliary: auxiliary.diagnostics() }), available: true, reason: null, sourceHash,
       prepareLessonDefinitions(builder) { checkActive(); if (typeof builder !== 'function') throw new TypeError('Build installed lessons through their definition owner.');
         if (installedLessons) return Promise.resolve(installedLessons);
@@ -239,7 +240,7 @@ export async function createInstalledPerformanceSceneCatalog({ getCatalog = getN
         checkActive(); requestSignal?.throwIfAborted(); const key = await hashData(reference, { maxBytes: 65536, maxNodes: 8192 }); checkActive(); requestSignal?.throwIfAborted();
         if (preparedCircuitWorkshops.has(key)) return preparedCircuitWorkshops.get(key);
         if (workshopPending || preparedCircuitWorkshops.size >= 8) throw new Error('Finish this workshop preparation; at most eight exact component-kit workshops are retained.'); workshopPending = true;
-        try { workspace.resize(16 * 1048576); const items = await createCircuitWorkshopScores({ sourceHash, scores: modalWorkshopScores, descriptor: catalog.descriptors.find(value => value.engineId === 'worklet-sample'), reference, signal: requestSignal }); checkActive(); requestSignal?.throwIfAborted(); await registerAuthoredScores(items); const rows = items.map(item => registry.findSupported({ id: item.scene.id })); preparedCircuitWorkshops.set(key, rows); checkActive(); requestSignal?.throwIfAborted(); return rows; }
+        try { workspace.resize(16 * 1048576); const items = await createCircuitWorkshopScores({ sourceHash, scores: modalWorkshopScores, switchyard: switchyardScores, descriptor: catalog.descriptors.find(value => value.engineId === 'worklet-sample'), reference, signal: requestSignal }); checkActive(); requestSignal?.throwIfAborted(); await registerAuthoredScores(items); const rows = items.map(item => registry.findSupported({ id: item.scene.id })); preparedCircuitWorkshops.set(key, rows); checkActive(); requestSignal?.throwIfAborted(); return rows; }
         finally { workshopPending = false; }
       }),
       addPreparedWorkshop: trackFactory(async (workspace, reference, { signal: requestSignal } = {}) => {
