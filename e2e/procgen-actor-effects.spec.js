@@ -1,3 +1,4 @@
+import { DESKTOP_VIEWPORTS } from './helpers/desktopViewports.js';
 import { inspectLane } from './helpers/workstationDock.js';
 import { expect, test } from '@playwright/test';
 
@@ -17,7 +18,10 @@ for (const deviceScaleFactor of [1, 2]) test.describe(`actor effect presentation
       return window.__effectState();
     });
     const pixels = await page.locator('#gameCanvas').screenshot();
-    const receipt = await page.evaluate(() => {
+    // Only the presentation clock runs during this synthetic probe. Physics
+    // and transport remain paused so each camera uses the same action frame.
+    await page.evaluate(() => window.__PROCGEN_LANES__.renderer.motionPolicy.configure({ paused: false }));
+    const present = () => page.evaluate(() => {
       const api = window.__PROCGEN_LANES__, renderer = api.renderer, target = window.__effectTarget, actor = renderer.actorVisibility.renderActor(target.actorId), manager = renderer.actorEffects;
       if (!actor) throw new Error('The completed presentation must resolve to its current physical actor.');
       const beforeDistances = [-6, 0, 6].map(dx => actor.getClickDistance(actor.x + dx, actor.y - 5));
@@ -30,14 +34,37 @@ for (const deviceScaleFactor of [1, 2]) test.describe(`actor effect presentation
         quantities: [['pitch-modulation', .75, 'normalized-signed'], ['y-modulation', .4, 'normalized-signed'], ['amplitude-envelope', .8, 'normalized'], ['drive-amount', .8, 'normalized'], ['filter-amount', .7, 'normalized'], ['delay-tap-envelope', .5, 'normalized']].map(([name, value, unit]) => ({ name, value, unit, evidenceClass: 'measured', tapId: 'actual-fixture-tap', sourcePosition: { x: actor.x - 5, y: actor.y } })),
         processingState: { bypassed: false, tail: true }, routeState: { muted: false }, coverage: 'complete' }, { ...identity, audioFrame: frame, sampleRate: 48000, presentationMs: now, uncertaintyMs: 1 });
       const terrainBefore = renderer.terrainRebuilds; renderer.render(false);
+      const unchangedTerrain = renderer.terrainRebuilds - terrainBefore;
       const afterTarget = renderer.presentation.getSnapshot().entities.find(entity => entity.id === target.id);
-      return { accepted, target, afterTarget, beforeDistances, afterDistances: [-6, 0, 6].map(dx => actor.getClickDistance(actor.x + dx, actor.y - 5)),
-        visual: manager.evaluate(actor.id, now), drawPasses: renderer.actorEffectPass.drawPasses, terrainRebuilds: renderer.terrainRebuilds - terrainBefore, evidence: 'Supplied synthetic samples qualifying the production renderer; no DSP or audible-output measurement.' };
+      const original = renderer.camera.getState(), samples = [];
+      try {
+        for (const ratio of [1, 1.25]) {
+          renderer.camera.applyState({ ...original, cameraX: 4, scale: original.scale * ratio, follow: false });
+          renderer.render();
+          const snapshot = renderer.presentation.getSnapshot();
+          const geometry = snapshot.entities.find(entity => entity.kind === 'actor' && entity.actorId === target.actorId);
+          const inCrop = snapshot.rows.some(row => row.sourceY < target.bounds.y + target.bounds.height && row.sourceY + row.sourceHeight > target.bounds.y);
+          const atFrame = manager.evaluate(actor.id, now);
+          samples.push({ scale: renderer.scale, inCrop, bounds: geometry?.bounds, trail: atFrame.trails[0], sourceFrames: atFrame.sources.map(item => item.windowLastFrame) });
+        }
+      } finally { renderer.camera.applyState(original); renderer.render(); }
+      const restored = renderer.presentation.getSnapshot().entities.find(entity => entity.id === target.id);
+      return { accepted, target, afterTarget, restoredBounds: restored?.bounds, samples, expectedFrame: frame, trailX: actor.x - 5, trailY: actor.y, beforeDistances, afterDistances: [-6, 0, 6].map(dx => actor.getClickDistance(actor.x + dx, actor.y - 5)),
+        visual: manager.evaluate(actor.id, now), drawPasses: renderer.actorEffectPass.drawPasses, terrainRebuilds: unchangedTerrain, evidence: 'Supplied synthetic samples qualifying the production renderer; no DSP or audible-output measurement.' };
     });
+    const receipt = await present();
     expect(receipt.accepted).toBe(true); expect(receipt.drawPasses).toBeGreaterThan(0); expect(receipt.afterDistances).toEqual(receipt.beforeDistances);
+    expect(receipt.restoredBounds).toEqual(receipt.target.bounds);
+    for (const observation of receipt.samples) {
+      if (observation.bounds || observation.inCrop) expect(observation.bounds).toEqual(receipt.target.bounds);
+      expect(observation.trail).toMatchObject({ x: receipt.trailX, y: receipt.trailY });
+      expect(observation.sourceFrames).toEqual(Array(6).fill(receipt.expectedFrame));
+    }
     expect(receipt.afterTarget.bounds).toEqual(receipt.target.bounds); expect(receipt.terrainRebuilds).toBe(0); expect(await page.evaluate(() => window.__effectState())).toEqual(before);
     expect(await page.locator('#gameCanvas').screenshot()).not.toEqual(pixels);
+    await testInfo.attach('effect-color-desktop.png', { body: await page.screenshot(), contentType: 'image/png' });
     await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.waitForFunction(() => window.__PROCGEN_LANES__.renderer.motionPolicy.matches);
     const reduced = await page.evaluate(() => { const renderer = window.__PROCGEN_LANES__.renderer; renderer.render(); return renderer.actorEffects.evaluate(window.__effectTarget.actorId, performance.now(), { reducedMotion: true }); });
     expect(reduced.x).toBe(0); expect(reduced.y).toBe(0); expect(reduced.scale).toBe(1); expect(reduced.trails).toEqual([]);
     expect(await page.evaluate(() => window.__effectState())).toEqual(before);
@@ -73,6 +100,15 @@ for (const deviceScaleFactor of [1, 2]) test.describe(`actor effect presentation
     expect((await profile()).actors).toHaveLength(0);
     expect(await page.evaluate(() => window.__effectState())).toEqual(before);
     await testInfo.attach('actor-effects.png', { body: await page.locator('#gameCanvas').screenshot(), contentType: 'image/png' });
-    await testInfo.attach('actor-effects-receipt.json', { body: JSON.stringify({ browser: browser.version(), deviceScaleFactor, before, receipt, reduced }, null, 2), contentType: 'application/json' });
+    await page.setViewportSize(DESKTOP_VIEWPORTS[1]);
+    await page.addStyleTag({ content: '#gameCanvas { filter: grayscale(1); }' });
+    await expect(page.locator('#gameCanvas')).toHaveCSS('filter', 'grayscale(1)');
+    await page.evaluate(() => window.__PROCGEN_LANES__.renderer.actorEffects.removeActor(window.__effectTarget.actorId));
+    const gray = await present();
+    expect(gray.accepted).toBe(true); expect(gray.visual.trails).toEqual([]); expect(gray.visual.inner).toBe(0.5);
+    await testInfo.attach('effect-grayscale-reduced-desktop.png', { body: await page.screenshot(), contentType: 'image/png' });
+    expect(await page.evaluate(() => window.__effectState())).toEqual(before);
+    await page.evaluate(() => window.__PROCGEN_LANES__.renderer.motionPolicy.configure({ paused: true }));
+    await testInfo.attach('actor-effects-receipt.json', { body: JSON.stringify({ browser: browser.version(), deviceScaleFactor, before, receipt, reduced, gray }, null, 2), contentType: 'application/json' });
   });
 });
