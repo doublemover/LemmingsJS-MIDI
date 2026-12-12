@@ -19,10 +19,10 @@ const validateCaptureProfile = value => {
       !boundedKinds(value.stateKinds)) throw new Error('A bounded, explicit causal capture profile is required.');
   return cloneJournalData(value);
 };
-const PHYSICAL_CAPTURE_PROFILE = freezeJournalData({ version: 1, id: 'physical-basic-v22',
+const PHYSICAL_CAPTURE_PROFILE = freezeJournalData({ version: 1, id: 'physical-basic-v23',
   factKinds: ['ReleaseGestureRequested', 'ReleaseScheduleCommitted', 'CrewRouteOpened', 'CrewRouteConnected', 'CrewMemberArrived', 'RouteCompleted', 'RouteFailed', 'MotionCommitted', 'DirectionChanged', 'ContactResolved', 'ActionEntered', 'ActionExited', 'AbilityChanged',
     'ActionCycleCompleted', 'FlightArcStarted', 'FlightArcUpdated', 'FlightArcEnded', 'ActorTerminated', 'ActorBorn', 'BirthAdmissionMissed', 'ActorLaneTransferred', 'TerrainWorkCommitted', 'CommandApplied', 'CommandWaiting', 'CommandRejected', 'ContactSpanBegan', 'ContactSpanUpdated', 'ContactSpanEnded'],
-  descriptorKinds: ['movement-path', 'work-phase-v2', 'topology-geometry-v1'], stateKinds: ['prepared-surfaces', 'spatial-performance', 'effect-performance', 'voices', 'travel', 'contactSpans', 'timeline', 'instrument-performance', 'physical-domain', 'route-coordinate-history-v2', 'rhythmic-responses', 'action-admission', 'tonal-interpretation', 'encounters', 'motifs', 'activity', 'physical-feedback', 'cargo', 'swarm'] });
+  descriptorKinds: ['actor-spacing-v1', 'movement-path', 'work-phase-v2', 'topology-geometry-v1'], stateKinds: ['physical-intent-plan-v1', 'prepared-surfaces', 'spatial-performance', 'effect-performance', 'voices', 'travel', 'contactSpans', 'timeline', 'instrument-performance', 'physical-domain', 'route-coordinate-history-v2', 'rhythmic-responses', 'action-admission', 'tonal-interpretation', 'encounters', 'motifs', 'activity', 'physical-feedback', 'cargo', 'swarm'] });
 
 const createCausalTakeRecorder = async ({ journal, takeId, takeName, documentId, sourceVersions, captureProfile = PHYSICAL_CAPTURE_PROFILE,
   boundaryState = {}, initialCheckpoint, mapping, assetRefs = [], existingWriter = null, prefixCoverage = null, sourceCursor = null, signal = null } = {}) => {
@@ -102,6 +102,8 @@ const createCausalTakeRecorder = async ({ journal, takeId, takeName, documentId,
     worldId = batch.worldId; firstTick ??= batch.tick; lastTick = batch.tick; lastGeneration = batch.generation; lastSequence = sequence;
     if (batch.completeness?.status !== 'complete') addGap({ kind: 'physical-facts', firstTick: batch.tick, lastTick: batch.tick,
       generation: batch.generation, reason: 'incomplete-source-batch', dropped: batch.completeness?.dropped ?? null });
+    if (profile.descriptorKinds.includes('actor-spacing-v1') && (!Array.isArray(batch.snapshot?.actors) || batch.snapshot.tick !== batch.tick || batch.snapshot.generation !== batch.generation))
+      addGap({ kind: 'actor-spacing-v1', firstTick: batch.tick, lastTick: batch.tick, generation: batch.generation, reason: 'completed-actor-positions-unavailable' });
     const topology = batch.snapshot?.topology;
     if (!topology?.regions?.length || topology.regions.some(region => region.status !== 'complete' || !region.current || region.current.coverage !== 'complete' || region.current.sourceRevision !== batch.snapshot.terrainRevision)) addGap({ kind: 'topology-geometry-v1', firstTick: batch.tick, lastTick: batch.tick, generation: batch.generation, reason: 'qualified-topology-not-captured' });
     else for (const region of topology.regions) { const result = region.current, key = `${region.regionId}:${region.regionRevision}`; if (topologyRegions.size < 4096 || topologyRegions.has(key)) topologyRegions.set(key, { id: region.regionId, revision: region.regionRevision, bounds: result.bounds, connectivity: result.connectivity, space: result.space, definitionSignature: result.definitionSignature ?? null }); else addGap({ kind: 'topology-geometry-v1', firstTick: batch.tick, lastTick: batch.tick, generation: batch.generation, reason: 'topology-inventory-capacity' }); }
@@ -184,6 +186,10 @@ const graphCaptureRequirements = graph => {
     for (const clause of definition.clauses) { const kind = clause.predicate.kind; if (['EncounterBegan', 'EncounterEnded', 'RendezvousCompleted'].includes(kind)) { add('encounters', definition.id, 'state'); add('MotionCommitted', definition.id, 'fact'); } else if (['PickupCrossing', 'RouteLap'].includes(kind)) { add('physical-domain', definition.id, 'state'); add('MotionCommitted', definition.id, 'fact'); } else if (['RestStarted', 'RestEnded'].includes(kind)) add('activity', definition.id, 'state'); else add(kind, definition.id, 'fact'); }
   }
   for (const instrument of valid.instruments) {
+    if (instrument.intentPlan) {
+      if (instrument.intentPlan.nodes.some(node => ['delay', 'hysteresis'].includes(node.kind))) add('physical-intent-plan-v1', instrument.id, 'state');
+      if (instrument.intentPlan.nodes.some(node => node.kind === 'spacing' && node.fallback == null)) add('actor-spacing-v1', instrument.id, 'descriptor');
+    }
     if (instrument.topologyRegionId) add('topology-geometry-v1', instrument.id, 'descriptor');
     if (instrument.harmonicFields || instrument.formationId) { add('tonal-interpretation', instrument.id, 'state'); add('MotionCommitted', instrument.id, 'fact'); if (valid.ensembles?.length) add('physical-domain', instrument.id, 'state'); }
     if (instrument.actionVoicePolicy) { add('action-admission', instrument.id, 'state'); add('ActionExited', instrument.id, 'fact'); add('MotionCommitted', instrument.id, 'fact'); if (instrument.actionVoicePolicy.beginCondition === 'contact') add('ContactResolved', instrument.id, 'fact'); }

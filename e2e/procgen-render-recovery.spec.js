@@ -26,7 +26,8 @@ const ready = async page => {
   await page.waitForFunction(() => window.__PROCGEN_LANES__?.renderer?.getDisplayState().state === 'ready');
   for (let tick = 0; tick < 8; tick++) await page.locator('#procgenStep').click();
   await page.mouse.move(0, 0);
-  await page.evaluate(() => {
+  await page.evaluate(async () => {
+    await document.fonts.ready;
     const api = window.__PROCGEN_LANES__; api.pause(); window.__PROCGEN_STUDIO__?.transport.pause(); api.renderer.follow = false; api.renderer.render();
     const events = []; api.world.soundEvents.onEvent.on(event => { if (events.length < 64) events.push(event); });
     window.__displayQualificationEvidence = async () => {
@@ -59,6 +60,7 @@ const ready = async page => {
   });
   await expect(page.locator('.studio-causal-layer')).toBeVisible();
   await expect(page.locator('.studio-causal-summary')).toHaveAttribute('data-axis-domain', 'world-distance');
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
 };
 
 test('production paint failure recovers identical pixels without physical or output changes', { tag: '@boundary' }, async ({ page, browser }, testInfo) => {

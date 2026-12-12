@@ -1,3 +1,4 @@
+import { validatePhysicalIntentPlan, createPhysicalIntentPlans } from './physical/PhysicalIntentPlan.js';
 import { validateAcousticMap } from '../../../midi/content/AcousticMap.js';
 import { validateSpatialAttachment } from '../../../midi/content/SpatialState.js';
 import { materialArticulationControls } from '../../../midi/content/MaterialPalette.js';
@@ -55,13 +56,15 @@ const validateCausalInstrumentGraph = value => {
   const cargoStations = validatePhraseCargoStations(value.cargoStations, { ...domain, encounters: encounterDefinitions, instruments: value.instruments });
   const swarm = validateSwarmReducer(value.swarm), randomSeeds = validateCausalSeedSet(value.randomSeeds, ['musical-response', 'physical-route']);
   const feedback = validatePhysicalFeedback(value.feedback, { ...domain, motifs: motifDefinitions, cargoStations });
-  const ids = new Set();
+  const ids = new Set(); let nodeCount = 0;
   const instruments = value.instruments.map(input => {
     if (!plain(input) || !nonempty(input.id) || ids.has(input.id) || !SOURCE_KINDS.has(input.sourceKind) ||
         !Number.isFinite(input.pitchCents) || Math.abs(input.pitchCents) > 24000 ||
         !Number.isFinite(input.velocity01) || input.velocity01 < 0 || input.velocity01 > 1 ||
         !nonempty(input.route) || !nonempty(input.role)) throw new Error('Invalid causal instrument.');
     ids.add(input.id);
+    const intentPlan = input.intentPlan == null ? null : validatePhysicalIntentPlan(input.intentPlan, input);
+    if (intentPlan && (nodeCount += intentPlan.nodes.length) > 1024) throw new Error('Physical intent plans exceed the graph node budget.');
     const sampleGestureRegions = input.sampleGestureRegions == null ? null : validateObservedSampleGesture(input.sampleGestureRegions);
     if (sampleGestureRegions && (input.sourceKind !== 'TerrainWorkCommitted' || input.route !== 'local' || input.workChangePolicy !== 'solid' || input.changedOnly !== true || input.sampleGesture != null || input.sampleKitId != null || input.materialResponse || input.spatialAttachment || input.topologyRegionId || input.response || input.articulation || input.actionVoicePolicy)) throw new Error('Observed sample gestures require a direct successful-work source with an exact prepared multisample map.');
     const spatialAttachment = input.spatialAttachment == null ? null : validateSpatialAttachment(input.spatialAttachment);
@@ -103,7 +106,7 @@ const validateCausalInstrumentGraph = value => {
     if (input.sourceKind === 'TerrainWorkCommitted' && input.operationKind != null && !nonempty(input.operationKind)) throw new Error('Invalid work operation.');
     if (['ContactResolved', 'ContactSpanBegan'].includes(input.sourceKind) && input.causeKind != null && !nonempty(input.causeKind)) throw new Error('Invalid contact cause.');
     if ([input.sampleGesture, input.sampleKitId].some(value => value != null && (typeof value !== 'string' || !/^[a-z][a-z0-9._:-]{0,127}$/i.test(value) || ['__proto__', 'constructor', 'prototype'].includes(value)))) throw new Error('Invalid authored sample gesture or kit identity.');
-    return Object.freeze({ id: input.id, ...(input.sourceLanes ? { sourceLanes: Object.freeze([...input.sourceLanes].sort((a, b) => a - b)) } : {}), ...(input.topologyRegionId ? { topologyRegionId: input.topologyRegionId } : {}), ...(input.topologyAnchorId != null ? { topologyAnchorId: input.topologyAnchorId } : {}), ...(input.formationId ? { formationId: input.formationId } : {}), ...(input.harmonicFields ? { harmonicFields: true } : {}), sourceKind: input.sourceKind, ...(response ? { response } : {}), ...(actionVoicePolicy ? { actionVoicePolicy } : {}), ...(voiceTransfer ? { voiceTransfer } : {}), action: input.action ?? null,
+    return Object.freeze({ id: input.id, ...(intentPlan ? { intentPlan } : {}), ...(input.sourceLanes ? { sourceLanes: Object.freeze([...input.sourceLanes].sort((a, b) => a - b)) } : {}), ...(input.topologyRegionId ? { topologyRegionId: input.topologyRegionId } : {}), ...(input.topologyAnchorId != null ? { topologyAnchorId: input.topologyAnchorId } : {}), ...(input.formationId ? { formationId: input.formationId } : {}), ...(input.harmonicFields ? { harmonicFields: true } : {}), sourceKind: input.sourceKind, ...(response ? { response } : {}), ...(actionVoicePolicy ? { actionVoicePolicy } : {}), ...(voiceTransfer ? { voiceTransfer } : {}), action: input.action ?? null,
       ...(input.cargoRole ? { cargoRole: input.cargoRole } : {}), ...(input.cargoStationId ? { cargoStationId: input.cargoStationId } : {}), ...(input.activityWindowId ? { activityWindowId: input.activityWindowId } : {}), ...(input.motifId ? { motifId: input.motifId } : {}), ...(input.encounterId ? { encounterId: input.encounterId } : {}), ...(input.pickupId ? { pickupId: input.pickupId } : {}), ...(input.routeId ? { routeId: input.routeId } : {}),
       ...(sampleGestureRegions ? { sampleGestureRegions } : {}), ...(spatialAttachment ? { spatialAttachment } : {}), ...(materialResponse ? { materialResponse } : {}), ...(input.ensembleId ? { ensembleId: input.ensembleId } : {}), ...(preparedBodyStrike ? { preparedBodyStrike } : {}),
       ...(input.workChangePolicy ? { workChangePolicy: input.workChangePolicy } : {}), operationKind: input.operationKind ?? null, causeKind: input.causeKind ?? null,
@@ -136,7 +139,7 @@ const createCausalMusicEngine = ({ getGraph, deliver = () => {}, scoreTimeline =
   let swarm = createSwarmReducer();
   let cargo = createPhraseCargoObserver(), activity = createActivityWindowObserver(), motifs = createPhysicalMotifObserver(), encounters = createEncounterObserver(), latestPhysicalAnalysis = null;
   let physical = createPhysicalMusicDomain(), rhythmic = createRhythmicResponses(), actionAdmission = createActionVoiceAdmission({ maxPending: Math.max(maxVoices, 4096) });
-  const instrumentEpochs = new Map();
+  const instrumentEpochs = new Map(); let intentPlans = null, preparedRevision = null;
   const active = new Map(), suppressed = new Map(), byActor = new Map(), seen = new Set(), seenOrder = [], trace = [];
   const validControlKinds = kinds => Array.isArray(kinds) && kinds.length <= INSTRUMENT_PHYSICAL_SOURCE_KINDS.length && new Set(kinds).size === kinds.length && kinds.every(kind => INSTRUMENT_PHYSICAL_SOURCE_KINDS.includes(kind));
   const addVoice = (voiceId, record, restoring = false) => {
@@ -145,6 +148,9 @@ const createCausalMusicEngine = ({ getGraph, deliver = () => {}, scoreTimeline =
     if (!validControlKinds(kinds)) throw new Error('Invalid held physical control sources.');
     if (!restoring && onsetPlans.has(voiceId)) {
       const onset = onsetPlans.get(voiceId); record.inspectionPitch = onset.pitch; record.inspectionSourceEventIds = Object.freeze(onset.sourceEventIds.slice(0, 8)); record.inspectionCauseCoverage = onset.sourceEventIds.length <= 8 ? 'complete' : 'capped';
+      if (record.instrument.intentPlan) {
+        record.plannedRole = onset.role; record.plannedPitch = onset.pitch.cents;
+      }
       if (onset.tonalState) { record.basePitchCents = onset.baseCents; record.onsetPitch = onset.pitch; record.tonalState = onset.tonalState; record.rootedSourceEventIds = record.rootedSourceEventIds || onset.sourceEventIds; record.tonalOffset = 0; }
     }
     record.physicalSourceKinds = Object.freeze([...kinds].sort()); active.set(voiceId, record);
@@ -163,8 +169,12 @@ const createCausalMusicEngine = ({ getGraph, deliver = () => {}, scoreTimeline =
     while (trace.length && (trace.length >= traceLimit || traceBytes + bytes > 8 * 1048576)) { trace.shift(); traceBytes -= traceSizes.shift(); traceOmitted++; }
     trace.push(intent); traceSizes.push(bytes); traceBytes += bytes; };
   const timeFor = (batch, fact) => fact?.derivedResponse && fact.responsePresentationTime ? fact.responsePresentationTime : fact?.derivedObservation ? { simTick: fact.subTick >= 1 ? batch.tick : Math.max(0, batch.tick - 1), subTick: fact.subTick >= 1 ? 0 : fact.subTick ?? 0, precision: 'interpolated' } : { simTick: batch.tick, subTick: fact?.subTick ?? 0, precision: fact?.precision ?? 'tick' };
-  const basePitchFor = (instrument, fact) => fact?.topologyBinding?.status === 'complete' ? fact.topologyBinding.pitchCents : (fact?.derivedObservation || fact?.derivedResponse) && Number.isFinite(fact.pitchCents) ? fact.pitchCents : instrument.pitchCents + ((fact?.derivedObservation || fact?.derivedResponse) && Number.isFinite(fact.pitchOffsetCents) ? fact.pitchOffsetCents : 0);
+  const basePitchFor = (instrument, fact) => fact?.plannedPitch != null ? fact.plannedPitch : fact?.topologyBinding?.status === 'complete' ? fact.topologyBinding.pitchCents : (fact?.derivedObservation || fact?.derivedResponse) && Number.isFinite(fact.pitchCents) ? fact.pitchCents : instrument.pitchCents + ((fact?.derivedObservation || fact?.derivedResponse) && Number.isFinite(fact.pitchOffsetCents) ? fact.pitchOffsetCents : 0);
   const intentFor = (batch, fact, instrument, kind, voiceId, reason = null, voiceGeneration = batch.generation, expression = {}, articulationState = null, definitionRevision = undefined) => {
+    if (instrument.intentPlan && kind !== 'begin' && active.get(voiceId)?.plannedRole) {
+      const held = active.get(voiceId);
+      fact = { ...fact, plannedRole: held.plannedRole, plannedPitch: held.plannedPitch };
+    }
     const qualifiedBodyContact = !instrument.preparedBodyStrike || fact?.kind !== 'ContactSpanBegan' || fact.physicalPayload?.evidence === 'completed-support-cell' && fact.causeKind === 'support';
     const contactCoordinate = kind === 'begin' && qualifiedBodyContact ? captureCircularContactCoordinate(batch, fact, instrument.id, graph?.revision ?? 0) : null;
     if (contactCoordinate) articulationState = { ...articulationState, contactCoordinate };
@@ -174,7 +184,7 @@ const createCausalMusicEngine = ({ getGraph, deliver = () => {}, scoreTimeline =
     const baseCents = basePitchFor(instrument, fact);
     const tonal = kind === 'begin' && (instrument.formationId || instrument.harmonicFields) ? tones.resolve(instrument, fact?.actorId, baseCents) : null;
     const pitch = tonal?.pitch || { cents: baseCents, referenceHz: 440 };
-    if (kind === 'begin') onsetPlans.set(voiceId, { baseCents, pitch, tonalState: tonal?.state, sourceEventIds: fact?.sourceEventIds || (fact?.eventId ? [fact.eventId] : []) });
+    if (kind === 'begin') onsetPlans.set(voiceId, { baseCents, pitch, role: fact?.plannedRole ?? instrument.role, tonalState: tonal?.state, sourceEventIds: fact?.sourceEventIds || (fact?.eventId ? [fact.eventId] : []) });
     const tonalOffset = !fact?.tonalExpression ? active.get(voiceId)?.tonalOffset || 0 : 0;
     const onsetControls = kind === 'begin' ? getOnsetControls(fact?.laneId, { worldId: batch.worldId, generation: voiceGeneration, actorId: fact?.actorId ?? null }) : null;
     const velocity01 = Number.isFinite(fact?.velocity01) ? fact.velocity01 : Math.min(1, instrument.velocity01 * (Number.isFinite(fact?.velocityScale) ? fact.velocityScale : 1));
@@ -200,7 +210,7 @@ const createCausalMusicEngine = ({ getGraph, deliver = () => {}, scoreTimeline =
         sourceTickDurationMs: Number.isFinite(batch.tickDurationMs) && batch.tickDurationMs > 0 ? batch.tickDurationMs : null }),
       pitch: Object.freeze(pitch), ...(tonal?.state ? { tonalState: tonal.state } : {}),
       ...(fact?.tonalSourceBatchId ? { tonalSourceBatchId: fact.tonalSourceBatchId } : {}), ...(fact?.mappingEdit ? { mappingEdit: Object.freeze(fact.mappingEdit) } : {}), velocity01, ...(timeTransformPolicy ? { timeTransformPolicy } : {}), ...(scoreContextPolicy ? { scoreContextPolicy } : {}), ...(pianoPerformance ? { pianoPerformance } : {}), ...(orchestralArticulation ? { orchestralArticulation } : {}), ...(percussionHit ? { percussionHit } : {}),
-      expression: Object.freeze({ ...expression, ...(Number.isFinite(expression.pitchOffsetCents) && tonalOffset ? { pitchOffsetCents: expression.pitchOffsetCents + tonalOffset } : {}) }), role: instrument.role, route: instrument.route, terminationReason: reason,
+      expression: Object.freeze({ ...expression, ...(Number.isFinite(expression.pitchOffsetCents) && tonalOffset ? { pitchOffsetCents: expression.pitchOffsetCents + tonalOffset } : {}) }), role: fact?.plannedRole ?? instrument.role, ...(fact?.plannedFallbacks ? { planFallbacks: fact.plannedFallbacks } : {}), route: instrument.route, terminationReason: reason,
       ...(materialState ? { materialState } : {}), ...(instrument.preparedBodyStrike ? { preparedBodyStrike: instrument.preparedBodyStrike, graphRevision: graph.revision } : {}),
       ...(fact?.sampleGestureState ? { sampleGestureState: fact.sampleGestureState } : {}), ...(fact?.sampleGesture != null ? { sampleGesture: fact.sampleGesture } : instrument.sampleGesture != null ? { sampleGesture: instrument.sampleGesture } : {}), ...(instrument.sampleKitId != null ? { sampleKitId: instrument.sampleKitId } : {}),
       ...(articulationState ? { articulationState: Object.freeze(articulationState) } : {}),
@@ -220,6 +230,7 @@ const createCausalMusicEngine = ({ getGraph, deliver = () => {}, scoreTimeline =
     provenanceCount = 0; provenanceDropped = 0;
     onsetPlans.clear(); onsetDecisions.clear();
     probabilityAnalysis = freezePhysical({ version: 1, batchId: batch.batchId, requested: probabilityCount, omitted: probabilityCount - batchDecisions.length, coverage: probabilityCount === batchDecisions.length ? 'complete' : 'capped', decisions: [...batchDecisions] });
+    intentPlans?.finish();
     const reduction = swarm.reduce(batch, intents), sealed = reduction.intents;
     if (latestPhysicalAnalysis?.batchId === batch.batchId) latestPhysicalAnalysis = freezePhysical({ ...latestPhysicalAnalysis, swarm: reduction.summary, probability: probabilityAnalysis });
     latestBodyPreparations = Object.freeze({ batchId: batch.batchId, ...bodyPreparations.consume(batch, { allowNew: !recoveryRequired, scoreTimeFor: (source, fact) => Object.freeze({ ...(scoreTimeline?.map(timeFor(source, fact)) || timeFor(source, fact)), sourceTimeMs: source.sourceTimeMs ?? null, sourceTickDurationMs: source.tickDurationMs ?? null }) }) });
@@ -230,7 +241,8 @@ const createCausalMusicEngine = ({ getGraph, deliver = () => {}, scoreTimeline =
   const endVoice = (batch, record, fact, reason, output) => {
     active.delete(record.voiceId);
     const records = byActor.get(record.actorId); records?.delete(record); if (!records?.size) byActor.delete(record.actorId);
-    output.push(intentFor(batch, fact || { actorId: record.actorId, laneId: record.laneId }, record.instrument, 'end', record.voiceId, reason, record.generation, {}, null, record.definitionRevision));
+    const terminal = fact || { actorId: record.actorId, laneId: record.laneId };
+    output.push(intentFor(batch, record.plannedRole ? { ...terminal, plannedRole: record.plannedRole, plannedPitch: record.plannedPitch } : terminal, record.instrument, 'end', record.voiceId, reason, record.generation, {}, null, record.definitionRevision));
   };
   const endMatching = (batch, predicate, fact, reason, output) => {
     for (const record of [...active.values()]) if (predicate(record)) endVoice(batch, record, fact, reason, output);
@@ -244,6 +256,7 @@ const createCausalMusicEngine = ({ getGraph, deliver = () => {}, scoreTimeline =
       const next = validateCausalInstrumentGraph(source);
       const fingerprint = JSON.stringify(next);
       if (graph && next.revision === graph.revision && fingerprint !== graphFingerprint) throw new Error('Causal graph changed without a new revision.');
+      bodyPreparations.validateConfiguration(next.preparedSurfaces);
       resourceOwner.admitGraph(next); snapshotCache = null; continuationRevision++;
       const solo = next.instruments.some(instrument => instrument.solo && !instrument.mute);
       const live = next.instruments.filter(instrument => !instrument.mute && (!solo || instrument.solo));
@@ -257,12 +270,13 @@ const createCausalMusicEngine = ({ getGraph, deliver = () => {}, scoreTimeline =
       const dependencies = (source, instrument) => JSON.stringify([source?.activityWindows?.find(value => value.id === instrument?.activityWindowId), source?.motifs?.find(value => value.id === instrument?.motifId), source?.encounters?.find(value => value.id === instrument?.encounterId), source?.pickups?.find(value => value.id === (instrument?.pickupId || instrument?.response?.pickupId)), source?.routes?.find(value => value.id === (instrument?.articulation?.routeId || instrument?.routeId || instrument?.response?.routeId)), source?.ensembles?.find(value => value.id === (instrument?.ensembleId || instrument?.response?.ensembleId)), source?.ensembles?.find(value => value.id === source?.pickups?.find(pickup => pickup.id === (instrument?.pickupId || instrument?.response?.pickupId))?.ensembleId)]);
       const onsetMaterialOnly = instrument => { if (!instrument) return instrument; const { materialResponse, ...physical } = instrument; return physical; };
       const unchanged = new Set(next.instruments.filter(instrument => graph?.seed === next.seed && JSON.stringify(onsetMaterialOnly(previousById.get(instrument.id))) === JSON.stringify(onsetMaterialOnly(instrument)) && dependencies(graph, previousById.get(instrument.id)) === dependencies(next, instrument)).map(instrument => instrument.id));
+      const nextIntentPlans = createPhysicalIntentPlans(live, intentPlans, unchanged);
       for (const id of instrumentEpochs.keys()) if (!next.instruments.some(instrument => instrument.id === id)) instrumentEpochs.delete(id);
       for (const instrument of next.instruments) if (!unchanged.has(instrument.id) || !instrumentEpochs.has(instrument.id)) instrumentEpochs.set(instrument.id, next.revision);
       for (const record of [...active.values(), ...suppressed.values()]) if (unchanged.has(record.instrument.id)) record.graphRevision = next.revision;
       travel.rebaseGraph(next.revision, record => unchanged.has(record.instrumentId));
       bodyPreparations.configure(next.preparedSurfaces); swarm.configure(next.swarm); cargo.configure(next.cargoStations || []); activity.configure(next.activityWindows || [], next); motifs.configure(next.motifs || [], next); encounters.configure(next.encounters || []); tones.configure(next); physical.configure(next); rhythmic.configure(next.instruments); actionAdmission.configure(next.instruments);
-      graph = next; graphSource = source; graphFingerprint = fingerprint; liveIds = new Set(live.map(instrument => instrument.id)); indexed = nextIndex;
+      intentPlans = nextIntentPlans; graph = next; graphSource = source; graphFingerprint = fingerprint; liveIds = new Set(live.map(instrument => instrument.id)); indexed = nextIndex;
     }
     return graph;
   };
@@ -292,7 +306,7 @@ const createCausalMusicEngine = ({ getGraph, deliver = () => {}, scoreTimeline =
     if (seenOrder.length > 1024) seen.delete(seenOrder.shift());
     const output = []; batchDecisions.length = 0; probabilityCount = 0; probabilityBytes = 0; onsetDecisions.clear();
     if (generation !== null && (generation !== batch.generation || cursor.worldId !== batch.worldId)) {
-      endMatching(batch, () => true, null, 'generation-change', output); travel.reset(); physical.reset(); encounters.reset(); motifs.reset(); activity.reset(); cargo.reset(); latestPhysicalAnalysis = null; rhythmic.reset(); actionAdmission.reset(); tones.reset();
+      endMatching(batch, () => true, null, 'generation-change', output); intentPlans?.reset(); travel.reset(); physical.reset(); encounters.reset(); motifs.reset(); activity.reset(); cargo.reset(); latestPhysicalAnalysis = null; rhythmic.reset(); actionAdmission.reset(); tones.reset();
     }
     cursor = { worldId: batch.worldId, generation: batch.generation, tick: batch.tick,
       lastSequence: batch.facts.at(-1)?.causalSequence ?? (cursor.worldId === batch.worldId ? cursor.lastSequence : -1), batchId: batch.batchId };
@@ -302,10 +316,14 @@ const createCausalMusicEngine = ({ getGraph, deliver = () => {}, scoreTimeline =
     travel.release(record => record.graphRevision !== current.revision || !liveIds.has(record.instrumentId));
     if (batch.completeness.status !== 'complete') {
       endMatching(batch, () => true, null, 'incomplete-source', output);
-      travel.reset(); physical.reset(); encounters.reset(); motifs.reset(); activity.reset(); cargo.reset(); latestPhysicalAnalysis = null; rhythmic.reset(); actionAdmission.reset(); tones.reset(); recoveryRequired = true;
+      intentPlans?.reset(); travel.reset(); physical.reset(); encounters.reset(); motifs.reset(); activity.reset(); cargo.reset(); latestPhysicalAnalysis = null; rhythmic.reset(); actionAdmission.reset(); tones.reset(); recoveryRequired = true;
       return publish(batch, output);
     }
     if (recoveryRequired) return publish(batch, output);
+    if (intentPlans) {
+      intentPlans.begin(batch);
+      endMatching(batch, record => intentPlans.missing(record.instrument, record.actorId), null, 'required-descriptor-unavailable', output);
+    }
     const actionAdmissions = actionAdmission.prepare(batch);
     const observations = physical.observe(batch);
     try { tones.observe(batch, physical); } catch { endMatching(batch, () => true, null, 'incomplete-tonal-observation', output); recoveryRequired = true; return publish(batch, output); }
@@ -508,6 +526,10 @@ const createCausalMusicEngine = ({ getGraph, deliver = () => {}, scoreTimeline =
           if (topologyBinding.reason === 'source-outside-topology-region') continue;
           if (topologyBinding.status !== 'complete' || topologyBinding.dampingMacroId && new Set([...Object.keys(getOnsetControls(fact.laneId)?.macros || {}), topologyBinding.dampingMacroId]).size > 4) { reject(instrument); continue; }
         }
+        if (instrument.intentPlan) {
+          fact = intentPlans.evaluate(instrument, fact);
+          if (!fact) continue;
+        }
         const voiceFact = topologyBinding ? { ...fact, topologyBinding } : fact;
         if (!responds(instrument, fact)) continue;
         if (begins >= sourceBeginLimit || ((['ActionEntered', 'ContactSpanBegan'].includes(fact.kind) || fact.occupancy) && active.size + suppressed.size >= sourceVoiceLimit)) {
@@ -569,12 +591,14 @@ const createCausalMusicEngine = ({ getGraph, deliver = () => {}, scoreTimeline =
     ...(record.topologyBinding ? { topologyBinding: record.topologyBinding, topologyPitchCents: record.topologyPitchCents } : {}),
     ...(record.onsetPitch ? { basePitchCents: record.basePitchCents, onsetPitch: record.onsetPitch, tonalState: record.tonalState, rootedSourceEventIds: record.rootedSourceEventIds, tonalOffset: record.tonalOffset } : {}),
     ...(record.rootVoiceId ? { rootVoiceId: record.rootVoiceId } : {}),
+    ...(record.plannedRole ? { plannedRole: record.plannedRole, plannedPitch: record.plannedPitch } : {}),
     ...(record.startedTick != null ? { startedTick: record.startedTick } : {}), ...(record.lastExpression ? { lastExpression: Object.freeze({ ...record.lastExpression }), lastExpressionTick: record.lastExpressionTick } : {}),
     ...(record.physicalSourceKinds.length ? { physicalSourceKinds: record.physicalSourceKinds } : {}),
     ...(record.lifetimeScope ? { lifetimeScope: record.lifetimeScope, scopeInstanceId: record.scopeInstanceId } : {}) });
   const serializeVoices = records => Object.freeze([...records.values()].map(serializeVoice));
-  const captureSnapshot = (performance, state = { graph, bodyPreparations, swarm, generation, recoveryRequired, cargo, activity, motifs, encounters, tones, instrumentEpochs, travel, actionAdmission, rhythmic, physical, cursor, active, suppressed }) => Object.freeze({
+  const captureSnapshot = (performance, state = { graph, intentPlans, bodyPreparations, swarm, generation, recoveryRequired, cargo, activity, motifs, encounters, tones, instrumentEpochs, travel, actionAdmission, rhythmic, physical, cursor, active, suppressed }) => Object.freeze({
     version: 1, ...(state.graph.preparedSurfaces?.length || state.bodyPreparations.diagnostics().heldPreparations ? { preparedSurfaces: state.bodyPreparations.snapshot() } : {}),
+    ...(state.intentPlans ? { intentPlans: state.intentPlans.snapshot() } : {}),
     swarm: state.swarm.snapshot(), generation: state.generation, graphRevision: state.graph.revision, recoveryRequired: state.recoveryRequired,
     ...(state.graph.cargoStations?.length ? { cargo: state.cargo.snapshot() } : {}), ...(state.graph.activityWindows?.length ? { activity: state.activity.snapshot() } : {}),
     ...(state.graph.motifs?.length ? { motifs: state.motifs.snapshot() } : {}), ...(state.graph.encounters?.length ? { encounters: state.encounters.snapshot() } : {}),
@@ -600,6 +624,7 @@ const createCausalMusicEngine = ({ getGraph, deliver = () => {}, scoreTimeline =
       settings.estimatedPeakBytes = estimatedPeakBytes;
       check(); const result = { version: 1, generation, graphRevision: sourceGraph.revision, recoveryRequired }, parts = [
         ['preparedSurfaces', sourceGraph.preparedSurfaces?.length || bodyPreparations.diagnostics().heldPreparations, () => bodyPreparations.snapshotCooperative(settings)],
+        ['intentPlans', !!intentPlans, () => intentPlans.snapshot()],
         ['swarm', true, () => swarm.snapshotCooperative(settings)], ['cargo', sourceGraph.cargoStations?.length, () => cargo.snapshotCooperative(settings)],
         ['activity', sourceGraph.activityWindows?.length, () => activity.snapshotCooperative(settings)], ['motifs', sourceGraph.motifs?.length, () => motifs.snapshotCooperative(settings)],
         ['encounters', sourceGraph.encounters?.length, () => encounters.snapshotCooperative(settings)], ['tonalInterpretation', tones.enabled(), () => tones.snapshotCooperative(settings)],
@@ -638,6 +663,8 @@ const createCausalMusicEngine = ({ getGraph, deliver = () => {}, scoreTimeline =
         for (const record of records) {
           const instrument = plain(record) ? current.instruments.find(item => item.id === record.instrumentId) : null;
           if (!plain(record) || !instrument || !voiceIdentity(record.voiceId) || (!record.lifetimeScope && !nonempty(record.actionInstanceId)) || seenVoices.has(record.voiceId) ||
+          (instrument.intentPlan ? !Number.isFinite(record.plannedPitch) || Math.abs(record.plannedPitch) > 24000 || !nonempty(record.plannedRole) ||
+            ![instrument.intentPlan.role || instrument.role, instrument.intentPlan.fallbackRole].includes(record.plannedRole) : record.plannedRole != null || record.plannedPitch != null) ||
           record.lifetimeScope && (!voiceIdentity(record.scopeInstanceId) || record.lifetimeScope !== (instrument.articulation?.lifetimeScope ??
             (instrument.response ? record.lifetimeScope === 'actionInstance' ? 'actionInstance' : 'actorJourney' : instrument.sourceKind === 'PickupCrossing' ? 'pickupOccupancy' : instrument.sourceKind === 'ContactSpanBegan' ? 'contactSpan' : null))) ||
           record.onsetPitch && (!Number.isFinite(record.basePitchCents) || Math.abs(record.basePitchCents) > 24000 || !Number.isFinite(record.onsetPitch.cents) || Math.abs(record.onsetPitch.cents) > 24000 || !Number.isFinite(record.onsetPitch.referenceHz) || record.onsetPitch.referenceHz <= 0 || !Number.isFinite(record.tonalOffset) || Math.abs(record.tonalOffset) > 24000 || !plain(record.tonalState) || !Array.isArray(record.rootedSourceEventIds) || record.rootedSourceEventIds.length > 128 || record.rootedSourceEventIds.some(id => !nonempty(id))) ||
@@ -653,6 +680,9 @@ const createCausalMusicEngine = ({ getGraph, deliver = () => {}, scoreTimeline =
       if (value.instrumentEpochs != null && (!plain(value.instrumentEpochs) || Object.entries(value.instrumentEpochs).some(([id, epoch]) => !current.instruments.some(instrument => instrument.id === id) || !Number.isSafeInteger(epoch) || epoch < 0 || epoch > current.revision))) throw new Error('Invalid instrument owner epochs.');
       const next = readVoices(value.active), nextSuppressed = readVoices(value.suppressed || []);
       if (current.instruments.some(instrument => instrument.response) && !value.rhythmicResponses || (current.pickups?.length || current.ensembles?.length || current.routes?.length) && !value.physicalDomain) throw new Error('Physical interpretation boundary state is missing.');
+      const nextPlans = createPhysicalIntentPlans(current.instruments.filter(row => liveIds.has(row.id)));
+      if (nextPlans) nextPlans.restore(value.intentPlans, nextCursor.tick);
+      else if (value.intentPlans != null) throw new Error('Unexpected physical intent plan state.');
       const nextBodyPreparations = createPreparedSurfaceMapping(); nextBodyPreparations.configure(current.preparedSurfaces);
       if (value.preparedSurfaces) { nextBodyPreparations.restore(value.preparedSurfaces); const frontier = value.preparedSurfaces.cursor; if (frontier.worldId !== nextCursor.worldId || frontier.generation !== nextCursor.generation || frontier.tick !== nextCursor.tick || frontier.sequence !== nextCursor.lastSequence) throw new Error('Prepared surface continuation differs from the physical boundary.'); }
       else if (current.preparedSurfaces?.length) throw new Error('Prepared surface continuation is missing.');
@@ -670,11 +700,11 @@ const createCausalMusicEngine = ({ getGraph, deliver = () => {}, scoreTimeline =
       if (value.physicalDomain) nextPhysical.restore(value.physicalDomain);
       if (value.travel) nextTravel.restore(value.travel);
       const nextPerformance = getPerformanceState(), nextEpochs = value.instrumentEpochs ? new Map(Object.entries(value.instrumentEpochs)) : instrumentEpochs;
-      const restoredSnapshot = captureSnapshot(nextPerformance, { graph: current, bodyPreparations: nextBodyPreparations, swarm: nextSwarm, generation: value.generation,
+      const restoredSnapshot = captureSnapshot(nextPerformance, { graph: current, intentPlans: nextPlans, bodyPreparations: nextBodyPreparations, swarm: nextSwarm, generation: value.generation,
         recoveryRequired: value.recoveryRequired === true, cargo: nextCargo, activity: nextActivity, motifs: nextMotifs, encounters: nextEncounters, tones: nextTones,
         instrumentEpochs: nextEpochs, travel: nextTravel, actionAdmission: nextAdmission, rhythmic: nextRhythmic, physical: nextPhysical, cursor: nextCursor, active: next, suppressed: nextSuppressed });
       const restoredCache = { value: restoredSnapshot, performanceKey: JSON.stringify(nextPerformance) };
-      snapshotCache = restoredCache; bodyPreparations = nextBodyPreparations; latestBodyPreparations = null; swarm = nextSwarm; cargo = nextCargo; activity = nextActivity; motifs = nextMotifs; encounters = nextEncounters; latestPhysicalAnalysis = null; tones = nextTones; actionAdmission = nextAdmission; rhythmic = nextRhythmic; physical = nextPhysical; travel = nextTravel;
+      intentPlans = nextPlans; snapshotCache = restoredCache; bodyPreparations = nextBodyPreparations; latestBodyPreparations = null; swarm = nextSwarm; cargo = nextCargo; activity = nextActivity; motifs = nextMotifs; encounters = nextEncounters; latestPhysicalAnalysis = null; tones = nextTones; actionAdmission = nextAdmission; rhythmic = nextRhythmic; physical = nextPhysical; travel = nextTravel;
       active.clear(); byActor.clear(); suppressed.clear(); for (const [id, record] of next) addVoice(id, record, true);
       for (const [id, record] of nextSuppressed) suppressed.set(id, record);
       if (value.instrumentEpochs) { instrumentEpochs.clear(); for (const [id, epoch] of Object.entries(value.instrumentEpochs)) instrumentEpochs.set(id, epoch); }
@@ -685,9 +715,10 @@ const createCausalMusicEngine = ({ getGraph, deliver = () => {}, scoreTimeline =
     });
   };
   const diagnostics = () => disposed ? Object.freeze({ disposed, resources: resourceOwner.diagnostics(), activeVoices: 0 }) : Object.freeze({ resources: resourceOwner.diagnostics(), traceBytes, traceOmitted, preparedSurfaces: bodyPreparations.diagnostics(), swarm: swarm.diagnostics(), cargo: cargo.diagnostics(), activity: activity.diagnostics(), motifs: motifs.diagnostics(), encounters: encounters.diagnostics(), tonal: tones.diagnostics(), actionAdmission: actionAdmission.diagnostics(), physical: physical.diagnostics(), rhythmic: rhythmic.diagnostics(), recoveryRequired, recoveryAction: recoveryRequired ? 'restore-complete-boundary-or-explicit-rearm' : null, activeVoices: active.size, suppressedVoices: suppressed.size, deliveryErrors: errors, rejectedBegins: rejected,
+    preparedRevision, appliedRevision: graph?.revision ?? null, intentPlans: intentPlans?.diagnostics() ?? null,
     accepted: Object.freeze(Object.fromEntries(accepted)), rejected: Object.freeze(Object.fromEntries(rejectedByInstrument)),
     trace: Object.freeze([...trace]), decisions: Object.freeze([...decisions]) });
-  const prepareGraph = source => { resourceOwner.check(); estimateJournalBytes(source, { maxBytes: 2 * 1048576, maxNodes: 131072 }); const next = validateCausalInstrumentGraph(source); bodyPreparations.validateConfiguration(next.preparedSurfaces); return resourceOwner.prepareGraph(next); };
+  const prepareGraph = source => { resourceOwner.check(); estimateJournalBytes(source, { maxBytes: 2 * 1048576, maxNodes: 131072 }); const next = validateCausalInstrumentGraph(source); bodyPreparations.validateConfiguration(next.preparedSurfaces); const proposal = resourceOwner.prepareGraph(next); preparedRevision = next.revision; return proposal; };
   let releaseGraphAdmission = null;
   try { if (world) releaseGraphAdmission = registerPhysicalGraphAdmission(world, prepareGraph); } catch (error) { resourceOwner.dispose(); throw error; }
   const disposeNow = () => { if (disposalError) throw disposalError; if (disposed) return false;
@@ -695,7 +726,7 @@ const createCausalMusicEngine = ({ getGraph, deliver = () => {}, scoreTimeline =
     for (const collection of [onsetPlans, instrumentEpochs, active, suppressed, byActor, seen, accepted, rejectedByInstrument, onsetDecisions]) collection.clear();
     seenOrder.length = trace.length = traceSizes.length = decisions.length = batchDecisions.length = 0; traceBytes = 0;
     graph = graphSource = graphFingerprint = liveIds = indexed = snapshotCache = latestPhysicalAnalysis = probabilityAnalysis = null;
-    latestBodyPreparations = null; bodyPreparations = tones = swarm = cargo = activity = motifs = encounters = physical = rhythmic = actionAdmission = travel = null;
+    intentPlans = null; latestBodyPreparations = null; bodyPreparations = tones = swarm = cargo = activity = motifs = encounters = physical = rhythmic = actionAdmission = travel = null;
     disposed = true; try { resourceOwner.dispose(); } catch (error) { disposalError = error; throw error; } return true; };
   const dispose = () => {
     if (continuationRetirement) return continuationRetirement.getReceipt();
@@ -711,7 +742,7 @@ const createCausalMusicEngine = ({ getGraph, deliver = () => {}, scoreTimeline =
       result.push(Object.freeze({ voiceId: record.voiceId, instrumentId: record.instrument.id, generation: record.generation, actorId: record.actorId, laneId: record.laneId,
         ...(includePitch ? { pitch: record.inspectionPitch || record.onsetPitch || null,
           tonalState: record.tonalState || null, pitchOffsetCents: (record.lastExpression?.pitchOffsetCents || 0) + (record.tonalOffset || 0),
-          role: record.instrument.role, sourceEventIds: record.rootedSourceEventIds || record.inspectionSourceEventIds || null,
+          role: record.plannedRole ?? record.instrument.role, sourceEventIds: record.rootedSourceEventIds || record.inspectionSourceEventIds || null,
           causeCoverage: record.rootedSourceEventIds ? record.rootedSourceEventIds.length <= 8 ? 'complete' : 'capped' : record.inspectionCauseCoverage || 'unavailable' } : {}) })); if (result.length === limit) break;
     }
     return Object.freeze(result);
@@ -719,7 +750,7 @@ const createCausalMusicEngine = ({ getGraph, deliver = () => {}, scoreTimeline =
   return { processBatch, snapshot, snapshotCooperative, bodyPreparations: () => latestBodyPreparations, activeVoiceView, recentIntentView: () => Object.freeze(trace.slice()), restore, diagnostics, dispose, prepareGraph, physicalAnalysis: () => latestPhysicalAnalysis, routePeriods: () => physical.routePeriods(), probabilityAnalysis: () => probabilityAnalysis, rearm({ discardUnknownHeldState = false } = {}) {
     resourceOwner.check(); snapshotCache = null; continuationRevision++;
     if (!discardUnknownHeldState || active.size || suppressed.size) throw new Error('Rearming requires explicit discard of unknown held state at an empty boundary.');
-    bodyPreparations.reset({ worldId: cursor.worldId, generation: cursor.generation, tick: cursor.tick, sequence: cursor.lastSequence }); latestBodyPreparations = null; recoveryRequired = false; return Object.freeze({ status: 'rearmed', resumesHeldVoices: false, sourceBoundary: Object.freeze({ ...cursor }) });
+    intentPlans?.reset(); bodyPreparations.reset({ worldId: cursor.worldId, generation: cursor.generation, tick: cursor.tick, sequence: cursor.lastSequence }); latestBodyPreparations = null; recoveryRequired = false; return Object.freeze({ status: 'rearmed', resumesHeldVoices: false, sourceBoundary: Object.freeze({ ...cursor }) });
   } };
 };
 

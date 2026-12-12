@@ -852,6 +852,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
       ...(physical?.swarm ? { swarm: physical.swarm } : {}), ...(physical?.cargo ? { cargo: physical.cargo } : {}), ...(physical?.activity ? { activity: physical.activity } : {}), ...(physical?.motifs ? { motifs: physical.motifs } : {}), ...(physical?.encounters ? { encounters: physical.encounters } : {}),
       ...(physical?.physicalDomain ? { 'physical-domain': physical.physicalDomain } : {}),
       ...(physical?.rhythmicResponses ? { 'rhythmic-responses': physical.rhythmicResponses } : {}),
+      ...(physical?.intentPlans ? { 'physical-intent-plan-v1': physical.intentPlans } : {}),
       ...(physical?.actionAdmission ? { 'action-admission': physical.actionAdmission } : {}),
       ...(physical?.tonalInterpretation ? { 'tonal-interpretation': physical.tonalInterpretation } : {}),
       timeline: physicalScoreClock.snapshot() };

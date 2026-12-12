@@ -57,6 +57,7 @@ const createCausalPhysicalBranch = async ({ journal, reperformance, parentTakeId
         ...(snapshot.preparedSurfaces ? { 'prepared-surfaces': snapshot.preparedSurfaces } : {}),
         ...(snapshot.performanceInputs ? { 'instrument-performance': snapshot.performanceInputs } : {}),
         ...(snapshot.physicalDomain ? { 'physical-domain': snapshot.physicalDomain } : {}), ...(snapshot.rhythmicResponses ? { 'rhythmic-responses': snapshot.rhythmicResponses } : {}),
+        ...(snapshot.intentPlans ? { 'physical-intent-plan-v1': snapshot.intentPlans } : {}),
         ...(snapshot.actionAdmission ? { 'action-admission': snapshot.actionAdmission } : {}), ...(snapshot.tonalInterpretation ? { 'tonal-interpretation': snapshot.tonalInterpretation } : {}), ...(snapshot?.swarm ? { swarm: snapshot.swarm } : {}), ...(snapshot?.cargo ? { cargo: snapshot.cargo } : {}), ...(snapshot?.activity ? { activity: snapshot.activity } : {}), ...(snapshot?.motifs ? { motifs: snapshot.motifs } : {}), ...(snapshot.encounters ? { encounters: snapshot.encounters } : {}),
         timeline: replayState().scoreTimeline ? session.clock.snapshot() : null };
     };

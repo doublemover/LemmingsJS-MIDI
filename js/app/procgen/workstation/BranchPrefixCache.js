@@ -39,7 +39,8 @@ export async function createBranchPrefixSource({ continuation, graph, performanc
     const baseContinuationHash = await hashDataText(canonicalDataText(continuation, { maxBytes: 2 * MiB, maxNodes: 262144 }).text),
       mappingHash = await hashDataText(text(graph)), performanceHash = await hashDataText(text(performance));
     const value = { schema: 'lemmings-branch-prefix-source/v1', baseContinuationHash, mappingHash, performanceHash, projectRevision,
-      assetRefs: continuation.world.assets, sourceVersions, executionIdentity, policy };
+      assetRefs: continuation.world.assets, sourceVersions, executionIdentity, policy,
+      ...(graph.instruments?.some(row => row.intentPlan) ? { requirementsRevision: 'physical-intent-plan-v1' } : {}) };
     return freezeData(JSON.parse(identityOf(value)));
   } finally { workspace.release(); }
 }

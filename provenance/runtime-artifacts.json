@@ -436,6 +436,7 @@
         "js/app/procgen/workstation/physical/PhraseCargo.js",
         "js/app/procgen/workstation/physical/PhysicalFeedback.js",
         "js/app/procgen/workstation/physical/PhysicalFeedbackSchema.js",
+        "js/app/procgen/workstation/physical/PhysicalIntentPlan.js",
         "js/app/procgen/workstation/physical/PhysicalMotifs.js",
         "js/app/procgen/workstation/physical/PhysicalMusicDomain.js",
         "js/app/procgen/workstation/physical/PhysicalPorts.js",
@@ -761,8 +762,8 @@
         "js/util/Range.js",
         "js/util/performanceInstrumentation.js"
       ],
-      "fileCount": 607,
-      "sha256": "b58b58cf9d804398fcc3d0e710c0ca4daffa168086a90ec6899f8aa8c5e4565e",
+      "fileCount": 608,
+      "sha256": "a11b32c72ec4a7d12c9e397c61f8cdee3ee733b0a154691af7498d92ceefface",
       "inventoryScope": "first-party-artifact"
     },
     {
@@ -1191,6 +1192,7 @@
         "js/app/procgen/workstation/physical/PhraseCargo.js",
         "js/app/procgen/workstation/physical/PhysicalFeedback.js",
         "js/app/procgen/workstation/physical/PhysicalFeedbackSchema.js",
+        "js/app/procgen/workstation/physical/PhysicalIntentPlan.js",
         "js/app/procgen/workstation/physical/PhysicalMotifs.js",
         "js/app/procgen/workstation/physical/PhysicalMusicDomain.js",
         "js/app/procgen/workstation/physical/PhysicalPorts.js",
@@ -1549,8 +1551,8 @@
         "js/util/Range.js",
         "js/util/performanceInstrumentation.js"
       ],
-      "fileCount": 641,
-      "sha256": "b9a33d35dac915a32240d33dcdfc79b30c16a260f692fac429ec525faaeb404c",
+      "fileCount": 642,
+      "sha256": "04d87ea2ae8fc404659243db212d057ac34d55f234ecca89e0d80aa42e6d783d",
       "inventoryScope": "first-party-artifact"
     },
     {
@@ -1857,6 +1859,7 @@
         "js/app/procgen/workstation/physical/PhraseCargo.js",
         "js/app/procgen/workstation/physical/PhysicalFeedback.js",
         "js/app/procgen/workstation/physical/PhysicalFeedbackSchema.js",
+        "js/app/procgen/workstation/physical/PhysicalIntentPlan.js",
         "js/app/procgen/workstation/physical/PhysicalMotifs.js",
         "js/app/procgen/workstation/physical/PhysicalMusicDomain.js",
         "js/app/procgen/workstation/physical/PhysicalPorts.js",
@@ -2185,8 +2188,8 @@
         "js/util/Range.js",
         "js/util/performanceInstrumentation.js"
       ],
-      "fileCount": 619,
-      "sha256": "c8c4d21e5787cabe8dcf7b80717d54ba43e0b9124b8146d8a740d87fa7e6349b",
+      "fileCount": 620,
+      "sha256": "8a2a74619d0b9f7b70249797de7f52147811f48f3ee52a48cf1b7857eaf28b5a",
       "inventoryScope": "first-party-artifact"
     },
     {
@@ -2643,6 +2646,7 @@
         "js/app/procgen/workstation/physical/PhraseCargo.js",
         "js/app/procgen/workstation/physical/PhysicalFeedback.js",
         "js/app/procgen/workstation/physical/PhysicalFeedbackSchema.js",
+        "js/app/procgen/workstation/physical/PhysicalIntentPlan.js",
         "js/app/procgen/workstation/physical/PhysicalMotifs.js",
         "js/app/procgen/workstation/physical/PhysicalMusicDomain.js",
         "js/app/procgen/workstation/physical/PhysicalPorts.js",
@@ -2982,8 +2986,8 @@
         "js/util/Range.js",
         "js/util/performanceInstrumentation.js"
       ],
-      "fileCount": 693,
-      "sha256": "434c0cf8cf581fb24ef787936ca14e13ebd7e99564718b3c12a223732e38f04a",
+      "fileCount": 694,
+      "sha256": "9c7e0a330ff6dc03613c13536e00fadba127b7029bd5286b6b7a1122adfb27e2",
       "inventoryScope": "first-party-artifact"
     }
   ]

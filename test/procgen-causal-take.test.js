@@ -117,6 +117,13 @@ describe('semantic causal take capture and reinterpretation', function() {
       captureProfile: { version: 1, id: 'gate-only', factKinds: ['MotionCommitted'], descriptorKinds: [], stateKinds: [] } });
     recorder.recordCommittedBatch({ batch: physical(1), intents: [] }); await recorder.stop();
     const manifest = await journal.openTake('take:gate-only');
+    const spacing = fallback => graph('MotionCommitted', { intentPlan: { version: 1, pitch: 'tuned', nodes: [
+      { id: 'distance', kind: 'spacing', ...(fallback == null ? {} : { fallback }) },
+      { id: 'tuned', kind: 'transform', input: 'distance', from: 'pixels', to: 'cents', range: [0, 64], output: [4400, 7000] }
+    ] } });
+    const required = planCausalReinterpretation({ manifest, graph: spacing(null) });
+    expect(required.requirements.find(item => item.kind === 'actor-spacing-v1')).to.include({ status: 'unavailable', reason: 'not-captured' });
+    expect(planCausalReinterpretation({ manifest, graph: spacing(0) }).supported).to.equal(true);
     const contact = planCausalReinterpretation({ manifest, graph: graph('ContactSpanBegan') });
     expect(contact.supported).to.equal(false);
     expect(contact.requirements.find(item => item.kind === 'ContactSpanBegan')).to.include({ status: 'unavailable', reason: 'not-captured' });

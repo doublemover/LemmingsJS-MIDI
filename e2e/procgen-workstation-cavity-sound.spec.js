@@ -1,3 +1,4 @@
+import { pauseWorkstationWhenReady } from './helpers/workstationReady.js';
 import { expect, test } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 import { readFile } from 'node:fs/promises';
@@ -102,7 +103,8 @@ for (const recipe of ['Clay chamber', 'Throat duet']) test('native changing cavi
 
 for (const recipe of ['Clay chamber', 'Throat duet', 'Crumbled chimes']) test('native private cavity preview keeps CURRENT and NEXT unadvanced: ' + recipe, { tag: ['@boundary', '@workstation-physical-music'] }, async ({ page }, testInfo) => {
   test.setTimeout(240000); await installNativeCavityObservation(page); page.on('dialog', dialog => dialog.accept());
-  await page.goto('/dist/browser/procgen.html?e2e=1&workstation=1&seed=42&lanes=1'); await page.waitForURL(/\/dist\/browser\/[a-f0-9]{64}\/procgen\.html\?/, { timeout: 90000 }); await page.waitForFunction(() => window.__PROCGEN_STUDIO__ && window.__PROCGEN_LANES__?.world?.terrain);
+  await page.goto('/dist/browser/procgen.html?e2e=1&workstation=1&seed=42&lanes=1'); await page.waitForURL(/\/dist\/browser\/[a-f0-9]{64}\/procgen\.html\?/, { timeout: 90000 }); const startup = await pauseWorkstationWhenReady(page, { timeout: 90000, retryLoading: true });
+  if (startup.retried) await testInfo.attach('module-loading-retry', { body: JSON.stringify(startup), contentType: 'application/json' });
   await page.evaluate(() => { const studio = window.__PROCGEN_STUDIO__; studio.transport.pause(); window.__PROCGEN_LANES__.pause(); studio.handlers.openPrelistenMonitor(); });
   const monitor = page.getByRole('region', { name: 'PRELISTEN monitor', exact: true }); await monitor.getByRole('button', { name: 'Enable prelisten audio', exact: true }).click(); await monitor.getByRole('button', { name: 'Rehearsal on live output', exact: true }).click(); await expect(monitor.getByLabel('Prelisten route')).toContainText('ready');
   await page.evaluate(() => { window.__cavityPreviewWorld = window.__PROCGEN_LANES__.world; window.__cavityPreviewBefore = { project: JSON.stringify(window.__PROCGEN_STUDIO__.getProject()), tick: window.__cavityPreviewWorld.tickIndex }; });
