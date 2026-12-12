@@ -4,7 +4,7 @@ import { createSoundSpectrumPlan } from '../js/midi/qualification/SoundSpectralT
 import { FrictionModalKernel } from '../js/app/midi-ui/worklet/FrictionModalKernel.js';
 import { WindModalKernel } from '../js/app/midi-ui/worklet/WindModalKernel.js';
 import { SpatialTextureKernel } from '../js/app/midi-ui/worklet/SpatialTextureKernel.js';
-import { FRICTION_MODEL_KINDS, FRICTION_PRESSURE_DOMAINS } from '../js/midi/content/FrictionModel.js';
+import { FRICTION_MODEL_REVISION, FRICTION_MODEL_KINDS, FRICTION_PRESSURE_DOMAINS } from '../js/midi/content/FrictionModel.js';
 import { WIND_MODEL_KINDS, WIND_PRESSURE_DOMAINS, WIND_PITCH_DOMAINS } from '../js/midi/content/WindModel.js';
 import { TEXTURE_EXCITER_KINDS } from '../js/midi/content/TextureExciter.js';
 
@@ -75,6 +75,10 @@ function scan(family, kind, rate, root, pressure, control, speed) {
     rate, root, pressure, control, speed, peak: round(peak), mean: round(sum / rate), rms: round(Math.sqrt(squared / rate)),
     quietWindows, sha256: createHash('sha256').update(new Uint8Array(data.buffer)).digest('hex'),
     firstHz: first.nearRootHz ?? null, ...last };
+  // Numerical regression bounds for the fixed gesture grid. Rosin has
+  // deliberately strong upper partials, so check its local root separately.
+  if (bow && (row.quietWindows || row.firstHz === null || row.nearRootHz === null || Math.abs(row.nearRootCents) > 25 ||
+      kind !== 2 && Math.abs(row.dominantHz / root - 1) > 0.02)) throw new Error('Sustained friction regression ' + JSON.stringify(row));
   if (wind) {
     row.registerChanges = state.registerTransitions;
     if (state.registerTransitions > Number(kind === 2)) throw new Error('Unexpected register transition.');
@@ -115,7 +119,7 @@ for (const model of new Set(rows.map(row => row.model))) {
     quietWindows: group.reduce((total, row) => total + row.quietWindows, 0),
     registerChanges: range('registerChanges'), requestedPulses: range('pulses'), droppedPulses: range('dropped') };
 }
-const report = { schema: 'held-source-spectrum/v1', runtime: process.version, agent: options.name, seed, bandsHz, summary,
+const report = { schema: 'held-source-spectrum/v1', frictionRevision: FRICTION_MODEL_REVISION, runtime: process.version, agent: options.name, seed, bandsHz, summary,
   method: 'One second per constant input, plus 500 ms after release. Mono mid channel. First and last 32768-frame Hann windows can overlap. Relative band power uses the final window under 20 kHz. Upper fifth is energy above 0.4 times sample rate relative to energy under 20 kHz. This screen cannot distinguish aliasing from authored partials. Near-root local peaks require at least 0.01% power within 15% of the model register. Null indicates no qualifying local maximum. A quiet window is a 50 ms block below -140 dBFS RMS after 250 ms. Texture control is roughness per pixel. Wind control is bite. Speed is world pixels per second. No acoustic judgment.',
   rows };
 const output = JSON.stringify(report) + '\n';

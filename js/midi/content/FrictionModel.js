@@ -1,6 +1,6 @@
 import { freezeData } from '../../core/CanonicalData.js';
 
-export const FRICTION_MODEL_REVISION = 'owned-implicit-modal-stribeck-friction-v2';
+export const FRICTION_MODEL_REVISION = 'owned-implicit-modal-stribeck-friction-v3';
 export const FRICTION_MODEL_KINDS = Object.freeze(['hairline', 'glass-drag', 'rosin-grain']);
 export const FRICTION_MODEL_LIMITS = Object.freeze({ observationGain: 1, voices: 2, state: 56, modes: 12, modeWidth: 10, iterations: 16, minimumHz: 110, maximumHz: 660, maximumPixelsPerSecond: 512, maximumCoordinatePixels: 8000000, maximumSpanSeconds: 2, maximumEnergy: 1048576, maximumVelocity: 0.45, forceScale: 1280, staticToDynamicRatio: 0.25, stribeckVelocity: 0.12, frictionSmoothingVelocity: 0.002 });
 export const FRICTION_PRESSURE_DOMAINS = Object.freeze([Object.freeze([0.25, 0.55]), Object.freeze([0.1, 0.4]), Object.freeze([0.35, 0.65])]);
@@ -17,12 +17,28 @@ export function prepareFrictionModel(raw = {}, sampleRate = 48000) {
     integration: 'positive-damped-modal-implicit-midpoint;digital-pole-prewarped-frequency-and-amplitude-T60', maximumForceSlopeProduct: 1 / (2 * 44100) * FRICTION_MODEL_LIMITS.forceScale * 0.65 * 1.2 * (1 - FRICTION_MODEL_LIMITS.staticToDynamicRatio) / FRICTION_MODEL_LIMITS.stribeckVelocity,
     motion: 'signed-completed-axis-pixels;maximum-512-pixels-per-second;no-extrapolation', pressure: 'normalized-model-control;no-measured-force-unit',
     observationGain: FRICTION_MODEL_LIMITS.observationGain,
+    bowSpeedLimit: FRICTION_MODEL_LIMITS.stribeckVelocity,
+    speedResponse: 'signed-axis-tanh;small-signal-slope=0.45*dragSlope/64;limit=0.12',
     acousticLength: 'onset-pitch-selects-virtual-modal-frequencies;route-pixels-do-not-set-acoustic-length', pressureAttackSeconds: 0.035,
     roughness: kindIndex === 2 ? 'four-pixel-positive-spatial-correlation;20-to-80-ms-only-at-50-to-200-pixels-per-second' : 'none',
-    body: kindIndex === 1 ? 'six-authored-glass-modes;body-control-selects-signed-observation' : 'eight-string-modes-plus-four-authored-positive-body-modes;shared-force-port',
+    body: kindIndex === 1 ? 'six-authored-glass-modes;contact-weight=1/ordinal;relative-drive=0.16;body-control-selects-signed-observation' : 'eight-string-modes-plus-four-authored-positive-body-modes;shared-force-port',
     rest: 'zero-bow-velocity-means-no-input-work;friction-and-positive-linear-loss-can-dissipate-existing-energy',
     release: 'source-contact-ends;declared-parent-release-separately-owns-tail-lifetime', livePitch: false,
     qualification: 'original-sealed-friction-model;stability-tone-alias-cost-and-listening-pending' });
+}
+
+// Constant high travel used to push the bow into steady sliding, leaving
+// only a DC force that the observation filter removed. Keep the initial
+// response slope and approach the characteristic friction speed smoothly.
+export function frictionBowVelocity(pixelsPerSecond, dragSlope) {
+  const { maximumVelocity, stribeckVelocity } = FRICTION_MODEL_LIMITS;
+  return stribeckVelocity * Math.tanh(pixelsPerSecond * dragSlope * (maximumVelocity / (64 * stribeckVelocity)));
+}
+
+// Glass modes have much longer decay times than the string modes.
+// Their lower losses require a smaller drive for the same pressure.
+export function frictionDriveScale(kind) {
+  return FRICTION_MODEL_LIMITS.forceScale * (kind === 1 ? 0.16 : 1);
 }
 
 export function frictionForceCurve(relativeVelocity, forceCap) {

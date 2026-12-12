@@ -1,4 +1,4 @@
-import { FRICTION_MODEL_LIMITS as L, FRICTION_PRESSURE_DOMAINS, FRICTION_GLASS_RATIOS, FRICTION_GLASS_T60, FRICTION_BODY_HZ, FRICTION_MODEL_REVISION, frictionForceCurve, frictionSpatialRoughness } from '../../../midi/content/FrictionModel.js';
+import { FRICTION_MODEL_LIMITS as L, FRICTION_PRESSURE_DOMAINS, FRICTION_GLASS_RATIOS, FRICTION_GLASS_T60, FRICTION_BODY_HZ, FRICTION_MODEL_REVISION, frictionBowVelocity, frictionDriveScale, frictionForceCurve, frictionSpatialRoughness } from '../../../midi/content/FrictionModel.js';
 
 export const FRICTION_STATE = Object.freeze({ active: 0, kind: 1, seed: 2, drag: 3, pressure: 4, edge: 5, body: 6, ended: 7, position: 8, from: 9, to: 10, first: 11, end: 12, lastFrame: 13, onset: 14, pressureRamp: 15, force: 16, energy: 17, inputWork: 18, frictionLoss: 19, linearLoss: 20, peak: 21, maximumBalanceDefect: 22, rootResidual: 23, modeCount: 24, rootHz: 25, hpLeftInput: 26, hpLeftOutput: 27, hpRightInput: 28, hpRightOutput: 29, iterations: 30, releaseFrame: 31, signProjections: 32, controlPressure: 33, faults: 34, speed: 35, bowVelocity: 36, forceCap: 37, admittance: 38, slopeProduct: 39, left: 40, right: 41, contactVelocity: 42, relativeVelocity: 43, pressureStep: 44, highpass: 45 });
 const finite = (value, low, high) => Number.isFinite(value) && value >= low && value <= high;
@@ -26,14 +26,18 @@ export class FrictionModalKernel {
       m[at + 2] = 4 * this.rate * this.rate * ((1 - radius) ** 2 + 4 * radius * halfSin * halfSin) / denominator;
       m[at + 3] = 2 * this.rate * -Math.expm1(-2 * Math.log(1000) / (t60 * this.rate)) / denominator;
       m[at + 4] = 1 + this.h * m[at + 3] + this.h * this.h * m[at + 2] / 4;
-      m[at + 5] = Math.sin(ordinal * Math.PI * edge) * (bodyMode ? 0.35 * body : 1); pointReference += m[at + 5] ** 2;
+      // A finite glass contact couples less efficiently to short modes.
+      // Use the same normalized coefficient for injection and observation
+      // at the force port so its discrete work balance remains unchanged.
+      const coupling = kind === 1 ? 1 / ordinal : bodyMode ? 0.35 * body : 1;
+      m[at + 5] = Math.sin(ordinal * Math.PI * edge) * coupling; pointReference += m[at + 5] ** 2;
       const observation = kind === 1 ? 1 : bodyMode ? body : 1 - body;
       m[at + 6] = observation * Math.sin(ordinal * Math.PI * (kind === 1 ? 0.25 + body * 0.15 : 0.31)); m[at + 7] = observation * Math.sin(ordinal * Math.PI * (kind === 1 ? 0.75 - body * 0.15 : 0.69));
       outputReference += Math.max(Math.abs(m[at + 6]), Math.abs(m[at + 7]));
     }
     pointReference = Math.sqrt(pointReference); if (!(pointReference > 0)) { this.clear(); return false; }
     for (let mode = 0; mode < count; mode++) { const at = mode * L.modeWidth; m[at + 5] /= pointReference; m[at + 6] /= Math.max(1, outputReference); m[at + 7] /= Math.max(1, outputReference); m[at + 9] = this.h * 0.5 * m[at + 5] / m[at + 4]; s[38] += m[at + 5] * m[at + 9]; }
-    s[39] = s[38] * L.forceScale * pressure * (kind === 2 ? 1.2 : 1) * (1 - L.staticToDynamicRatio) / L.stribeckVelocity;
+    s[39] = s[38] * frictionDriveScale(kind) * pressure * (kind === 2 ? 1.2 : 1) * (1 - L.staticToDynamicRatio) / L.stribeckVelocity;
     if (!(s[38] > 0 && s[39] < 0.5)) { this.clear(); return false; }
     return this.setSpan(from, to, first, end);
   }
@@ -47,10 +51,10 @@ export class FrictionModalKernel {
     if (!s[0]) return;
     if (!integer(frame, 0) || frame !== s[13] + 1) throw new RangeError('Friction feedback needs contiguous owned output frames.'); s[13] = frame;
     const moving = !s[7] && frame >= s[11] && frame < s[12] && s[10] !== s[9], previous = s[8], position = moving ? s[9] + (s[10] - s[9]) * (frame - s[11] + 1) / (s[12] - s[11]) : previous, velocity = moving ? (position - previous) * this.rate : 0;
-    s[8] = position; s[35] = Math.abs(velocity); s[36] = L.maximumVelocity * Math.tanh(velocity * s[3] / 64);
+    s[8] = position; s[35] = Math.abs(velocity); s[36] = frictionBowVelocity(velocity, s[3]);
     const pressureTarget = moving ? s[33] : 0; s[15] += Math.max(-s[44], Math.min(s[44], pressureTarget - s[15]));
     const roughness = s[1] === 2 ? frictionSpatialRoughness(s[2], position) : 1;
-    const cap = L.forceScale * s[4] * s[15] * roughness; s[37] = cap; let freeContact = 0;
+    const cap = frictionDriveScale(s[1]) * s[4] * s[15] * roughness; s[37] = cap; let freeContact = 0;
     for (let mode = 0; mode < s[24]; mode++) { const at = mode * L.modeWidth; m[at + 8] = (m[at + 1] - h * 0.5 * m[at + 2] * m[at]) / m[at + 4]; freeContact += m[at + 5] * m[at + 8]; }
     let force = 0;
     if (cap > 0) {

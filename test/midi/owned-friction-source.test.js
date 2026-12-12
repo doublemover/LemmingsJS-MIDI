@@ -1,3 +1,4 @@
+import { frictionBowVelocity } from '../../js/midi/content/FrictionModel.js';
 import { FrictionModalKernel } from '../../js/app/midi-ui/worklet/FrictionModalKernel.js';
 import { expect } from 'chai';
 import fs from 'node:fs/promises';
@@ -55,6 +56,24 @@ describe('owned bowed/friction source integration (runtime/browser/listening qua
   });
   for (const frame of [0, 7201, 14401, 15401, 18001]) it('retains queued onset, reversal, pressure, end and retired state at frame ' + frame, () => {
     const original = create().kernel; render(original, frame); const restored = new OwnedFrictionKernel(48000, 2); restored.restoreFrom(snapshot(original), identity); expect(render(restored, 1024, 23)).to.deep.equal(render(original, 1024));
+  });
+  it('keeps a fast held bow active after the onset without adding force at rest', () => {
+    expect(frictionBowVelocity(512, 0)).to.equal(0);
+    expect(frictionBowVelocity(-512, 0.5)).to.equal(-frictionBowVelocity(512, 0.5));
+    for (const rate of [44100, 48000, 96000]) for (const speed of [256, 512]) {
+      const source = new FrictionModalKernel(rate);
+      expect(source.begin(0, 220, 1234, 0.5, 0.25, 0.18, 0.12, 0, speed, 0, rate)).to.equal(true);
+      let energy = 0;
+      for (let frame = 0; frame < rate; frame++) {
+        source.sample(frame);
+        if (frame >= rate * 0.75) energy += source.leftSample ** 2 + source.rightSample ** 2;
+      }
+      expect(Math.sqrt(energy * 2 / rate)).to.be.greaterThan(1e-4);
+      const work = source.diagnostics().inputWork;
+      expect(source.setSpan(speed, speed, rate, 2 * rate)).to.equal(true);
+      for (let frame = rate; frame < 2 * rate; frame++) source.sample(frame);
+      expect(source.diagnostics()).to.include({ faults: 0, inputWork: work, speedPixelsPerSecond: 0 });
+    }
   });
   it('has no attack without admitted motion and no additional semantic onset on reverse or rest', () => {
     const still = create(48000, 0, false).kernel; expect(render(still, 18000).every(value => value === 0)).to.equal(true);

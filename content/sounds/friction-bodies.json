@@ -2,7 +2,7 @@
   "schema": "lemmings-sound-recipes/v1",
   "pack": {
     "id": "lemmings.friction-bodies",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "name": "Bowed and friction bodies",
     "author": "LemmingsJS-MIDI contributors",
     "sourceUrl": "urn:lemmings:original:sealed-modal-friction:v1",
@@ -17,7 +17,7 @@
   "recipes": [
     {
       "id": "friction.hairline",
-      "revision": 2,
+      "revision": 3,
       "name": "Hairline",
       "author": "LemmingsJS-MIDI contributors",
       "tags": [
@@ -233,7 +233,7 @@
     },
     {
       "id": "friction.glass-drag",
-      "revision": 2,
+      "revision": 3,
       "name": "Glass Drag",
       "author": "LemmingsJS-MIDI contributors",
       "tags": [
@@ -449,7 +449,7 @@
     },
     {
       "id": "friction.rosin-grain",
-      "revision": 2,
+      "revision": 3,
       "name": "Rosin Grain",
       "author": "LemmingsJS-MIDI contributors",
       "tags": [
@@ -680,7 +680,7 @@
         {
           "id": "authored",
           "recipeId": "friction.hairline",
-          "algorithmRevision": "owned-implicit-modal-stribeck-friction-v2",
+          "algorithmRevision": "owned-implicit-modal-stribeck-friction-v3",
           "preservedInvariants": [
             "one-held-actor-source",
             "observed-motion-supplies-bow-work",
@@ -710,7 +710,7 @@
         {
           "id": "authored",
           "recipeId": "friction.glass-drag",
-          "algorithmRevision": "owned-implicit-modal-stribeck-friction-v2",
+          "algorithmRevision": "owned-implicit-modal-stribeck-friction-v3",
           "preservedInvariants": [
             "one-held-actor-source",
             "observed-motion-supplies-bow-work",
@@ -740,7 +740,7 @@
         {
           "id": "authored",
           "recipeId": "friction.rosin-grain",
-          "algorithmRevision": "owned-implicit-modal-stribeck-friction-v2",
+          "algorithmRevision": "owned-implicit-modal-stribeck-friction-v3",
           "preservedInvariants": [
             "one-held-actor-source",
             "observed-motion-supplies-bow-work",

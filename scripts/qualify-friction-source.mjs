@@ -46,7 +46,7 @@ for (const rate of [44100, 48000, 96000]) for (let kind = 0; kind < FRICTION_MOD
     pitchObservation: autocorrelationPitch(orderedWindow, rate, root), renderCostMs: { blockSize, median: durations[Math.floor(durations.length / 2)], p99: durations[Math.floor(durations.length * 0.99)], maximum: durations.at(-1), environment: 'this-process;excludes-device-worklet-host-and-UI' }, diagnostics });
 }
 const report = { schema: 'lemmings-friction-source-qualification/v1', revision: FRICTION_MODEL_REVISION, agent: typeof args.name === 'string' ? args.name : null, status: reports.every(report => report.passed) ? 'observed-numerical-cases' : 'failed-numerical-cases', acousticQualification: false,
-  remaining: ['full-parameter-stability-region', 'alias-spectrum-and-pitch-drift-review', 'two-actor-worklet-device-cost', 'checkpoint-PCM-equivalence', 'physical-Bow-Orchard-playback', 'matched-level-listening'], reports };
+  remaining: ['continuous-parameter-stability-region', 'alias-isolation', 'two-actor-worklet-device-cost', 'matched-level-listening'], reports };
 if (args.out) { if (typeof args.out !== 'string') throw new TypeError('Choose an output report path.'); await writeFile(args.out, JSON.stringify(report, null, 2) + '\n'); }
 else process.stdout.write(JSON.stringify(report, null, 2) + '\n');
 if (!reports.every(report => report.passed)) process.exitCode = 1;
