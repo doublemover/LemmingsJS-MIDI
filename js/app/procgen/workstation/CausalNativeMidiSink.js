@@ -155,7 +155,16 @@ export function createCausalNativeMidiSink({ routes, getLanes, now, onReceipt = 
       if (pianoUpdate) { entry.pianoPart.pending--; if (receipt.kind === 'driver-submitted') Object.assign(entry.pianoPart.submitted, pianoUpdate.values); else entry.pianoPart.fault = receipt.reason || 'piano-part-control-unconfirmed'; routes.notifyPerformanceChange?.(); }
       report(entry, intent, admission, receipt, words);
       if (receipt.kind !== 'driver-submitted') { if (entry.setupRequested) entry.state.programs.delete(channelKey(entry.route)); if (entry.mpeSetupRequested) entry.state.mpeSetups.delete(entry.mpeSetupRequested); entry.uncertain = !onset || !!receipt.acceptedWords || !!receipt.failedPacketUnconfirmed; if (!entry.uncertain) removeVoice(entry); if (terminal || pianoUpdate || deviceUpdate?.words.length) retireFailedRelease(entry, receipt.reason); }
-      else { if (onset && entry.percussion?.mutuallyExclusiveSet) for (const previous of entry.state.voices.values()) if (previous !== entry && previous.route.grant === entry.route.grant && previous.route.group === entry.route.group && previous.route.channel === entry.route.channel && previous.percussion?.mutuallyExclusiveSet === entry.percussion.mutuallyExclusiveSet) previous.choked = true;
+      else {
+        if (onset && entry.percussion?.mutuallyExclusiveSet) {
+          // Only a preceding confirmed hit can be choked. Later jobs in
+          // the same batch already have voice entries but have not sounded.
+          for (const previous of wireVoices.values()) {
+            if (previous !== entry && previous.drumSubmitted && previous.route.grant === entry.route.grant && previous.route.group === entry.route.group &&
+                previous.route.channel === entry.route.channel && previous.percussion?.mutuallyExclusiveSet === entry.percussion.mutuallyExclusiveSet) previous.choked = true;
+          }
+          entry.drumSubmitted = true;
+        }
         if (entry.mpeSetupRequested) { const gain = entry.state.mpeGains.get(entry.mpeSetupRequested); if (gain) gain.pending = false; } if (terminal) removeVoice(entry); }
     }, error => {
       if (pianoUpdate) { entry.pianoPart.pending--; entry.pianoPart.fault = error.message; routes.notifyPerformanceChange?.(); }

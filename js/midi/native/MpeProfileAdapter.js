@@ -27,7 +27,7 @@ export function createMpeProfileBinding(record, { groupMask, protocol, pressureF
     if (!(groupMask & 1 << group)) throw new Error('Grant every group in the accepted MPE allocation explicitly');
     addresses.push(Object.freeze({ group, channel }));
   }
-  return Object.freeze({ schema: 'lemmings-ci-mpe-binding/v1', profile: MPE_PROFILE_ID, specification: 'M2-120-v2.0.3', profileRevision: record.revision,
+  return Object.freeze({ schema: 'lemmings-ci-mpe-binding/v1', profile: MPE_PROFILE_ID, specification: 'M2-120-v2.0.3', profileRevision: record.revision, allocationRevision: record.allocationRevision,
     connectionEpoch: record.connectionEpoch, ciEpoch: record.ciEpoch, peerMuid: record.peerMuid, group: record.group, scope: record.scope, protocol,
     manager: addresses[0], members: Object.freeze(addresses.slice(1)), addresses: Object.freeze(addresses), channels: record.channels, bendRangeHcu: 48,
     pressureForm, thirdAxisForm, features: record.mpeFeatures, nativePerNoteControllers: false, channelResponse: record.mpeChannelResponse || 'unknown',

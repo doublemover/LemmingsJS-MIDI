@@ -89,7 +89,7 @@ export function createNativeMidiConnectionView({ document, container, disclosure
   const assign = button('Route this lane', async () => {
     const selection = [active.value, lane.value, group.value, channel.value, protocol.value, sharing.value, bendRange.value];
     await routes.prepareOutput(Number(active.value));
-    if ([active.value, lane.value, group.value, channel.value, protocol.value, sharing.value, bendRange.value].some((value, i) => value !== selection[i]))
+    if (disposed || [active.value, lane.value, group.value, channel.value, protocol.value, sharing.value, bendRange.value].some((value, i) => value !== selection[i]))
       throw new Error('The native destination or pitch declaration changed during preparation. Review the route again.');
     if (!getLanes().some(value => value.id === lane.value)) throw new Error('Choose a current lane');
     const route = routes.bind({ laneId: lane.value, grant: Number(active.value), group: Number(group.value), channel: Number(channel.value), protocol: protocol.value, sharing: sharing.value, perNoteRange: Number(bendRange.value) || null });
@@ -173,7 +173,8 @@ export function createNativeMidiConnectionView({ document, container, disclosure
   const profileRead = button('Read supported device profiles', async () => { const session = await ensureProfile(); const result = await session.inquire(profileScope.value === 'channel' ? Number(channel.value) : Number(profileScope.value)); message.textContent = result.reason || 'Profile inquiry: ' + result.status; showProfiles(); }, routeControls);
   const profileDetails = button('Read profile channel allocation', async () => { const session = await ensureProfile(), row = selectedProfile(); if (!row || row.group !== session.state().group) throw new Error('Select a profile in the current group'); const result = await session.details(row.profile, row.scope, 0); message.textContent = result.reason || 'Channel allocation: ' + result.status; showProfiles(); }, routeControls);
   const changeProfile = async enabled => {
-    const session = await ensureProfile(), row = selectedProfile(); if (!row || row.group !== session.state().group) throw new Error('Select a reviewed profile in the current group');
+    const row = selectedProfile(), session = await ensureProfile(); if (!row || row.group !== session.state().group) throw new Error('Select a reviewed profile in the current group');
+    if (disposed || selectedProfile()?.revision !== row.revision) throw new Error('The selected profile changed. Review it again.');
     const result = await session.setEnabled({ profile: row.profile, scope: row.scope, enabled, channels: Number(profileChannels.value), confirmed: profileConsent.checked });
     profileConsent.checked = false; message.textContent = result.reason || (result.status === 'ok' ? 'Device reported the requested profile state. Review its accepted channel count, then explicitly reassign affected native lanes.' : 'Profile change: ' + result.status); showProfiles();
   };
@@ -185,9 +186,12 @@ export function createNativeMidiConnectionView({ document, container, disclosure
     const result = await session.details(row.profile, row.scope, 1); message.textContent = result.reason || 'MPE features: ' + result.status; showProfiles();
   }, routeControls);
   const mpeAssign = button('Use accepted MPE allocation for this lane', async () => {
-    const session = await ensureProfile(), row = selectedProfile(); if (!row || row.group !== session.state().group) throw new Error('Select an enabled MPE profile in this group');
+    const selectedLane = lane.value, selectedProtocol = protocol.value, selectedPressure = mpePressure.value, selectedAxis = mpeThird.value;
+    const row = selectedProfile(), session = await ensureProfile(); if (!row || row.group !== session.state().group) throw new Error('Select an enabled MPE profile in this group');
     if (!getLanes().some(value => value.id === lane.value)) throw new Error('Choose a current lane');
     await routes.prepareOutput(session.state().outputGrant);
+    if (disposed || selectedLane !== lane.value || selectedProtocol !== protocol.value || selectedPressure !== mpePressure.value ||
+        selectedAxis !== mpeThird.value || selectedProfile()?.revision !== row.revision) throw new Error('The MPE allocation or destination changed. Review it again.');
     const route = routes.bindMpe({ laneId: lane.value, session, profile: row.profile, scope: row.scope, protocol: protocol.value, pressureForm: mpePressure.value, thirdAxisForm: mpeThird.value });
     onAssign(lane.value, route); message.textContent = 'CI MPE uses manager group ' + (route.mpe.manager.group + 1) + ', channel ' + (route.mpe.manager.channel + 1) + ' and ' + route.mpe.members.length +
       ' independent members. Lane gain controls the cohort on its manager. Program recall stays a separate device change; shared same-pitch voices use separate members.'; showProfiles();
@@ -239,7 +243,7 @@ export function createNativeMidiConnectionView({ document, container, disclosure
     inputStatus.textContent = (transfer ? transfer.kind + ' · group ' + (transfer.group + 1) + ' · ' + transfer.status + ' · ' + transfer.bytes +
       ' bytes' + (transfer.reason ? ' · ' + transfer.reason : '') + ' · ' : '') + input.receivedPackets + ' native input packets · ' + input.losses + ' loss boundaries' + (input.lastObservation ? ' · ' + input.lastObservation.category + (input.lastObservation.jrTiming ? ' · JR ' + input.lastObservation.jrTiming.status + ' · ' + input.lastObservation.jrTiming.reason : '') : ''); };
   let reconnectPlan = null, reconnectPage = 0;
-  let operationSerial = 0, busy = false, selectedGrant = null, inventoryEpoch = null, laneSignature = '';
+  let operationSerial = 0, disposed = false, busy = false, selectedGrant = null, inventoryEpoch = null, laneSignature = '';
   const percussionView = createNativeMidiPercussionView({ document, container: root, routes, getLane: () => getLanes().find(row => row.id === lane.value),
     getWireTarget: () => ({ grant: Number(active.value), group: Number(group.value), channel: Number(channel.value), protocol: protocol.value }), getProfileSession: ensureProfile, getProfileRecord: selectedProfile,
     onSave: onSavePercussion, onAssign, onStatus });
@@ -259,6 +263,7 @@ export function createNativeMidiConnectionView({ document, container, disclosure
   const captureView = createNativeMidiCaptureView({ document, container: root, routes, getGrant: () => Number(active.value), getGroup: () => Number(group.value), onStatus });
   const scoreContextView = createNativeMidiScoreContextView({ document, container: root, routes, getLane: () => getLanes().find(row => row.id === lane.value), getReceiveScope: () => ({ grant: Number(ciInput.value), group: Number(group.value) }), onSave: onSaveScoreContext, onStatus });
   function render() {
+    if (disposed) return;
     if (!root.open) return;
     const state = routes.state(), connected = !!state.connectionEpoch, writable = state.grants.some(row => row.direction === 'output');
     for (const node of buttons) node.disabled = busy;
@@ -304,5 +309,5 @@ export function createNativeMidiConnectionView({ document, container, disclosure
   bindEvent(active, 'change', () => { selectedGrant = Number(active.value) || null; reconnectPlan = null; reconnectPage = 0; render(); });
   for (const picker of [lane, group, channel, protocol, ciInput, ciPeer]) bindEvent(picker, 'change', render);
   const unsubscribe = routes.subscribe(event => { if (!root.open) return; if (!event) render(); else if (inputTimer == null) inputTimer = setTimeout(() => { inputTimer = null; if (root.open) { renderInput(); scoreContextView.render(); exportInput.disabled = busy || !routes.input.state().receivedPackets; } }, 50); }); render();
-  return { render, dispose() { unsubscribe(); endpointView.dispose(); propertyView.dispose(); patchView.dispose(); parameterView.dispose(); percussionView.dispose(); articulationView.dispose(); pianoView.dispose(); organView.dispose(); scoreContextView.dispose(); captureView.dispose(); profileUnsubscribe?.(); profileUnsubscribe = null; ciUnsubscribe?.(); ciUnsubscribe = null; reportUnsubscribe?.(); reportUnsubscribe = null; clearTimeout(inputTimer); inputTimer = null; for (const remove of removers) remove(); root.remove(); } };
+  return { render, dispose() { if (disposed) return; disposed = true; operationSerial++; unsubscribe(); endpointView.dispose(); propertyView.dispose(); patchView.dispose(); parameterView.dispose(); percussionView.dispose(); articulationView.dispose(); pianoView.dispose(); organView.dispose(); scoreContextView.dispose(); captureView.dispose(); profileUnsubscribe?.(); profileUnsubscribe = null; ciUnsubscribe?.(); ciUnsubscribe = null; reportUnsubscribe?.(); reportUnsubscribe = null; clearTimeout(inputTimer); inputTimer = null; for (const remove of removers) remove(); root.remove(); } };
 }

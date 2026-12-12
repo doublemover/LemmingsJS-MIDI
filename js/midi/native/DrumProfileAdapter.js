@@ -21,7 +21,7 @@ export function decodeDrumFeatures(data) {
 }
 export function createDrumMapBinding(record, policy, { groupMask, group, channel, protocol } = {}) {
   const intent = validatePercussionIntentPolicy(policy);
-  if (!Number.isInteger(group) || !(groupMask & 1 << group) || !Number.isInteger(channel) || channel < 0 || channel > 15 || !['midi2', 'midi1-in-ump'].includes(protocol)) throw new Error('Choose an explicitly granted drum group, channel and protocol');
+  if (!Number.isInteger(group) || group < 0 || group > 15 || !(groupMask & 1 << group) || !Number.isInteger(channel) || channel < 0 || channel > 15 || !['midi2', 'midi1-in-ump'].includes(protocol)) throw new Error('Choose an explicitly granted drum group, channel and protocol');
   const qualified = intent.map.kind === 'profile-default';
   if (qualified && (!record || !['7e20030101', '7e2003017f'].includes(record.id) || !record.enabled || record.freshness !== 'current' || record.group !== group || record.scope !== channel || record.channels !== 1 || !record.drumFeatures)) throw new Error('Read current drum profile allocation and sound-availability details on this exact channel');
   const used = [intent.instrumentRole, ...intent.actions.map(row => row.instrumentRole)];
@@ -38,6 +38,8 @@ export function createDrumMapBinding(record, policy, { groupMask, group, channel
 }
 export function resolvePercussionHit(binding, hit) {
   if (!binding || hit?.schema !== 'lemmings-percussion-hit/v1') throw new Error('An authored percussion role and explicitly reviewed native drum map are required');
+  if (!Number.isFinite(hit.velocity01) || hit.velocity01 < 0 || hit.velocity01 > 1 || hit.releaseVelocity01 !== binding.policy.releaseVelocity01)
+    throw new Error('Percussion velocity or release does not match the reviewed lane policy');
   const row = binding.mapping.find(row => row.instrumentRole === hit.instrumentRole);
   if (!row || binding.profileRecord && !binding.profileRecord.drumFeatures.availableNotes.includes(row.note)) throw new Error('This drum role is unavailable in the accepted map');
   if (hit.articulation !== 'default') throw new Error('This note-map binding does not define the requested articulation; select its distinct instrument role');

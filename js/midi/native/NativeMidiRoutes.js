@@ -114,6 +114,11 @@ export function createNativeMidiRoutes({ client = new NativeMidiBridgeClient(), 
         clockDomain: 'companion-steady-microseconds', claim: 'SDK-call-observation-not-receiver-wire-or-acoustic-proof' }) });
     }
   };
+  const requireProfileOutput = (session, grant, group) => {
+    const scope = session.state();
+    if (scope.disposed || scope.stale || scope.connectionEpoch !== client.session || scope.outputGrant !== grant || scope.group !== group)
+      throw new Error('Review the profile on the current output connection and group before assigning it.');
+  };
   const buildRoute = ({ laneId, grant, group, channel, protocol = 'midi2', sharing = 'dedicated', perNoteRange = null }, routing = routes, routeRevision = revision + 1) => {
     const owner = grants.get(grant);
     for (const registry of endpointRegistries.values()) if (registry.state().outputGrant === grant && !registry.allowsAddress({ group, protocol })) throw new Error('Endpoint protocol, function-block direction or active groups do not permit this route; refresh and configure the endpoint');
@@ -343,6 +348,7 @@ export function createNativeMidiRoutes({ client = new NativeMidiBridgeClient(), 
     },
     bindOrganRotary({ laneId, policy, grant, group, channel, protocol = 'midi2', session }) {
       if (![...profileSessions.values()].some(peers => [...peers.values()].includes(session))) throw new Error('Choose an owned organ/rotary profile session');
+      requireProfileOutput(session, grant, group);
       const owner = grants.get(grant), scope = session.state(); if (!owner || owner.direction !== 'output' || scope.outputGrant !== grant) throw new Error('Choose this profile session’s owned output');
       const profiles = scope.profiles.filter(row => row.group === group && row.scope === channel), organRow = profiles.find(row => DRAWBAR_PROFILE_IDS.includes(row.id) && row.enabled), rotaryRow = profiles.find(row => row.id === '7e22000101' && row.enabled);
       const organ = organRow && session.binding(organRow.profile, channel), rotary = rotaryRow && session.binding(rotaryRow.profile, channel);
@@ -370,6 +376,7 @@ export function createNativeMidiRoutes({ client = new NativeMidiBridgeClient(), 
     async restoreOrganRegistration(laneId) { const owners = [...performanceOwners].filter(owner => owner.hasOrganPart?.(laneId)); if (owners.length !== 1) throw new Error('Choose one current stopped organ/rotary part'); return owners[0].restoreOrganRegistration(laneId); },
     bindPiano({ laneId, policy, grant, group, channel, protocol = 'midi2', session, profile }) {
       if (![...profileSessions.values()].some(peers => [...peers.values()].includes(session))) throw new Error('Choose an owned receiving piano profile session');
+      requireProfileOutput(session, grant, group);
       const owner = grants.get(grant), record = session.binding(profile, channel); if (!owner || owner.direction !== 'output') throw new Error('Choose an owned native piano output');
       const hold = api.holdForObservation(grant); api.releaseObservation(hold);
       const binding = createPianoProfileBinding(record, policy, { groupMask: owner.groupMask, group, channel, protocol, cleanupVersion: client.capabilities?.ownedPedalCleanupVersion });
@@ -389,6 +396,7 @@ export function createNativeMidiRoutes({ client = new NativeMidiBridgeClient(), 
     pianoPerformanceState(laneId) { return Object.freeze([...performanceOwners].flatMap(owner => owner.pianoPerformanceState?.(laneId) || [])); },
     bindOrchestral({ laneId, policy, grant, group, channel, protocol = 'midi2', session, profile, persistentPitch = false }) {
       if (![...profileSessions.values()].some(peers => [...peers.values()].includes(session))) throw new Error('Choose an owned orchestral profile session');
+      requireProfileOutput(session, grant, group);
       const owner = grants.get(grant), record = session.binding(profile, channel);
       if (!owner || owner.direction !== 'output') throw new Error('Choose an owned native output');
       const activeProtocol = [...endpointRegistries.values()].find(registry => registry.state().outputGrant === grant && !registry.state().stale)?.state().configuration?.protocol ?? owner.endpointMetadata?.activeProtocol;
@@ -399,6 +407,7 @@ export function createNativeMidiRoutes({ client = new NativeMidiBridgeClient(), 
       profileClaims.set(route.outputId, { grant, binding, current: () => session.isProfileBindingCurrent(record) }); routes.set(route.outputId, route); notify(); return route;
     },
     bindPercussion({ laneId, policy, grant, group, channel, protocol = 'midi2', session = null, profile = null }) {
+      if (session) requireProfileOutput(session, grant, group);
       const owner = grants.get(grant), record = session?.binding(profile, channel);
       if (session && ![...profileSessions.values()].some(peers => [...peers.values()].includes(session))) throw new Error('Choose an owned current drum profile session');
       if (!owner || owner.direction !== 'output') throw new Error('Choose an owned native output for the drum map');

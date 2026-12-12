@@ -45,14 +45,17 @@ export function createNativeMidiPercussionView({ document, container, routes, ge
   button('Assign action to selected role', () => { const next = { action: action.value, instrumentRole: actionRole.value, articulation: 'default' }; actions = [...actions.filter(row => row.action !== next.action), next]; message = 'Action mapping drafted; save before activating'; });
   button('Remove selected action rule', () => { actions = actions.filter(row => row.action !== action.value); });
   button('Set custom note for selected role', () => {
-    const value = Number(note.value); if (!Number.isInteger(value) || value < 0 || value > 127 || notes.some(row => row.instrumentRole !== actionRole.value && row.note === value)) throw new Error('Choose a unique note number for this custom drum role');
+    const value = Number(note.value); if (!note.value.trim() || !Number.isInteger(value) || value < 0 || value > 127 || notes.some(row => row.instrumentRole !== actionRole.value && row.note === value)) throw new Error('Choose a unique note number for this custom drum role');
     notes = [...notes.filter(row => row.instrumentRole !== actionRole.value), { instrumentRole: actionRole.value, note: value }]; message = 'Custom address drafted; receiver sound/choke behavior remains unverified';
   });
   button('Save percussion role intent', () => { const lane = getLane(); onSave(lane.id, policy()); message = 'Percussion intent saved. Explicitly activate the current device map before native playback.'; });
   const activate = button('Activate reviewed drum map on this channel', async () => {
     const lane = getLane(), target = getWireTarget(); if (!lane?.percussion) throw new Error('Save the lane’s percussion policy first');
-    let session = null, record = null; if (lane.percussion.map.kind === 'profile-default') { session = await getProfileSession(); record = getProfileRecord(); }
-    await routes.prepareOutput(target.grant); const route = routes.bindPercussion({ laneId: lane.id, policy: lane.percussion, ...target, session, profile: record?.profile });
+    let session = null, record = null; if (lane.percussion.map.kind === 'profile-default') { record = getProfileRecord(); session = await getProfileSession(); }
+    await routes.prepareOutput(target.grant);
+    if (disposed || getLane()?.id !== lane.id || getLane()?.percussion !== lane.percussion || JSON.stringify(getWireTarget()) !== JSON.stringify(target) ||
+        session && (!record || getProfileRecord()?.revision !== record.revision)) throw new Error('The drum map, lane or destination changed. Review it again.');
+    const route = routes.bindPercussion({ laneId: lane.id, policy: lane.percussion, ...target, session, profile: record?.profile });
     onAssign(lane.id, route); message = 'Drum role mapping active on the explicitly selected channel. Its saved local kit remains independent.';
   });
   for (const node of [kinds, defaultRole, actionRole]) bind(node, 'change', render);

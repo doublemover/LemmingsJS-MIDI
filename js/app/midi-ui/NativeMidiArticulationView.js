@@ -64,10 +64,10 @@ export function createNativeMidiArticulationView({ document, container, routes, 
   const activate = button('Activate accepted orchestral profile for this lane', async () => {
     const lane = getLane(), target = getWireTarget(), selectedScope = pitchScope, confirmedPitch = persistentPitch.checked;
     persistentPitch.checked = false;
-    const session = await getProfileSession(), record = getProfileRecord();
+    const record = getProfileRecord(), session = await getProfileSession();
     if (!lane?.orchestral || record?.id !== '7e21010101') throw new Error('Save an articulation policy and select its accepted profile');
     await routes.prepareOutput(target.grant);
-    if (disposed || selectedScope !== pitchScope || !record.enabled || record.freshness !== 'current' || getProfileRecord()?.id !== record.id || getProfileRecord()?.scope !== record.scope || getLane()?.id !== lane.id || getLane()?.orchestral !== lane.orchestral ||
+    if (disposed || selectedScope !== pitchScope || !record.enabled || record.freshness !== 'current' || getProfileRecord()?.id !== record.id || getProfileRecord()?.revision !== record.revision || getProfileRecord()?.scope !== record.scope || getLane()?.id !== lane.id || getLane()?.orchestral !== lane.orchestral ||
         JSON.stringify(getWireTarget()) !== JSON.stringify(target)) throw new Error('The orchestral destination changed. Review this lane again.');
     const route = routes.bindOrchestral({ laneId: lane.id, policy: lane.orchestral, ...target, session, profile: record.profile, persistentPitch: confirmedPitch }); onAssign(lane.id, route); message = 'Onsets now carry their chosen standardized articulation. Receiver sound and audible equivalence remain separate.';
   });

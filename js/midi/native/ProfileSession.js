@@ -26,7 +26,9 @@ export function createProfileSession({ routes, ci, peerMuid, now = () => perform
   const emit = () => { for (const listener of listeners) { try { listener(); } catch {} } };
   const key = (group, scope, id) => [group, scope, profileIdKey(id)].join(':');
   const finish = result => {
-    if (!active) return; const request = active; active = null; clearTimeout(request.timer); latest = Object.freeze(result);
+    if (!active) return; const request = active; active = null; clearTimeout(request.timer);
+    if (['timeout', 'cancelled', 'malformed', 'incomplete'].includes(result.status)) evidenceReadyAt = Math.max(evidenceReadyAt, now() + timeoutMs);
+    latest = Object.freeze(result);
     const outcome = latest, fence = (async () => {
       if (request.wireExecution && routes.client.session === identity.connectionEpoch && routes.isGrantActive(identity.outputGrant)) {
         try { const receipt = await routes.client.cancelExecution(identity.outputGrant, request.wireExecution); if (receipt.kind !== 'cancelled-execution' || (receipt.cleanupUnconfirmedNotes || receipt.cleanupUnconfirmedControls)) throw new Error('Profile transaction cancellation remains unconfirmed'); }
@@ -39,15 +41,17 @@ export function createProfileSession({ routes, ci, peerMuid, now = () => perform
     const idKey = profileIdKey(id); if (!idKey || !validScope(scope)) throw new Error('Malformed profile identity or scope');
     const address = key(group, scope, id), prior = records.get(address);
     if (!prior && records.size >= 256) throw new Error('Profile evidence capacity');
-    const dataBytes = (changes.profileData?.length ?? prior?.profileData?.length ?? 0) + (changes.detailsData?.length ?? prior?.detailsData?.length ?? 0);
+    const bytes = key => (Object.hasOwn(changes, key) ? changes[key] : prior?.[key])?.length ?? 0;
+    const dataBytes = bytes('profileData') + bytes('detailsData');
     const before = (prior?.profileData?.length || 0) + (prior?.detailsData?.length || 0), nextBytes = retainedBytes - before + dataBytes;
     if (nextBytes > 65536) throw new Error('Profile data aggregate capacity');
     const record = Object.freeze({ ...prior, profile: Object.freeze([...id]), id: idKey, group, scope, specification: specifications[idKey] || null,
-      connectionEpoch: identity.connectionEpoch, ciEpoch: identity.epoch, peerMuid, ...changes, revision: ++revision, observedHostMs: now() });
+      connectionEpoch: identity.connectionEpoch, ciEpoch: identity.epoch, peerMuid, ...changes,
+      allocationRevision: !prior || changes.origin || changes.channels != null && changes.channels !== prior.channels ? revision + 1 : prior.allocationRevision, revision: ++revision, observedHostMs: now() });
     records.set(address, record); retainedBytes = nextBytes; return record;
   };
   const request = (operation, { scope, profile = null, target = null, channels = null, isCurrent = () => true }) => {
-    if (!current() || active || now() < evidenceReadyAt) return Promise.resolve(Object.freeze({ status: 'rejected', reason: 'Profile session is stale or busy' }));
+    if (!current() || active || settling.size || now() < evidenceReadyAt) return Promise.resolve(Object.freeze({ status: 'rejected', reason: 'Profile session is stale or busy' }));
     let resolve; const completion = new Promise(done => { resolve = done; });
     const entry = { operation, wireExecution: operation === 'profile-on' || operation === 'profile-off' ? routes.allocateExecutionEpoch() : null, scope, profile, target, channels, resolve, staged: new Map(), group: identity.group, isCurrent };
     active = entry; entry.timer = setTimeout(() => { if (active === entry) finish({ status: 'timeout', reason: 'No complete matching profile response; receiver state remains unknown' }); }, timeoutMs);
@@ -74,7 +78,7 @@ export function createProfileSession({ routes, ci, peerMuid, now = () => perform
     if (event.kind === 'malformed-ci') { if (active) finish({ status: 'malformed', reason: event.reason, receiverState: 'unknown' }); return; }
     if (event.kind !== 'ci' || event.message.sourceMuid !== peerMuid) return;
     const message = event.message, group = event.group, pending = active;
-    if (message.subtype === 127 && pending && (message.version === 1 || message.transaction === ({ 'profile-inquiry': 32, 'profile-details': 40, 'profile-on': 34, 'profile-off': 35 })[pending.operation]) && message.scope === pending.scope) {
+    if (message.subtype === 127 && pending && group === pending.group && message.destinationMuid === identity.localMuid && (message.version === 1 || message.transaction === ({ 'profile-inquiry': 32, 'profile-details': 40, 'profile-on': 34, 'profile-off': 35 })[pending.operation]) && message.scope === pending.scope) {
       finish({ status: 'refused', reason: message.message || 'Device declined profile request', receiverState: 'unknown' }); return;
     }
     try {
@@ -130,9 +134,12 @@ export function createProfileSession({ routes, ci, peerMuid, now = () => perform
       const enabled = message.subtype === 36 ? true : message.subtype === 37 ? false : message.subtype === 38 ? prior?.enabled ?? false : null;
       const own = pending && ['profile-on', 'profile-off'].includes(pending.operation) && group === pending.group && pending.scope === message.scope && profileIdKey(pending.profile) === profileIdKey(message.profile);
       const channels = [36, 37].includes(message.subtype) ? message.channels : null;
+      // A duplicate unsolicited enabled report does not invalidate a
+      // verified allocation or clear its negotiated controller details.
+      if (!own && message.subtype === 36 && prior?.freshness === 'current' && prior.enabled && prior.channels === channels) return;
       const record = retain(group, message.scope, message.profile, { supported: message.subtype !== 39, enabled, channels,
         freshness: 'current', origin: own ? 'matching-receiver-report' : 'changed-externally', requested: own ? { enabled: pending.operation === 'profile-on', channels: pending.channels } : null,
-        allocation: null, detailsData: null, mpeFeatures: null, drumFeatures: null, orchestralFeatures: null, pianoFeatures: null, organFeatures: null });
+        allocation: null, detailsData: null, mpeChannelResponse: null, mpeFeatures: null, drumFeatures: null, orchestralFeatures: null, pianoFeatures: null, organFeatures: null });
       if (own && [36, 37].includes(message.subtype)) {
         const matches = enabled === (pending.operation === 'profile-on');
         finish({ status: matches ? 'ok' : 'refused', record, receiverState: 'reported', acceptedChannels: enabled ? channels : 0,
@@ -172,13 +179,13 @@ export function createProfileSession({ routes, ci, peerMuid, now = () => perform
       return current() && record?.freshness === 'current' && record.enabled === true && record.specification && Number.isInteger(record.channels) ?
         Object.freeze({ ...record, transportProtocol: 'not-implied-by-profile', perNoteControllerResponse: 'not-implied-by-profile' }) : null;
     },
-    isProfileBindingCurrent(binding) { const record = records.get(key(binding.group, binding.scope, binding.profile)); return !!(current() && record?.enabled === true && record.freshness === 'current' && record.channels === binding.channels && record.id === binding.id && JSON.stringify(record.drumFeatures) === JSON.stringify(binding.drumFeatures) && JSON.stringify(record.orchestralFeatures) === JSON.stringify(binding.orchestralFeatures) && JSON.stringify(record.pianoFeatures) === JSON.stringify(binding.pianoFeatures) && JSON.stringify(record.organFeatures) === JSON.stringify(binding.organFeatures)); },
-    isBindingCurrent(binding) { const record = records.get(key(binding.group, binding.scope, MPE_PROFILE_ID)); const features = record?.mpeFeatures; return !!(current() && record?.enabled === true && record.freshness === 'current' && record.channels === binding.channels && (record.mpeChannelResponse || 'unknown') === binding.channelResponse && features && ['responseNotifications', 'pitchBend', 'pressure', 'thirdAxis'].every(key => features[key] === binding.features[key])); },
+    isProfileBindingCurrent(binding) { const record = records.get(key(binding.group, binding.scope, binding.profile)); return !!(current() && record?.allocationRevision === binding.allocationRevision && binding.peerMuid === peerMuid && binding.connectionEpoch === identity.connectionEpoch && binding.ciEpoch === identity.epoch && record?.enabled === true && record.freshness === 'current' && record.channels === binding.channels && record.id === binding.id && JSON.stringify(record.drumFeatures) === JSON.stringify(binding.drumFeatures) && JSON.stringify(record.orchestralFeatures) === JSON.stringify(binding.orchestralFeatures) && JSON.stringify(record.pianoFeatures) === JSON.stringify(binding.pianoFeatures) && JSON.stringify(record.organFeatures) === JSON.stringify(binding.organFeatures)); },
+    isBindingCurrent(binding) { const record = records.get(key(binding.group, binding.scope, MPE_PROFILE_ID)); const features = record?.mpeFeatures; return !!(current() && record?.allocationRevision === binding.allocationRevision && binding.peerMuid === peerMuid && binding.connectionEpoch === identity.connectionEpoch && binding.ciEpoch === identity.epoch && record?.enabled === true && record.freshness === 'current' && record.channels === binding.channels && (record.mpeChannelResponse || 'unknown') === binding.channelResponse && features && ['responseNotifications', 'pitchBend', 'pressure', 'thirdAxis'].every(key => features[key] === binding.features[key])); },
     state: () => Object.freeze({ disposed, stale, inputGrant: identity.inputGrant, outputGrant: identity.outputGrant, peerMuid, connectionEpoch: identity.connectionEpoch, ciEpoch: identity.epoch, group: identity.group, revision,
       busy: !!active || settling.size > 0 || mutation.state().busy, pending: active ? Object.freeze({ operation: active.operation, scope: active.scope, profile: active.profile }) : null,
       profiles: Object.freeze([...records.values()]), retainedBytes, latest, mutation: mutation.state() }),
     subscribe(listener) { if (disposed || typeof listener !== 'function' || listeners.size >= 8) throw new Error('Profile observer capacity'); listeners.add(listener); return () => listeners.delete(listener); },
     cancel() { if (active) finish({ status: 'cancelled', reason: 'Profile request cancelled', receiverState: 'unknown' }); mutation.cancel(); },
-    dispose() { if (disposed) return; disposed = true; clearInterval(expiryTimer); if (active) finish({ status: 'cancelled', reason: 'Profile owner retired', receiverState: 'unknown' }); mutation.dispose(); unsubscribe(); unsubscribeCi(); unsubscribeMutation(); records.clear(); listeners.clear(); retainedBytes = 0; return Promise.allSettled([...settling]).then(() => {}); }
+    dispose() { if (disposed) return; disposed = true; clearInterval(expiryTimer); if (active) finish({ status: 'cancelled', reason: 'Profile owner retired', receiverState: 'unknown' }); const retiredMutation = mutation.dispose(); unsubscribe(); unsubscribeCi(); unsubscribeMutation(); records.clear(); listeners.clear(); retainedBytes = 0; return Promise.allSettled([retiredMutation, ...settling]).then(() => {}); }
   });
 }

@@ -67,8 +67,11 @@ export function createNativeMidiPianoView({ document, container, routes, getLane
   const read = button('Read piano receiver and pedal capabilities', async () => { const session = await getProfileSession(), record = getProfileRecord(); if (record?.id !== '7e20000101') throw new Error('Select the advertised Piano Profile above'); const response = await session.details(record.profile, record.scope, 64); message = response.reason || 'Piano details: ' + response.status; });
   button('Save authored piano performance policy', () => { onSave(getLane().id, policy()); message = 'Piano intent saved. Review its receiving profile and activate this native part.'; });
   const activate = button('Activate receiving piano profile for this lane', async () => {
-    const lane = getLane(), session = await getProfileSession(), record = getProfileRecord(), target = getWireTarget(); if (!lane?.piano || record?.id !== '7e20000101') throw new Error('Save a piano policy and select its receiving profile');
-    await routes.prepareOutput(target.grant); const route = routes.bindPiano({ laneId: lane.id, policy: lane.piano, ...target, session, profile: record.profile }); onAssign(lane.id, route); message = 'Piano part active. Pedal overrides are shared by this part and retain distinct native-submitted versus device-observed values.';
+    const lane = getLane(), target = getWireTarget(), record = getProfileRecord(), session = await getProfileSession(); if (!lane?.piano || record?.id !== '7e20000101') throw new Error('Save a piano policy and select its receiving profile');
+    await routes.prepareOutput(target.grant);
+    if (disposed || getLane()?.id !== lane.id || getLane()?.piano !== lane.piano || JSON.stringify(getWireTarget()) !== JSON.stringify(target) ||
+        getProfileRecord()?.revision !== record.revision) throw new Error('The piano profile, lane or destination changed. Review it again.');
+    const route = routes.bindPiano({ laneId: lane.id, policy: lane.piano, ...target, session, profile: record.profile }); onAssign(lane.id, route); message = 'Piano part active. Pedal overrides are shared by this part and retain distinct native-submitted versus device-observed values.';
   });
   button('Lift this part’s owned pedals', () => { onSaveControls(getLane().id, { sustain01: 0, sostenuto01: 0, unaCorda01: 0 }); message = 'Pedal-off requested for this part; stop also retires its native ownership.'; });
   bind(root, 'toggle', () => { if (root.open) render(); }); render();

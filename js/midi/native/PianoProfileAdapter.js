@@ -15,7 +15,7 @@ export function decodePianoFeatures(data) {
 }
 export function createPianoProfileBinding(record, policy, { group, channel, groupMask, protocol, cleanupVersion } = {}) {
   const requested = validatePianoPerformancePolicy(policy), features = record?.pianoFeatures;
-  if (!record || record.id !== '7e20000101' || !record.enabled || record.freshness !== 'current' || record.channels !== 1 || record.group !== group || record.scope !== channel ||
+  if (!Number.isInteger(group) || group < 0 || group > 15 || !Number.isInteger(channel) || channel < 0 || channel > 15 || !record || record.id !== '7e20000101' || !record.enabled || record.freshness !== 'current' || record.channels !== 1 || record.group !== group || record.scope !== channel ||
       !(groupMask & 1 << group) || !['midi2', 'midi1-in-ump'].includes(protocol) || cleanupVersion !== 1 || !features || !features.toneGenerator && !features.reproducingUnit) throw new Error('Read a current receiving Piano Profile on this channel using a companion with owned-pedal cleanup');
   if (requested.releaseVelocity01 != null && !features.noteOffVelocity) throw new Error('The piano did not report variable Note Off velocity support');
   if (requested.tuning && (!features.scaleTuning || !features.scaleTonic)) throw new Error('The piano did not report scale tuning and tonic support');
@@ -36,8 +36,8 @@ export function pianoTuningWords(route, binding) {
   return Object.freeze(words);
 }
 export function pianoNoteWords(route, binding, intent, note, pitch, ending = false) {
-  if (note < binding.features.lowestNote || note > binding.features.highestNote) throw new Error('This piano does not report the requested note as playable');
-  const performance = intent.pianoPerformance; if (!performance || performance.mappingRevision !== 'M2-126-v1.0-2026-07-08' || Math.abs(pitch - note) > 1e-9) throw new Error('This piano route needs an authored profile dynamic and a qualified integral note; no unverified pitch attribute is inferred');
+  if (!Number.isInteger(note) || route.group !== binding.group || route.channel !== binding.channel || route.protocol !== binding.protocol || note < binding.features.lowestNote || note > binding.features.highestNote) throw new Error('This piano does not report the requested note as playable');
+  const performance = intent.pianoPerformance; if (!performance || !Number.isInteger(performance.hammerVelocity) || performance.hammerVelocity < 0 || performance.hammerVelocity > 65535 || !Number.isFinite(pitch) || performance.mappingRevision !== 'M2-126-v1.0-2026-07-08' || Math.abs(pitch - note) > 1e-9) throw new Error('This piano route needs an authored profile dynamic and a qualified integral note; no unverified pitch attribute is inferred');
   const velocity = ending ? binding.policy.releaseVelocity01 == null ? 0x8000 : Math.round(binding.policy.releaseVelocity01 * 65535) : performance.hammerVelocity;
   if (route.protocol === 'midi2') return encodeIntent({ group: route.group, channel: route.channel, status: ending ? 'noteOff' : 'noteOn', note, velocity: { value: velocity, bits: 16 } });
   const scaled = ending ? scaleMidiResolution(velocity, 16, 7) : Math.max(1, scaleMidiResolution(velocity, 16, 7));
@@ -47,6 +47,7 @@ export function pianoPedalValues(binding, controls, source) {
   const requested = validatePianoPartControls(controls), features = binding.features;
   if (requested.sostenuto01 > 0 && !features.sostenuto || requested.unaCorda01 > 0 && !features.unaCorda) throw new Error('The receiver did not report this optional pedal');
   const sustain = requested.sustain01 ?? source;
+  if (!Number.isFinite(sustain) || sustain < 0 || sustain > 1) throw new Error('Invalid piano sustain contribution');
   return Object.freeze({ sustain01: features.continuousSustain ? sustain : sustain >= 0.5 ? 1 : 0,
     sostenuto01: (requested.sostenuto01 ?? 0) >= 0.5 ? 1 : 0, unaCorda01: features.continuousUnaCorda ? requested.unaCorda01 ?? 0 : (requested.unaCorda01 ?? 0) >= 0.5 ? 1 : 0 });
 }
