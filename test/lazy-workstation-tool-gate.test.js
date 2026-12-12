@@ -8,6 +8,16 @@ const fixture = () => {
   return { gate, opened, errors, setIdentity(value) { identity = value; }, setInteraction(value) { interaction = value; }, apply: value => { opened.push(value); return true; } };
 };
 describe('deferred creative tool publication', () => {
+  it('accepts focus returned by the invoking menu but rejects another summary or a reopened menu', async () => {
+    const summary = {}, menu = { open: true, querySelector: () => summary };
+    for (const [focus, open, accepted] of [[summary, false, true], [{}, false, false], [summary, true, false]]) {
+      const f = fixture(), pending = deferred(); menu.open = true;
+      f.setInteraction({ focus: { closest: () => menu } });
+      const result = f.gate.open('Junctions', () => pending.promise, f.apply);
+      menu.open = open; f.setInteraction({ focus }); pending.resolve('module');
+      expect(await result).to.equal(accepted);
+    }
+  });
   it('publishes the loaded module only into its original live workstation context', async () => {
     const f = fixture(), pending = deferred(); const open = f.gate.open('Tool', () => pending.promise, f.apply);
     expect(f.opened).to.deep.equal([]); pending.resolve({ actual: 'module' }); expect(await open).to.equal(true);

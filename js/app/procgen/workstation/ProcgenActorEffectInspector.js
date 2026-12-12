@@ -29,7 +29,7 @@ export function createProcgenActorEffectInspector({ renderer, document, parent }
   label('Visuals', enabled); label('Intensity', intensity); label('Source', source); label('Preset', preset); label('Binding', bindingIndex); label('Exact gain', gain); label('Amplitude cap', cap); label('Source minimum', inputMin); label('Source maximum', inputMax); label('Curve', curve); label('Invert', invert); label('Link X/Y', linked); controls.append(apply, reset);
   const bindings = element('p'), policy = element('p', 'Presentation only. Live motion requires actor-owned applied samples; shared mix energy is not an actor measurement. Reduced motion keeps static accents.');
   section.append(status, effective, evidence, controls, feedback, bindings, policy); parent.append(section);
-  let selected = null, sourcesKey = '', evidenceKey = '', bindingKey = '', disposed = false;
+  let editOwner = '', selected = null, sourcesKey = '', evidenceKey = '', bindingKey = '', disposed = false;
   const selectedProfile = () => manager.getProfile(selected?.actorId);
   const save = patch => {
     if (!selected || selected.actorId == null) return;
@@ -86,7 +86,14 @@ export function createProcgenActorEffectInspector({ renderer, document, parent }
     if (bindingKey !== nextBindingKey) { bindingKey = nextBindingKey; while (bindingIndex.firstChild) bindingIndex.removeChild(bindingIndex.firstChild); profile.bindings.forEach((binding, index) => { const option = element('option', `${binding.channel} · ${binding.quantity}`); option.value = String(index); bindingIndex.append(option); }); }
     const currentBinding = profile.bindings[Number(bindingIndex.value) || 0];
     for (const control of [bindingIndex, gain, cap, inputMin, inputMax, invert, curve]) control.disabled = !selected || !currentBinding || !identities.length;
-    if (currentBinding) { curve.value = currentBinding.curve; if (document.activeElement !== gain) gain.value = String(currentBinding.gain); if (document.activeElement !== cap) cap.value = String(currentBinding.cap); if (document.activeElement !== inputMin) inputMin.value = String(currentBinding.inputMin); if (document.activeElement !== inputMax) inputMax.value = String(currentBinding.inputMax); invert.checked = currentBinding.invert; cap.max = ['x', 'y'].includes(currentBinding.channel) ? '3' : '1'; }
+    const owner = JSON.stringify([selected?.actorId, bindingIndex.value, currentBinding?.effectId, currentBinding?.channel]);
+    if (owner !== editOwner) {
+      editOwner = owner;
+      for (const control of [gain, cap, inputMin, inputMax]) control.removeAttribute('aria-invalid');
+      feedback.textContent = '';
+    }
+    const maySync = control => document.activeElement !== control && control.getAttribute('aria-invalid') !== 'true';
+    if (currentBinding) { curve.value = currentBinding.curve; if (maySync(gain)) gain.value = String(currentBinding.gain); if (maySync(cap)) cap.value = String(currentBinding.cap); if (maySync(inputMin)) inputMin.value = String(currentBinding.inputMin); if (maySync(inputMax)) inputMax.value = String(currentBinding.inputMax); invert.checked = currentBinding.invert; cap.max = ['x', 'y'].includes(currentBinding.channel) ? '3' : '1'; }
     const x = profile.bindings.find(binding => binding.channel === 'x'); linked.disabled = !selected || !x || !records.some(record => record.effectId === x.effectId && record.quantity === 'y-modulation' && ['measured', 'kernel-state'].includes(record.evidenceClass)); linked.checked = !!x && profile.bindings.some(binding => binding.channel === 'y' && binding.effectId === x.effectId);
     bindings.textContent = profile.bindings.length ? profile.bindings.map(binding => `${binding.effectId}/${binding.quantity} → ${binding.channel} (gain ${binding.gain}${binding.invert ? ', inverted' : ''})`).join('; ') : 'No visual bindings. Global defaults, patch defaults and deliberate actor overrides are supported by the profile API.';
   };

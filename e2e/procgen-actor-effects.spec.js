@@ -51,6 +51,8 @@ for (const deviceScaleFactor of [1, 2]) test.describe(`actor effect presentation
     const min = editor.getByLabel('Visual source minimum');
     await min.fill('2'); await min.blur();
     await expect(min).toHaveAttribute('aria-invalid', 'true');
+    await page.evaluate(() => window.__PROCGEN_LANES__.renderer.render());
+    await expect(min).toHaveValue('2');
     await min.fill('-1'); await min.blur(); await expect(min).not.toHaveAttribute('aria-invalid', 'true');
     expect(await page.evaluate(() => window.__effectState())).toEqual(before);
     await testInfo.attach('actor-effects.png', { body: await page.locator('#gameCanvas').screenshot(), contentType: 'image/png' });

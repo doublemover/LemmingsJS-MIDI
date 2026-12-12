@@ -4,7 +4,7 @@ import { buildBrowserRuntime } from '../scripts/BrowserRuntimeBuild.js';
 import { pauseWorkstationWhenReady } from './helpers/workstationReady.js';
 import { inspectLane } from './helpers/workstationDock.js';
 
-test.use({ permissions: [], viewport: { width: 1920, height: 1080 } });
+test.use({ permissions: [], video: 'off', trace: { mode: 'retain-on-failure', screenshots: false, snapshots: true }, viewport: { width: 1920, height: 1080 } });
 test.setTimeout(240000);
 test.beforeAll(async () => { await buildBrowserRuntime({ rootDir: fileURLToPath(new URL('../', import.meta.url)) }); });
 const compose = page => page.getByRole('region', { name: 'Physical musical composition', exact: true });
@@ -258,8 +258,13 @@ test('desktop physical take links an acknowledged live master and retains separa
     const state = window.__PROCGEN_STUDIO__.handlers.causalTakeState();
     return { recording: state.recording, active: state.active, last: state.last, master: state.liveMaster, midi: window.composeMidiRequests };
   });
-  await expect.poll(async () => (await read()).master?.capturedFrames, { timeout: 30000 }).toBeGreaterThan(0);
-  const first = await read();
+  // The tap can deliver its first packet while the initial journal is
+  // still opening. Both acknowledgements must refer to the same take.
+  let first;
+  await expect.poll(async () => {
+    first = await read();
+    return first.recording && first.master?.capturedFrames > 0 && first.active?.takeId === first.master?.takeId;
+  }, { timeout: 30000 }).toBe(true);
   expect(first.recording).toBe(true); expect(first.midi).toBe(0); expect(first.master.takeId).toBe(first.active.takeId);
   await page.evaluate(() => {
     const runtime = window.__PROCGEN_LANES__, studio = window.__PROCGEN_STUDIO__;

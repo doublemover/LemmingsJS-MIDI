@@ -11,8 +11,12 @@ export function createLazyWorkstationToolGate({ getIdentity, getInteraction = ()
         const module = await load();
         if (disposed || request !== serial || identity !== getIdentity()) return false;
         const current = getInteraction();
+        // WorkstationChrome closes the invoking menu and returns focus to
+        // its own summary as the original click bubbles.
+        const menu = interaction.focus?.closest?.('.studio-command-menu');
+        const returnedToSummary = menu?.open === false && current.focus === menu.querySelector(':scope > summary');
         if (current.hidden || current.dialog && current.dialog !== interaction.dialog ||
-            interaction.focus?.isConnected !== false && current.focus && interaction.focus && current.focus !== interaction.focus && current.focus !== current.body) return false;
+            interaction.focus?.isConnected !== false && current.focus && interaction.focus && current.focus !== interaction.focus && current.focus !== current.body && !returnedToSummary) return false;
         return apply(module);
       } catch (error) {
         let current = false; try { current = identity === getIdentity(); } catch { /* A retired context cannot own status. */ }

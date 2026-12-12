@@ -1,3 +1,4 @@
+import { pauseWorkstationWhenReady } from './helpers/workstationReady.js';
 import { inspectLane } from './helpers/workstationDock.js';
 import { expect, test } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
@@ -17,7 +18,7 @@ for (const engineId of ['worklet-sine', 'worklet-pluck']) test('an immutable wor
     Object.defineProperty(navigator, 'requestMIDIAccess', { configurable: true, value: async () => { window.causalRenderMidiRequests++; throw new Error('Unexpected MIDI permission request'); } });
   });
   await page.goto('/dist/browser/procgen.html?e2e=1&workstation=1&seed=42&lanes=1');
-  await page.waitForFunction(() => window.__PROCGEN_STUDIO__ && window.__PROCGEN_LANES__);
+  await pauseWorkstationWhenReady(page, { timeout: 90000, retryLoading: true });
   await page.evaluate(() => {
     const studio = window.__PROCGEN_STUDIO__; studio.transport.pause(); window.__PROCGEN_LANES__.pause();
     studio.dispatch({ type: 'procgen/physicalGraph', graph: { version: 1, revision: studio.getProject().procgen.physicalGraph.revision + 1,
@@ -118,7 +119,7 @@ test('a prepared real-time print realizes a frozen physical take in a silent pri
     if (navigator.mediaDevices) Object.defineProperty(navigator.mediaDevices, 'getUserMedia', { configurable: true, value: async () => { window.printMicrophoneRequests++; throw new Error('Unexpected microphone access during private print'); } });
   });
   await page.goto('/dist/browser/procgen.html?e2e=1&workstation=1&seed=42&lanes=1');
-  await page.waitForFunction(() => window.__PROCGEN_STUDIO__ && window.__PROCGEN_LANES__);
+  await pauseWorkstationWhenReady(page, { timeout: 90000, retryLoading: true });
   await page.evaluate(() => { window.__PROCGEN_STUDIO__.transport.pause(); window.__PROCGEN_LANES__.pause(); });
   await inspectLane(page, 'Lane'); await page.getByRole('button', { name: 'Sound library…', exact: true }).click();
   const library = page.getByRole('dialog', { name: 'Sound library', exact: true });
@@ -183,7 +184,7 @@ test('a prepared real-time print realizes a frozen physical take in a silent pri
 
 test('looping a recorded crossing uses Prelisten and leaves the paused project untouched', { tag: ['@boundary'] }, async ({ page }, testInfo) => {
   await page.goto('/dist/browser/procgen.html?e2e=1&workstation=1&seed=42&lanes=1');
-  await page.waitForFunction(() => window.__PROCGEN_STUDIO__ && window.__PROCGEN_LANES__);
+  await pauseWorkstationWhenReady(page, { timeout: 90000, retryLoading: true });
   await page.evaluate(() => { window.__PROCGEN_STUDIO__.transport.pause(); window.__PROCGEN_LANES__.pause(); });
   await inspectLane(page, 'Lane'); await page.getByRole('button', { name: 'Sound library…', exact: true }).click();
   const library = page.getByRole('dialog', { name: 'Sound library', exact: true });

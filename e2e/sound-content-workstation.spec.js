@@ -6,7 +6,7 @@ import { buildBrowserRuntime } from '../scripts/BrowserRuntimeBuild.js';
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 
-test.use({ permissions: [] });
+test.use({ permissions: [], video: 'off', trace: { mode: 'retain-on-failure', screenshots: false, snapshots: true } });
 test.setTimeout(120000);
 test.beforeAll(async () => { await buildBrowserRuntime({ rootDir: fileURLToPath(new URL('../', import.meta.url)) }); });
 
@@ -274,11 +274,13 @@ test('master recording uses the real capture worklet and keeps PCM after a cance
   const dialog = page.getByRole('dialog', { name: 'Record browser master', exact: true });
   await expect(dialog.getByRole('button', { name: 'Start master capture', exact: true })).toBeDisabled();
   await dialog.getByRole('button', { name: 'Close', exact: true }).click(); await page.locator('#procgenListen').click();
-  await page.evaluate(() => window.__PROCGEN_STUDIO__.play());
   await useWorkstationControl(page, page.getByRole('button', { name: 'Record audio…', exact: true }), {'button':'Record audio…'}, 'click');
   await dialog.getByRole('button', { name: 'Start master capture', exact: true }).click();
   await expect.poll(async () => `${await dialog.getByRole('status').textContent()}\n${(await dialog.locator('p').allTextContents()).join('\n')}`, { timeout: 15000 })
     .toMatch(/^(recording|partial) ·/);
+  // Start the performance after the tap is armed so its opening notes
+  // are captured even on a slow host.
+  await page.evaluate(() => window.__PROCGEN_STUDIO__.play());
   await expect.poll(async () => {
     const text = await dialog.getByRole('status').textContent(); return /^partial ·/.test(text) || Number(text.match(/([\d,]+) received frames/)?.[1].replaceAll(',', '') || 0) > 24000;
   }, { timeout: 15000 }).toBe(true);
