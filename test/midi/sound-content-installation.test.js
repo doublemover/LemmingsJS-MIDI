@@ -24,14 +24,14 @@ describe('staged sound installation and isolated audition authority', () => {
     const prefix = new Uint8Array(12); prefix.set(new TextEncoder().encode(SOUND_ARCHIVE_MAGIC)); new DataView(prefix.buffer).setUint32(8, header.length, false);
     archive = new Blob([prefix, header]);
   });
-  const setup = async ({ cleanupFailure = false, appliedFailure = false } = {}) => {
+  const setup = async ({ cleanupFailure = false, appliedFailure = false, rateRefused = false } = {}) => {
     const budget = createResourceBudget(), admission = createBackgroundWorkerAdmission(), jobs = createBackgroundJobService({ admission, Worker: null, yieldTask: async () => {} });
     const reader = createSoundContentReader({ resourceBudget: budget, jobs }), stage = await reader.stageArchive(archive, { engineDescriptors: descriptors });
-    let clock = 0, commits = 0; const calls = [], context = { state: 'running', sampleRate: 48000, get currentTime() { clock += 0.5; return clock; } };
+    let clock = 0, commits = 0; const calls = [], context = { state: 'running', sampleRate: rateRefused ? 192000 : 48000, get currentTime() { clock += 0.5; return clock; } };
     let commandListener, sequence = 0;
     const result = () => { const serial = ++sequence; queueMicrotask(() => commandListener?.({ sequence: serial, status: appliedFailure ? 'rejected' : 'accepted',
       stage: appliedFailure ? 'render-kernel-outcome' : 'render-kernel-applied', reason: appliedFailure ? 'late-command' : null, appliedFrame: 48000 + serial })); return { status: 'accepted', sequence: serial }; };
-    const backend = { prepare: async () => ({ status: 'ready' }), registerExecution: request => ({ status: 'accepted', execution: Object.freeze(request) }),
+    const backend = { prepare: async () => rateRefused ? { status: 'rejected', reason: 'source-sample-rate-unavailable' } : { status: 'ready' }, registerExecution: request => ({ status: 'accepted', execution: Object.freeze(request) }),
       renewExecutionLease: () => ({ status: 'accepted' }), begin: intent => { expect(intent).to.include({ version: 1, kind: 'begin' }); calls.push('begin'); return { status: 'accepted' }; },
       update: () => { calls.push('update'); return { status: 'accepted' }; }, end: () => { calls.push('end'); return { status: 'accepted' }; },
       retireExecution: () => { calls.push('execution-retired'); return { status: 'accepted' }; },
@@ -45,6 +45,16 @@ describe('staged sound installation and isolated audition authority', () => {
     const installation = createSoundContentInstallation({ audio, registry, getCatalog: async () => ({ state: 'bound-application-engines', descriptors }) });
     return { stage, installation, calls, budget, get commits() { return commits; }, async dispose() { installation.dispose(); stage.discard(); reader.dispose(); jobs.dispose(); admission.dispose(); } };
   };
+  it('explains unsupported output rates without admitting the rejected audition', async () => {
+    const owner = await setup({ rateRefused: true });
+    try {
+      const error = await rejects(owner.installation.audition(owner.stage, identity), 'preparation-rejected');
+      expect(error.message).to.include('192000 Hz').and.include('44.1, 48 or 96 kHz');
+      expect(owner.installation.getAudition(owner.stage, identity)).to.equal(null);
+      expect(owner.calls).not.to.include('begin'); expect(owner.calls).to.include('backend-retired');
+      await rejects(owner.installation.install(owner.stage), 'audition-required');
+    } finally { await owner.dispose(); }
+  });
   it('refuses original-source comparison for asset-free definitions without issuing instrument audition authority', async () => {
     const owner = await setup();
     try {

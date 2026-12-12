@@ -1,4 +1,5 @@
 import { expect } from 'chai';
+import { generatePatchNeighborhood } from '../../js/midi/content/PatchNeighborhood.js';
 import { compileInstrumentPerformance } from '../../js/midi/content/InstrumentPerformance.js';
 import { NATIVE_OWNED_SAMPLE_PARAMETERS } from '../../js/app/midi-ui/NativeInstrumentSchema.js';
 import { buildCircuitWorkshop } from '../../js/app/resources/CircuitWorkshopBuilder.js';
@@ -92,16 +93,51 @@ describe('original Circuit Workshop prepared-source edition (deferred qualificat
     }
     expect(hashes.size).to.equal(4); expect((await caught(buildCircuitWorkshop({ variant: 'missing' }, options))).message).to.include('bounded original variant');
   });
-  const setup = ({ unknownRetirement = false, mutate = value => value } = {}) => {
+  const setup = ({ unknownRetirement = false, mutate = value => value, voiceId = null, producer = built } = {}) => {
     const budget = createResourceBudget(), background = createTestBackgroundJobs(); let releases = 0, request = null;
     const jobs = { ...background, async compute(spec) {
         if (spec.kind !== 'build-circuit-workshop') return background.compute(spec);
-        request = spec; expect(await spec.prepareInput()).to.deep.equal({ variant: 'clean', applicationBuildId: buildId });
+        request = spec; expect(await spec.prepareInput()).to.deep.equal({ variant: 'clean', ...(voiceId ? { voiceId } : {}), applicationBuildId: buildId });
         const reservation = createOwnedResourceReservation({ budget, owner: 'fixture-kit-producer', kind: 'retained-original-sources', bytes: 16 * 1048576 });
-        return { value: mutate(structuredClone(built)), release() { releases++; if (!unknownRetirement) reservation.release(); }, retirementState: () => ({ phase: unknownRetirement ? 'unknown' : 'released' }) };
+        return { value: mutate(structuredClone(producer)), release() { releases++; if (!unknownRetirement) reservation.release(); }, retirementState: () => ({ phase: unknownRetirement ? 'unknown' : 'released' }) };
       } }, reader = createSoundContentReader({ resourceBudget: budget, jobs });
     return { budget, jobs, reader, get releases() { return releases; }, get request() { return request; }, dispose() { reader.dispose(); background.dispose(); } };
   };
+  for (const voiceId of ['deep-kick', 'snare', 'open-hat', 'clap']) it('prepares an independent, editable Circuit voice for ' + voiceId, async () => {
+    const producer = await buildCircuitWorkshop({ variant: 'clean', voiceId }, options);
+    const owner = setup({ voiceId, producer });
+    let result;
+    try {
+      result = await prepareCircuitWorkshopPack({ variant: 'clean', voiceId, ...owner, resourceBudget: owner.budget, getCatalog: async () => catalog });
+      const standalone = await prepareSoundContentPack(producer.pack, { engineDescriptors: descriptors });
+      const patch = standalone.patches[0], definition = patch.archivedDefinition;
+      expect(result.voices).to.equal(1); expect(result.voiceId).to.equal(voiceId);
+      expect(producer.kitHash).to.equal(built.kitHash); expect(producer.assets).to.have.length(2);
+      expect(definition.sampleMap.zones).to.have.length(1);
+      expect(definition.sampleMap.zones[0].chokeGroup).to.equal(null);
+      expect(definition.sampleMap.zones[0].layers).to.have.length(2);
+      expect(await readStagedDrumKit(result.stage, patch.identity, { resourceBudget: owner.budget })).to.equal(null);
+      const parent = { schema: 'lemmings-sound-reference/v1', packHash: standalone.contentHash, patchId: definition.id,
+        revision: definition.revision, definitionHash: patch.definitionHash, engineRequirement: patch.engineRequirement,
+        assetHashes: [...patch.dependencies].sort(), definition };
+      const batch = await generatePatchNeighborhood({ prepared: standalone, reference: parent, descriptor: descriptors[0], seed: 19, count: 1 });
+      expect(batch.candidates[0].state, batch.candidates[0].reason).to.equal('compiled');
+      expect(batch.candidates[0].reference.definition.sampleMap).to.deep.equal(definition.sampleMap);
+      expect(batch.candidates[0].reference.assetHashes).to.deep.equal(parent.assetHashes);
+    } finally { result?.stage.discard(); owner.dispose(); }
+    expect(owner.budget.diagnostics().accountedBytes).to.equal(0);
+  });
+  it('refuses a producer that substituted a different Circuit voice', async () => {
+    const owner = setup({ voiceId: 'snare' });
+    try {
+      const error = await caught(prepareCircuitWorkshopPack({ variant: 'clean', voiceId: 'snare', ...owner,
+        resourceBudget: owner.budget, getCatalog: async () => catalog }));
+      expect(error.code).to.equal('circuit-workshop-preparation-unavailable');
+      expect(owner.releases).to.equal(1);
+      expect((await caught(buildCircuitWorkshop({ voiceId: 'missing' }, options))).message).to.include('published Circuit voice');
+    } finally { owner.dispose(); }
+    expect(owner.budget.diagnostics().accountedBytes).to.equal(0);
+  });
   it('stages complete actual source bytes and preserves typed kit identity after producer retirement', async () => {
     const owner = setup(); let preparing = true;
     const result = await prepareCircuitWorkshopPack({ variant: 'clean', ...owner, resourceBudget: owner.budget, getCatalog: async () => catalog, isCurrent: () => preparing, stageIsCurrent: () => true });

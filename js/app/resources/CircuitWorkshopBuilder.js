@@ -69,9 +69,10 @@ async function prepareStrike(spec, profile, ordinal, { check, yieldControl }) {
   return { bytes, sha256, frames: totalFrames, components, nominalT60: t60, nominalBodyHz: hz, statistics: { peak, rms: Math.sqrt(squares / totalFrames), dcMean: sum / totalFrames, componentStatistics, statisticsDomain: 'contiguous-component-atlas;not-summed-output', preparedSineTerms: partials.length, scheduledSourceDelayFrames: 0, leadingZeroFrames, onsetEdgeFrames: 24, tailEdgeFrames: 96, dcPolicy: 'independent-weighted-finite-support-DC-removal;PCM16-quantization-follows', normalization: 'none;fixed-authored-component-gains' } };
 }
 
-export async function buildCircuitWorkshop({ variant = 'clean' } = {}, { descriptors, applicationBuildId, estimatedPeakBytes, signal, current = () => true, yieldControl = () => new Promise(resolve => setTimeout(resolve, 0)), onProgress = () => {} } = {}) {
+export async function buildCircuitWorkshop({ variant = 'clean', voiceId = null } = {}, { descriptors, applicationBuildId, estimatedPeakBytes, signal, current = () => true, yieldControl = () => new Promise(resolve => setTimeout(resolve, 0)), onProgress = () => {} } = {}) {
   const check = () => { signal?.throwIfAborted(); if (!current()) fail('The original kit preparation changed.'); }; check();
   if (!Object.hasOwn(CIRCUIT_WORKSHOP_VARIANTS, variant) || !/^[a-f0-9]{64}$/.test(applicationBuildId || '') || !Number.isSafeInteger(estimatedPeakBytes) || estimatedPeakBytes < 128 * 1048576 || estimatedPeakBytes > 512 * 1048576 || typeof globalThis.registerProcessor === 'function') fail('Choose one bounded original variant and non-render worker preparation.');
+  if (voiceId !== null && !CIRCUIT_WORKSHOP_VOICES.some(voice => voice.id === voiceId)) fail('Choose a published Circuit voice.');
   const profile = CIRCUIT_WORKSHOP_VARIANTS[variant], descriptor = descriptors?.find(engine => engine.engineId === 'worklet-sample'); if (!descriptor?.capabilities.advancedSampleMaps || descriptor.maximumVoices < 8) fail('The exact owned sample-map renderer is required.');
   const assets = [], voices = [], statistics = [], sourceUrl = 'urn:lemmings:circuit-workshop:' + CIRCUIT_WORKSHOP_REVISION + ':' + variant, rights = kind => ({ kind, creator: 'LemmingsJS-MIDI', sourceUrl, licenseId: 'NOASSERTION', licenseUrl: null, attribution: 'Original synthesized Circuit Workshop sources; no third-party sound recordings.', modifications: [CIRCUIT_WORKSHOP_REVISION + '; ' + variant], declaredUse: 'unknown' });
   for (let index = 0; index < CIRCUIT_WORKSHOP_VOICES.length; index++) {
@@ -91,6 +92,23 @@ export async function buildCircuitWorkshop({ variant = 'clean' } = {}, { descrip
         macro('metal', 'METAL', 'sampleLayer2Gain01', 0, 1, 'amplitude-linear', 0.8, 'Blend the actual inharmonic hat/crash component on new strikes, independently of its noise and choke lifetime.'),
         macro('damp', 'DAMP', 'sampleLowpassHz', 18000, 1800, 'Hz', 2000 / 16200, 'Lower the actual source lowpass on later strikes. ROOM remains the separately prepared shared owner send.')],
       sampleMap: { schema: 'lemmings-sample-instrument-map/v1', rendererProfile: 'owned-sample-v1', mapId: id + '.map', revision: 1, articulations: voices.map(voice => ({ id: voice.articulationId, name: voice.name })), neutralArticulationId: 'rim', selectionPolicy: { algorithmVersion: 'stable-semantic-onset-fnv32-v1', seed: 21309, advanceOn: 'semantic-onset', unknownArticulation: 'neutral', rootSelection: 'nearest-lower-tie' }, releasePolicy: 'owned-end', normalizationRef: null, rightsRef: 'embedded-original-production', zones: voices.map(voice => ({ id: voice.id, articulationId: voice.articulationId, roundRobinGroup: voice.id, alternateIndex: 0, velocityMin01: 0, velocityMax01: 1, assetHash: voice.assetHash, onsetFrame: voice.components[0].onsetFrame, endFrame: voice.components[0].endFrame, gainControl: voice.components[0].gainControl, layers: voice.components.slice(1).map(part => ({ assetHash: voice.assetHash, onsetFrame: part.onsetFrame, endFrame: part.endFrame, gainControl: part.gainControl, rootCents: voice.gmNote * 100, gain01: 0.7, tuningCents: 0, pitchTracking: 'fixed', pitchRange: { minCents: 0, maxCents: 12700, maxTransposeCents: 0 } })), rootCents: voice.gmNote * 100, gain01: 0.7, tuningCents: 0, pitchTracking: 'fixed', pitchRange: { minCents: 0, maxCents: 12700, maxTransposeCents: 0 }, playbackMode: 'forward', loop: null, releaseRegion: null, chokeGroup: voice.chokeGroup })) } }] };
+  if (voiceId !== null) {
+    // The production contract preserves the original kit hash and component
+    // ranges. A standalone voice depends only on that contract and its WAV.
+    const voice = voices.find(row => row.id === voiceId), patch = source.recipes[0], map = patch.sampleMap;
+    source.pack.id = patch.id = id + '.' + voiceId;
+    source.pack.name = patch.name = kit.name + ' · ' + voice.name;
+    source.pack.attribution = 'One original Circuit component voice with fixed pitch and no kit-wide choke. The production record identifies its source kit.';
+    map.mapId = patch.id + '.map';
+    map.neutralArticulationId = voice.articulationId;
+    map.articulations = map.articulations.filter(row => row.id === voice.articulationId);
+    map.zones = map.zones.filter(row => row.articulationId === voice.articulationId);
+    map.zones[0].chokeGroup = null;
+    patch.sampleRefs = patch.sampleRefs.filter(row => row.sha256 === voice.assetHash);
+    patch.dependencies = [voice.assetHash, contractHash];
+    source.files = source.files.filter(row => patch.dependencies.includes(row.sha256));
+    for (let i = assets.length - 1; i >= 0; i--) if (!patch.dependencies.includes(assets[i].sha256)) assets.splice(i, 1);
+  }
   const compiled = await compileSoundContent(source, { targets: [{ descriptor }], signal }); check(); onProgress({ phase: 'original-kit-prepared', completedUnits: voices.length, totalUnits: voices.length, completedVoices: voices.length, totalVoices: voices.length });
-  return { pack: compiled.prepared.pack, contentHash: compiled.prepared.contentHash, assets, kit, kitHash, contractHash, qualification: 'original-content-preparation-only;runtime-and-listening-unqualified' };
+  return { ...(voiceId ? { voiceId } : {}), pack: compiled.prepared.pack, contentHash: compiled.prepared.contentHash, assets, kit, kitHash, contractHash, qualification: 'original-content-preparation-only;runtime-and-listening-unqualified' };
 }

@@ -6,11 +6,13 @@ import { inspectLane } from './helpers/workstationDock.js';
 test.use({ permissions: [] });
 test.setTimeout(180000);
 test.beforeAll(async () => { await buildBrowserRuntime({ rootDir: fileURLToPath(new URL('../', import.meta.url)) }); });
-const ready = async page => {
+const ready = async (page, sampleRate = null) => {
   await page.goto('/dist/browser/procgen.html?e2e=1&workstation=1&seed=42&lanes=1');
   await page.waitForFunction(() => window.__PROCGEN_STUDIO__ && window.__PROCGEN_LANES__, null, { timeout: 90000 });
   await page.evaluate(() => { window.__PROCGEN_STUDIO__.transport.pause(); window.__PROCGEN_LANES__.pause(); window.__variationWorld = window.__PROCGEN_LANES__.world; });
+  if (sampleRate) await page.evaluate(rate => window.__PROCGEN_STUDIO__.handlers.configureAudioRuntime({ preferredSampleRate: rate }), sampleRate);
   await page.locator('#procgenListen').click();
+  if (sampleRate) await expect.poll(() => page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.audioRuntimeState().observation.actualSampleRate)).toBe(sampleRate);
   await page.evaluate(async () => { const studio = window.__PROCGEN_STUDIO__; await studio.handlers.selectNativeSound(studio.getProject().procgen.lanes[0].id, 'forge.glass-rivet'); });
 };
 const snapshot = page => page.evaluate(async () => {
@@ -131,4 +133,44 @@ test('real captured physical phrase renders matched A/B through PRELISTEN and ap
   await expect.poll(() => page.evaluate(() => window.__PROCGEN_STUDIO__.getProject().procgen.lanes[0].instrumentRef.definitionHash)).toBe(comparison.candidateHash);
   const applied = await snapshot(page); expect(applied.physics).toBe(before.physics); expect(applied.sameWorld).toBe(true); expect(applied.tick).toBe(before.tick);
   await page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.undo()); await expect.poll(() => snapshot(page)).toEqual(before);
+});
+
+test('a standalone Circuit snare opens its own three-source variation parent without applying the whole kit', { tag: ['@boundary', '@workstation-local-audio'] }, async ({ page }, testInfo) => {
+  await ready(page, 48000);
+  const before = await snapshot(page);
+  await inspectLane(page, 'Lane');
+  await page.getByRole('button', { name: 'Sound library…', exact: true }).click();
+  const library = page.getByRole('dialog', { name: 'Sound library', exact: true });
+  const choice = library.getByLabel('Circuit Workshop kit or standalone voice');
+  await expect(choice.locator('option')).toHaveCount(17);
+  await expect(choice).toHaveValue('');
+  await choice.selectOption('snare');
+  await library.getByRole('button', { name: 'Prepare Circuit Workshop · component edition', exact: true }).click();
+  const status = library.getByLabel('Sound library status');
+  await expect(status).toContainText('one fixed-pitch voice', { timeout: 60000 });
+  await library.getByRole('button', { name: 'Rehearsal on live output', exact: true }).click();
+  await expect(library.getByLabel('Prelisten route')).toContainText('ready');
+  await library.getByRole('button', { name: 'Audition controls', exact: true }).click();
+  await expect(status).toContainText('Control audition completed', { timeout: 30000 });
+  await library.getByRole('button', { name: 'Install auditioned pack', exact: true }).click();
+  await expect(status).toContainText('Pack installed');
+  expect(await snapshot(page)).toEqual(before);
+  await library.getByRole('button', { name: 'Apply to selected lane', exact: true }).click();
+  await expect(status).toContainText('Instrument applied');
+  const applied = await page.evaluate(() => window.__PROCGEN_STUDIO__.getProject().procgen.lanes[0].instrumentRef);
+  expect(applied.drumKit).toBeUndefined();
+  expect(applied.definition.sampleMap.zones).toHaveLength(1);
+  expect(applied.definition.sampleMap.zones[0].articulationId).toBe('snare');
+  expect(applied.definition.sampleMap.zones[0].layers).toHaveLength(2);
+  await page.keyboard.press('Escape'); await expect(library).toBeHidden();
+  const dock = await inspectLane(page, 'Variations'), tray = dock.getByRole('region', { name: 'Authored sound variations' });
+  await tray.getByRole('button', { name: 'Prepare parent', exact: true }).click();
+  await expect(tray.getByRole('slider', { name: 'Circuit snap', exact: true })).toBeVisible({ timeout: 30000 });
+  await tray.getByRole('button', { name: 'Generate four', exact: true }).click();
+  await expect(tray.getByLabel('Variation status', { exact: true })).toContainText('4 compiled', { timeout: 45000 });
+  const state = await page.evaluate(() => window.__PROCGEN_STUDIO__.getVariationState().session);
+  expect(state.parent.definitionHash).toBe(applied.definitionHash);
+  expect(state.rows.every(row => row.state === 'compiled')).toBe(true);
+  expect((await snapshot(page)).physics).toBe(before.physics);
+  await testInfo.attach('circuit-voice-neighborhood', { contentType: 'application/json', body: JSON.stringify({ applied, state }) });
 });

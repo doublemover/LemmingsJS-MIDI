@@ -116,6 +116,11 @@ export function createSoundContentInstallation({ audio, registry, getCatalog = g
           } else operation.backend = ['worklet-sine', 'worklet-pluck', 'worklet-choir', 'worklet-spectrum', 'worklet-granular', 'worklet-sample', 'worklet-seed-layers', 'worklet-texture', 'worklet-friction', 'worklet-wind', 'worklet-warp'].includes(patch.definition.engineId) ? await operation.session.createWorkletInstrumentBackend({ engineId: patch.definition.engineId }) : operation.session.createInstrumentBackend({ gateMode: 'owned', engineId: patch.definition.engineId }); check();
         }
         const prepared = await interruptible(operation.backend.prepare(resolution, operation.material?.assets || []), signal); check();
+        if (prepared.status !== 'ready' && prepared.reason === 'source-sample-rate-unavailable') {
+          const rate = audio.getAudioContext()?.sampleRate;
+          throw failure('preparation-rejected', 'This instrument cannot run at ' + (Number.isFinite(rate) ? rate + ' Hz' : 'the current audio rate') +
+            '. Choose 44.1, 48 or 96 kHz in the audio settings, restart browser audio and audition again.');
+        }
         if (prepared.status !== 'ready') throw failure('preparation-rejected', 'Audition renderer rejected the effective patch: ' + prepared.reason);
         if (operation.material) {
           const materialRetirement = operation.material.release(); await materialRetirement.completion;

@@ -3,7 +3,7 @@ import { ORIGINAL_MATERIAL_PATCH_IDS } from '../../midi/content/MaterialResponse
 import { createGestureSoundBrowserView } from './GestureSoundBrowserView.js';
 import { prepareCircuitWorkshopPack } from './CircuitWorkshopPreparation.js';
 import { readStagedDrumKit } from './DrumKitReference.js';
-import { CIRCUIT_WORKSHOP_VARIANTS } from '../../midi/content/CircuitWorkshopProfile.js';
+import { CIRCUIT_WORKSHOP_VARIANTS, CIRCUIT_WORKSHOP_VOICES } from '../../midi/content/CircuitWorkshopProfile.js';
 import { NATIVE_SOUND_COLLECTIONS } from '../procgen/workstation/NativeSoundCollections.js';
 import { NATIVE_OFFLINE_SOURCE_IDS } from './NativeOfflineDriver.js';
 import { getOwnedSourceProfile, OWNED_SOURCE_IDS } from './OwnedSourceProfiles.js';
@@ -110,12 +110,18 @@ export function createSoundContentLibrary({ document, window, audio, resourceBud
   });
   const prepareCircuit = () => run(async operation => {
     try {
-      const result = await prepareCircuitWorkshopPack({ variant: circuitVariant.value, jobs, reader, resourceBudget, signal: operation.controller.signal, isCurrent: () => current === operation && !disposed, stageIsCurrent: () => !disposed, onProgress: progress => { if (current === operation && !disposed) setStatus('Preparing original Circuit Workshop sources' + (progress.voiceId ? ' · ' + progress.voiceId : '') + '…'); } });
-      publish(result.stage, operation); setStatus(result.name + ': ' + result.voices + ' original body/noise/metal component articulations prepared. Audition this exact revision, save its material, then Apply. ROOM remains a separate shared send; the printed-room variant is explicitly baked into these sources. Listening and device qualification are pending.');
+      const result = await prepareCircuitWorkshopPack({ variant: circuitVariant.value, voiceId: circuitVoice.value || null, jobs, reader, resourceBudget, signal: operation.controller.signal, isCurrent: () => current === operation && !disposed, stageIsCurrent: () => !disposed, onProgress: progress => { if (current === operation && !disposed) setStatus('Preparing original Circuit Workshop sources' + (progress.voiceId ? ' · ' + progress.voiceId : '') + '…'); } });
+      publish(result.stage, operation); setStatus(result.voiceId ? result.name + ' prepared as one fixed-pitch voice. Audition, save and Apply to explore Variations. This voice has no kit-wide choke.' : result.name + ': ' + result.voices + ' original body/noise/metal component articulations prepared. Audition this exact revision, save its material, then Apply. ROOM remains a separate shared send; the printed-room variant is explicitly baked into these sources. Listening and device qualification are pending.');
     } catch (error) { if (error.circuitWorkshopOwnership) factoryFaults.set(operation.sequence, { receipt: error.retirement, ownership: error.circuitWorkshopOwnership }); throw error; }
   });
   const circuitVariant = node('select'); circuitVariant.setAttribute('aria-label', 'Circuit Workshop prepared-source variant');
   for (const [id, variant] of Object.entries(CIRCUIT_WORKSHOP_VARIANTS)) { const option = node('option', variant.name); option.value = id; circuitVariant.append(option); } controls.append(circuitVariant);
+  const circuitVoice = node('select'); circuitVoice.setAttribute('aria-label', 'Circuit Workshop kit or standalone voice');
+  const fullKit = node('option', 'Complete kit · shared hat choke'); fullKit.value = ''; circuitVoice.append(fullKit);
+  for (const voice of CIRCUIT_WORKSHOP_VOICES) {
+    const option = node('option', voice.name + ' · standalone'); option.value = voice.id; circuitVoice.append(option);
+  }
+  controls.append(circuitVoice);
   const circuitFactory = button('Prepare Circuit Workshop · component edition', prepareCircuit);
   const factory = button('Prepare factory instruments', () => prepareFactory(FACTORY_SOURCE, 'Factory'));
   const fmFactory = button('Prepare FM Forge', () => prepareFactory(FM_FORGE_SOURCE, 'FM Forge'));
@@ -382,7 +388,7 @@ export function createSoundContentLibrary({ document, window, audio, resourceBud
       const realization = lease.prepared.pack.compilation?.realizationGroups?.find(group => group.profiles.some(profile => profile.patchIdentity === selection)), profile = realization?.profiles.find(profile => profile.patchIdentity === selection);
       if (realization && profile) modelInfo.textContent += ' Authored realization ' + profile.id + ' · ' + realization.profiles.length + ' explicit profile(s). ' + (realization.singleProfileLimit || profile.changedAudibleProperties.join(' ')) + ' Preserved invariant claims: ' + profile.preservedInvariants.join(', ') + '. Device cost, listening and numerical equivalence are unqualified; automatic quality substitution is unavailable.';
     } finally { lease.release(); } }
-    for (const element of [circuitFactory, circuitVariant, factory, fmFactory, materialFactory, pluckFactory, ensembleFactory, choirFactory, spectrumFactory, biomeFactory, recordedBiomeFactory, tactileFactory, textureFactory, frictionFactory, windFactory, importInput, select, rights, browse, more, archivedToggle]) element.disabled = busy;
+    for (const element of [circuitFactory, circuitVariant, circuitVoice, factory, fmFactory, materialFactory, pluckFactory, ensembleFactory, choirFactory, spectrumFactory, biomeFactory, recordedBiomeFactory, tactileFactory, textureFactory, frictionFactory, windFactory, importInput, select, rights, browse, more, archivedToggle]) element.disabled = busy;
     if (gestureSource !== sampleMapSource) {
       gestureSource = sampleMapSource; gesture.replaceChildren();
       for (const entry of sampleMap?.articulations || []) { const option = node('option', entry.name); option.value = entry.id; gesture.append(option); }
