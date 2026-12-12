@@ -2,7 +2,9 @@ import * as Lemmings from '../js/exports.js';
 import fs from 'fs';
 import path from 'path';
 import AdmZip from 'adm-zip';
-import * as tar from 'tar';
+import { extract } from 'tar-stream';
+import { pipeline } from 'node:stream/promises';
+import { createGunzip } from 'node:zlib';
 import { createExtractorFromFile, createExtractorFromData } from 'node-unrar-js';
 import { ResourceLoadError } from '../js/data/file-provider/ResourceLoadError.js';
 
@@ -215,18 +217,20 @@ class NodeFileProvider {
     const cached = this._readCachedArchive('tar', this.tarCache, abs, stat);
     if (!cached) {
       const map = new Map();
-      await tar.t({
-        file: abs,
-        gzip: /(\.tar\.gz|\.tgz)$/i.test(tarPath),
-        onentry: entry => {
-          if (entry.type !== 'File') return;
-          const chunks = [];
-          entry.on('data', c => chunks.push(c));
-          entry.on('end', () => {
-            map.set(entry.path.replace(/\\/g, '/'), Buffer.concat(chunks));
-          });
-        },
+      const archive = extract();
+      archive.on('entry', (header, stream, next) => {
+        const chunks = [];
+        if (header.type === 'file') stream.on('data', chunk => chunks.push(chunk));
+        stream.once('error', next);
+        stream.once('end', () => {
+          if (header.type === 'file') map.set(header.name.replace(/\\/g, '/'), Buffer.concat(chunks));
+          next();
+        });
+        stream.resume();
       });
+      const input = fs.createReadStream(abs);
+      if (/([.]tar[.]gz|[.]tgz)$/i.test(tarPath)) await pipeline(input, createGunzip(), archive);
+      else await pipeline(input, archive);
       return this._rememberArchive(
         'tar',
         this.tarCache,

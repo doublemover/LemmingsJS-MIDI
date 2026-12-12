@@ -52,8 +52,8 @@ try {
   if (bench.revision !== head) throw new Error('Benchmark revision mismatch');
   observe('performance', benchmark, observeBenchmarks(bench));
   const lock = JSON.parse(await fs.readFile(path.join(root, 'native/midi-codec/dependencies.json')));
-  for (const [os, platform] of [['windows', 'win32'], ['ubuntu', 'linux']]) {
-    const bytes = await read('native-midi-codec-' + os + '-latest/native-midi-codec-qualification.json');
+  for (const [os, platform] of [['windows-2022', 'win32'], ['ubuntu-latest', 'linux']]) {
+    const bytes = await read('native-midi-codec-' + os + '/native-midi-codec-qualification.json');
     const codec = JSON.parse(bytes);
     if (codec.revision !== head) throw new Error('Codec revision mismatch for ' + platform);
     observe('codec-' + platform, bytes, observeCodec(codec, platform, lock));
