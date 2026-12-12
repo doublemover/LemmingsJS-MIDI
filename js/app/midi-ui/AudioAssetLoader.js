@@ -339,17 +339,21 @@ export function createAudioAssetLoader({ getContext, resolveAssetUrl, fetchAsset
   };
   const removePack = (packId, { referencedBy = [], confirmReferenced = false } = {}) => {
     try {
-      const refs = packs.get(packId) || packOperations.get(packId)?.refs;
-      if (!refs) return Promise.resolve(Object.freeze({ status: 'unknown-pack', packId }));
+      const published = packs.get(packId), preparing = packOperations.get(packId);
+      if (!published && !preparing) return Promise.resolve(Object.freeze({ status: 'unknown-pack', packId }));
       if (referencedBy.length && !confirmReferenced) return Promise.resolve(Object.freeze({ status: 'referenced-by-project', packId,
         consequence: 'Future playback/export requires these exact assets to be downloaded again.', referencedBy: Object.freeze(referencedBy.slice(0, 32)) }));
-      const operation = beginPackOperation(packId, [], null);
+      // A pending replacement may already have written some of its new
+      // hashes. Remove those as well as the previous published revision.
+      const refs = [...new Map([...(published || []), ...(preparing?.refs || [])].map(ref => [ref.contentHash, ref])).values()];
+      const operation = beginPackOperation(packId, refs, null);
+      operation.removing = true;
       return trackPack(operation, async () => {
         let removedBytes = 0;
         for (const ref of refs) await storeGate.run(async () => {
           operation.check();
           const shared = [...packs].some(([id, pack]) => id !== packId && pack.some(item => item.contentHash === ref.contentHash)) ||
-            [...packOperations].some(([id, work]) => id !== packId && work.refs.some(item => item.contentHash === ref.contentHash));
+            [...packOperations].some(([id, work]) => id !== packId && !work.removing && work.refs.some(item => item.contentHash === ref.contentHash));
           if (shared) return;
           await rawStore?.remove(ref.contentHash); operation.check();
           const cached = raw.get(ref.contentHash); if (cached) cached.persisted = false; removedBytes += ref.bytes;
@@ -395,7 +399,8 @@ export function createAudioAssetSet({ loader, owner } = {}) {
     return receipt;
   };
   const summary = receipt => receipt ? Object.freeze({ state: receipt.state, outcome: receipt.outcome }) : null;
-  const replace = async (refs, { generation = 0, signal } = {}) => {
+  const preparations = new Set();
+  const prepare = async (refs, { generation = 0, signal } = {}) => {
     if (disposed || !Array.isArray(refs) || refs.length > 128) throw new AudioAssetError('invalid-asset-preparation');
     if (cleanupFault) throw new AudioAssetError('asset-retirement-unknown');
     pending?.abort(); const controller = new AbortController(), request = ++revision; pending = controller;
@@ -406,10 +411,17 @@ export function createAudioAssetSet({ loader, owner } = {}) {
     signal?.removeEventListener('abort', cancel); if (pending === controller) pending = null;
     const staged = results.filter(result => result.status === 'fulfilled').map(result => result.value);
     if (disposed || cleanupFault || request !== revision || controller.signal.aborted || firstError) {
-      const receipt = releaseAssets(staged); lastError = firstError || new AudioAssetError('asset-preparation-cancelled'); lastError.retirement = receipt; throw lastError;
+      const receipt = releaseAssets(staged), error = firstError || new AudioAssetError('asset-preparation-cancelled');
+      if (!disposed && request === revision) lastError = error;
+      error.retirement = receipt; throw error;
     }
     const prior = current; current = Object.freeze(staged); const receipt = releaseAssets(prior); lastError = null;
     return Object.freeze({ status: 'ready', revision, assets: current, retirement: summary(receipt) });
+  };
+  const replace = (refs, options) => {
+    const task = prepare(refs, options);
+    preparations.add(task);
+    return task.finally(() => preparations.delete(task));
   };
   return Object.freeze({ replace, snapshot: () => current,
     diagnostics: () => Object.freeze({ revision, readyAssets: current.length, preparing: !!pending, lastError: lastError?.reason || lastError?.message || null,
@@ -417,7 +429,15 @@ export function createAudioAssetSet({ loader, owner } = {}) {
     dispose: () => {
       if (retirement.getReceipt()) return retirement.getReceipt(); disposed = true; revision++;
       return retirement.retire([
-        { name: 'pending-preparation', run: () => { pending?.abort(); pending = null; } },
+        { name: 'pending-preparation', run: () => {
+          pending?.abort(); pending = null;
+          if (preparations.size) return Promise.allSettled([...preparations]).then(async results => {
+            for (const result of results) if (result.status === 'rejected' && result.reason?.retirement) {
+              const receipt = result.reason.retirement; await receipt.completion;
+              if (receipt.outcome !== 'complete') throw new Error('A canceled audio preparation still owns asset pins.');
+            }
+          });
+        } },
         { name: 'current-assets', run: () => releaseAssets(current) },
         ...[...failedReleases.keys()].map((receipt, index) => ({ name: 'prior-release-' + index, run: () => receipt })),
         { name: 'asset-references', run: () => { current = Object.freeze([]); } }

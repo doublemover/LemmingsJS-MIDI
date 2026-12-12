@@ -214,7 +214,16 @@ describe('Content addressed audio asset admission', () => {
     const items = Array.from({ length: 100 }, (_, marker) => fixture({ marker })), byHash = new Map(items.map(item => [item.ref.contentHash, item.bytes]));
     const loader = makeLoader(items[0], { maxEntries: 3, maxRawBytes: 4096, maxDecodedBytes: 4096, fetchAsset: ref => byHash.get(ref.contentHash) });
     const set = createAudioAssetSet({ loader, owner: 'soak' });
-    for (const item of items) { await set.replace([item.ref]); expect(loader.diagnostics().activePins).to.equal(1); }
+    let peak = 0;
+    for (const item of items) {
+      const old = set.snapshot()[0]?.retain({ owner: 'release-tail' });
+      await set.replace([item.ref]);
+      const current = loader.diagnostics(); peak = Math.max(peak, current.decodedBytes);
+      expect(current.activePins).to.equal(old ? 2 : 1);
+      expect(current.decodedBytes).to.be.at.most(current.maxDecodedBytes);
+      old?.release();
+    }
+    expect(peak).to.equal(3 * 64 * 4);
     expect(loader.diagnostics().rawEntries).to.be.at.most(3); expect(loader.diagnostics().decodedEntries).to.be.at.most(3);
     expect(loader.diagnostics().evictions).to.be.greaterThan(100); set.dispose(); loader.dispose();
     expect(loader.diagnostics().resources.reservations).to.equal(0);
@@ -243,6 +252,56 @@ describe('audio asset retiring and pack publication owners', () => {
     pending.resolve(); await rejection(first, 'asset-preparation-cancelled');
     expect((await second).status).to.equal('ready'); expect(set.snapshot()).to.have.length(1); expect(decodes).to.equal(2);
     await set.dispose().completion; await loader.dispose().completion; expect(budget.diagnostics().accountedBytes).to.equal(0);
+  });
+  for (const delay of ['fetch', 'decode']) it('retires A and reacquires B during immediate [A,B] to [B,C] replacement at ' + delay, async () => {
+    const [a, b, c] = [1, 2, 3].map(marker => fixture({ marker }));
+    const byHash = new Map([a, b, c].map(item => [item.ref.contentHash, item.bytes]));
+    const started = deferred(), pause = deferred(), budget = createResourceBudget();
+    let held = false;
+    const gate = async (phase, marker) => {
+      if (phase === delay && marker === 2 && !held) { held = true; started.resolve(); await pause.promise; }
+    };
+    const decoder = context(), live = context(48000, async input => {
+      await gate('decode', new DataView(input).getInt16(44, true)); return decoder.decodeAudioData(input);
+    });
+    const loader = makeLoader(a, { resourceBudget: budget, getContext: () => live, fetchAsset: async ref => {
+      const bytes = byHash.get(ref.contentHash); await gate('fetch', new DataView(bytes.buffer).getInt16(44, true)); return bytes;
+    } });
+    const set = createAudioAssetSet({ loader, owner: 'changing-pair' });
+    const first = rejection(set.replace([a.ref, b.ref]), 'asset-preparation-cancelled');
+    await started.promise; const second = set.replace([b.ref, c.ref]); pause.resolve(); await first;
+    expect((await second).status).to.equal('ready');
+    expect(set.snapshot().map(item => item.variant.contentHash)).to.deep.equal([b.ref.contentHash, c.ref.contentHash]);
+    expect(set.diagnostics().lastError).to.equal(null);
+    const exportPin = await loader.acquire(b.ref, { decodeContext: context(), joinCancellation: true, owner: 'offline-export' });
+    expect(exportPin.variant).to.deep.equal(set.snapshot()[0].variant);
+    expect(exportPin.buffer).to.equal(set.snapshot()[0].buffer);
+    await set.dispose().completion; expect(loader.diagnostics().activePins).to.equal(1);
+    exportPin.release(); await loader.dispose().completion; expect(budget.diagnostics().accountedBytes).to.equal(0);
+  });
+  it('joins a late staged pin before acknowledging disposal and never activates it', async () => {
+    const staged = deferred(), released = deferred(), ready = deferred(); let calls = 0;
+    const set = createAudioAssetSet({ owner: 'late', loader: { acquire() { return staged.promise; } } });
+    const pending = rejection(set.replace([{}]), 'asset-preparation-cancelled'), receipt = set.dispose();
+    staged.resolve({ release() { calls++; ready.resolve(); return released.promise; } });
+    await ready.promise; expect(receipt.outcome).not.to.equal('complete'); expect(set.snapshot()).to.be.empty;
+    released.resolve(true); await pending; await receipt.completion;
+    expect(calls).to.equal(1); expect(receipt.outcome).to.equal('complete');
+  });
+  it('serializes removal behind an in-flight replacement while preserving a shared pack', async () => {
+    const [old, shared, next] = [1, 2, 3].map(marker => fixture({ marker })), store = new Map();
+    const wait = deferred(), writing = deferred(), items = new Map([old, shared, next].map(row => [row.ref.contentHash, row.bytes]));
+    const loader = makeLoader(old, { fetchAsset: ref => items.get(ref.contentHash),
+      rawStore: { get: key => store.get(key), has: key => store.has(key), remove: key => store.delete(key),
+        put: async (key, value) => { if (key === next.ref.contentHash) { writing.resolve(); await wait.promise; } store.set(key, value.slice()); } } });
+    await loader.downloadPack('main', [old.ref, shared.ref]); await loader.downloadPack('other', [shared.ref]);
+    const pending = rejection(loader.downloadPack('main', [next.ref, shared.ref]), 'pack-operation-superseded');
+    await writing.promise; const removing = loader.removePack('main'); wait.resolve();
+    await pending; expect((await removing).status).to.equal('removed');
+    expect([...store.keys()]).to.deep.equal([shared.ref.contentHash]);
+    expect((await loader.inspectPack('other')).status).to.equal('offline-ready');
+    expect((await loader.inspectPack('main')).status).to.equal('unknown-pack');
+    await loader.dispose().completion;
   });
   it('does not publish an offline pack after disposal while retaining its unavoidable write', async () => {
     const item = fixture(), write = deferred(), started = deferred(), budget = createResourceBudget();
