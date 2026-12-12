@@ -1,3 +1,4 @@
+import { getOwnedSourceProfile } from '../../js/app/midi-ui/OwnedSourceProfiles.js';
 import { BoundedDelayKernel, DELAY_KERNEL_REVISION } from '../../js/app/midi-ui/worklet/BoundedDelayProcessor.js';
 import { NonlinearChainKernel } from '../../js/app/midi-ui/worklet/NonlinearChainKernel.js';
 import { NONLINEAR_KERNEL_REVISION } from '../../js/midi/content/NonlinearChainProfile.js';
@@ -153,9 +154,11 @@ describe('native shared convolution rendering (API/codec fixtures, no acoustic q
       expect(owner.budget.diagnostics().accountedBytes).to.equal(0); await owner.resources.dispose().completion; owner.admission.dispose();
     });
   }
-  it('carries an actual owned PCM worker stage through native body preparation and final codec binding', async () => {
-    const owner = makeOwner(4, 48000), definition = CAUSAL_RENDER_SOURCES.find(source => source.id === 'worklet-sine').definition;
-    const [descriptor] = await describeNativeInstrumentEngines([{ engineId: 'worklet-sine', engineVersion: 1, artifactHash: 'a'.repeat(64) }]);
+  for (const engineId of ['worklet-sine', 'worklet-friction', 'worklet-wind', 'worklet-texture']) it('binds ' + engineId + ' PCM through native body preparation and WAV export', async () => {
+    const owner = makeOwner(4, 48000), profile = getOwnedSourceProfile(engineId);
+    const definition = { ...CAUSAL_RENDER_SOURCES[0].definition, engineId, voicePolicy: { maxVoices: profile.voices, steal: 'reject' },
+      parameters: Object.fromEntries(Object.entries(profile.fields).map(([key, spec]) => [key, spec[2]])) };
+    const [descriptor] = await describeNativeInstrumentEngines([{ engineId, engineVersion: 1, artifactHash: 'a'.repeat(64) }]);
     const build = 'd'.repeat(64), sourceHash = 'b'.repeat(64), revoice = { operation: 'sound-only-revoice', version: 1,
       takeId: 'take:raw-source', takeRevision: 1, sourceCanonicalHash: sourceHash, sourceState: 'finalized', sourceVersions: {},
       coverage: { status: 'known-covered' }, boundary: { status: 'captured-initial-state', state: { sourceTimeMs: 0, voices: [] } },
@@ -168,7 +171,7 @@ describe('native shared convolution rendering (API/codec fixtures, no acoustic q
     expect(raw.planes).to.deep.equal(before); expect(owner.events).to.include.members(['source-start', 'source-stop', 'source-buffer-clear']);
     expect(validateOwnedConvolutionSourceReceipt(prepared.input.manifest).planeByteHashes).to.deep.equal(raw.planeByteHashes);
     const encoded = await encodeNativeOfflineRender(prepared.input, { yieldControl: immediate }); expect(encoded.files).to.have.length(3);
-    expect(encoded.manifest.engineRequirement.engineId).to.equal('worklet-sine'); expect(encoded.manifest.frames).to.equal(100);
+    expect(encoded.manifest.engineRequirement.engineId).to.equal(engineId); expect(encoded.manifest.frames).to.equal(100);
     const quiet=structuredClone(prepared.input);
     quiet.manifest.exactEndSourceFrame=80;
     quiet.manifest.tail={...quiet.manifest.tail,mode:'threshold-tail',maxSeconds:1};
@@ -182,6 +185,8 @@ describe('native shared convolution rendering (API/codec fixtures, no acoustic q
     expect(()=>validateOwnedConvolutionSourceReceipt(forged)).to.throw('cropped output');
     const wrong = structuredClone(prepared.input.manifest); wrong.sourcePcmProducer.planeByteHashes[0] = '0'.repeat(64);
     expect(() => validateOwnedConvolutionSourceReceipt(wrong)).to.throw('input hashes');
+    const refused = await encodeNativeOfflineRender({ ...prepared.input, manifest: wrong }, { yieldControl: immediate }).catch(error => error);
+    expect(refused.message).to.include('input hashes');
     prepared.release(); expect(owner.budget.diagnostics().accountedBytes).to.equal(0); await owner.resources.dispose().completion; owner.admission.dispose();
   });
   for (const available of [false, true]) it('stages a donor lane independently of WAV selection, available=' + available, async () => {
