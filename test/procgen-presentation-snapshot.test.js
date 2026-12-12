@@ -9,6 +9,21 @@ const make = (options = {}) => createProcgenPresentationSnapshot({ worldId: 'wor
   ], ...options });
 
 describe('ProcGen immutable presented projection', () => {
+  it('uses clipped wire and polygon geometry, never the empty corner of a bounding box', async () => {
+    const { musicalObjects } = await import('../js/app/procgen/MusicalObjectPresentation.js');
+    const path = [{ x: 155, y: 225 }, { x: 235, y: 265 }];
+    const graph = { revision: 1, pickups: [{ id: 'wire', laneScope: [2], geometry: { kind: 'segment', points: path }, pitchMap: { baseCents: 6700 } }],
+      harmonicFields: [{ id: 'field', laneScope: [3], geometry: { kind: 'band', bounds: { x1: 150, x2: 250, y1: 212, y2: 330 } } }],
+      acousticMap: { zones: [{ zoneId: 'cave', worldRegion: { kind: 'polygon', points: [...path, { x: 155, y: 265 }] } }] } };
+    const entities = musicalObjects(graph).map(value => ({ ...value, id: value.kind + ':' + value.objectId }));
+    const snapshot = make({ entities });
+    const at = (x, y) => { const p = procgenWorldToScreen(snapshot, x, y); return hitProcgenPresentation(snapshot, p.x, p.y).map(e => e.objectId); };
+    expect(at(195, 245)).to.deep.equal(['wire', 'cave']);
+    expect(at(220, 230)).to.be.empty;
+    expect(at(161, 255)).to.deep.equal(['cave']);
+    expect(at(172, 317)).to.deep.equal(['field']);
+    path[0].x = 333; expect(at(195, 245)).to.deep.equal(['wire', 'cave']);
+  });
   it('keeps control hit rectangles clear of actors and gates using the bounded spatial index', () => {
     const snapshot = make({ entities: [{ id: 'actor', kind: 'actor', bounds: { x: 200, y: 230, width: 10, height: 10 } },
       { id: 'gate', kind: 'gate', bounds: { x: 300, y: 240, width: 10, height: 10 } }, { id: 'wide', kind: 'zone', bounds: { x: 100, y: 210, width: 400, height: 70 } }] });

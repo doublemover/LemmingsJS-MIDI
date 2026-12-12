@@ -1,0 +1,71 @@
+import { validatePickupGate, pickupBounds } from './physical/PickupGates.js';
+import { validateCausalInstrumentGraph } from './CausalMusicEngine.js';
+import { digestPlan } from '../TerrainAuthoringAdapter.js';
+
+const check = (ok, message) => { if (!ok) throw new Error(message); };
+export function pickupEditSource(world) {
+  const { graph, revision } = world.physicalAuthoring;
+  return Object.freeze({ worldId: world.worldId, generation: world.generation, tick: world.tickIndex,
+    revision, mappingRevision: graph.revision, terrainRevision: world.terrainRevision,
+    junctionRevision: world.physicalJunctions.revision });
+}
+export function preparePickupEdit(world, draft, transactionId) {
+  const now = pickupEditSource(world), state = world.physicalAuthoring, graph = state.graph;
+  check(Object.keys(now).every(key => now[key] === draft.source?.[key]), 'The world changed. Review a new gate draft.');
+  const { ids, dx, dy, pitch, direction, bypass, placement } = draft;
+  check(Array.isArray(ids) && ids.length <= 64 && new Set(ids).size === ids.length &&
+    (placement ? !ids.length : ids.length), 'Select up to 64 distinct gates or place one new gate.');
+  check(Number.isSafeInteger(dx) && Number.isSafeInteger(dy) && (pitch == null || Number.isFinite(pitch)) &&
+    (bypass == null || typeof bypass === 'boolean'), 'Use whole world pixels and a finite pitch in cents.');
+  const current = new Map((graph.pickups || []).map(item => [item.id, item]));
+  const edited = new Map(), changes = [];
+  const instruments = [...graph.instruments];
+  const checkGate = gate => {
+    const b = pickupBounds(gate);
+    check(b.x1 >= world.leftEdgeX && b.x2 < world.width && b.y1 >= 0 && b.y2 < world.laneCount * world.laneHeight,
+      'A gate leaves the active world. No changes applied.');
+    if (gate.laneScope) check(gate.laneScope.some(lane => b.y1 < (lane + 1) * world.laneHeight && b.y2 >= lane * world.laneHeight),
+      'The wire must intersect its declared lane.');
+    edited.set(gate.id, gate);
+  };
+  if (placement) {
+    const { x, y, length, lane } = placement;
+    check([x, y, lane, length].every(Number.isSafeInteger) && length > 0 && lane >= 0 && lane < world.laneCount &&
+      Math.floor(y / world.laneHeight) === lane && Math.floor((y + length) / world.laneHeight) === lane,
+    'Place both endpoints inside the same physical lane.');
+    const gateId = 'pickup:' + transactionId;
+    check(!current.has(gateId) && !instruments.some(item => item.id === gateId), 'The pickup identity is already present.');
+    const gate = validatePickupGate({ id: gateId, revision: 1, laneScope: [lane], directionPolicy: direction || 'either', bypass: bypass ?? false,
+      pitchMap: { mode: 'fixed', baseCents: pitch ?? 6900 }, geometry: { kind: 'segment', points: [{ x, y }, { x, y: y + length }] } });
+    checkGate(gate);
+    instruments.push({ id: gateId, sourceKind: 'PickupCrossing', pickupId: gateId, pitchCents: gate.pitchMap.baseCents,
+      velocity01: 0.7, role: 'gate', route: 'local' });
+    changes.push({ id: gate.id, before: null, after: gate });
+  } else {
+    for (const id of ids) {
+      const gate = current.get(id);
+      check(gate, 'A selected pickup was removed. Review the entire group again.');
+      check(!state.instances.some(item => !item.detached && item.objectIds?.pickups?.includes(id)),
+        'Detach the owning fragment before editing gate ' + id + '.');
+      if (dx || dy) check(!graph.routes?.some(route => route.markers.some(marker => marker.gateId === id)),
+        'Gate ' + id + ' anchors a route. Move it with the authored route path.');
+      const geometry = gate.geometry;
+      const moved = geometry.kind === 'band' ? { kind: 'band', bounds: {
+        x1: geometry.bounds.x1 + dx, y1: geometry.bounds.y1 + dy, x2: geometry.bounds.x2 + dx, y2: geometry.bounds.y2 + dy
+      } } : { kind: geometry.kind, points: geometry.points.map(point => ({ x: point.x + dx, y: point.y + dy })) };
+      check(pitch == null || gate.pitchMap.mode === 'fixed', 'Only fixed-pitch gates can share a pitch edit.');
+      const next = validatePickupGate({ ...gate, geometry: moved, revision: gate.revision + 1,
+        directionPolicy: direction || gate.directionPolicy, bypass: bypass ?? gate.bypass,
+        pitchMap: { ...gate.pitchMap, baseCents: pitch ?? gate.pitchMap.baseCents } });
+      checkGate(next); changes.push({ id, before: gate, after: next });
+    }
+    check(dx || dy || changes.some(({ before, after }) => before.directionPolicy !== after.directionPolicy ||
+      before.bypass !== after.bypass || before.pitchMap.baseCents !== after.pitchMap.baseCents), 'Change a position or gate property first.');
+  }
+  const pickups = placement ? [...current.values(), ...edited.values()] : [...current.values()].map(item => edited.get(item.id) || item);
+  const candidate = validateCausalInstrumentGraph({ ...graph, instruments, pickups, revision: graph.revision + 1, editCommandId: transactionId });
+  return { changes, command: { id: transactionId, transactionId, kind: 'physical-authoring', origin: 'manual', target: { generation: world.generation },
+    parameters: { authoring: { version: 1, operation: 'graph-only', transactionId, expectedRevision: now.revision,
+      expectedJunctionRevision: now.junctionRevision, expectedGraphDigest: digestPlan(graph), graph: candidate,
+      instances: state.instances, junctions: world.physicalJunctions.definitions, terrain: null } } } };
+}

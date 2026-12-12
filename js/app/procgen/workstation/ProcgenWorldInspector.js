@@ -1,3 +1,5 @@
+import { createPhysicalGateControls } from './PhysicalGateControls.js';
+import { musicalObjects } from '../MusicalObjectPresentation.js';
 import { createProcgenActorEffectInspector } from './ProcgenActorEffectInspector.js';
 import { getProcgenPresentationEntity } from '../ProcgenPresentationSnapshot.js';
 
@@ -5,7 +7,7 @@ const PAGE_SIZE = 32;
 const actionName = actor => actor?.actionName || actor?.action?.actionName || actor?.action?.getActionName?.() || 'Moving';
 
 // Owns presentation selection only. Musical and terrain edits remain engine commands.
-export function createProcgenWorldInspector({ renderer, document, window, parent, getLaneInfo = () => null, onRevealLane = () => {}, onSelection = () => {} }) {
+export function createProcgenWorldInspector({ renderer, document, window, parent, applyGates = null, paused = () => false, getLaneInfo = () => null, onRevealLane = () => {}, onSelection = () => {} }) {
   const host = renderer?.presentation, canvas = renderer?.canvas;
   if (!host || !parent || !document?.createElement || !canvas?.addEventListener) return null;
   const listeners = [], node = (tag, text, className) => {
@@ -23,7 +25,25 @@ export function createProcgenWorldInspector({ renderer, document, window, parent
   const paging = node('div', null, 'studio-world-paging'), previous = button('Previous entities', () => changePage(-1)), next = button('Next entities', () => changePage(1)), count = node('span', '');
   paging.append(previous, count, next); section.append(title, summary, role, capability, actions, listTitle, list, paging); parent.append(section);
   let disposed = false, selection = null, snapshot = null, draft = null, page = 0, listKey = '', nearestId = null, cycleState = null;
-  const buttons = new Map(); let selectionNotification = '';
+  const buttons = new Map(); let selectionNotification = '', observed = null;
+  const crossing = node('p', '', 'studio-gate-crossing'); crossing.hidden = true; actions.append(crossing);
+  const observe = (batch, analysis) => {
+    if (disposed || selection?.kind !== 'gate' || !analysis || analysis.batchId !== batch.batchId ||
+        selection.worldId !== batch.worldId || selection.generation !== batch.generation ||
+        batch.completeness?.status !== 'complete' || analysis.completeness?.status !== 'complete') return;
+    const fact = analysis.facts.find(item => item.kind === 'PickupCrossing' && item.gateId === selection.objectId &&
+      item.gateRevision === selection.objectRevision && item.sourceEventIds?.length && !item.editRetrigger);
+    if (!fact || observed?.tick >= batch.tick) return;
+    observed = { id: selection.entityId, revision: selection.objectRevision, tick: batch.tick };
+    crossing.hidden = false;
+    crossing.textContent = 'Observed ' + fact.transition + ' · actor ' + fact.actorId + ' · tick ' + batch.tick + ' · ' + fact.sourceEventIds[0];
+    const now = window.performance?.now?.() ?? 0;
+    if (!renderer.reducedMotion?.matches && now >= (crossing.nextFlash || 0)) {
+      crossing.nextFlash = now + 500;
+      crossing.animate?.([{ color: '#ffe49a' }, { color: '#8ad8c7' }], { duration: 180 });
+    }
+  };
+  const gates = createPhysicalGateControls({ renderer, document, parent: section, on, node, button, apply: applyGates, paused });
   const effectInspector = createProcgenActorEffectInspector({ renderer, document, parent: section });
   const cancel = () => { draft?.lease.release(); draft = null; };
   const setText = (element, value) => { if (element.textContent !== value) element.textContent = value; };
@@ -32,7 +52,7 @@ export function createProcgenWorldInspector({ renderer, document, window, parent
     if (disposed) return false;
     const current = host.getSnapshot(), entity = current && getProcgenPresentationEntity(current, id);
     if (!entity) return false;
-    selection = Object.freeze({ generation: current.generation, worldId: current.worldId, entityId: entity.id, actorId: entity.actorId, kind: entity.kind,
+    selection = Object.freeze({ generation: current.generation, worldId: current.worldId, entityId: entity.id, objectId: entity.objectId ?? null, objectRevision: entity.objectRevision ?? null, actorId: entity.actorId, kind: entity.kind,
       lane: entity.lane, label: entity.label, action: entity.action, cause: entity.cause, x: entity.bounds.x + entity.bounds.width / 2, y: entity.bounds.y + entity.bounds.height / 2, finalReason: null });
     renderer.setWorldSelection(entity.id); refresh(host.getSnapshot()); return true;
   };
@@ -71,6 +91,12 @@ export function createProcgenWorldInspector({ renderer, document, window, parent
       setText(summary, 'World reset. Select an entity in the new generation.');
     }
     nearestId = null;
+    if (selection?.objectId && current) {
+      const object = musicalObjects(renderer.world.physicalAuthoring?.graph).find(item => item.kind === selection.kind && item.objectId === selection.objectId);
+      if (!object) { selection = null; cycleState = null; renderer.setWorldSelection(null, { render: false }); }
+      else if (object.objectRevision !== selection.objectRevision) selection = Object.freeze({ ...selection, objectRevision: object.objectRevision,
+        cause: object.cause, x: object.bounds.x + object.bounds.width / 2, y: object.bounds.y + object.bounds.height / 2 });
+    }
     if (selection) {
       const entity = current && getProcgenPresentationEntity(current, selection.entityId), actor = activeActor();
       if (actor && Number.isFinite(actor.x) && Number.isFinite(actor.y)) selection = Object.freeze({ ...selection, lane: actor.laneIndex, x: actor.x, y: actor.y, action: actionName(actor) });
@@ -92,7 +118,12 @@ export function createProcgenWorldInspector({ renderer, document, window, parent
     }
     nearestButton.hidden = !nearestId; nearestButton.disabled = !nearestId;
     if (!current) { revealButton.disabled = true; setText(capability, `${reason || 'World inspection is waiting for a presented frame.'} Inspection only; editing is unavailable.`); }
-    else setText(capability, 'Inspection only. Terrain, field and gate editing is unavailable here.');
+    else if (selection?.kind === 'gate') setText(capability, paused() ? 'Use Add selected gate to preview and apply a physical edit.' : 'Pause to edit this gate.');
+    else if (selection?.kind === 'zone') setText(capability, 'Edit the harmonic field in Harmony. Selection never changes held notes.');
+    else if (selection?.kind === 'acoustic') setText(capability, 'Use the acoustic field editor for send and boundary settings.');
+    else setText(capability, 'Inspection only for actors and contacts. Use the physical authoring tools for terrain.');
+    if (observed && (selection?.entityId !== observed.id || selection?.objectRevision !== observed.revision)) { observed = null; crossing.hidden = true; crossing.textContent = ''; }
+    gates?.refresh(selection, current);
     renderList(); effectInspector?.refresh(selection);
     const notification = selection ? JSON.stringify([selection.worldId, selection.generation, selection.entityId, selection.finalReason]) : 'none';
     if (notification !== selectionNotification) { selectionNotification = notification; try { onSelection(selection); } catch { /* Selection ownership survives presentation failure. */ } }
@@ -106,7 +137,7 @@ export function createProcgenWorldInspector({ renderer, document, window, parent
     const entity = hits[index], accepted = lease?.snapshot || host.getSnapshot();
     if (!accepted) return false;
     // A frozen inspection gesture selects its captured identity, even if it moved offscreen.
-    selection = Object.freeze({ generation: accepted.generation, worldId: accepted.worldId, entityId: entity.id, actorId: entity.actorId, kind: entity.kind, lane: entity.lane,
+    selection = Object.freeze({ generation: accepted.generation, worldId: accepted.worldId, entityId: entity.id, objectId: entity.objectId ?? null, objectRevision: entity.objectRevision ?? null, actorId: entity.actorId, kind: entity.kind, lane: entity.lane,
       label: entity.label, action: entity.action, cause: entity.cause, x: entity.bounds.x + entity.bounds.width / 2, y: entity.bounds.y + entity.bounds.height / 2, finalReason: null });
     renderer.setWorldSelection(entity.id); refresh(host.getSnapshot()); return true;
   };
@@ -134,9 +165,9 @@ export function createProcgenWorldInspector({ renderer, document, window, parent
   };
   renderer.world.soundEvents?.onBatch?.on(terminal);
   const release = host.subscribe(refresh); renderer.render(false); refresh();
-  return { select, clear, reveal, cycle, refresh: () => refresh(), getState: () => Object.freeze({ selection, available: !!snapshot, draft: !!draft, visibleEntities: snapshot?.entities.length || 0, page, nearestId }),
+  return { select, clear, reveal, cycle, observe, refresh: () => refresh(), getState: () => Object.freeze({ selection, available: !!snapshot, draft: !!draft, visibleEntities: snapshot?.entities.length || 0, page, nearestId }),
     dispose() {
-      if (disposed) return; disposed = true; effectInspector?.dispose(); cancel(); renderer.world?.soundEvents?.onBatch?.off(terminal); release();
+      if (disposed) return; disposed = true; gates?.dispose(); effectInspector?.dispose(); cancel(); renderer.world?.soundEvents?.onBatch?.off(terminal); release();
       for (const stop of listeners) stop(); listeners.length = 0;
       for (const element of buttons.values()) for (const stop of element.inspectorListeners || []) stop(); buttons.clear();
       renderer.setWorldSelection(null, { render: false }); renderer.inspectionRowAnchor = null; selection = snapshot = cycleState = null;

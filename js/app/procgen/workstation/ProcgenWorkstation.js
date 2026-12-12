@@ -67,6 +67,7 @@ import { actorTimbreLocksFor, validateActorTimbreLock, actorTimbrePatchKey, EMPT
 import { captureCausalPerformanceState, diffCausalPerformanceState, diffCausalLanePerformance } from './CausalPerformanceState.js';
 import { prepareCausalTakeArchive } from './CausalTakeArchive.js';
 import { createPhysicalScoreProjection } from './PhysicalScoreProjection.js';
+import { preparePickupEdit } from './PhysicalGateEdit.js';
 import { createProcgenWorldInspector } from './ProcgenWorldInspector.js';
 import { createProcgenRetirementScope, afterProcgenRetirement } from '../ProcgenRetirement.js';
 import { resolveProcgenStartupIntent } from './ProcgenStartupIntent.js';
@@ -1410,6 +1411,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
           }
           if (physicalLessonView?.isObserving()) physicalLessonView.observe({ batch, intents: intents || [], receipts: physicalReceiptBuffer || [], context: { ...lessonContext(), assists: next.world.assists, junctionDefinitions: next.world.physicalJunctions.definitions, junctionStates: next.world.physicalJunctions.definitions.map(value => next.world.queryJunction(value.id, { includeDefinition: false }).actual).filter(Boolean), documentEpoch: physicalDocumentEpoch, activeActors: next.world.activeCount, graph: next.world.physicalAuthoring?.graph || project.procgen.physicalGraph, releaseGesture: next.world.population?.releaseGesture, soundIdentity: effectiveSoundLanes(playbackProject().procgen.lanes).map(lane => lane.instrumentRef?.definitionHash || lane.instrumentPatchId).join('|') } });
           physicalFeedback?.observe(batch, physicalPlayback?.engine.physicalAnalysis());
+          try { worldInspector?.observe(batch, physicalPlayback?.engine.physicalAnalysis()); } catch { /* Inspection never changes the source batch. */ }
         }
         catch (error) {
           markPhysicalGap(batch, 'capture-exception');
@@ -1453,6 +1455,8 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
       const timer = next.world?.timer; if (timer) timer.speedFactor = transport.getState().effectiveSpeed;
       syncPorts(); if (display) view?.displayState?.(display.getDisplayState?.()); view?.render(); view?.transport(transport.getState());
       worldInspector = createProcgenWorldInspector({ renderer: display, document, window,
+        paused: () => !disposed && !worldBusy && !transport.getState().playing && !causalTake && !causalTakeStart && !causalTakeStop,
+        applyGates: draft => applyPausedPhysicalCommand((world, source, id) => preparePickupEdit(world, draft, id).command),
         parent: document.querySelector?.('.studio-inspector'), getLaneInfo: lane => project.procgen.lanes[lane] || null,
         onRevealLane: lane => view?.revealLane?.(project.procgen.lanes[lane]?.id), onSelection: () => view?.renderInspector?.() });
       if (legacy.local.getState().status === 'suspended') Promise.resolve(legacy.local.resumeGame?.()).catch(error => status(error?.message || 'Reconnect the audio output.'));
@@ -1618,7 +1622,9 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     if (physicalMusicSourceIdentity() !== receipt.sourceIdentity || world.worldId !== reviewed.base.worldId || world.generation !== reviewed.base.generation || world.tickIndex !== reviewed.base.tick || !Number.isSafeInteger(previous.procgen.revision + 1)) throw new Error('The reviewed physical source changed before Apply.');
     const controller = new AbortController(), workspace = createOwnedResourceReservation({ budget: resourceBudget, owner: 'physical-study-apply', kind: 'complete-source-comparison', category: 'candidate', bytes: 32 * 1048576 });
     physicalAuthoringAbort = controller; worldBusy = true; let capsule = null, promoted = false;
+    const hold = holdBackgroundPersistence();
     try {
+      await hold.completion; controller.signal.throwIfAborted();
       capsule = await capturePhysicalHistory(world, previous, controller.signal); controller.signal.throwIfAborted();
       const captured = capsule.session(), same = (a, b) => canonicalDataText(a, { maxBytes: 4 * 1048576, maxNodes: 300000 }).text === canonicalDataText(b, { maxBytes: 4 * 1048576, maxNodes: 300000 }).text;
       if (await hashProcgenContinuationCheckpoint(captured.world) !== reviewed.base.physicalHash || !same(captured.physicalState, initial.engine) || !same(captured.physicalTimeline, initial.timeline) ||
@@ -1634,7 +1640,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
       storageStatus(); status('Reviewed physical commands queued as one Undo step. Playback remains paused; Play applies them at their actual physical boundaries.');
       return Object.freeze({ status: 'queued-paused', commandIds: commands.map(command => command.id), sourceTick: world.tickIndex, liveActorsPreserved: true });
     } finally {
-      if (!promoted) capsule?.discard(); workspace.release();
+      hold.release(); if (!promoted) capsule?.discard(); workspace.release();
       if (physicalAuthoringAbort === controller) physicalAuthoringAbort = null; worldBusy = false; if (!disposed) { persist(); view?.render(); }
     }
   };
@@ -1642,7 +1648,9 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     if (disposed || worldBusy || pendingHistory || physicalAuthoringAbort || causalTake || causalTakeStart || causalTakeStop || transport.getState().playing) throw new Error('Pause playback and finish the take/world operation before physical authoring. Use a physical branch for recorded performance edits.');
     const sourceWorld = runtime()?.world, previous = project; if (sourceWorld?.interventionState.pending.length) throw new Error('Let existing physical requests reach a boundary before authoring a new transaction.'); if (!sourceWorld || sourceWorld._failedTick || !Number.isSafeInteger(project.procgen.revision + 1)) throw new Error('No writable physical authoring boundary.');
     beforeRestart(); const controller = new AbortController(); physicalAuthoringAbort = controller; worldBusy = true; let capsule = null;
+    const hold = holdBackgroundPersistence();
     try {
+      await hold.completion; controller.signal.throwIfAborted();
       capsule = await capturePhysicalHistory(sourceWorld, previous, controller.signal); controller.signal.throwIfAborted();
       if (!Number.isSafeInteger(++physicalAuthoringSerial)) throw new Error('Physical authoring command identity exhausted.');
       const command = buildCommand(sourceWorld, project, `physical-author:${sourceWorld.generation}:${sourceWorld.tickIndex}:${physicalAuthoringSerial}`), proposal = sourceWorld.prepareIntervention(command);
@@ -1653,7 +1661,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
       if (!pendingPhysicalAuthoring.promoted || project.procgen.physicalGraph !== sourceWorld.physicalAuthoring.graph || !undo.includes(previous)) { if (pendingPhysicalAuthoring.promoted && !undo.includes(previous)) undo.push(previous); throw new Error('Physical authoring applied but its project/history publication failed. Prior checkpoint retained; export recovery before continuing.'); }
       status(`Physical authoring applied at tick ${sourceWorld.tickIndex}; playback remains paused.`); return receipt;
     } finally {
-      if (!pendingPhysicalAuthoring?.promoted) capsule?.discard(); pendingPhysicalAuthoring = null;
+      hold.release(); if (!pendingPhysicalAuthoring?.promoted) capsule?.discard(); pendingPhysicalAuthoring = null;
       if (physicalAuthoringAbort === controller) physicalAuthoringAbort = null; worldBusy = false; if (!disposed) { persist(); view?.render(); }
     }
   };
@@ -2212,11 +2220,13 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     if (physicalSnapshot) {
       if (causalTake || causalTakeStart || causalTakeStop) throw new Error('Finish the take or use a physical branch before rewinding physical history.');
       beforeRestart(); const controller = new AbortController(); physicalAuthoringAbort = controller; worldBusy = true; let capsule = null;
+      const hold = holdBackgroundPersistence();
       try {
+        await hold.completion; controller.signal.throwIfAborted();
         capsule = await capturePhysicalHistory(runtime().world, previous, controller.signal); worldBusy = false;
         const loaded = await loadSession(physicalSnapshot, null, { signal: controller.signal, historyRestore: true }); if (!loaded) return false;
         from.pop(); capsule.promote(previous); historySizes.set(previous, movedCost); to.push(previous); trimHistory(); return true;
-      } finally { capsule?.discard(); physicalAuthoringAbort = null; worldBusy = false; }
+      } finally { hold.release(); capsule?.discard(); physicalAuthoringAbort = null; worldBusy = false; }
     }
     if (!changesWorld(next)) {
       syncProject(next, { history: false }); from.pop(); historySizes.set(previous, movedCost); to.push(previous); trimHistory(); return true;

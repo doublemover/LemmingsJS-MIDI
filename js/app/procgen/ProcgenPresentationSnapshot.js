@@ -1,3 +1,5 @@
+import { projectMusicalRegion, hitsMusicalPath } from './MusicalObjectPresentation.js';
+
 const snapshots = new WeakMap();
 const CELL_SIZE = 48;
 const KIND_PRIORITY = Object.freeze({ actor: 0, contact: 1, gate: 2, object: 3, zone: 4 });
@@ -66,6 +68,11 @@ const createProcgenPresentationSnapshot = ({ worldId, generation, tick, terrainR
     const bounds = source.bounds, regions = [];
     for (const row of acceptedRows) {
       const lane = row.lane;
+      if (source.objectId && source.points) {
+        const region = projectMusicalRegion(source, row, originX, viewWidth, logicalSize.width);
+        if (region) regions.push(region);
+        continue;
+      }
       const left = Math.max(bounds.x, originX), right = Math.min(bounds.x + bounds.width, originX + viewWidth);
       const top = Math.max(bounds.y, row.sourceY), bottom = Math.min(bounds.y + bounds.height, row.sourceY + row.sourceHeight);
       if (left >= right || top >= bottom) continue;
@@ -74,6 +81,7 @@ const createProcgenPresentationSnapshot = ({ worldId, generation, tick, terrainR
     }
     if (!regions.length) continue;
     const entity = Object.freeze({ id: source.id, kind: source.kind || 'object', actorId: source.actorId ?? null, lane: source.lane ?? regions[0].lane,
+      ...(source.objectId && source.points ? { objectId: source.objectId, objectRevision: source.objectRevision, disabled: source.disabled, direction: source.direction } : {}),
       label: String(source.label || source.id).slice(0, 160), action: source.action == null ? null : String(source.action).slice(0, 80), cause: source.cause == null ? null : String(source.cause).slice(0, 160),
       bounds: Object.freeze({ x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height }), regions: Object.freeze(regions) });
     ids.add(entity.id); acceptedEntities.push(entity);
@@ -93,7 +101,7 @@ const createProcgenPresentationSnapshot = ({ worldId, generation, tick, terrainR
     capabilities: Object.freeze({ inspect: true, edit: false }) });
   const memberships = [...bins.values()].reduce((sum, bin) => sum + bin.length, 0);
   const estimatedBytes = 512 + acceptedRows.length * 128 + bins.size * 96 + memberships * 16 + wide.length * 16 + acceptedEntities.reduce((sum, entity) =>
-    sum + 384 + entity.regions.length * 96 + (entity.id.length + entity.label.length + (entity.action?.length || 0) + (entity.cause?.length || 0)) * 2, 0);
+    sum + 384 + entity.regions.reduce((bytes, region) => bytes + 96 + (region.path?.length || 0) * 64, 0) + (entity.id.length + entity.label.length + (entity.action?.length || 0) + (entity.cause?.length || 0)) * 2, 0);
   snapshots.set(snapshot, { rowsByLane, bins, wide, memberships, estimatedBytes, entitiesById: new Map(acceptedEntities.map(entity => [entity.id, entity])), queryVisits: 0 }); return snapshot;
 };
 const hitProcgenPresentation = (snapshot, clientX, clientY) => {
@@ -102,7 +110,7 @@ const hitProcgenPresentation = (snapshot, clientX, clientY) => {
   const candidates = index.bins.get(`${Math.floor(point.x / CELL_SIZE)}:${Math.floor(point.y / CELL_SIZE)}`) || [], hits = [];
   for (const entity of [...candidates, ...index.wide]) {
     index.queryVisits++;
-    if (entity.regions.some(region => point.x >= region.x && point.x < region.x + region.width && point.y >= region.y && point.y < region.y + region.height)) hits.push(entity);
+    if (entity.regions.some(region => point.x >= region.x && point.x < region.x + region.width && point.y >= region.y && point.y < region.y + region.height && (!region.path || hitsMusicalPath(region, point)))) hits.push(entity);
   }
   return hits.sort(compareEntities);
 };

@@ -16,3 +16,19 @@
 .studio-effect-look-controls { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .studio-effect-look-controls label { display: grid; gap: 3px; min-width: 0; }
 .studio-effect-look-controls select { max-width: 100%; background: #202e40; color: #dce9f4; }
+
+.studio-gate-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(128px, 100%), 1fr));
+  gap: 8px;
+  margin: 12px 0;
+  padding: 10px;
+  min-width: 0;
+  border: 1px solid #465c70;
+}
+.studio-gate-controls label { display: grid; gap: 4px; min-width: 0; }
+.studio-gate-controls input, .studio-gate-controls select { width: 100%; min-width: 0; box-sizing: border-box; }
+.studio-gate-controls p, .studio-gate-controls .studio-world-actions { grid-column: 1 / -1; overflow-wrap: anywhere; }
+.studio-gate-controls button[aria-pressed="true"] { outline: 2px solid #68eee3; }
+.studio-gate-ghost { position: fixed; pointer-events: none; overflow: hidden; z-index: 12; }
+.studio-gate-ghost polyline { stroke: #ffe49a; stroke-width: 2; stroke-dasharray: 5 3; fill: none; }

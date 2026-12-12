@@ -1,3 +1,4 @@
+import { musicalObjects, drawMusicalObject } from './MusicalObjectPresentation.js';
 import { ProcgenActorVisibility, registerProcgenActorVisibility } from './ProcgenActorVisibility.js';
 import { ProcgenCctv } from './ProcgenCctv.js';
 import { DecorationLayer } from '../../decorations/DecorationLayer.js';
@@ -251,12 +252,17 @@ class ProcgenLaneRenderer {
     for (const placement of this.objectPlacements) if (placement.presented) entities.push({ id: `${world.generation}:object:${placement.lane}:${placement.chunk}:${placement.objectIndex}:${placement.sourceObjectId ?? ''}`,
       kind: 'object', lane: placement.lane, label: `${placement.role || 'Source object'} ${placement.sourceObjectId ?? placement.objectIndex} · lane ${placement.lane + 1}`,
       cause: placement.assemblyId ? `Source assembly ${placement.assemblyId}` : null, bounds: placement.dot != null ? { x: this.originX + placement.dot % this.buffer.width * this.rasterStep, y: this.originY + Math.floor(placement.dot / this.buffer.width) * this.rasterStep, width: this.rasterStep, height: this.rasterStep } : { x: placement.x, y: placement.y, width: placement.image.width, height: placement.image.height } });
+    for (const object of musicalObjects(world.physicalAuthoring?.graph)) {
+      if (object.bounds.x + object.bounds.width < this.originX || object.bounds.x > this.originX + this.viewWidth) continue;
+      entities.push({ ...object, id: world.generation + ':' + object.kind + ':' + object.objectId });
+    }
     return entities;
   }
   _drawWorldInspection(snapshot) {
     const context = this.context, dpr = this.presentationDpr || 1;
     context.save?.(); context.imageSmoothingEnabled = false;
     for (const entity of snapshot.entities) {
+      if (entity.objectId) { drawMusicalObject(context, entity, dpr, entity.id === this.selectedWorldEntityId); continue; }
       if (entity.kind === 'contact') {
         context.fillStyle = '#8ad8c7';
         for (const region of entity.regions) context.fillRect(region.x * dpr, region.y * dpr, Math.max(1, region.width * dpr), Math.max(1, region.height * dpr));
@@ -479,7 +485,7 @@ class ProcgenLaneRenderer {
     this.originY = layout ? layout.firstLane * this.laneHeight : Math.floor(this.cameraY / this.rasterStep) * this.rasterStep;
     const world = this.world, sprites = world.sprites, appearance = sprites?.activePreference || sprites?.getPreference?.();
     const geometryKey = `${this.originX}:${this.originY}:${width}:${height}:${this.rasterStep}:${world.generation}:${layout?.mode || ''}:${layout?.rowHeight || 0}`;
-    const frameKey = `${geometryKey}:${world.tickIndex}:${world.terrainRevision}:${world.frontierRevision}:${world.hazards?.revision || 0}:${world.scenery?.revision || 0}:${this.canvas.width}:${this.canvas.height}:${dpr}:${this.scale}:${this.cameraY}:${this.follow}:${!!this.reducedMotion?.matches}:${this.cctv.renderKey}:${!!this.overviewActive}:${this.midiSpanOverlay?.revision || 0}:${this.presentation.demandRevision}:${this.presentation.domKey()}:${this.selectionRevision}:${this.actorEffects.frameKey(start, this.effectVisibleActors)}`;
+    const frameKey = `${geometryKey}:${world.tickIndex}:${world.terrainRevision}:${world.frontierRevision}:${world.hazards?.revision || 0}:${world.scenery?.revision || 0}:${this.canvas.width}:${this.canvas.height}:${dpr}:${this.scale}:${this.cameraY}:${this.follow}:${!!this.reducedMotion?.matches}:${this.cctv.renderKey}:${!!this.overviewActive}:${this.midiSpanOverlay?.revision || 0}:${this.presentation.demandRevision}:${this.presentation.domKey()}:${this.selectionRevision}:${world.physicalAuthoring?.graph?.revision || 0}:${this.actorEffects.frameKey(start, this.effectVisibleActors)}`;
     if (!force && frameKey === this.lastFrameKey && appearance === this.lastAppearance && sprites === this.lastSprites && this.hud === this.lastHud && this.hud?.sprites === this.lastHudSprites && this.decorationLayer === this.lastDecorationLayer) {
       this.frameCacheHits++; this.lastFrameMs = (this.window.performance?.now?.() ?? start) - start;
       return false;

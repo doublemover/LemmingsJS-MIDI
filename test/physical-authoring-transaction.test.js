@@ -14,6 +14,31 @@ const command = (world, id = 'author:1') => ({ id, transactionId: id, kind: 'phy
 describe('one-boundary physical authoring publication', () => {
   let masks; before(async () => { masks = await loadProcgenMasks(); });
   const ready = () => { const world = new ProcgenLaneWorld({ masks, assists: false }); world.configurePhysicalAuthoring({ version: 1, revision: 1, instruments: [] }); world.soundEvents.onBatch.on(() => {}); return world; };
+  it('translates three mixed-pitch gates atomically and refuses obsolete, missing, protected or incompatible targets', async () => {
+    const { preparePickupEdit, pickupEditSource } = await import('../js/app/procgen/workstation/PhysicalGateEdit.js');
+    const world = new ProcgenLaneWorld({ masks, assists: false, laneCount: 3 });
+    world.soundEvents.onBatch.on(() => {});
+    try {
+      const pickups = [0, 1, 2].map(n => ({ id: 'gate' + n, revision: 1, pitchMap: { mode: n === 2 ? 'strings' : 'fixed', baseCents: 6300 + 50 * n },
+        laneScope: [n], geometry: { kind: 'segment', points: [{ x: 120 + n * 23, y: n * world.laneHeight + 4 }, { x: 120 + n * 23, y: n * world.laneHeight + 40 }] } }));
+      world.configurePhysicalAuthoring({ version: 1, revision: 2, instruments: [], pickups });
+      const initial = world.physicalAuthoring.graph, draft = { ids: pickups.map(value => value.id), dx: 4, dy: 0, source: pickupEditSource(world) };
+      const plan = overrides => preparePickupEdit(world, { ...draft, ...overrides }, 'author:group');
+      expect(() => plan({ ids: ['gate0','missing'] })).to.throw('removed');
+      expect(() => plan({ pitch: 6600 })).to.throw('fixed-pitch');
+      expect(() => plan({ dy: -200 })).to.throw('world');
+      expect(() => preparePickupEdit({ ...world, physicalAuthoring: { ...world.physicalAuthoring,
+        instances: [{ objectIds: { pickups: ['gate2'] } }] } }, draft, 'author:protected')).to.throw('fragment');
+      const { command, changes } = plan();
+      expect(changes.map(item => item.after.geometry.points[0].x)).to.deep.equal([124,147,170]);
+      expect(world.physicalAuthoring.graph).to.equal(initial); expect(world.interventionState.pending).to.be.empty;
+      expect(world.enqueueIntervention(command).status).to.equal('queued'); world.step();
+      expect(world.interventionState.receipts.find(value => value.commandId === command.id).status).to.equal('accepted');
+      expect(world.physicalAuthoring.graph.pickups.map(item => item.pitchMap.baseCents)).to.deep.equal([6300,6350,6400]);
+      expect(world.physicalAuthoring.graph.pickups.map(item => item.geometry.points[0].x)).to.deep.equal([124,147,170]);
+      expect(() => plan()).to.throw('changed');
+    } finally { world.dispose(); }
+  });
   it('publishes geometry and the effective musical graph before the same completed batch', () => {
     const world = ready(), seen = [], engine = createCausalMusicEngine({ getGraph: () => world.physicalAuthoring.graph });
     world.soundEvents.onBatch.on(batch => { seen.push({ solid: world.hasGroundAt(100, 10), revision: world.physicalAuthoring.graph.revision, intents: engine.processBatch(batch), facts: batch.facts }); });
