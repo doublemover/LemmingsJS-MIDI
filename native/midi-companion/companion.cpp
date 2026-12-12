@@ -78,12 +78,6 @@ struct Endpoint {
   libremidi::input_port in;
   libremidi::output_port out;
 };
-struct Framer {
-  std::array<std::uint32_t, 4> words{};
-  std::size_t size{}, wanted{};
-  std::int64_t source_ns{};
-  std::uint64_t arrival_us{}, loss_generation{};
-};
 struct Grant {
   std::uint32_t id{}, session{}, endpoint{};
   bool input{}, retiring{}, virtual_port{}, jr_required{};
@@ -959,8 +953,7 @@ class Companion {
     auto &frame = owner.framer;
     if (frame.loss_generation != generation) {
       flush_ingress();
-      frame.size = frame.wanted = 0;
-      frame.loss_generation = generation;
+      frame.reset(generation);
       emit("{\"event\":\"ingress-loss\",\"session\":" +
            std::to_string(owner.session) +
            ",\"grant\":" + std::to_string(owner.id) + ",\"lossGeneration\":" +
@@ -981,24 +974,13 @@ class Companion {
       auto &frame = owner.framer;
       report_ingress_loss(owner, incoming_.loss_generation);
       for (std::size_t index = 0; index < incoming_.count; ++index) {
-        if (!frame.size) {
-          frame.wanted = ump::word_counts[incoming_.words[index] >> 28];
-          frame.source_ns = incoming_.source_timestamp_ns;
-          frame.arrival_us = incoming_.arrival_us;
-        }
-        frame.words[frame.size++] = incoming_.words[index];
-        if (frame.size != frame.wanted)
-          continue;
-        const std::span<const std::uint32_t> packet{frame.words.data(),
-                                                    frame.size};
-        const auto failure = ump::validate_packet(packet);
-        const bool framing_only =
-            failure && std::string_view(failure) == "unsupported-packet";
-        if (failure && !framing_only)
-          ++owner.malformed;
-        else if (!permits_packet(packet, owner.groups, owner.flags))
-          ++owner.filtered;
+        const auto status = frame.push(incoming_.words[index], incoming_.source_timestamp_ns,
+                                       incoming_.arrival_us, owner.groups, owner.flags);
+        if (status == Framer::Status::pending) continue;
+        if (status == Framer::Status::malformed) ++owner.malformed;
+        else if (status == Framer::Status::filtered) ++owner.filtered;
         else {
+          const auto packet = frame.packet();
           if (report_.packets &&
               (report_.grant != owner.id || report_.packets == 64))
             flush_ingress();
@@ -1015,10 +997,9 @@ class Companion {
           report_.offsets[report_.packets] = report_.words_used;
           report_.timestamps[at] = frame.source_ns;
           report_.arrivals[at] = frame.arrival_us;
-          report_.dispatchable[at] = failure ? 0u : 1u;
+          report_.dispatchable[at] = status == Framer::Status::dispatchable ? 1u : 0u;
           ++owner.ingress_sequence;
         }
-        frame.size = frame.wanted = 0;
       }
     }
     flush_ingress();

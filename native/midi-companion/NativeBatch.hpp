@@ -8,6 +8,7 @@
 #include <span>
 #include <set>
 #include <tuple>
+#include <string_view>
 #include <vector>
 namespace lemmings::companion {
 enum Permission : std::uint32_t {
@@ -62,6 +63,39 @@ inline bool permits_packet(std::span<const std::uint32_t> words,
   }
   return true;
 }
+// The callback only copies words. This grant-owned framer applies permission
+// checks to complete packets, preserving the first word's original time.
+struct Framer {
+  enum class Status { pending, filtered, malformed, framing_only, dispatchable };
+  std::array<std::uint32_t, 4> words{};
+  std::size_t size{}, wanted{};
+  std::int64_t source_ns{};
+  std::uint64_t arrival_us{}, loss_generation{};
+
+  void reset(std::uint64_t generation) {
+    size = wanted = 0;
+    loss_generation = generation;
+  }
+  Status push(std::uint32_t word, std::int64_t timestamp, std::uint64_t arrival,
+              std::uint16_t groups, std::uint32_t permissions) {
+    if (!size) {
+      wanted = ump::word_counts[word >> 28];
+      source_ns = timestamp;
+      arrival_us = arrival;
+    }
+    words[size++] = word;
+    if (size != wanted) return Status::pending;
+    size = 0;
+    const auto error = ump::validate_packet(packet());
+    if (error && std::string_view(error) != "unsupported-packet") return Status::malformed;
+    if (!permits_packet(packet(), groups, permissions)) return Status::filtered;
+    return error ? Status::framing_only : Status::dispatchable;
+  }
+  std::span<const std::uint32_t> packet() const {
+    return {words.data(), size ? 0 : wanted};
+  }
+};
+
 struct ControllerReleaseAction {
   std::size_t offset{};
   std::uint32_t policy{};

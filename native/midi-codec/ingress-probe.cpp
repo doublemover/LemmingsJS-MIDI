@@ -1,4 +1,5 @@
 #include "../midi-companion/IngressHandoff.hpp"
+#include "../midi-companion/NativeBatch.hpp"
 #include <cstdlib>
 #include <iostream>
 #include <new>
@@ -21,7 +22,51 @@ void operator delete[](void* ptr) noexcept { std::free(ptr); }
 void operator delete(void* ptr, std::size_t) noexcept { std::free(ptr); }
 void operator delete[](void* ptr, std::size_t) noexcept { std::free(ptr); }
 
+// Expected widths, groups and permission classes are independent of the
+// production word-count table. Every callback boundary can split a packet.
+bool verify_framing() {
+  using namespace lemmings::companion;
+  using S = Framer::Status;
+  Framer frame;
+  auto check = [&](std::initializer_list<std::uint32_t> input, unsigned groups,
+                   unsigned permissions, S expected) {
+    std::size_t i = 0;
+    for (const auto word : input) {
+      auto status = frame.push(word, -100 + static_cast<int>(i), 100 + i, groups, permissions);
+      ++i;
+      if (status != (i == input.size() ? expected : S::pending)) return false;
+      if (status == S::pending && !frame.packet().empty()) return false;
+    }
+    return frame.source_ns == -100 && frame.arrival_us == 100 && frame.size == 0 &&
+           frame.packet().size() == input.size() && std::equal(input.begin(), input.end(), frame.packet().begin());
+  };
+  for (unsigned flags = 0; flags < 16; ++flags) {
+    if (!check({0x10fe0000}, 1, flags, flags & 4 ? S::dispatchable : S::filtered) ||
+        !check({0x11f80000}, 2, flags, flags & 2 ? S::dispatchable : S::filtered) ||
+        !check({0x30030102, 0x03000000}, 1, flags, flags & 1 ? S::dispatchable : S::filtered) ||
+        !check({0x50030180, 0xff000000, 0, 0}, 1, flags, flags & 1 ? S::dispatchable : S::filtered) ||
+        !check({0x00200001}, 0, flags, flags & 8 ? S::dispatchable : S::filtered) ||
+        !check({0xf0000101, 31, 0, 0}, 0, flags, flags & 8 ? S::dispatchable : S::filtered) ||
+        !check({0xd1100000, 50000000, 0, 0}, 2, flags, S::dispatchable) ||
+        !check({0xd1100000, 50000000, 0, 0}, 1, flags, S::filtered) ||
+        !check({0x21903c40}, 1, flags, S::filtered) ||
+        !check({0x10fe0001}, 1, flags, S::malformed)) return false;
+  }
+  for (const auto type : {6u, 7u, 8u, 9u, 10u, 11u, 12u, 14u}) {
+    const auto word = type << 28;
+    if (type < 8 ? !check({word}, 1, 0, S::framing_only) :
+        type < 11 ? !check({word, 1}, 1, 0, S::framing_only) :
+        type < 14 ? !check({word, 1, 2}, 1, 0, S::framing_only) :
+                    !check({word, 1, 2, 3}, 1, 0, S::framing_only)) return false;
+  }
+  if (frame.push(0x40903c00, 1, 1, 1, 0) != S::pending) return false;
+  frame.reset(19);
+  return frame.loss_generation == 19 && frame.packet().empty() &&
+         check({0x20903c40}, 1, 0, S::dispatchable);
+}
+
 int main() {
+  if (!verify_framing()) return 5;
   using namespace lemmings::companion;
   using clock = std::chrono::steady_clock;
   auto queue = std::make_shared<IngressHandoff>();
@@ -77,7 +122,7 @@ int main() {
   producer.join();
   std::array<std::uint32_t, 1> packet{0x10fe0000};
   if (!fence->cancellation_requested(12) || queue->push(fence, packet, 1, 42)) return 4;
-  std::cout << "{\"attempts\":" << attempts << ",\"accepted\":" << accepted
+  std::cout << "{\"framingVectors\":169,\"attempts\":" << attempts << ",\"accepted\":" << accepted
             << ",\"overflow\":" << attempts - accepted << ",\"ordinaryNewCalls\":" << allocations
             << ",\"p99Ns\":" << times[attempts * 99 / 100] << ",\"maximumNs\":" << times.back()
             << ",\"lateCallbackRefused\":true}\n";

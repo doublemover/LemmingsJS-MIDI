@@ -904,7 +904,7 @@
         "scripts/native-midi/NativeMidiProcess.js"
       ],
       "fileCount": 82,
-      "sha256": "1ff56c8ca26504c94f106aef896cd3d925e675d32af6d21380ee32b4fb32afed",
+      "sha256": "6a61b768794b6053cdae092611c55e4e9de5f5e37642ef83c0b701bd917f5e26",
       "inventoryScope": "first-party-artifact"
     },
     {

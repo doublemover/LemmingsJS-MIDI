@@ -51,6 +51,7 @@ export async function qualifyNativeMidiCodec() {
       scope: 'Prequeued equal deadlines through native guarded dispatch to a synchronous in-memory receiver. No OS driver, USB, network, acoustics or hard real-time conclusion.' };
     const probe = path.join(build, 'lemmings-ingress-probe' + (process.platform === 'win32' ? '.exe' : ''));
     const observed = JSON.parse(execute(probe, [], { timeout: 30000 }).stdout);
+    assert.equal(observed.framingVectors, 169);
     assert.equal(observed.attempts, 16384); assert.equal(observed.accepted, 8192); assert.equal(observed.overflow, 8192);
     assert.equal(observed.lateCallbackRefused, true); assert.equal(observed.ordinaryNewCalls, 0);
     assert.ok(Number.isSafeInteger(observed.p99Ns) && observed.p99Ns >= 0 && Number.isSafeInteger(observed.maximumNs) && observed.maximumNs >= observed.p99Ns);
