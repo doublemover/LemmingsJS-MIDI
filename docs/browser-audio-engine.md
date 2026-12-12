@@ -2140,3 +2140,19 @@ The 18 ms attack softens each entry. PRESS, DRAG, CONTACT and BODY change
 subsequent attacks. Motion supplies work to each body and a reversal keeps the
 same voice. A stationary interval allows the previous motion to ring out.
 The short brush regions in the tactile multisample remain finite strikes.
+
+### Quarry returns and the held send
+
+Dust Echo keeps the dry path in full resolution. A 12-bit hold at 16 kHz
+and a 6.2 kHz low-pass filter color the send before it enters the feedback
+delay. The repeat interval is 70–220 ms and the return is capped at 0.24.
+Tight Tunnel, Open Courtyard and Echo Gallery start at 90, 120 and 180 ms
+respectively. Their saved SPACE is zero. Prepare the rack and hold THROW
+over an actual source. Releasing its key or pointer, moving keyboard focus,
+hiding the document or leaving the window restores SPACE.
+
+The four-channel offline test captures the mixed output on channels 1–2 and
+the isolated return on 3–4. It subtracts the return to check dry timing.
+Four irregular impulses share one spring. The same check runs with the
+tape preamp, 200 ms delay and maximum feedback. This comparison covers
+digital samples and resource release. It cannot establish perceived loudness.

@@ -31,7 +31,15 @@ describe('finite Dub Quarry routes and explicit saved echo (qualification deferr
     return { world, terrain, budget, jobs, async close() { world.dispose(); await terrain.dispose().completion; jobs.dispose(); expect(budget.diagnostics().accountedBytes).to.equal(0); } };
   };
   it('installs distinct route lengths, actual junctions, finite sources and zero-send defaults without a hidden loop', async () => {
-    expect(library.registry.page({ limit: 64 }).rows.filter(row => row.id.startsWith('dub-quarry.'))).to.have.length(21);
+    expect(library.registry.page({ limit: 64, query: 'Dub Quarry' }).rows.filter(row => row.id.startsWith('dub-quarry.'))).to.have.length(24);
+    const dust = items.filter(item => item.scene.id.endsWith('.pluck-dust'));
+    expect(dust.map(item => item.recipe.initialEffectRack.graph.nodes.find(row => row.id === 'echo').parameters.delaySeconds)).to.deep.equal([.09,.12,.18]);
+    for (const item of dust) {
+      const original = items.find(other => other.scene.id === item.scene.id.replace('.pluck-dust', '.pluck-echo'));
+      expect(item.recipe.initialTerrainLayout).to.deep.equal(original.recipe.initialTerrainLayout);
+      expect(item.scene.causalMappings).to.deep.equal(original.scene.causalMappings);
+      expect(prepareSceneEffectRack(item.recipe.initialEffectRack).native).to.equal(false);
+    }
     expect(DUB_QUARRY_ROUTES.map(route => route.width)).to.deep.equal([512, 768, 1024]);
     for (const item of items) { expect((await checkPerformanceSceneRequirements(item.scene, { resolveDependency: library.resolveDependency })).status).to.equal('ready'); await verifyPerformanceSceneOrigin(await library.origin(item.scene), { sourceHash: buildId }); expect(item.recipe.initialReleaseGesture.finiteBurstCount).to.equal(3); expect(item.scene.cost.maximumVoices).to.equal(12); expect(item.scene.initialTransport.playing).to.equal(false); expect(item.recipe.initialEffectRack.graph.nodes.find(node => node.id === 'send').parameters.gain01).to.equal(0); expect(item.scene.causalMappings.instruments.every(value => value.sourceKind === 'PickupCrossing')).to.equal(true); expect(item.recipe.initialJunctions[0].configurations.map(value => value.id)).to.deep.equal(['direct', 'stepped']); }
   });

@@ -94,3 +94,94 @@ test('native room replacement under sustained input preserves the old body on re
   for (const row of result.failed) { expect(row).toMatchObject({ same: true, pins: 2, preparing: 0 }); expect(row.peak).toBeGreaterThan(1e-7); }
   expect(result.afterPanic).toBe(0);
 });
+
+test('Quarry spring separates the wet return from the dry arrival and shares one impulse across sources @boundary', async ({ page }, info) => {
+  test.setTimeout(120000);
+  const build = await buildBrowserRuntime({ rootDir: fileURLToPath(new URL('../', import.meta.url)) });
+  await page.goto('/dist/browser/' + build.buildId + '/procgen.html?e2e=1&recipe=1&seed=42&lanes=1');
+  await page.waitForFunction(() => window.__PROCGEN_STUDIO__ && window.__PROCGEN_LANES__?.world);
+  const cases = await page.evaluate(async () => {
+    window.__PROCGEN_STUDIO__.transport.pause(); window.__PROCGEN_LANES__.pause();
+    const root = new URL('./js/', location.href);
+    const [{ prepareNativeEffectGraph }, { createAudioResourceLeases }, { createQuarryTapeSpring, createQuarryBody },
+      { generateProceduralImpulseSource }, { createProcgenRetirementScope }] = await Promise.all([
+      'app/midi-ui/NativeEffectGraph','app/midi-ui/AudioResourceLeases','midi/content/DubQuarryRack',
+      'midi/content/ProceduralImpulseSources','app/procgen/ProcgenRetirement'].map(name => import(new URL(name + '.js',root))));
+    const result = [];
+    for (const sampleRate of [44100,48000,96000]) for (const tape of [false, true]) {
+      const frames = Math.ceil(sampleRate * 3 / 128) * 128;
+      const context = new window.OfflineAudioContext(4, frames, sampleRate), resources = createAudioResourceLeases();
+      let pins = 0, acquisitions = 0, rendering, graph;
+      const sources = [], taps = [];
+      const provider = { async acquireImpulse(ref) {
+        acquisitions++;
+        const buffer = await context.decodeAudioData(generateProceduralImpulseSource('quarry-hollow-spring').buffer);
+        const retain = () => {
+          pins++; let active = true;
+          return { ref, buffer, variant: { decoderVersion: ref.decodeVersion, targetSampleRate: sampleRate },
+            retain, isActive: () => active, release() { if (active) { active = false; pins--; } } };
+        };
+        const base = retain(), scope = createProcgenRetirementScope();
+        return { assets: [base], release: () => scope.retire([{ name: 'spring', run: () => base.release() }]) };
+      } };
+      try {
+        const definition = tape ? createQuarryTapeSpring({ delaySeconds: .2, feedback: .7, send01: .5, springBlend01: .3 }) :
+          createQuarryBody({ bodyId: 'quarry-hollow-spring', send01: .5 });
+        graph = await prepareNativeEffectGraph(definition, { context, resources, owner: 'quarry-probe',
+          getMaterialProvider: () => provider, offlineEndFrame: frames, offlineReturnNodeIds: ['return'],
+          retireOfflineContext: () => rendering ||= context.startRendering() });
+        const merger = context.createChannelMerger(4);
+        for (const [i, output] of [graph.getOutput('output'), graph.getNodeOutput('return')].entries()) {
+          const splitter = context.createChannelSplitter(2); taps.push(splitter); output.connect(splitter);
+          splitter.connect(merger, 0, i * 2); splitter.connect(merger, 1, i * 2 + 1);
+        }
+        merger.connect(context.destination); taps.push(merger);
+        const dry = new Float32Array(frames);
+        for (const [index, time] of [0, .037, .105, .271].entries()) {
+          const source = context.createBufferSource(); sources.push(source);
+          const frame = Math.round(time * sampleRate), value = .25 / (index + 1);
+          dry[frame] = value;
+          const buffer = context.createBuffer(2, 128, sampleRate);
+          for (const channel of [0,1]) buffer.getChannelData(channel)[0] = value;
+          source.buffer = buffer; source.connect(graph.getInput('source')); source.start(frame / sampleRate);
+        }
+        const rendered = await (rendering = context.startRendering());
+        await graph.confirmOfflineCompletion();
+        const planes = Array.from({ length: 4 }, (_, i) => rendered.getChannelData(i));
+        let firstWet = -1, maximumError = 0, peak = 0, monoPower = 0, tailPower = 0;
+        for (let frame = 0; frame < frames; frame++) {
+          const wet = (planes[2][frame] + planes[3][frame]) * .5;
+          if (firstWet < 0 && Math.abs(wet) > 1e-8) firstWet = frame;
+          monoPower += wet * wet;
+          if (frame > sampleRate * .55) tailPower += wet * wet;
+          for (let ch = 0; ch < 2; ++ch) {
+            peak = Math.max(peak, Math.abs(planes[ch][frame]));
+            maximumError = Math.max(maximumError, Math.abs(planes[ch][frame] - planes[ch + 2][frame] - dry[frame]));
+          }
+        }
+        result.push({ sampleRate, tape, acquisitions, firstWet, maximumError, peak, monoPower, tailPower,
+          graphHash: graph.hash, impulseCount: graph.diagnostics().impulses.length });
+      } finally {
+        for (const node of [...sources, ...taps]) node.disconnect();
+        if (graph) {
+          graph.panic();
+          const retired = graph.dispose(); await retired.completion;
+          if (retired.outcome !== 'complete') throw new Error('Spring ownership did not retire');
+        }
+        if (pins || resources.diagnostics().reservations) throw new Error('Retained spring resource');
+        await resources.dispose().completion;
+      }
+    }
+    return result;
+  });
+  await info.attach('quarry-return.json', { body: JSON.stringify(cases), contentType: 'application/json' });
+  expect(cases).toHaveLength(6);
+  for (const row of cases) {
+    expect(row.acquisitions).toBe(1); expect(row.impulseCount).toBe(1);
+    expect(row.maximumError).toBeLessThan(1e-6);
+    expect(row.firstWet).toBeGreaterThanOrEqual(Math.floor((row.tape ? .2 : .018) * row.sampleRate) - 1);
+    expect(row.firstWet).toBeLessThan((row.tape ? .21 : .028) * row.sampleRate);
+    expect(row.monoPower).toBeGreaterThan(0); expect(row.tailPower).toBeGreaterThan(0);
+    expect(row.peak).toBeLessThan(1);
+  }
+});
