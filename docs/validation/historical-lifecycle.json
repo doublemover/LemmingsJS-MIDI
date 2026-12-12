@@ -1,0 +1,98 @@
+{
+  "revision": "059247e984ee0c3c8f3d5a6c1b7950be63af3541",
+  "agent": "rook",
+  "node": "v20.20.2",
+  "scope": "Original controller, storage and camera with headless host adapter. Historical reproduction after remediation.",
+  "harnessHash": "79523dde85fc92f6152f9c7a9769cec37b6a4f15b4b1e9548fcdfe33995eedd6",
+  "cases": [
+    {
+      "issue": 983,
+      "commands": [
+        "read",
+        "begin-add",
+        "read",
+        "dispose",
+        "resolve",
+        "read"
+      ],
+      "minimal": [
+        "begin-add",
+        "dispose",
+        "resolve"
+      ],
+      "attempts": 12,
+      "observed": {
+        "signature": "published-after-dispose",
+        "replaced": true
+      }
+    },
+    {
+      "issue": 984,
+      "commands": [
+        "read",
+        "add",
+        "begin-undo",
+        "read",
+        "edit",
+        "resolve",
+        "read",
+        "redo",
+        "read"
+      ],
+      "minimal": [
+        "add",
+        "begin-undo",
+        "edit",
+        "resolve",
+        "redo"
+      ],
+      "attempts": 23,
+      "observed": {
+        "signature": "lost-concurrent-edit",
+        "before": 81,
+        "after": 60
+      }
+    },
+    {
+      "issue": 1048,
+      "commands": [
+        "read",
+        "capture",
+        "omit-camera",
+        "read",
+        "load",
+        "read"
+      ],
+      "minimal": [
+        "capture",
+        "omit-camera",
+        "load"
+      ],
+      "attempts": 13,
+      "observed": {
+        "signature": "load-rejected-after-publish",
+        "replaced": true,
+        "playing": true
+      }
+    },
+    {
+      "issue": 1007,
+      "commands": [
+        "read",
+        "fail-open",
+        "read",
+        "retry",
+        "read"
+      ],
+      "minimal": [
+        "fail-open",
+        "retry"
+      ],
+      "attempts": 10,
+      "observed": {
+        "signature": "cached-open-failure",
+        "opens": 1
+      }
+    }
+  ]
+}
