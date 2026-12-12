@@ -28,9 +28,17 @@ export function createNativeMidiConnectionView({ connectPhysicalInput = null, do
     bindEvent(node, 'click', async () => { if (busy && !urgent) return; const operation = ++operationSerial; busy = true; render(); try { await action(); } catch (error) { if (operation === operationSerial) { message.textContent = error.message; onStatus(error.message); } } finally { if (operation === operationSerial) busy = false; render(); } }); parent.append(node); return node;
   };
   const bridgeUrl = input('Companion address', routes.client.url, 'url'), pairing = input('Local pairing code', '', 'password'); pairing.autocomplete = 'off'; pairing.spellcheck = false;
-  const connect = button('Pair companion', async () => { routes.client.setUrl(bridgeUrl.value); const pairingCode = pairing.value; pairing.value = ''; await routes.connect({ pairingCode }); await routes.enumerate(); message.textContent = 'Paired. Select a device or publish a performance source.'; });
+  const connect = button('Pair companion', async () => { routes.client.setUrl(bridgeUrl.value); const pairingCode = pairing.value; pairing.value = ''; await routes.connect({ pairingCode }); await showBackend(); });
   const disconnect = button('Disconnect companion', () => routes.disconnect(), controls, true);
-  const backend = select('Native backend'), switchBackend = button('Select backend', async () => { await routes.client.selectBackend(Number(backend.value)); await routes.enumerate(); });
+  const backend = select('Native backend'), switchBackend = button('Select backend', async () => { await routes.client.selectBackend(Number(backend.value)); await showBackend(); });
+  async function showBackend() {
+    if (!routes.client.capabilities?.backendReady) {
+      message.textContent = routes.client.capabilities?.compiledApis?.length ? 'Paired. Backend unavailable. Choose another compiled UMP backend or retry when the service is available.' : 'Paired. This companion has no compiled native UMP backend.';
+      return;
+    }
+    await routes.enumerate();
+    message.textContent = 'Paired. Select a device or publish a performance source.';
+  }
   const endpoint = select('Native device'), refresh = button('Refresh native devices', () => routes.enumerate());
   const networkReview = checkbox('Use this reviewed OS-managed network session without app-verified authentication or encryption'), networkStatus = element(document, 'p', '', 'midi-help');
   networkStatus.setAttribute('aria-live', 'polite'); let networkReviewKey = null;
@@ -269,7 +277,7 @@ export function createNativeMidiConnectionView({ connectPhysicalInput = null, do
     inputStatus.textContent = (transfer ? transfer.kind + ' · group ' + (transfer.group + 1) + ' · ' + transfer.status + ' · ' + transfer.bytes +
       ' bytes' + (transfer.reason ? ' · ' + transfer.reason : '') + ' · ' : '') + input.receivedPackets + ' native input packets · ' + input.losses + ' loss boundaries' + (input.lastObservation ? ' · ' + input.lastObservation.category + (input.lastObservation.jrTiming ? ' · JR ' + input.lastObservation.jrTiming.status + ' · ' + input.lastObservation.jrTiming.reason : '') : ''); };
   let reconnectPlan = null, reconnectPage = 0;
-  let operationSerial = 0, disposed = false, busy = false, selectedGrant = null, inventoryEpoch = null, laneSignature = '';
+  let operationSerial = 0, disposed = false, busy = false, selectedGrant = null, inventoryEpoch = null, backendIdentity = null, laneSignature = '';
   const percussionView = createNativeMidiPercussionView({ document, container: root, routes, getLane: () => getLanes().find(row => row.id === lane.value),
     getWireTarget: () => ({ grant: Number(active.value), group: Number(group.value), channel: Number(channel.value), protocol: protocol.value }), getProfileSession: ensureProfile, getProfileRecord: selectedProfile,
     onSave: onSavePercussion, onAssign, onStatus });
@@ -332,8 +340,9 @@ export function createNativeMidiConnectionView({ connectPhysicalInput = null, do
     if (disposed) return;
     if (!root.open) return;
     const state = routes.state(), connected = !!state.connectionEpoch, writable = state.grants.some(row => row.direction === 'output');
+    const available = connected && !!routes.client.capabilities?.backendReady;
     for (const node of buttons) node.disabled = busy;
-    connect.disabled ||= connected; disconnect.disabled = !connected; refresh.disabled ||= !connected; open.disabled ||= !connected || !state.inventory; publish.disabled ||= !connected; publishInput.disabled ||= !connected;
+    connect.disabled ||= connected; disconnect.disabled = !connected; refresh.disabled ||= !available; open.disabled ||= !available || !state.inventory; publish.disabled ||= !available; publishInput.disabled ||= !available;
     const selected = state.grants.find(row => row.grant === (selectedGrant || Number(active.value)));
     const transfer = routes.dataTransfer?.state(), sending = ['queued', 'sending'].includes(transfer?.status);
     const nextScope = JSON.stringify([state.connectionEpoch, selected?.grant, group.value, selected?.groupMask]);
@@ -352,15 +361,27 @@ export function createNativeMidiConnectionView({ connectPhysicalInput = null, do
     const ciReady = !!capabilities?.ciCodec && connected && state.grants.some(row => row.direction === 'input' && (row.permissions & 1)) && state.grants.some(row => row.direction === 'output' && (row.permissions & 1));
     ciDiscover.disabled ||= !ciReady; ciInformation.disabled ||= !ciSession; ciProcess.disabled ||= !ciSession; ciClose.disabled ||= !ciSession; readState.disabled ||= !ciReady || capabilities?.ciMessageReportCodecVersion !== 1; cancelState.disabled = !reportSession?.state().busy; showReport(); profileRead.disabled ||= !ciReady || capabilities?.ciProfileCodecVersion !== 1; showProfiles();
     options(ciInput, state.grants.filter(row => row.direction === 'input' && (row.permissions & 1)).map(row => [row.grant, row.endpoint?.name || 'Published control input']), 'Choose a SysEx input'); showCi();
-    if (capabilities && backend.options.length !== capabilities.compiledApis.length + 1) options(backend, capabilities.compiledApis.map(api => [api.id, api.name]), 'Choose backend');
-    if (capabilities && !backend.value) backend.value = String(capabilities.selectedApi);
+    const choices = capabilities?.compiledApis ?? [];
+    const identity = JSON.stringify([state.connectionEpoch, capabilities?.selectedApi, choices]);
+    if (identity !== backendIdentity) {
+      backendIdentity = identity;
+      options(backend, choices.map(api => [api.id, api.name]), 'Choose backend');
+      backend.value = choices.some(api => api.id === capabilities?.selectedApi) ? String(capabilities.selectedApi) : '';
+      inventoryEpoch = null;
+      endpoint.value = '';
+    }
+    backend.disabled = busy || !connected || !choices.length || !!state.grants.length;
+    switchBackend.disabled ||= backend.disabled || !backend.value;
     if (state.inventory?.inventoryEpoch !== inventoryEpoch) { inventoryEpoch = state.inventory?.inventoryEpoch ?? null; options(endpoint, (state.inventory?.endpoints || []).map(row => [row.endpointToken, row.name + (inspectNativeEndpointTransport(row).kind === 'os-managed-network-midi2' ? ' · Network MIDI 2 (OS)' : '') + ' · device #' + row.endpointToken + ' · ' + row.direction + (row.groupMask == null ? ' · group support unknown' : ' · groups ' + Array.from({ length: 16 }, (_, i) => row.groupMask & 1 << i ? i + 1 : null).filter(Boolean).join(','))]), 'Choose a native device'); }
     const selectedEndpoint = state.inventory?.endpoints.find(row => row.endpointToken === Number(endpoint.value)), transport = inspectNativeEndpointTransport(selectedEndpoint), network = transport.kind === 'os-managed-network-midi2';
     const reviewKey = String(state.connectionEpoch) + ':' + state.inventory?.inventoryEpoch + ':' + endpoint.value;
     if (networkReviewKey !== reviewKey) { networkReview.checked = false; networkReviewKey = reviewKey; }
     networkReview.parentElement.hidden = !network; networkReview.disabled = busy || !connected;
-    networkStatus.hidden = !network; networkStatus.textContent = network ? 'Network MIDI 2 · OS-managed NET2UDP. Configure and approve the peer in Windows Network MIDI Setup. Peer address, pending invitations, authentication, encryption, packet loss and link RTT are not observed by this pinned endpoint adapter. Closing the app grant does not remove the OS session. New endpoint/bridge generations require fresh review.' : '';
-    open.disabled ||= network && !networkReview.checked;
+    const portable = transport.evidence === 'matched-ump-port-api';
+    networkStatus.hidden = !network && !portable; networkStatus.textContent = network ? 'Network MIDI 2 · OS-managed NET2UDP. Configure and approve the peer in Windows Network MIDI Setup. Peer address, pending invitations, authentication, encryption, packet loss and link RTT are not observed by this pinned endpoint adapter. Closing the app grant does not remove the OS session. New endpoint/bridge generations require fresh review.' : '';
+    if (portable) networkStatus.textContent = transport.code + ' · Companion deadlines. OS translation and receiver protocol are unknown. Other backend aliases may address the same device.' +
+      (transport.code === 'alsa-raw-ump' ? ' Raw access may exclude other clients.' : '');
+    open.disabled ||= !selectedEndpoint || network && !networkReview.checked;
     options(active, state.grants.map(row => [row.grant, (row.endpoint?.name || 'Published ' + row.direction) + ' · connection #' + row.grant + ' · ' + row.direction]), 'Choose an owned connection');
     if (selectedGrant && state.grants.some(row => row.grant === selectedGrant)) active.value = String(selectedGrant);
     showPressure(); showGesture();
@@ -374,6 +395,7 @@ export function createNativeMidiConnectionView({ connectPhysicalInput = null, do
     endpointView.render(); propertyView.render(); patchView.render(); parameterView.render(); percussionView.render(); articulationView.render(); pianoView.render(); organView.render(); scoreContextView.render(); captureView.render();
   }
   bindEvent(root, 'toggle', () => { if (root.open) render(); else gestures?.disarm('Panel closed.'); });
+  bindEvent(backend, 'change', render);
   bindEvent(endpoint, 'change', render); bindEvent(networkReview, 'change', render);
   bindEvent(active, 'change', () => { gestures?.disarm('Input selection changed.'); selectedGrant = Number(active.value) || null; reconnectPlan = null; reconnectPage = 0; render(); });
   for (const picker of [lane, group, channel, protocol, ciInput, ciPeer]) bindEvent(picker, 'change', render);

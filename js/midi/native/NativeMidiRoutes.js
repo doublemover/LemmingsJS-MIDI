@@ -71,7 +71,7 @@ export function createNativeMidiRoutes({ client = new NativeMidiBridgeClient(), 
     else if (event.event === 'state' && event.state === 'disconnected') { outputCapture.stop({ reason: 'native-connection-retired', hostTimeMs: client.now() }); ingress.clearGrants(); controllerPolicies.forget(); grants.clear(); controllerChanges.clear(); groupInvalidations.clear(); receivedContexts.clear(); inventoryRequest++; inventory = null; notify(); }
     else if (event.event === 'clock-epoch-retired') { for (const owner of grants.values()) if (owner.direction === 'output') void api.invalidateDeviceState(owner.grant, event.reason || 'native-clock-epoch-retired').catch(error => api.quarantineDeviceState(owner.grant, error.message)); notify(); }
     else if (event.event === 'clock-updated') notify();
-    else if (event.event === 'ports-changed') { inventoryRequest++; inventory = null; notify(); }
+    else if (event.event === 'ports-changed' || event.event === 'backend-state' || event.event === 'receipt' && event.kind === 'backend') { inventoryRequest++; inventory = null; notify(); }
     else if (event.event === 'grant-groups-retired' || event.event === 'receipt' && event.kind === 'revalidated-groups') updateGrantGroups(event);
     else if (event.event === 'native-driver-observation') acceptDriverObservation(event);
     else if (event.event === 'ingress') ingress.acceptColumns(event);

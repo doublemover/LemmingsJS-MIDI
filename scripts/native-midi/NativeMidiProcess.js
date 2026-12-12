@@ -29,7 +29,14 @@ export class NativeMidiProcess extends EventEmitter {
             if (row.session !== pending.session) throw new Error('Native session mismatch');
             if (row.kind === 'queued') { pending.onQueued?.(row); continue; }
             this.#pending.delete(row.requestId); clearTimeout(pending.timeout); pending.resolve(Object.freeze(row));
-          } else this.emit('notification', row);
+          } else {
+            if (row.event === 'backend-state' && this.ready) {
+              if (!this.ready.compiledApis.some(api => api.id === row.api) || typeof row.ready !== 'boolean')
+                throw new Error('Unknown native backend transition');
+              this.ready = Object.freeze({ ...this.ready, selectedApi: row.api, backendReady: row.ready });
+            }
+            this.emit('notification', row);
+          }
         }
         if (this.#buffer.length > 65536) throw new Error('Native output capacity');
       } catch { this.#fail('native-protocol-failed'); }

@@ -1,9 +1,18 @@
 import { expect } from 'chai';
 import { createNativeMidiRoutes } from '../../js/midi/native/NativeMidiRoutes.js';
-import { inspectNativeEndpointTransport, OS_NETWORK_MIDI2_CONSENT } from '../../js/midi/native/NativeEndpointTransport.js';
+import { assertNativeTransportGrant, inspectNativeEndpointTransport, OS_NETWORK_MIDI2_CONSENT } from '../../js/midi/native/NativeEndpointTransport.js';
 
 const endpoint = { endpointToken: 11, name: 'Configured LAN synth', direction: 'output', groupMask: 1, transport: { source: 'windows-midi-services', id: '{C95DCD1F-CDE3-4C2D-913C-528CB8A4CBE6}', code: 'NET2UDP', sessionOwner: 'os' } };
 describe('OS-managed Network MIDI 2 route admission', () => {
+  it('matches only pinned UMP backends and never assumes a receiver protocol from the application port', () => {
+    for (const [api, code] of [[4096, 'alsa-raw-ump'], [4097, 'alsa-seq-ump'], [4098, 'coremidi-ump'], [4103, 'pipewire-ump']]) {
+      const transport = { source: 'libremidi-ump', sessionOwner: 'os', api, code };
+      expect(assertNativeTransportGrant({ transport })).to.include({ code, scheduling: 'companion-deadline', receiverProtocol: 'unknown', translation: 'unknown' });
+      for (const alias of [1, 2, 3, 8, 4101, 4102]) {
+        expect(() => assertNativeTransportGrant({ transport: { ...transport, api: alias } })).to.throw('UMP backend');
+      }
+    }
+  });
   it('requires the exact OS transport identity and retains unknown peer/link evidence', () => {
     const actual = inspectNativeEndpointTransport(endpoint);
     expect(actual).to.include({ kind: 'os-managed-network-midi2', standard: 'M2-124', applicationUdp: false, sessionOwner: 'os', peerAddress: null, roundTripMs: null, lossRate: null });

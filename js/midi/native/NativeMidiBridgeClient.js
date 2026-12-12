@@ -11,6 +11,7 @@ const bridgeUrl = value => {
 const beforeSubmission = reason => Object.assign(new Error(reason), { notSubmitted: true });
 export class NativeMidiBridgeClient {
   #traffic = new Map();
+  #inventoryRevision = 0;
   #socket = null; #requests = new Map(); #listeners = new Set(); #sequence = 0; #session = 0; #timer = null;
   #clock; #grants = new Map(); #state = 'disconnected'; #capabilities = null; #connect = null; #lastClock = 0; #clockRequest = 0; #clockPending = 0;
   constructor({ url = (globalThis.location?.protocol === 'https:' ? 'wss:' : 'ws:') + '//127.0.0.1:8765/midi', WebSocketImpl = globalThis.WebSocket, now = () => performance.now() } = {}) {
@@ -69,6 +70,7 @@ export class NativeMidiBridgeClient {
           this.#connect?.resolve(row); this.#connect = null; return;
         }
         if (row.session != null && row.session !== this.#session) throw new Error('Stale native MIDI session');
+        if (row.event === 'ports-changed' || row.event === 'backend-state' || row.event === 'receipt' && row.kind === 'backend') this.#inventoryRevision++;
         if (row.event === 'receipt') {
           const pending = this.#requests.get(row.requestId); if (!pending) return;
           if (row.kind === 'queued') { try { pending.onReceipt?.(Object.freeze(row)); } catch { /* Admission observers cannot retire a grant. */ } this.#emit(row); return; }
@@ -79,6 +81,12 @@ export class NativeMidiBridgeClient {
           if (row.kind === 'backend') { this.#capabilities = Object.freeze({ ...this.#capabilities, backendReady: row.ready, selectedApi: row.api }); this.#setState(row.ready ? 'connected' : 'native-backend-unavailable'); }
           try { pending.onReceipt?.(Object.freeze(row)); } catch { /* Terminal receipts must settle the removed request. */ }
           if (row.kind === 'error') pending.reject(Object.assign(new Error(row.reason), { receipt: row })); else pending.resolve(Object.freeze(row));
+        } else if (row.event === 'backend-state') {
+          if (!this.#capabilities?.compiledApis?.some(api => api.id === row.api) || typeof row.ready !== 'boolean')
+            throw new Error('Unknown native backend transition');
+          this.#capabilities = Object.freeze({ ...this.#capabilities, selectedApi: row.api, backendReady: row.ready });
+          this.#setState(row.ready ? 'connected' : 'native-backend-unavailable');
+          if (this.#socket !== socket) return;
         } else if (row.event === 'grant-retired') { this.#grants.delete(row.grant); this.#traffic.delete(row.grant); }
         else if (row.event === 'grant-groups-retired' && this.#grants.has(row.grant)) this.#grants.set(row.grant, Object.freeze({ ...this.#grants.get(row.grant), groupMask: row.groupMask, endpointMetadata: row.endpointMetadata }));
         else if (row.event === 'unavailable' || row.event === 'session-retired' || row.event === 'fatal') { this.#emit(row); this.#retire(row.reason || row.state || row.event, socket); return; }
@@ -144,11 +152,24 @@ export class NativeMidiBridgeClient {
   clockStatus() { return this.#clock.status(); }
   setTimingPolicy(policy) { const state = this.#clock.setPolicy(policy); this.#clockRequest++; return state; }
   async enumerate() {
-    const endpoints = []; let cursor = 0, inventoryEpoch = null;
+    const revision = this.#inventoryRevision, socket = this.#socket;
+    if (!this.#capabilities?.backendReady) throw new Error('Select an available native UMP backend');
+    const endpoints = [], tokens = new Set(), session = this.#session, api = this.#capabilities?.selectedApi;
+    let cursor = 0, inventoryEpoch = null;
     do {
       const row = await this.#request('enumerate', { cursor, limit: 16 });
-      if (inventoryEpoch != null && inventoryEpoch !== row.inventoryEpoch) throw new Error('Native inventory changed during enumeration');
+      if (revision !== this.#inventoryRevision || socket !== this.#socket || session !== this.#session || api !== this.#capabilities?.selectedApi || row.kind !== 'endpoints' ||
+          !Number.isSafeInteger(row.inventoryEpoch) || row.inventoryEpoch < 1 || inventoryEpoch != null && inventoryEpoch !== row.inventoryEpoch) throw new Error('Native inventory changed during enumeration');
       inventoryEpoch = row.inventoryEpoch; if (!Array.isArray(row.endpoints) || endpoints.length + row.endpoints.length > 1024) throw new Error('Native endpoint inventory capacity');
+      if (row.endpoints.length > 16 || row.nextCursor !== null && (!row.endpoints.length ||
+          row.nextCursor !== cursor + row.endpoints.length || row.nextCursor >= 1024))
+        throw new Error('Invalid native inventory continuation');
+      for (const endpoint of row.endpoints) {
+        if (!Number.isSafeInteger(endpoint?.endpointToken) || endpoint.endpointToken < 1 || tokens.has(endpoint.endpointToken) ||
+            !['input','output'].includes(endpoint.direction) || endpoint.transport?.source === 'libremidi-ump' && endpoint.transport.api !== api)
+          throw new Error('Invalid native endpoint identity');
+        tokens.add(endpoint.endpointToken);
+      }
       endpoints.push(...row.endpoints); cursor = row.nextCursor;
     } while (cursor !== null);
     return Object.freeze({ inventoryEpoch, endpoints: Object.freeze(endpoints.map(row => Object.freeze({ ...row, connectionEpoch: this.#session }))) });

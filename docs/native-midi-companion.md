@@ -390,3 +390,19 @@ Configure and approve the peer through Windows Network MIDI Setup, refresh the p
 The pinned SDK endpoint API does not expose peer addresses, invitation approval, authentication/encryption, packet-loss counters or link RTT. Those fields remain unknown in the transport profile. An authentication-required request is refused rather than treated as protected. Current Windows documentation also states that its transport cannot authenticate password-required peers; consult the [OS transport limits](https://microsoft.github.io/MIDI/kb/network-midi2-transport/) and [session ownership/API reference](https://microsoft.github.io/MIDI/sdk-reference/Transports/Network/) for the installed service. The newer session-manager API is not inferred to exist in the older pinned SDK.
 
 Native output receipts carry this transport profile and distinguish driver submission from network-peer receipt and link timing. Reconnecting requires a current endpoint inventory, negotiation and explicit new app grant; source expressions and UMP words retain their existing native path. This is an OS-managed route adapter. Independent two-peer interoperability, loss/reorder/wrap recovery, authentication refusal and separate wired/Wi-Fi timing remain unexecuted qualification work.
+
+## Selecting a UMP backend
+
+The list comes from the compiled companion. On Linux the first choice is ALSA
+Sequencer UMP. PipeWire UMP requires libremidi's successful SPA_CONTROL_UMP
+probe. Raw ALSA UMP requires an explicit selection and may contend with another
+client. On macOS select CoreMIDI UMP. A port advertised through another API is
+excluded even when its name matches. A matching UMP API describes the port.
+OS translation, receiver support and delivery remain unknown.
+
+Selection applies to all paired clients of one companion. Close grants before
+switching. Backend failure retires grants and invalidates all clients' inventory.
+Paired clients can retry without restoring old grants. A new pairing sees the
+latest backend state. An inventory read stops on a changed backend, generation,
+session, duplicated token or invalid continuation. Refresh after a change, then
+review and open the required endpoints again.

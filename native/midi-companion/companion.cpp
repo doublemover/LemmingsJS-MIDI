@@ -36,7 +36,18 @@ bool native_api(libremidi::API api) {
   return api == libremidi::API::WINDOWS_MIDI_SERVICES ||
          api == libremidi::API::COREMIDI_UMP ||
          api == libremidi::API::ALSA_SEQ_UMP ||
+         api == libremidi::API::PIPEWIRE_UMP ||
          api == libremidi::API::ALSA_RAW_UMP;
+}
+std::string_view transport_code(libremidi::API api) {
+  switch (api) {
+    case libremidi::API::ALSA_SEQ_UMP: return "alsa-seq-ump";
+    case libremidi::API::ALSA_RAW_UMP: return "alsa-raw-ump";
+    case libremidi::API::PIPEWIRE_UMP: return "pipewire-ump";
+    case libremidi::API::COREMIDI_UMP: return "coremidi-ump";
+    case libremidi::API::WINDOWS_MIDI_SERVICES: return "windows-midi-services";
+    default: return "unavailable";
+  }
 }
 std::string field(std::string_view value) {
   return std::to_string(value.size()) + ":" + std::string(value);
@@ -133,7 +144,7 @@ class Companion {
   std::uint32_t next_endpoint_{}, next_grant_{}, latest_session_{},
       inventory_epoch_{}, next_controller_policy_{}, controller_policy_count_{};
   std::uint64_t batch_ordinal_{}, active_notes_{}, pending_note_ons_{};
-  bool backend_ready_{}, stopping_{};
+  bool backend_ready_{}, stopping_{}, announced_{};
   IngressBlock incoming_{};
   struct IngressReport {
     std::uint32_t session{}, grant{};
@@ -291,7 +302,9 @@ class Companion {
     observer_.reset();
     backend_ready_ = false;
     api_ = api;
-    backend_fault_->store(false);
+    // A late callback from the old observer cannot fault a new backend.
+    backend_fault_ = std::make_shared<std::atomic<bool>>(false);
+    inventory_dirty_ = std::make_shared<std::atomic<bool>>(true);
     libremidi::observer_configuration configuration;
     configuration.track_hardware = true;
     configuration.track_virtual = true;
@@ -311,12 +324,21 @@ class Companion {
     } catch (...) {
       observer_.reset();
     }
-    inventory_dirty_->store(true);
+    inventory_dirty_->store(false);
     refresh_inventory();
+    if (announced_) report_backend();
+  }
+  void report_backend() {
+    emit("{\"event\":\"backend-state\",\"api\":" + std::to_string(static_cast<int>(api_)) +
+         ",\"ready\":" + (backend_ready_ ? "true" : "false") +
+         ",\"inventoryEpoch\":" + std::to_string(inventory_epoch_) + "}");
   }
   template <class Port> Endpoint endpoint(const Port &port, bool input) {
     Endpoint result;
     result.input = input;
+    result.transport_json = "{\"source\":\"libremidi-ump\",\"code\":" + quote(transport_code(api_)) +
+        ",\"api\":" + std::to_string(static_cast<int>(api_)) +
+        ",\"translation\":\"unknown\",\"sessionOwner\":\"os\"}";
     result.name = port.display_name;
     result.device_name = port.device_name;
     result.port_name = port.port_name;
@@ -358,11 +380,13 @@ class Companion {
 #endif
       {
         for (const auto &port : observer_->get_input_ports()) {
+          if (port.api != api_) continue;
           if (next.size() >= 1024)
             throw std::runtime_error("endpoint-inventory-capacity");
           next.push_back(endpoint(port, true));
         }
         for (const auto &port : observer_->get_output_ports()) {
+          if (port.api != api_) continue;
           if (next.size() >= 1024)
             throw std::runtime_error("endpoint-inventory-capacity");
           next.push_back(endpoint(port, false));
@@ -1247,8 +1271,14 @@ public:
     for (const auto api : libremidi::available_ump_apis())
       if (native_api(api))
         apis_.push_back(api);
-    if (!apis_.empty())
-      initialize(apis_.front());
+    const auto sequencer = std::find(apis_.begin(), apis_.end(), libremidi::API::ALSA_SEQ_UMP);
+    if (sequencer != apis_.end())
+      initialize(*sequencer);
+    else {
+      const auto automatic = std::find_if(apis_.begin(), apis_.end(),
+          [](auto api) { return api != libremidi::API::ALSA_RAW_UMP; });
+      if (automatic != apis_.end()) initialize(*automatic);
+    }
   }
   void run() {
     std::string apis = "[";
@@ -1273,6 +1303,7 @@ public:
          "\"maximumWordsPerBatch\":4096,\"maximumPendingBatches\":128,"
          "\"queueHorizonUs\":2000000,\"transportBytesPerSecond\":null,"
          "\"qualification\":\"awaiting-consolidated-validation\"}");
+    announced_ = true;
     auto next_inventory = now_us();
     std::mutex sleep_mutex;
     try {
@@ -1293,7 +1324,7 @@ public:
             failed.push_back(id);
         for (const auto id : failed)
           retire_grant(id, "native-port-fault");
-        if (backend_fault_->load()) {
+        if (backend_ready_ && backend_fault_->load()) {
           backend_ready_ = false;
           std::vector<std::uint32_t> ids;
           for (const auto &[id, owner] : grants_)
@@ -1301,6 +1332,10 @@ public:
               ids.push_back(id);
           for (const auto id : ids)
             retire_grant(id, "native-backend-fault");
+          observer_.reset();
+          inventory_dirty_->store(false);
+          refresh_inventory();
+          report_backend();
         }
         if (now >= next_inventory && inventory_dirty_->exchange(false)) {
           refresh_inventory();

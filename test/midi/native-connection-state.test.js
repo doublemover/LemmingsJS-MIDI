@@ -19,6 +19,49 @@ describe('native connection and queued-work epochs (#1273)', () => {
   let client;
   beforeEach(() => { Socket.all = []; client = new NativeMidiBridgeClient({ WebSocketImpl: Socket, now: () => 1000 }); });
   afterEach(() => client.disconnect());
+  async function paired() {
+    const ready = client.connect({ pairingCode: 'local' }), socket = Socket.all[0];
+    socket.authorize(1, { selectedApi: 4097, compiledApis: [{ id: 4097 }, { id: 4103 }] });
+    await turn(); socket.clock(); await ready;
+    return socket;
+  }
+  const page = (socket, tokens, nextCursor = null, api = 4097) => socket.reply({
+    event: 'receipt', session: 1, requestId: socket.sent.at(-1).requestId, kind: 'endpoints',
+    inventoryEpoch: 2, nextCursor, endpoints: tokens.map(endpointToken => ({
+      endpointToken, direction: 'input', transport: { source: 'libremidi-ump', api }
+    }))
+  });
+  it('keeps the paired session available to retry a failed backend selected by another client', async () => {
+    const socket = await paired();
+    socket.reply({ event: 'backend-state', api: 4103, ready: false, inventoryEpoch: 1 });
+    expect(client.state).to.equal('native-backend-unavailable');
+    expect(client.capabilities).to.include({ selectedApi: 4103, backendReady: false });
+    const sent = socket.sent.length;
+    expect((await client.enumerate().catch(error => error)).message).to.include('available native');
+    expect(socket.sent.length).to.equal(sent);
+    const selection = client.selectBackend(4097);
+    socket.reply({ event: 'backend-state', api: 4097, ready: true, inventoryEpoch: 2 });
+    socket.reply({ event: 'receipt', session: 1, requestId: socket.sent.at(-1).requestId, kind: 'backend', api: 4097, ready: true });
+    await selection;
+    expect(client.state).to.equal('connected');
+    const listing = client.enumerate();
+    page(socket, [4], 1); await turn(); page(socket, [5]);
+    expect((await listing).endpoints.map(row => row.endpointToken)).to.deep.equal([4, 5]);
+  });
+  it('rejects non-advancing pages, repeated tokens, wrong API aliases and a return to the same API mid-list', async () => {
+    const socket = await paired();
+    const list = () => client.enumerate().catch(error => error);
+    let result = list(); page(socket, [1], 0);
+    expect((await result).message).to.include('continuation');
+    result = list(); page(socket, [1], 1); await turn(); page(socket, [1]);
+    expect((await result).message).to.include('identity');
+    result = list(); page(socket, [1], null, 4103);
+    expect((await result).message).to.include('identity');
+    result = list(); page(socket, [1], 1); await turn();
+    for (const api of [4103, 4097]) socket.reply({ event: 'backend-state', api, ready: true });
+    page(socket, [2]);
+    expect((await result).message).to.include('changed');
+  });
   it('isolates endpoint pressure, reserves releases and drains even when receipt observers throw', async () => {
     const ready=client.connect({pairingCode:'local'}), socket=Socket.all[0];
     socket.authorize(1,{maximumWordsPerBatch:2,maximumPendingBatches:128}); await turn(); socket.clock(); await ready;
