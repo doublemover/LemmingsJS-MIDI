@@ -114,11 +114,15 @@ export async function createPhysicalAudioClockFixture({ sourceRoot, presentation
     },
     async stall(milliseconds) {
       const targets = [...new Set(probes.map(probe => probe.start.expectedFrame))].sort((a, b) => a - b), context = audio.getAudioContext();
-      let target = targets.find(frame => frame > window.Atomics.load(observation, 0) + 512);
+      // Leave room for coarse timer wakeups on loaded desktop hosts.
+      // Start blocking ahead of the original onset, without rescheduling it.
+      const lead = Math.max(512, Math.floor(context.sampleRate * milliseconds / 2000));
+      let target = targets.find(frame => frame > window.Atomics.load(observation, 0) + lead) ??
+        targets.find(frame => frame > window.Atomics.load(observation, 0) + 256);
       if (target === undefined) throw new Error('No original scheduled source retains two render quanta of stall-observer lead.');
       const waiting = performance.now();
-      while (window.Atomics.load(observation, 0) < target - 512 && performance.now() - waiting < 2000) await new Promise(resolve => setTimeout(resolve, 1));
-      if (target < window.Atomics.load(observation, 0) + 256) target = targets.find(frame => frame > window.Atomics.load(observation, 0) + 512);
+      while (window.Atomics.load(observation, 0) < target - lead && performance.now() - waiting < 2000) await new Promise(resolve => setTimeout(resolve, 1));
+      if (target < window.Atomics.load(observation, 0) + 256) target = targets.find(frame => frame > window.Atomics.load(observation, 0) + 256);
       if (target === undefined) throw new Error('The original scheduled-source observation window elapsed before the UI stall.');
       const before = window.Atomics.load(observation, 0), mainBefore = context.currentTime;
       window.Atomics.store(observation, 2, 0); window.Atomics.store(observation, 1, 1); const started = performance.now();

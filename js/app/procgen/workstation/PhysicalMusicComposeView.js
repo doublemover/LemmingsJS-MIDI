@@ -16,7 +16,9 @@ export function createPhysicalMusicComposeView({ document, readSource, readState
     mapping = field(basic, 'Actual mapping ID', source?.graph?.instruments[0]?.id || 'voice0', 'text'), attacks = field(basic, 'Desired onsets · comma separated', '', 'text'),
     tolerance = field(basic, 'Onset tolerance', 0), period = field(basic, 'Desired period ·0 disables', 120), horizon = field(basic, 'Physical horizon in ticks', 480),
     tickMs = field(basic, 'Fixed tick duration in milliseconds', source?.tickDurationMs || 20), bpm = field(basic, 'Fixed tempo in BPM', source?.bpm || 120),
-    candidates = field(basic, 'Candidate limit', 64), logicalTicks = field(basic, 'Logical tick budget', 30720);
+    candidates = field(basic, 'Candidate limit', 64), logicalTicks = field(basic, 'Logical tick budget', 30720),
+    timeLimit = field(basic, 'Time limit in ms · 0 disables', 0);
+  timeLimit.max = '60000';
   for (const input of [tolerance, period, tickMs, bpm]) input.step = 'any';
   const ratioEnabled = field(basic, 'Require period ratio', '', 'checkbox'), ratioRight = field(basic, 'Other ratio mapping ID', 'voice1', 'text'), ratioNumerator = field(basic, 'Left period ratio term', 3), ratioDenominator = field(basic, 'Right period ratio term', 4);
   ratioEnabled.checked = false;
@@ -69,7 +71,7 @@ export function createPhysicalMusicComposeView({ document, readSource, readState
       requiredCauseKinds: [], forbiddenCauses: [], allowedEdits: edits,
       crewConstraints: { requireAllSurvive: true, maximumActors: 64, containment: { x1: current.leftEdgeX, x2: current.width, y1: 0, y2: current.height }, protectedRegions },
       skillInventory: Object.fromEntries(Object.entries(skillFields).map(([name, input]) => [name, numeric(input)])), horizon: numeric(horizon),
-      budgets: { maximumCandidates: numeric(candidates), logicalTicks: numeric(logicalTicks), maximumOnsets: 2048, maximumFacts: 65536, finalists: 1 } });
+      budgets: { maximumCandidates: numeric(candidates), logicalTicks: numeric(logicalTicks), ...(numeric(timeLimit) ? { wallTimeMs: numeric(timeLimit) } : {}), maximumOnsets: 2048, maximumFacts: 65536, finalists: 1 } });
   };
   const stage = mode => { goal = build(); if (!jsonAuthority) json.value = JSON.stringify(goal, null, 2); draftDirty = false; jsonDirty = false; return start({ goal, mode }); };
   const search = button('Search physical candidates', () => stage('search')), sensitivity = button('Sample musical sensitivity', () => stage('sensitivity')),
@@ -128,9 +130,22 @@ export function createPhysicalMusicComposeView({ document, readSource, readState
     else if (state?.error) message.textContent = state.error;
     else if (state?.study && draftDirty) message.textContent = 'Goal changed. Results describe the previous draft. Run the study again for the new goal.';
     else if (state?.study) message.textContent = state.study.status + (state.stale ? ' · source changed; Apply unavailable' : state.applied ? ' · queued paused with one Undo step' : ' · source unchanged; output off');
+    const coverage = state?.study?.coverage;
+    if (state?.study && !draftDirty && !state.applied && !state.stale && (coverage?.timeout || !coverage?.completeDomain)) {
+      const study = state.study;
+      const reason = study.reason || (coverage?.timeout ? 'Time limit reached' : coverage?.logicalLimit ? 'Tick budget reached' : 'Incomplete search');
+      message.textContent = reason + ' · ' + study.rows.filter(row => row.completed).length + ' completed · ' +
+        (coverage?.unresolvedCandidates ?? 0) + ' unresolved · ' + (coverage?.untestedCandidates ?? study.domain?.totalCombinations ?? 0) + ' untested. ' +
+        'Inspect retained samples or adjust the search limits.';
+    }
     if (!state?.study) results.replaceChildren();
     ghost.replaceChildren();
-    if (!state?.study) { report.textContent = state?.partial ? JSON.stringify(state.partial, null, 2) : ''; return; }
+    if (!state?.study) {
+      report.textContent = state?.partial ? JSON.stringify(state.partial, null, 2) : '';
+      if (state?.partial && !state.busy) ghost.append(node('p', state.partial.completed + ' of ' + state.partial.totalCombinations +
+        ' samples completed. These results have no independent verification and cannot be applied.'));
+      return;
+    }
     if (listedRows !== state.study.rows) { candidatePicker.replaceChildren(); for (const row of state.study.rows) { const option = node('option', row.id + ' · ' + row.status + (Number.isFinite(row.metrics?.score) ? ' · cost ' + row.metrics.score : '')); option.value = row.id; candidatePicker.append(option); } listedRows = state.study.rows; }
     candidatePicker.value = state.selectedId || '';
     candidatePicker.disabled = state.busy;

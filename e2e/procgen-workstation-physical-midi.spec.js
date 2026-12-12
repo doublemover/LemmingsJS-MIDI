@@ -9,6 +9,10 @@ import { revealWorkstationControl } from './helpers/workstationChrome.js';
 import { parseSmf } from '../test/support/smf.js';
 import { installWebMidiStub } from './helpers/webmidiStub.js';
 import { armActualPhysicalClock, finishActualPhysicalClock, downloadActualPhysicalMidi, assertCapturedClockMidi } from './helpers/physicalMidiClock.js';
+// Keep tracing assertions and failure snapshots without running a second
+// video encoder during clock and capture measurements.
+test.use({ video: 'off', trace: { mode: 'retain-on-failure', screenshots: false, snapshots: true } });
+
 installSmf(JZZ);
 test.beforeAll(async () => { await buildBrowserRuntime({ rootDir: fileURLToPath(new URL('../', import.meta.url)) }); });
 

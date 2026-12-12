@@ -125,6 +125,12 @@ describe('real physical musical-goal composition', function() {
       expect(timed.status).to.equal('timeout'); expect(timed.selected).to.equal(null);
       expect(timed.coverage).to.include({ completeDomain: false, untestedCandidates: 3 });
       expect(summarizePhysicalMusicSensitivity(timed).qualification.ratioCoverage[0]).to.include({ preservedAtDeclaredPoints: false, untested: 3 });
+      let elapsed = 0;
+      const partial = await runWorkbenchProfileStudy({ ...fixture.input, goal, mode: 'search' }, { createWorld: fixture.createWorld, executionIdentity,
+        now: () => elapsed, onProgress: progress => { if (progress.completedUnits === 1) elapsed = 2; } });
+      expect(partial.status).to.equal('timeout'); expect(partial.selected).to.equal(null);
+      expect(partial.rows).to.have.length(1); expect(partial.rows[0].completed).to.equal(true);
+      expect(partial.coverage.untestedCandidates).to.equal(2); expect(partial.work.verificationTicks).to.equal(0);
       delete goal.budgets.wallTimeMs; goal.allowedEdits[0].values = [81];
       for (const stale of [false, true]) {
         let done = false; const controller = new AbortController();

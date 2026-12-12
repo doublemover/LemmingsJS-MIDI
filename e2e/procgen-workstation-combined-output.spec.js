@@ -1,5 +1,9 @@
 import { expect, test } from './helpers/workstationValidation.js';
 
+// Keep tracing assertions and failure snapshots without running a second
+// video encoder during clock and capture measurements.
+test.use({ video: 'off', trace: { mode: 'retain-on-failure', screenshots: false, snapshots: true } });
+
 const setup = async (page, mode) => {
   await page.goto('/procgen.html?e2e=1&recipe=1&seed=42&lanes=1&output=midi');
   await page.waitForFunction(() => window.__PROCGEN_STUDIO__ && window.__PROCGEN_LANES__?.world?.terrain);

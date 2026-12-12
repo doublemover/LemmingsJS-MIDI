@@ -6,6 +6,10 @@ import { buildBrowserRuntime } from '../scripts/BrowserRuntimeBuild.js';
 import { observeNativeAudioClock, isolateAudioClockProbe } from '../e2e/helpers/observeNativeAudioClock.js';
 import { armActualPhysicalClock, finishActualPhysicalClock } from '../e2e/helpers/physicalMidiClock.js';
 
+// Keep tracing assertions and failure snapshots without running a second
+// video encoder during clock and capture measurements.
+test.use({ video: 'off', trace: { mode: 'retain-on-failure', screenshots: false, snapshots: true } });
+
 test.beforeAll(async () => { await buildBrowserRuntime({ rootDir: fileURLToPath(new URL('../', import.meta.url)) }); });
 
 async function advance(page, tick, journey, startsAfter = null) {

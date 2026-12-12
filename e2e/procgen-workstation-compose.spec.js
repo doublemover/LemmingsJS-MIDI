@@ -177,3 +177,32 @@ test('saved physical scene resumes from the exact frontier with warm resources a
   expect(actual.facts).toEqual(expected.facts); expect(actual.attacks).toEqual(expected.attacks); expect(actual.physics).toEqual(expected.physics);
   await info.attach('warm-scene-continuation', { body: JSON.stringify({ before, restored, tick: actual.tick, physics: actual.physics, facts: actual.facts.length, attacks: actual.attacks }), contentType: 'application/json' });
 });
+
+test('keyboard Compose locks geometry and keeps timed-out searches separate from the active project', { tag: ['@boundary', '@workstation-physical-music'] }, async ({ page }) => {
+  await loadTwoWalls(page); await inspectLane(page, 'Compose');
+  await page.evaluate(() => { document.documentElement.style.zoom = '2'; });
+  const view = compose(page), button = name => view.getByRole('button', { name, exact: true });
+  const press = async name => {
+    const control = button(name); await control.focus(); await expect(control).toBeFocused(); await control.press('Enter');
+  };
+  const apply = button('Apply verified candidate · one undo step');
+  await press('Protect this rectangle'); await press('Add finite handle');
+  await expect(button('Remove protected rectangle')).toBeEnabled();
+  await press('Search physical candidates');
+  await expect(view).toContainText('outside protected terrain', { timeout: 30000 }); await expect(apply).toBeDisabled();
+  await press('Remove protected rectangle');
+  const limit = view.getByLabel('Time limit in ms · 0 disables');
+  await limit.focus(); await limit.press('ArrowUp'); await expect(limit).toHaveValue('1');
+  await press('Search physical candidates');
+  await expect(view.getByRole('status')).toContainText('Time limit reached', { timeout: 60000 });
+  await expect(view.getByRole('status')).toContainText('untested'); await expect(apply).toBeDisabled();
+  await limit.press('ArrowDown'); await press('Search physical candidates');
+  await expect(button('Cancel study · keep draft')).toBeEnabled();
+  await press('Cancel study · keep draft'); await expect(view.getByRole('status')).toContainText(/canceled/i, { timeout: 15000 });
+  await expect(apply).toBeDisabled();
+  expect(await page.evaluate(() => {
+    const studio = window.__PROCGEN_STUDIO__, source = window.composeSource, world = window.__PROCGEN_LANES__.world;
+    return studio.getProject() === source.project && world === source.world && world.tickIndex === source.tick &&
+      studio.handlers.historyState().undo === source.history.undo && !world.interventionState.pending.length && !window.composeMidiRequests;
+  })).toBe(true);
+});

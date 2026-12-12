@@ -20,7 +20,7 @@ export function createPhysicalMusicStudyWorkbench({ jobs, resourceBudget, captur
   const state = () => Object.freeze({ phase: disposed ? 'closed' : operation ? 'working' : error ? 'failed' : study ? 'ready' : 'idle', busy: !!operation || !!applying, progress, error,
     study, sensitivity, comparison, partial, selectedId, selected: study?.rows.find(row => row.id === selectedId) || null, stale: stale(), applied,
     canAudition: canReview() && !!auditionCandidate(),
-    canApply: canReview() && !!study?.selected && (study.mode === 'comparison' ? study.status === 'compared-fresh' : study.status === 'qualified') && study.selected.candidateId === selectedId && study.selected.verification.matched && !!study.selected.reviewedInputs?.length });
+    canApply: canReview() && !study?.coverage?.timeout && !!study?.selected && (study.mode === 'comparison' ? study.status === 'compared-fresh' : study.status === 'qualified') && study.selected.candidateId === selectedId && study.selected.verification.matched && !!study.selected.reviewedInputs?.length });
   const publish = () => { try { onChange(state()); } catch {} };
   const clearResult = () => { retained?.release(); retained = null; study = null; sensitivity = null; comparison = null; partial = null; selectedId = null; applied = false; };
   const start = async ({ goal: raw, mode = 'search', comparisonPolicy = null } = {}) => {

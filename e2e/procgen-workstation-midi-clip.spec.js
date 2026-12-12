@@ -1,3 +1,4 @@
+import { pauseWorkstationWhenReady } from './helpers/workstationReady.js';
 import { expect, test } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
@@ -12,7 +13,8 @@ test.beforeAll(async () => { await buildBrowserRuntime({ rootDir: fileURLToPath(
 test('original native UMP intent capture stays separate from accepted MIDI1 and cannot export empty success @boundary', async ({ page }, testInfo) => {
   test.setTimeout(90000);
   await page.goto('/dist/browser/procgen.html?e2e=1&workstation=1&seed=42&lanes=8');
-  await page.waitForFunction(() => window.__PROCGEN_STUDIO__ && window.__PROCGEN_LANES__?.world?.terrain, null, { timeout: 90000 });
+  const startup = await pauseWorkstationWhenReady(page, { timeout: 90000, retryLoading: true });
+  if (startup.retried) await testInfo.attach('module-loading-retry', { body: JSON.stringify(startup), contentType: 'application/json' });
   const result = await page.evaluate(async () => {
     const studio = window.__PROCGEN_STUDIO__; studio.transport.pause(); window.__PROCGEN_LANES__.pause();
     studio.handlers.record(true); studio.ports.recordEvent({ type: 'cc', controller: 74, value: 10, beat: 0, timestamp: performance.now() }); studio.handlers.record(false);
@@ -34,7 +36,8 @@ test('original native UMP intent capture stays separate from accepted MIDI1 and 
 test('native product Clip controls choose an original output, save optional attribution and validate imports as data @boundary', async ({ page }, testInfo) => {
   test.setTimeout(120000);
   await page.goto('/dist/browser/procgen.html?e2e=1&workstation=1&seed=42&lanes=8');
-  await page.waitForFunction(() => window.__PROCGEN_STUDIO__ && window.__PROCGEN_LANES__?.world?.terrain, null, { timeout: 90000 });
+  const startup = await pauseWorkstationWhenReady(page, { timeout: 90000, retryLoading: true });
+  if (startup.retried) await testInfo.attach('module-loading-retry', { body: JSON.stringify(startup), contentType: 'application/json' });
   const before = await page.evaluate(() => {
     const studio = window.__PROCGEN_STUDIO__; studio.transport.pause(); window.__PROCGEN_LANES__.pause();
     studio.handlers.record(true); studio.ports.clearRecording(); studio.ports.recordTempo(90, 8, performance.now());
@@ -79,7 +82,8 @@ test('native product Clip controls choose an original output, save optional attr
 test('native worker Clip encoding/import preserves 100000 UMP events and retires a canceled source @boundary', async ({ page }, testInfo) => {
   test.setTimeout(120000);
   await page.goto('/dist/browser/procgen.html?e2e=1&workstation=1&seed=42&lanes=8');
-  await page.waitForFunction(() => window.__PROCGEN_STUDIO__ && window.__PROCGEN_LANES__?.world?.terrain, null, { timeout: 90000 });
+  const startup = await pauseWorkstationWhenReady(page, { timeout: 90000, retryLoading: true });
+  if (startup.retried) await testInfo.attach('module-loading-retry', { body: JSON.stringify(startup), contentType: 'application/json' });
   await page.evaluate(() => { window.__PROCGEN_STUDIO__.transport.pause(); window.__PROCGEN_LANES__.pause(); });
   const result = await page.evaluate(async () => {
     const { createBackgroundJobService } = await import(new URL('js/app/resources/BackgroundJobService.js', window.location.href).href);

@@ -4,7 +4,10 @@ const finite = (value, min = 0, max = 1000000) => Number.isFinite(value) && valu
 const integer = (value, min = 0, max = 1000000) => Number.isSafeInteger(value) && value >= min && value <= max;
 const id = value => typeof value === 'string' && /^[a-zA-Z0-9._:-]{1,128}$/.test(value);
 const keys = (value, allowed) => value && Object.getPrototypeOf(value) === Object.prototype && Object.keys(value).every(key => allowed.includes(key));
-const bounds = value => keys(value, ['x1', 'x2', 'y1', 'y2']) && Object.values(value).every(value => integer(value)) && value.x2 > value.x1 && value.y2 > value.y1;
+// Containment compares positions and never enumerates its interior. Keep
+// editable rectangles and protected cells under their smaller work limits.
+const bounds = (value, maxX = 1000000) => keys(value, ['x1', 'x2', 'y1', 'y2']) && integer(value.x1, 0, maxX) && integer(value.x2, 0, maxX) &&
+  integer(value.y1) && integer(value.y2) && value.x2 > value.x1 && value.y2 > value.y1;
 const selector = value => {
   if (!keys(value, ['role', 'laneId', 'mappingId']) || !Object.keys(value).length || value.role != null && !id(value.role) || value.mappingId != null && !id(value.mappingId) || value.laneId != null && !integer(value.laneId, 0, 1023)) fail('Choose a bounded actual role, physical lane or mapping identity.');
   return value;
@@ -46,7 +49,7 @@ export function validatePhysicalMusicGoal(raw) {
     edit.values.sort((a, b) => a - b);
   }
   const crew = goal.crewConstraints;
-  if (!keys(crew, ['requireAllSurvive', 'maximumActors', 'containment', 'protectedRegions']) || crew.requireAllSurvive !== true || !integer(crew.maximumActors, 1, 64) || !bounds(crew.containment) || !Array.isArray(crew.protectedRegions) || crew.protectedRegions.length > 32 || crew.protectedRegions.some(region => !bounds(region))) fail('The first study domain needs a finite protected crew, containment and explicit protected terrain.');
+  if (!keys(crew, ['requireAllSurvive', 'maximumActors', 'containment', 'protectedRegions']) || crew.requireAllSurvive !== true || !integer(crew.maximumActors, 1, 64) || !bounds(crew.containment, 0x3fffffff) || !Array.isArray(crew.protectedRegions) || crew.protectedRegions.length > 32 || crew.protectedRegions.some(region => !bounds(region))) fail('The first study domain needs a finite protected crew, containment and explicit protected terrain.');
   if (!keys(goal.skillInventory, ['builder', 'basher', 'digger', 'miner']) || Object.values(goal.skillInventory).some(value => !integer(value, 0, 64))) fail('Declare the finite joint skill inventory.');
   const budget = goal.budgets;
   if (!keys(budget, ['maximumCandidates', 'logicalTicks', 'wallTimeMs', 'maximumOnsets', 'maximumFacts', 'finalists']) || !integer(budget.maximumCandidates, 1, 64) || !integer(budget.logicalTicks, 1, 262144) ||

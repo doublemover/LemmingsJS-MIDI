@@ -302,7 +302,8 @@ export async function runPhysicalMusicStudy(input, { signal, current = () => tru
             periods: (row.metrics.periods || []).map(period => ({ selector: period.selector, observations: period.observations, meanTicks: period.meanTicks, minimumTicks: period.minimumTicks, maximumTicks: period.maximumTicks, satisfied: period.satisfied })) } : null })) } });
       await yieldControl(); check();
     }
-    if (mode === 'search' || mode === 'comparison') {
+    if (goal.budgets.wallTimeMs != null && now() - started >= goal.budgets.wallTimeMs) timeout = true;
+    if (!timeout && (mode === 'search' || mode === 'comparison')) {
       const finalists = rows.filter(row => row.status === 'sample-safe' && row.metrics?.status === 'evaluated' && (mode !== 'comparison' || !row.reference)).sort((a, b) => Number(b.metrics.requestedMetricsMet) - Number(a.metrics.requestedMetricsMet) || a.metrics.score - b.metrics.score || candidateOrder.get(a.id) - candidateOrder.get(b.id)).slice(0, goal.budgets.finalists ?? 1);
       for (const finalist of finalists) {
         check(); const verifyStarted = now(), candidate = domain.candidates.find(candidate => candidate.id === finalist.id), verified = await run(candidate, { fresh: true, allUpfront: true });
@@ -312,7 +313,7 @@ export async function runPhysicalMusicStudy(input, { signal, current = () => tru
         if (matches) { selected = { candidateId: finalist.id, cue: verified.cue, applyContinuation: verified.appliedInitial, auditionContinuation: verified.auditionInitial, reviewedInputs: verified.inputs, verification: finalist.verification, requestedMetricsMet: verified.metrics.requestedMetricsMet }; break; }
       }
     }
-    if (mode === 'comparison') { const original = rows.find(row => row.reference);
+    if (!timeout && mode === 'comparison') { const original = rows.find(row => row.reference);
       if (original?.completed && !original.trace.censoredObservations.length) { const verifyStarted = now(), verified = await run(domain.candidates.find(candidate => candidate.reference), { fresh: true, allUpfront: true }); work.verificationMs += Math.max(0, now() - verifyStarted);
         original.verification = { mode: 'independent-fresh-original-world-no-prefix-cache', matched: verified.traceHash === original.traceHash && verified.continuationHash === original.continuationHash, traceHash: verified.traceHash, continuationHash: verified.continuationHash, computedTicks: verified.throughTick - start.tickIndex };
         if (original.verification.matched) reference = { candidateId: original.id, cue: verified.cue, auditionContinuation: verified.auditionInitial, verification: original.verification };
@@ -321,7 +322,7 @@ export async function runPhysicalMusicStudy(input, { signal, current = () => tru
     check();
     const complete = rows.length === domain.totalCombinations && rows.every(row => row.status === 'sample-failed' || row.status === 'sample-safe' && row.metrics?.status === 'evaluated'), metricsMet = selected?.requestedMetricsMet === true;
     return freezeData({ schema: 'lemmings-physical-music-study/v1', mode, operationEpoch: Number.isSafeInteger(input.operationEpoch) ? input.operationEpoch : 0, goal, sourceIdentity, sourceBytes, base: { worldId: start.worldId, generation: start.generation, tick: start.tickIndex, seed: source.world.seed, physicalHash: basePhysicalHash, projectRevision: input.projectRevision },
-      status: mode === 'comparison' ? selected && reference && complete ? 'compared-fresh' : timeout ? 'timeout' : 'partial-comparison' : mode === 'sensitivity' ? complete ? 'sampled' : timeout ? 'timeout' : 'partial' : metricsMet ? 'qualified' : timeout ? 'timeout' : selected ? complete ? 'no-match-in-finite-domain' : 'partial' : 'unknown',
+      status: timeout ? 'timeout' : mode === 'comparison' ? selected && reference && complete ? 'compared-fresh' : 'partial-comparison' : mode === 'sensitivity' ? complete ? 'sampled' : 'partial' : metricsMet ? 'qualified' : selected ? complete ? 'no-match-in-finite-domain' : 'partial' : 'unknown',
       rows, selected, reference, comparisonPolicy, domain: { ...domain, candidates: domain.candidates.map(candidate => ({ id: candidate.id, values: candidate.values })) }, constraints,
       work: { ...work, cache: cache ? { ...cache.state(), enabled: true } : { enabled: false }, peakAccountedBytes: budget.diagnostics().peakAccountedBytes, elapsedMs: Math.max(0, now() - started) },
       coverage: { completeDomain: complete, allCandidatesVisited: rows.length === domain.totalCombinations, unresolvedCandidates: rows.filter(row => row.status === 'unknown' || row.metrics?.status === 'unsupported').length, logicalLimit, wallTimeBestEffort: goal.budgets.wallTimeMs != null, timeout, untestedCandidates: domain.totalCombinations - rows.length,
