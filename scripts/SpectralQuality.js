@@ -1,3 +1,4 @@
+import { createColorationRack, COLORATION_RECIPES } from '../js/midi/content/DubQuarryRack.js';
 import { NonlinearChainKernel, nonlinearADAA1 } from '../js/app/midi-ui/worklet/NonlinearChainKernel.js';
 import { BoundedDelayKernel } from '../js/app/midi-ui/worklet/BoundedDelayProcessor.js';
 import { AllpassNotchKernel } from '../js/app/midi-ui/worklet/AllpassNotchProcessor.js';
@@ -70,6 +71,39 @@ const limits = {
   fold: { low: [-67, -77, -79], middle: [-40, -50, -52], high: [-18, -23, -28], sweep: [-25, -28, -30],
     fm: [-36, -42, -45], percussion: [-13, -13, -21], clipping: [-25, -26, -26] }
 };
+function colorationCases(rate, add) {
+  const tone = (frequency, frame) => .1 * Math.sin(tau * frequency * frame / rate);
+  const magnitude = (data,hz) => {
+    let real = 0, imaginary = 0;
+    for (let i = rate / 10; i < data.length; i++) {
+      real += data[i] * Math.cos(tau * hz * i / rate);
+      imaginary += data[i] * Math.sin(tau * hz * i / rate);
+    }
+    return Math.hypot(real, imaginary) * 2 / (data.length-rate/10);
+  };
+  for (const recipe of COLORATION_RECIPES) for (const grain of [1,2,3]) {
+    const definition = createColorationRack({ recipe, grain, press01: .5 });
+    const parameters = definition.nodes.find(node => node.id === 'color').parameters;
+    const create = () => new NonlinearChainKernel({ sampleRate:rate, parameters });
+    const shared = create(), a = create(), b = create();
+    const duration = rate * .3, count = Math.round(duration);
+    const sum = timed(i => { const x = tone(440,i)+tone(660,i); shared.sample(x,-x); return shared.leftSample; }, count);
+    const separate = timed(i => { const x = tone(440,i), y = tone(660,i); a.sample(x,-x); b.sample(y,-y); return a.leftSample + b.leftSample; }, count);
+    const levels = plane => {
+      let peak = 0, mean = 0, power = 0;
+      for (const sample of plane) { mean += sample; power += sample*sample; peak = Math.max(peak,Math.abs(sample)); }
+      return { peak, dc:mean / count, rms:Math.sqrt(power/count), hz220:magnitude(plane,220), hz440:magnitude(plane,440),
+        hz660:magnitude(plane,660), hz880:magnitude(plane,880) };
+    };
+    const common = levels(sum.output), isolated = levels(separate.output);
+    const cubic = recipe === 'soft-basalt' || recipe === 'crowd-kiln';
+    const passes = !shared.faults && !a.faults && !b.faults && common.peak > .01 && common.peak < 1 && Math.abs(common.dc) < .005 &&
+      isolated.peak < 1 && (!cubic || common.hz220 > isolated.hz220 + .0001 && common.hz880 > isolated.hz880 + .0001);
+    add({ kind:'coloration', recipe, grain, fixture:'two-tone-440-660', parameters, delay:shared.profile.processingLatencyFrames,
+      domain:'normalized-wet-kernel-before-return-trim;separate-output-is-sum-of-two-independent-kernels', common, isolated,
+      cost:sum.cost, independentCost:separate.cost, passed:passes });
+  }
+}
 function nonlinearCases(rate, add) {
   const burst = t => t < 64 || t >= 6144 ? 0 : 0.75 * Math.exp(-(t - 64) / 1300) * Math.sin(tau * 0.36 * (t - 64));
   const fixtures = {
@@ -247,7 +281,7 @@ export async function runSpectralQuality() {
   const cases = [];
   for (const rate of [44100, 48000, 96000]) {
     const add = value => cases.push({ rate, ...value });
-    nonlinearCases(rate, add); sampleCases(rate, bank, add); delayCases(rate, add);
+    colorationCases(rate,add); nonlinearCases(rate, add); sampleCases(rate, bank, add); delayCases(rate, add);
     spectrumCases(rate, spectrum, add); await graphCases(rate, add);
   }
   return { schema: 'lemmings-spectral-quality/v1', status: cases.every(row => row.passed) ? 'passed' : 'failed',

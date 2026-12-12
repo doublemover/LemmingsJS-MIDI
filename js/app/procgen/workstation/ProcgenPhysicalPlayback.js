@@ -163,6 +163,16 @@ function createPhysicalPlayback({ audio, getGraph, scoreTimeline, now, getScoreC
     if (!disposed && receipt.status === 'accepted' && receipt.stage === 'spectral-capture-applied') captureEffect('spectral-capture', receipt, { nodeId: receipt.nodeId, spectralCapture: receipt.spectralCapture, spectralFrameOffset: receipt.spectralFrameOffset ?? 0 });
   };
   const prepareEffectGraph = async (definition, options) => { if (!session?.prepareEffectGraph) throw new Error('Physical owner effects are unavailable.');
+    // Listen arms the document while a paused transport may have stopped
+    // its private playback session. An explicit rack preparation may acquire
+    // that session without playing a tick or starting a note.
+    if (!session.getState().enabled) {
+      const serial = executionSerial, context = audio?.getAudioContext?.();
+      const current = () => !disposed && serial === executionSerial && permitted() && context?.state === 'running' &&
+        audio.getAudioContext() === context && audio.getState().enabled && !options?.signal?.aborted && options?.isCurrent?.() !== false;
+      if (!current() || !await preparedPromise || !current() || !await session.enable() || !current())
+        throw new Error('Enable the current local audio owner before preparing a physical effect.');
+    }
     const result = await session.prepareEffectGraph(definition, options), state = session.getEffectPerformanceState?.();
     captureEffect('graph', state?.routeTransition ? { ...state, targetFrame: state.routeTransition.startFrame } : state, { definition: state?.definition, ...(state?.routeTransition ? { routeTransition: state.routeTransition } : {}), ...(unsubscribeEffectReceipts && state?.definition?.nodes.some(node => node.kind === 'spectral-freeze') ? { spectralCapturePolicy: SPECTRAL_CAPTURE_POLICY } : {}) }); return result;
   };

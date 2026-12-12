@@ -71,3 +71,39 @@ export function scopeQuarryThrowToVoices(graph, voiceSelection, tap = 'post-fade
   return prepareEffectGraphRevision({ ...plan.definition, id: plan.definition.id + '.voices', nodes: [...plan.definition.nodes, { id: 'throw-source', kind: 'sidechain-in', parameters: { sourceBusId: 'voices:selected', tap, inputLayout: 'audioStereo', voiceSelection: members } }],
     edges: plan.definition.edges.map(edge => edge === sourceEdge ? { ...edge, from: { nodeId: 'throw-source', port: 'audio' } } : edge) }).definition;
 }
+
+export const COLORATION_RECIPES = Object.freeze(['soft-basalt','folded-wire','crushed-pollen','crowd-kiln']);
+export function colorationDrive(press01) {
+  if (!Number.isFinite(press01) || press01 < 0 || press01 > 1) throw new RangeError('PRESS must be normalized.');
+  return { driveDb: 12 * press01, outputTrim01: 10 ** (-6 * press01 / 20) };
+}
+
+// The shared rack always keeps one dry owner path. Selected sources are
+// tapped only for wet input and are never replayed as new notes.
+export function createColorationRack({ recipe = 'soft-basalt', revision = 1, press01 = .35, grain = 1, shade01 = .5,
+  send01 = .6, return01 = .25, join = 'shared', voiceSelection = null, tap = 'post-fader' } = {}) {
+  if (!COLORATION_RECIPES.includes(recipe) || !['shared','independent'].includes(join) ||
+      !Number.isInteger(grain) || grain < 1 || grain > 3 || !Number.isFinite(shade01) || shade01 < 0 || shade01 > 1 ||
+      !['pre-fader','post-fader'].includes(tap)) throw new TypeError('Select a bounded coloration recipe, scope and tone.');
+  const selected = voiceSelection ? validateEffectVoiceSelection(voiceSelection) : null;
+  if (join === 'independent' && (!selected || selected.length > 4)) throw new Error('Independent coloration needs one to four currently admitted voices.');
+  const crush = recipe === 'crushed-pollen', fold = recipe === 'folded-wire', count = join === 'independent' ? selected.length : 1;
+  const parameters = { ...colorationDrive(press01), inputHighpassHz: 70, outputDcBlockHz: 20, oversample: crush ? 1 : fold ? 4 : 2,
+    antialiasMode: crush ? 'direct' : 'adaa1', stages: [{ shape: fold ? 'fold' : 'cubic',
+      driveDb: fold ? 20 * Math.log10(grain) : 0, bias: fold || crush ? 0 : (grain - 1) * .04 }],
+    coloration: { mode: crush ? 'alias-rich-hold' : 'post-lowpass', cutoffHz: (fold ? 3000 : 5000) + 5000 * shade01,
+      ...(crush ? { bits: 15 - grain * 3, holdRateHz: [16000,8000,4000][grain - 1] } : {}) } };
+  const bus = (id,kind,parameters = {}) => ({ id,kind,parameters });
+  const edge = (from,to,gain01 = 1) => ({ from:{ nodeId:from,port:'audio' }, to:{ nodeId:to,port:'audio' }, gain01 });
+  const nodes = [bus('source','bus-in'),bus('return','gain',{gain01:return01,gainMaximum01:.35}),bus('output','bus-out')];
+  const edges = [edge('source','output'),edge('return','output')];
+  for (let i = 0; i < count; i++) {
+    const suffix = join === 'shared' ? '' : '-' + i, input = selected ? 'tap' + suffix : 'source';
+    if (selected) nodes.push(bus(input,'sidechain-in',{sourceBusId:'voices:selected',tap,inputLayout:'audioStereo',
+      voiceSelection:join === 'shared' ? selected : [selected[i]]}));
+    nodes.push(bus('send' + suffix,'gain',{gain01:send01,gainMaximum01:.65}),bus('color' + suffix,'nonlinear-chain',parameters));
+    edges.push(edge(input,'send' + suffix),edge('send' + suffix,'color' + suffix),edge('color' + suffix,'return',1/count));
+  }
+  return prepareEffectGraphRevision({ schema:'lemmings-effect-graph/v1',id:'color.' + recipe + '.' + join,revision,
+    latencyPolicy:'align-declared', maximumLatencyFrames:128, maximumTailSeconds:1, nodes, edges }).definition;
+}

@@ -33,7 +33,13 @@ export class NonlinearChainKernel {
     this.baselines = Object.freeze(this.stages.map(stage => nonlinearTransfer(stage.shape, stage.bias)));
     this.state = new Float64Array(p.stateBytes / 8); let offset = 0;
     const take = count => { const array = this.state.subarray(offset, offset + count); offset += count; return array; };
-    this.input = take(p.inputHistoryFrames * 2); this.down = take(p.filterFrames * 2); this.previous = take(this.stages.length * 2); this.filters = take(8); this.values = take(4);
+    this.input = take(p.inputHistoryFrames * 2); this.down = take(p.filterFrames * 2); this.previous = take(this.stages.length * 2); this.filters = take(8);
+    const color = p.parameters.coloration;
+    this.color = color ? take(5) : null;
+    this.lowpass = color ? 1 - Math.exp(-2 * Math.PI * color.cutoffHz / sampleRate) : 0;
+    this.holdRate = color?.holdRateHz || 0;
+    this.steps = this.holdRate ? 2 ** (color.bits - 1) - 1 : 0;
+    this.values = take(4);
     this.inputCoefficient = p.parameters.inputHighpassHz ? Math.exp(-2 * Math.PI * p.parameters.inputHighpassHz / sampleRate) : 0;
     this.dcCoefficient = p.parameters.outputDcBlockHz ? Math.exp(-2 * Math.PI * p.parameters.outputDcBlockHz / sampleRate) : 0;
     this.smoothing = 1 - Math.exp(-1 / (0.008 * sampleRate)); this.frame = 0; this.faults = 0; this.muted = false;
@@ -44,6 +50,7 @@ export class NonlinearChainKernel {
   clear() {
     this.state.fill(0); this.inputCursor = this.downCursor = 0; this.leftSample = this.rightSample = 0;
     for (let channel = 0; channel < 2; channel++) for (let i = 0; i < this.stages.length; i++) this.previous[channel * this.stages.length + i] = this.stages[i].bias;
+    if (this.holdRate) this.color[4] = this.profile.sampleRate - this.holdRate;
     this.values[0] = this.values[2] = 10 ** (this.profile.parameters.driveDb / 20); this.values[1] = this.profile.parameters.outputTrim01; this.values[3] = this.profile.parameters.driveDb;
   }
   panic() { this.clear(); this.muted = true; }
@@ -64,6 +71,13 @@ export class NonlinearChainKernel {
     if (driveDb !== this.values[3]) { this.values[3] = driveDb; this.values[2] = 10 ** (driveDb / 20); }
     this.values[0] += (this.values[2] - this.values[0]) * this.smoothing; this.values[1] += (outputTrim01 - this.values[1]) * this.smoothing;
     const p = this.profile, coefficients = p.filter?.coefficients, history = p.inputHistoryFrames, taps = p.filterFrames;
+    // One integer phase accumulator for both channels. Capture at frame
+    // zero and advance on the requested average grid without rate rounding.
+    let latch = false;
+    if (this.holdRate) {
+      this.color[4] += this.holdRate;
+      if (this.color[4] >= p.sampleRate) { this.color[4] -= p.sampleRate; latch = true; }
+    }
     for (let channel = 0; channel < 2; channel++) {
       let value = channel ? right : left; const filterAt = channel * 4;
       if (this.inputCoefficient) { const filtered = value - this.filters[filterAt] + this.inputCoefficient * this.filters[filterAt + 1]; this.filters[filterAt] = value; this.filters[filterAt + 1] = Math.abs(filtered) < 1e-20 ? 0 : filtered; value = filtered; }
@@ -80,6 +94,14 @@ export class NonlinearChainKernel {
         }
         value = result;
       } else value = this.shape(value, channel);
+      if (this.color) {
+        if (this.holdRate) {
+          if (latch) this.color[channel] = Math.sign(value) * Math.round(Math.min(1,Math.abs(value)) * this.steps) / this.steps;
+          value = this.color[channel];
+        }
+        this.color[channel + 2] += this.lowpass * (value - this.color[channel + 2]);
+        value = this.color[channel + 2];
+      }
       if (this.dcCoefficient) { const filtered = value - this.filters[filterAt + 2] + this.dcCoefficient * this.filters[filterAt + 3]; this.filters[filterAt + 2] = value; this.filters[filterAt + 3] = Math.abs(filtered) < 1e-20 ? 0 : filtered; value = filtered; }
       value *= this.values[1];
       if (!finite(value, -64, 64) || !finite(this.filters[filterAt + 1], -64, 64) || !finite(this.filters[filterAt + 3], -64, 64)) { this.fault(); this.frame++; return; }
@@ -109,7 +131,18 @@ export class NonlinearChainKernel {
         inputCursor >= Math.max(1, p.inputHistoryFrames) || downCursor >= Math.max(1, p.filterFrames) || !finite(view.getFloat64(48, true), -64, 64) || !finite(view.getFloat64(56, true), -64, 64)) throw new TypeError('Incompatible or corrupt nonlinear state.');
     for (let i = 0; i < this.identity.length; i++) if (view.getUint8(64 + i) !== this.identity.charCodeAt(i)) throw new TypeError('Nonlinear state has a different immutable chain/filter identity.');
     // Driven input history can exceed the external domain; it remains finite and bounded.
-    for (let i = 0; i < this.state.length; i++) if (!finite(view.getFloat64(4096 + i * 8, true), -2048, 2048)) throw new TypeError('Nonlinear history contains nonfinite or excessive state.');
+    const colorAt = this.input.length + this.down.length + this.previous.length + this.filters.length;
+    for (let i = 0; i < this.state.length; i++) {
+      const value = view.getFloat64(4096 + i * 8, true);
+      if (this.color && i === colorAt + 4) {
+        if (!Number.isSafeInteger(value) || value < 0 || value >= p.sampleRate || !this.holdRate && value)
+          throw new TypeError('Invalid nonlinear sample-hold clock.');
+      } else if (!finite(value,-2048,2048)) throw new TypeError('Nonlinear history contains nonfinite or excessive state.');
+    }
+    if (this.color) for (let i = 0; i < 4; i++) {
+      const value = view.getFloat64(4096 + (colorAt + i) * 8,true);
+      if (Math.abs(value) > (i < 2 ? this.holdRate ? 1 : 0 : 64)) throw new TypeError('Invalid nonlinear color filter state.');
+    }
     const previousAt = this.input.length + this.down.length, filtersAt = previousAt + this.previous.length;
     for (let i = 0; i < this.down.length; i++) if (!finite(view.getFloat64(4096 + (this.input.length + i) * 8, true), -1.25, 1.25)) throw new TypeError('Invalid nonlinear decimator history.');
     for (let i = 0; i < this.previous.length; i++) if (!finite(view.getFloat64(4096 + (previousAt + i) * 8, true), -8, 8)) throw new TypeError('Invalid nonlinear stage domain.');
@@ -125,6 +158,8 @@ export class NonlinearChainKernel {
       sampleRate: this.profile.sampleRate, internalSampleRate: this.profile.internalSampleRate, oversample: this.factor, antialiasMode: this.profile.parameters.antialiasMode,
       filterRevision: this.profile.filter?.designRevision || null, filterHash: this.profile.filter?.coefficientHash || null, coefficients: this.profile.filter?.coefficients || null,
       processingLatencyFrames: this.profile.processingLatencyFrames, delayConvention: this.profile.delayConvention, phasePolicy: this.profile.phasePolicy, precision: this.profile.precision,
+      ...(this.color ? { coloration: this.profile.parameters.coloration, sampleHoldPhase: this.color[4], quantizationStepsPerPolarity: this.steps,
+        quality: this.holdRate ? 'intentional-alias-rich-sample-hold' : 'filtered-nonlinear' } : {}),
       transferFunctions: this.stages.map(stage => ({ ...stage, transfer: stage.shape === 'cubic' ? 'clamp(x,-1,1)-clamp(x,-1,1)^3/3' : '1-abs(modulo(x+1,4)-2)', biasCompensation: 'subtract-transfer-at-bias' })),
       qualification: this.profile.qualification };
   }

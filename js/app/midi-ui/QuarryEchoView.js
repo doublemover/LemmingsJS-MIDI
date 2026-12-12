@@ -1,4 +1,4 @@
-import { scopeQuarryThrowToVoices, createQuarryEcho, createQuarryDuck, createQuarryTape, createQuarryTapeSpring, createQuarryBody, validateOwnerEffectRack } from '../../midi/content/DubQuarryRack.js';
+import { createColorationRack, COLORATION_RECIPES, scopeQuarryThrowToVoices, createQuarryEcho, createQuarryDuck, createQuarryTape, createQuarryTapeSpring, createQuarryBody, validateOwnerEffectRack } from '../../midi/content/DubQuarryRack.js';
 import { ORIGINAL_IMPULSE_PRESETS } from '../../midi/content/ProceduralImpulseMaterial.js';
 import { createProcgenRetirementScope } from '../procgen/ProcgenRetirement.js';
 
@@ -24,12 +24,12 @@ export function createQuarryEchoView({ document, window, getPlayback, getSavedRa
   const feedback = slider('FEEDBACK', 0, 0.7, 0.01, 0.3, value => live('echo', { feedback: value }));
   const age = slider('AGE · drive and feedback damping', 0, 1, 0.01, 0.35, value => { const receipt = live('preamp', { driveDb: 2 + value * 10 }); live('echo', { feedbackLowpassHz: 7000 - value * 5500 }, receipt); });
   const level = slider('RETURN · shared level', 0, 0.35, 0.01, 0.2, value => live('return', { gain01: value }));
-  const space = slider('SPACE · shared send', 0, 0.65, 0.01, 0, value => { const receipt = live('send', { gain01: held ? Math.max(value, amount.value()) : value }); if (held && receipt) held.receipt = receipt; if (!receipt) say('SPACE is staged for the next explicit Prepare.'); });
+  const space = slider('SPACE · shared send', 0, 0.65, 0.01, 0, value => { if (colorSelected() && join.value === 'independent') { colorEdit(); return; } const receipt = live('send', { gain01: held ? Math.max(value, amount.value()) : value }); if (held && receipt) held.receipt = receipt; if (!receipt) say('SPACE is staged for the next explicit Prepare.'); });
   const amount = slider('THROW amount', 0, 0.65, 0.01, 0.35);
   const mode = node('select'); mode.setAttribute('aria-label', 'Delay time transition');
   for (const [value, text] of [['glide', 'Tape glide · changes pitch'], ['jump', 'Two-tap jump crossfade']]) { const option = node('option', text); option.value = value; mode.append(option); } fields.append(mode);
   const preset = node('select'); preset.setAttribute('aria-label', 'Quarry effect recipe');
-  for (const [value, text] of [['echo', 'Quarry Echo · bounded delay'], ['duck', 'Quarry Duck · source-shaped echo return'], ['tape', 'Quarry Tape · original cubic preamp and darkening echo'], ['tape-spring', 'Quarry Tape + Spring · one shared echo and body'], ...ORIGINAL_IMPULSE_PRESETS.map(entry => [entry.id, entry.name + ' · ' + entry.layout + ' · ' + entry.durationSeconds + ' s'])]) {
+  for (const [value, text] of [['echo', 'Quarry Echo · bounded delay'], ['duck', 'Quarry Duck · source-shaped echo return'], ['tape', 'Quarry Tape · original cubic preamp and darkening echo'], ['tape-spring', 'Quarry Tape + Spring · one shared echo and body'], ...[['soft-basalt','Soft basalt · cubic'],['folded-wire','Folded wire · 4×'],['crushed-pollen','Crushed pollen · alias-rich'],['crowd-kiln','Crowd kiln · shared cubic']], ...ORIGINAL_IMPULSE_PRESETS.map(entry => [entry.id, entry.name + ' · ' + entry.layout + ' · ' + entry.durationSeconds + ' s'])]) {
     const option = node('option', text); option.value = value; preset.append(option);
   }
   fields.prepend(preset);
@@ -46,15 +46,41 @@ export function createQuarryEchoView({ document, window, getPlayback, getSavedRa
   };
   listen(refreshVoices, 'click', refreshVoiceList); fields.append(scope, voicePicker, tap, refreshVoices);
   const selectedVoices = () => { const members = Array.from(voicePicker.options || voicePicker.children).filter(option => option.selected).map(option => selectableVoices[Number(option.value)]).filter(Boolean).map(voice => ({ voiceId: voice.voiceId, generation: voice.generation })); if (!members.length) throw new Error('Select admitted causal voices and Prepare. Owner sum is a separate explicit scope.'); return members; };
+  const colorSelected = () => COLORATION_RECIPES.includes(preset.value);
+  const colorEdit = () => {
+    preparedToken = preparedVoices = null;
+    say('Color settings staged. Prepare effect to publish the complete chain.');
+  };
+  const pressLevel = slider('PRESS · calibrated drive',0,1,.01,.35,colorEdit);
+  const grain = slider('GRAIN · stage profile',1,3,1,1,colorEdit);
+  const shade = slider('SHADE · output filter',0,1,.01,.5,colorEdit);
+  const join = node('select'); join.setAttribute('aria-label','JOIN coloration scope');
+  for (const [value,label] of [['shared','JOIN · process the sum'],['independent','Separate · up to four selected voices']]) {
+    const option = node('option',label); option.value = value; join.append(option);
+  }
+  join.value = 'shared'; fields.append(join); listen(join,'change',colorEdit);
+  for (const input of [voicePicker,tap]) listen(input,'change',() => { if (colorSelected()) colorEdit(); });
   const bodyDetails = node('p'); fields.append(bodyDetails);
   const showPreset = () => {
     const body = ORIGINAL_IMPULSE_PRESETS.find(entry => entry.id === preset.value);
-    time.label.hidden = feedback.label.hidden = mode.hidden = Boolean(body);
+    const color = colorSelected();
+    pressLevel.label.hidden = grain.label.hidden = shade.label.hidden = join.hidden = !color;
+    time.label.hidden = feedback.label.hidden = mode.hidden = Boolean(body) || color;
+    amount.label.hidden = throwButton.hidden = color;
     age.label.hidden = !['tape', 'tape-spring'].includes(preset.value); time.input.min = ['tape', 'tape-spring'].includes(preset.value) ? 160 : 70; if (time.value() < Number(time.input.min)) time.set(Number(time.input.min));
     level.input.max = body ? 0.3 : 0.35; if (level.value() > Number(level.input.max)) level.set(Number(level.input.max));
+    if (color) {
+      bodyDetails.textContent = (preset.value === 'crushed-pollen' ? 'Intentional alias-rich hold. GRAIN 1–3 selects 12 bits at 16 kHz, 9 bits at 8 kHz or 6 bits at 4 kHz.' :
+        preset.value === 'folded-wire' ? 'Triangular fold at 4× with first-order ADAA. GRAIN sets input multiplication from 1 to 3.' :
+          'Soft cubic at 2× with first-order ADAA. GRAIN selects bias 0, 0.04 or 0.08.') +
+        ' PRESS adds up to 12 dB drive and 6 dB attenuation. SHADE raises the filter cutoff. JOIN processes the sum. Separate uses one wet path per selected voice. Prepare to apply.';
+      return;
+    }
     bodyDetails.textContent = body ? 'Fixed original ' + body.durationSeconds + ' s body; explicit native RMS normalization and authored reference gain. Algorithm latency is unknown. Preparing a replacement crossfades input and retains the old bounded tail.' : preset.value === 'tape-spring' ? 'Original cubic preamp and dark echo feeding a shared Hollow Spring blend. Native body latency is unknown; its authored predelay is retained.' : preset.value === 'tape' ? 'Original 2× cubic preamp with first-order ADAA, 100 Hz input highpass and 20 Hz DC block. AGE adds drive and darkens the feedback filter. Filter/ADAA delay is declared; spectral and level matching qualification is pending. This is not a hardware emulation.' : preset.value === 'duck' ? 'The physical owner controls only the echo return: 3 ms attack, 150 ms release, fixed reference 0.25 and a 0.25 gain floor. Reactive detector with no lookahead; the dry attack stays independent.' : 'TIME is an audio delay in milliseconds. It does not represent an actor journey.';
   };
-  const model = () => { revision = Math.max(revision + 1, (getSavedRack()?.graph.revision || 0) + 1);
+  const model = (members = null) => { revision = Math.max(revision + 1, (getSavedRack()?.graph.revision || 0) + 1);
+    if (colorSelected()) return createColorationRack({ recipe: preset.value, revision, press01: pressLevel.value(), grain: grain.value(), shade01: shade.value(),
+      send01: space.value(), return01: level.value(), join: join.value, voiceSelection: members, tap: tap.value });
     return ['echo', 'duck', 'tape', 'tape-spring'].includes(preset.value) ? (preset.value === 'tape-spring' ? createQuarryTapeSpring : preset.value === 'tape' ? createQuarryTape : preset.value === 'duck' ? createQuarryDuck : createQuarryEcho)({ revision, delaySeconds: time.value() / 1000, feedback: feedback.value(), return01: level.value(), send01: space.value(), mode: mode.value, ...(['tape', 'tape-spring'].includes(preset.value) ? { age01: age.value() } : {}), ...(preset.value === 'tape-spring' ? { springBlend01 } : {}) }) :
       createQuarryBody({ revision, bodyId: preset.value, return01: level.value(), send01: space.value() });
   };
@@ -81,8 +107,8 @@ export function createQuarryEchoView({ document, window, getPlayback, getSavedRa
   const prepare = button('Prepare effect', run(async () => {
     release(); const playback = getPlayback(); if (!playback?.prepareEffectGraph) throw new Error('The physical owner is unavailable.');
     const controller = new AbortController(), operation = { controller, promise: null }; pending = operation; prepare.disabled = true;
-    const controls = [preset, mode, time.input, feedback.input, age.input, level.input, space.input, amount.input, scope, voicePicker, tap, refreshVoices]; for (const control of controls) control.disabled = true;
-    try { const members = scope.value === 'voices' ? selectedVoices() : null, graph = members ? scopeQuarryThrowToVoices(model(), members, tap.value) : model();
+    const controls = [preset, mode, pressLevel.input, grain.input, shade.input, join, time.input, feedback.input, age.input, level.input, space.input, amount.input, scope, voicePicker, tap, refreshVoices]; for (const control of controls) control.disabled = true;
+    try { const members = scope.value === 'voices' ? selectedVoices() : null, graph = colorSelected() ? model(members) : members ? scopeQuarryThrowToVoices(model(), members, tap.value) : model();
       operation.promise = playback.prepareEffectGraph(graph, { signal: controller.signal, isCurrent: () => !disposed && pending === operation && getPlayback() === playback });
       const state = await operation.promise; if (!disposed && pending === operation) { preparedToken = { graphDefinitionHash: state.activeGraph.hash, ownerRouteRevision: state.revision }; preparedVoices = members; say('Quarry effect prepared at owner route ' + state.revision + (members ? ' for ' + members.length + ' selected causal voices.' : ' for the physical owner sum.')); } }
     finally { if (pending === operation) pending = null; prepare.disabled = false; for (const control of controls) control.disabled = false; }
@@ -92,9 +118,23 @@ export function createQuarryEchoView({ document, window, getPlayback, getSavedRa
   if (typeof onSpectralFreeze === 'function') button('Glass Hold', () => { release(); onSpectralFreeze(); });
   if (typeof onTravelColoration === 'function') button('Travel color', () => { release(); onTravelColoration(); });
   if (typeof onCrossExcitation === 'function') button('Interlocking lanes', () => { release(); onCrossExcitation(); });
-  button('Save defaults', run(async () => { const rack = validateOwnerEffectRack({ schema: 'lemmings-owner-effect-rack/v1', graph: model(), bypass: 'active' }); await saveRack(rack); say('Shared send, return and rack defaults saved in this project. Voice selections and performed controls remain separate from these owner-sum defaults.'); }));
+  button('Save defaults', run(async () => {
+    if (colorSelected() && join.value === 'independent') throw new Error('Independent voice selections are temporary. Choose JOIN to save a shared default.');
+    const rack = validateOwnerEffectRack({ schema: 'lemmings-owner-effect-rack/v1', graph: model(), bypass: 'active' }); await saveRack(rack); say('Shared send, return and rack defaults saved in this project. Voice selections and performed controls remain separate from these owner-sum defaults.'); }));
   const load = () => {
     const rack = getSavedRack(); if (!rack) return;
+    release(); preparedToken = preparedVoices = null;
+    const color = COLORATION_RECIPES.find(id => rack.graph.id === 'color.' + id + '.shared');
+    if (color) {
+      const chain = rack.graph.nodes.find(entry => entry.id === 'color')?.parameters;
+      const drySend = rack.graph.nodes.find(entry => entry.id === 'send'), wet = rack.graph.nodes.find(entry => entry.id === 'return');
+      if (!chain?.coloration || !drySend || !wet) { say('No complete saved coloration template is available.'); return; }
+      preset.value = color; join.value = 'shared'; pressLevel.set(chain.driveDb / 12);
+      grain.set(color === 'crushed-pollen' ? (15-chain.coloration.bits)/3 : color === 'folded-wire' ? Math.round(10 ** (chain.stages[0].driveDb/20)) : 1 + chain.stages[0].bias/.04);
+      shade.set((chain.coloration.cutoffHz - (color === 'folded-wire' ? 3000 : 5000))/5000);
+      space.set(drySend.parameters.gain01); level.set(wet.parameters.gain01); showPreset();
+      preparedToken = preparedVoices = null; revision = Math.max(revision,rack.graph.revision); return;
+    }
     const body = ORIGINAL_IMPULSE_PRESETS.find(entry => rack.graph.id === 'dub-quarry.body.' + entry.id);
     const duck = rack.graph.id === 'dub-quarry.duck';
     const spring = rack.graph.id === 'dub-quarry.tape-spring', tape = spring || rack.graph.id === 'dub-quarry.tape';
@@ -112,7 +152,7 @@ export function createQuarryEchoView({ document, window, getPlayback, getSavedRa
   for (const [value, label] of [['neutral', 'Neutral dry'], ['tail', 'Bypass with tail'], ['mute', 'Mute owner rack'], ['panic', 'Clear echo tails']]) button(label, run(() => { release(); const result = getPlayback()?.setEffectBypass?.(value); if (!result) throw new Error('Prepare an owner rack before changing its bypass state.'); preparedToken = null; preparedVoices = null; say(label + ' requested for the physical owner.'); }));
   const close = () => { if (inspectionTimer !== null) clearInterval(inspectionTimer); inspectionTimer = null; release(); pending?.controller.abort(new Error('Echo preparation canceled.')); if (dialog.open) dialog.close(); };
   listen(scope, 'change', () => { release(); preparedToken = preparedVoices = null; voicePicker.hidden = tap.hidden = refreshVoices.hidden = scope.value !== 'voices'; if (scope.value === 'voices') refreshVoiceList(); }); voicePicker.hidden = tap.hidden = refreshVoices.hidden = true;
-  listen(preset, 'change', () => { release(); preparedToken = preparedVoices = null; springBlend01 = 0.15; showPreset(); say('Recipe selected. Prepare effect to replace the running graph.'); }); showPreset();
+  listen(preset, 'change', () => { release(); preparedToken = preparedVoices = null; springBlend01 = 0.15; if (colorSelected()) { space.set(.6); level.set(.25); } showPreset(); say('Recipe selected. Prepare effect to replace the running graph.'); }); showPreset();
   button('Close', close); listen(dialog, 'cancel', event => { event.preventDefault(); close(); });
   const activity = node('output'); activity.setAttribute('aria-label', 'Focused detector activity');
   const inspect = () => {
