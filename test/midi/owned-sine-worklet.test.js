@@ -70,6 +70,32 @@ describe('Owned sine worklet kernel', () => {
       expect(kernel.queueLength).to.equal(0); expect(kernel.active[0]).to.equal(0);
     }
   });
+  it('isolates opposite bends, sub-MIDI pressure and reversed releases in the actual stereo PCM', () => {
+    const run = (slots, pressure = 0.501) => {
+      const kernel = new OwnedSineKernel(48000);
+      const commands = slots.flatMap(slot => [
+        row(BEGIN, 0, slot + 1, slot, 1, { 6: 440, 8: 0.5, 9: slot ? 1 : -1 }),
+        row(UPDATE, 256, slot + 3, slot, 1, { 6: 440 * 2 ** ((slot ? -1 : 1) / 12), 8: slot ? pressure : 0.5, 14: 32, 15: 3 }),
+        row(END, slot ? 3072 : 5120, slot + 5, slot, 1, { 13: 128 })
+      ]);
+      accept(kernel, commands);
+      const output = render(kernel, 5504);
+      expect(receipts(kernel).filter(item => item[0] === ENDED).map(item => item[2])).to.deep.equal([...slots].reverse());
+      return output;
+    };
+    const both = run([0, 1]), a = run([0]), b = run([1]), lower = run([0, 1], 0.5);
+    expect(both.left).to.deep.equal(a.left); expect(both.right).to.deep.equal(b.right);
+    expect(both.left).to.deep.equal(lower.left);
+    const energy = (data, first, end) => data.subarray(first, end).reduce((sum, value) => sum + value * value, 0);
+    const cycles = data => data.subarray(512, 3072).reduce((count, value, i, samples) =>
+      count + (i && value > 0 && samples[i - 1] <= 0 ? 1 : 0), 0);
+    expect(cycles(both.left)).to.be.greaterThan(cycles(both.right));
+    expect(Math.sqrt(energy(both.right, 512, 3072) / energy(lower.right, 512, 3072))).to.be.closeTo(0.501 / 0.5, 1e-6);
+    expect(energy(both.right, 3328, 5120)).to.equal(0);
+    expect(energy(both.left, 3328, 5120)).to.be.greaterThan(0);
+    expect(energy(both.left, 5376, 5504)).to.equal(0);
+  });
+
   it('matches split and combined rendering with exact frame events and independent same-pitch voices', () => {
     const run = split => {
       const kernel = new OwnedSineKernel(48000);
