@@ -64,13 +64,19 @@ try {
       // A profiled case is a diagnostic only. It can never qualify the matrix.
       const session = profileCase ? await context.newCDPSession(page) : null;
       let profileStarted = null, profileSaved = false;
-      if (session) await session.send('Profiler.enable');
+      if (session) {
+        await session.send('Profiler.enable');
+        await session.send('Profiler.setSamplingInterval', { interval: 2000 });
+        // Start the profiler while paused. Enabling it later can suspend a
+        // busy main thread long enough to trigger transport gap protection.
+        await session.send('Profiler.start');
+      }
       let done = false; const work = page.evaluate(runResourceRecoveryBrowserScenario, { ...required, buildId: build.buildId, fixtures, origin }).finally(() => { done = true; });
       work.catch(() => {}); const deadline = Date.now() + 600000;
       while (!done && Date.now() < deadline) {
         if (await page.evaluate(() => !!window.__RESOURCE_QUALIFICATION_ACTIVE__).catch(() => false)) {
           if (session && !profileStarted) {
-            await session.send('Profiler.start'); profileStarted = Date.now();
+            profileStarted = Date.now();
           } else if (session && !profileSaved && Date.now() - profileStarted > 8000) {
             const { profile } = await session.send('Profiler.stop');
             await fs.writeFile(path.join(output, 'live.cpuprofile'), JSON.stringify(profile), { flag: 'wx' });

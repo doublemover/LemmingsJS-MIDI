@@ -16,8 +16,25 @@ const bufferLength = intrinsic(ArrayBuffer.prototype, 'byteLength');
 const cacheHash = value => {
   let first = 0x811c9dc5, second = 0x9e3779b9, ordinal = 0; const seen = new WeakMap();
   const word = code => { first = Math.imul(first ^ code, 0x01000193); second = Math.imul(second ^ code, 0x85ebca6b); };
-  const text = value => { const string = String(value); word(string.length); for (let index = 0; index < string.length; index++) word(string.charCodeAt(index)); };
-  const bytes = (buffer, offset, length) => { const source = new Uint8Array(buffer, offset, length); word(length); for (let index = 0; index < length; index++) word(source[index]); };
+  // Keep the two accumulators local to each hot loop. Preserve the exact
+  // length prefix, code-unit order and signed 32-bit mixing of word().
+  const text = value => {
+    const string = String(value); word(string.length);
+    let a = first, b = second;
+    for (let index = 0; index < string.length; index++) {
+      const code = string.charCodeAt(index);
+      a = Math.imul(a ^ code, 0x01000193); b = Math.imul(b ^ code, 0x85ebca6b);
+    }
+    first = a; second = b;
+  };
+  const bytes = (buffer, offset, length) => {
+    const source = new Uint8Array(buffer, offset, length); word(length);
+    let a = first, b = second;
+    for (let index = 0; index < length; index++) {
+      a = Math.imul(a ^ source[index], 0x01000193); b = Math.imul(b ^ source[index], 0x85ebca6b);
+    }
+    first = a; second = b;
+  };
   const visit = item => {
     text(typeof item);
     if (!item || typeof item !== 'object') { text(Object.is(item, -0) ? '-0' : item); return; }

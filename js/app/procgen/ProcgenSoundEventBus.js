@@ -31,15 +31,20 @@ const copyFact = source => {
       if (value.length > 128) throw new Error('Physical fact contains an oversized array.');
       result = value.map(item => copy(item, depth + 1));
     } else {
-      if (![Object.prototype, null].includes(Object.getPrototypeOf(value))) throw new Error('Physical fact contains an unsupported object.');
+      const prototype = Object.getPrototypeOf(value);
+      if (prototype !== Object.prototype && prototype !== null) throw new Error('Physical fact contains an unsupported object.');
       result = {};
-      for (const [key, item] of Object.entries(value)) {
-        if (['__proto__', 'constructor', 'prototype'].includes(key)) throw new Error('Physical fact contains an unsafe key.');
+      // Avoid allocating a key/value pair for every scalar of every motion.
+      for (const key of Object.keys(value)) {
+        if (key === '__proto__' || key === 'constructor' || key === 'prototype') throw new Error('Physical fact contains an unsafe key.');
+        const item = value[key];
         if (item !== undefined) { account(key.length * 2 + 8); result[key] = copy(item, depth + 1); }
       }
     }
     seen.delete(value);
-    return Object.freeze(result);
+    // Only the private top-level copy needs its causal identity appended.
+    // Nested values are already immutable when that copy is published.
+    return depth === 0 && !Array.isArray(result) ? result : Object.freeze(result);
   };
   const value = copy(source, 0); return { value, bytes: budget.bytes + 256 };
 };
@@ -106,8 +111,11 @@ class ProcgenSoundEventBus extends SoundEventBus {
       if (!normal && !terminal) { current.dropped++; return null; }
       assertProcgenIdentityCapacity(this._causalSequence, 1, 'Physical event sequence');
       const causalSequence = ++this._causalSequence;
-      const fact = { ...copied.value, causalSequence, eventId: `${this.pendingBatchIdentity()}:${causalSequence}`,
-          ...(this._interventionCommandId && !copied.value.commandId ? { commandId: this._interventionCommandId } : {}) }, entry = { fact, legacy };
+      const fact = copied.value && typeof copied.value === 'object' && !Array.isArray(copied.value) ? copied.value : { ...copied.value };
+      fact.causalSequence = causalSequence;
+      fact.eventId = this.pendingBatchIdentity() + ':' + causalSequence;
+      if (this._interventionCommandId && !fact.commandId) fact.commandId = this._interventionCommandId;
+      const entry = { fact, legacy };
       if (normal) { current.facts.push(entry); current.factBytes += copied.bytes; }
       else { current.terminalFacts.push(entry); current.terminalBytes += copied.bytes; }
       return Object.freeze(fact);
@@ -118,10 +126,10 @@ class ProcgenSoundEventBus extends SoundEventBus {
     const current = this._tick;
     if (!current) throw new Error('No physical tick is being collected.');
     if (!this.onBatch.handlers.size && !current.facts.length && !current.terminalFacts.length) return null;
-    const facts = [...current.facts, ...current.terminalFacts].sort((a, b) => a.fact.causalSequence - b.fact.causalSequence);
-    const batchId = `${current.worldId}:${current.generation}:${current.tick}:${current.ordinal}`;
+    const facts = current.terminalFacts.length ? [...current.facts, ...current.terminalFacts].sort((a, b) => a.fact.causalSequence - b.fact.causalSequence) : current.facts;
+    const batchId = this.pendingBatchIdentity();
     const identified = facts.map(({ fact }) => ({ ...fact, worldId: current.worldId,
-      generation: current.generation, batchId, eventId: `${batchId}:${fact.causalSequence}`,
+      generation: current.generation, batchId,
       simTick: current.tick, subTick: 0, precision: fact.precision || 'tick' }));
     // A motion's earlier support query is only a candidate. Join it to the
     // completed terrain observation after every actor has had a chance to edit
@@ -171,7 +179,7 @@ class ProcgenSoundEventBus extends SoundEventBus {
     assertProcgenIdentityCapacity(this._causalSequence, capacity, 'Physical event sequence');
     assertProcgenIdentityCapacity(this._sequence, capacity, 'Legacy physical event');
   }
-  pendingBatchIdentity() { const tick = this._tick; return tick ? `${tick.worldId}:${tick.generation}:${tick.tick}:${tick.ordinal}` : null; }
+  pendingBatchIdentity() { const tick = this._tick; return tick ? tick.batchId ??= `${tick.worldId}:${tick.generation}:${tick.tick}:${tick.ordinal}` : null; }
   commitTick(snapshot, terrainRevisionAfter) {
     this._seal(snapshot, terrainRevisionAfter);
     const sealed = this._sealed;

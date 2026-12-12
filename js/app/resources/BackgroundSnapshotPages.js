@@ -79,7 +79,7 @@ export async function inspectBackgroundSnapshot(value, { maxBytes, maxNodes = 40
       else if (kind === 'array') canonicalBytes += Math.max(0, data - 1) + 2;
       else if (kind === 'object') canonicalBytes += 2;
       else if (!['text', 'string-end', 'end'].includes(kind)) throw fail('Canonical snapshots require JSON data.');
-      if (++units % 2048 === 0 || now() - started >= 2) { check(); await yieldTask({ signal }); check(); started = now(); }
+      if (++units % 2048 === 0 || (units & 15) === 0 && now() - started >= 2) { check(); await yieldTask({ signal }); check(); started = now(); }
       next = iterator.next();
     }
   } finally { iterator.return(); }
@@ -95,7 +95,7 @@ export async function* encodeBackgroundSnapshotPages(value, { maxBytes = 64 * 10
   try {
     for (let next = iterator.next(); !next.done; next = iterator.next()) {
       const operation = next.value, size = operationBytes(operation); if (size > BACKGROUND_SNAPSHOT_PACKET_BYTES) throw fail('Snapshot operation exceeds packet capacity.');
-      if (operations.length && (bytes + size > BACKGROUND_SNAPSHOT_PACKET_BYTES || operations.length >= BACKGROUND_SNAPSHOT_PACKET_OPERATIONS || now() - started >= sliceMs)) {
+      if (operations.length && (bytes + size > BACKGROUND_SNAPSHOT_PACKET_BYTES || operations.length >= BACKGROUND_SNAPSHOT_PACKET_OPERATIONS || (operations.length & 15) === 0 && now() - started >= sliceMs)) {
         onSlice({ durationMs: Math.max(0, now() - started), operations: operations.length, packetBytes: bytes }); check();
         yield { schema: BACKGROUND_SNAPSHOT_SCHEMA, sequence: ++sequence, operations, bytes };
         operations = []; bytes = 0; await yieldTask({ signal }); check(); started = now();

@@ -11,6 +11,25 @@ describe('completed physical event batches', () => {
   let masks;
   before(async () => { masks = await loadProcgenMasks(); });
 
+  it('owns nested motion data without freezing caller state and isolates the post-restart identity', () => {
+    const bus = new ProcgenSoundEventBus({ getGameTime: () => 0 }, 1);
+    bus.onBatch.on(() => {});
+    bus.beginTick({ worldId: 'live', generation: 5, tick: 10, terrainRevisionBefore: 0 });
+    const motion = { kind: 'MotionCommitted', eventId: 'foreign', positionBefore: { x: 1, y: 2 }, parentCauseIds: ['gate'] };
+    const first = bus.emitPhysicalFact(motion);
+    motion.positionBefore.x = 5; motion.parentCauseIds[0] = 'next';
+    expect(Object.isFrozen(first)).to.equal(true); expect(Object.isFrozen(first.positionBefore)).to.equal(true);
+    expect(first.positionBefore.x).to.equal(1); expect(first.parentCauseIds).to.deep.equal(['gate']);
+    bus.sealGeneration({ revision: 1 }, 1, 6);
+    const next = bus.emitPhysicalFact(motion);
+    const [before, after] = bus.commitTick({ revision: 2 }, 1);
+    expect(first.eventId).to.equal('live:5:10:0:1'); expect(next.eventId).to.equal('live:6:10:1:2');
+    expect(before.facts[0].eventId).to.equal(first.eventId);
+    expect(after.facts[0].eventId).to.equal(next.eventId);
+    expect(after.facts[0].positionBefore.x).to.equal(5); expect(motion.eventId).to.equal('foreign');
+    bus.dispose();
+  });
+
   it('joins candidate contact motion only to matching completed support evidence', () => {
     for (const valid of [false, true]) {
       const bus = new ProcgenSoundEventBus({ getGameTime: () => 0 }, 1), batches = [];
