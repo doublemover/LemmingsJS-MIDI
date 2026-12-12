@@ -100,6 +100,10 @@ export function createPropertyClient({ routes, ci, peerMuid, now = () => perform
         if (entry.flow && entry.subtype === 54 && index < total) {
           let resolve; const completion = new Promise(done => { resolve = done; }); ack = { chunk: index, resolve, completion }; entry.awaitAck = ack;
         }
+        if (now() >= entry.started + 30000) {
+          terminate(entry, 'timeout', 'Property transaction exceeded its absolute deadline'); return;
+        }
+        entry.finalChunkStarted = index === total;
         await sendChunk(entry, entry.subtype, index, total, headerBytes, bytes, () => pending.get(entry.requestId) === entry && entry.isCurrent());
         arm(entry);
         action = ack ? await ack.completion : 'next';
@@ -173,6 +177,9 @@ export function createPropertyClient({ routes, ci, peerMuid, now = () => perform
     const header = transfer.header, status = header.status;
     if (!Number.isInteger(status) || status < 100 || status > 599) throw new Error('Property reply status is missing or invalid');
     if (status < 200 || status >= 300) { finish(entry, result(status === 404 || status === 405 ? 'unsupported' : status === 343 ? 'busy' : 'rejected', header.message || 'Device property status ' + status, { header })); return; }
+    if (entry.subtype === 54 && !entry.finalChunkStarted) {
+      terminate(entry, 'malformed', 'Device acknowledged an incomplete property write'); return;
+    }
     if (status !== 200) { finish(entry, result('pending', 'Device accepted the transaction without guaranteeing its result', { header, receiverState: 'unknown' })); return; }
     if (entry.deviceRevision !== deviceRevision() || !entry.isCurrent()) { finish(entry, result('cancelled', 'Property reply belongs to an old device revision')); return; }
     if (header.mutualEncoding != null && header.mutualEncoding !== entry.header.mutualEncoding || header.mediaType != null && header.mediaType !== (entry.header.mediaType || 'application/json')) throw new Error('Property response changed negotiated encoding or media type');

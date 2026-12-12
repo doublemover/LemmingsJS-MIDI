@@ -74,6 +74,22 @@ describe('explicit device program recall', () => {
       assert.equal(f.recorded[0].receipt, outcome.submission); assert.equal(f.holds.size, 0); assert.equal(f.catalog.applied(), null);
     } finally { await f.catalog.dispose(); }
   });
+  for (const phase of ['cancel', 'settle']) it('keeps a submitted prefix on ' + phase + ' failure', async () => {
+    const f = fixture();
+    try {
+      const { page } = await f.read();
+      const quarantined = [];
+      f.routes.quarantineDeviceState = grant => quarantined.push(grant);
+      f.receipt = { kind: 'partial', acceptedWords: 2, acceptedPackets: 2, failedPacketUnconfirmed: true };
+      if (phase === 'cancel') f.routes.client.cancelExecution = async () => { throw new Error('Lost cancellation'); };
+      else f.routes.invalidateDeviceState = async () => { if (f.sent.length) throw new Error('Lost settlement'); };
+      const outcome = await f.recall(page);
+      assert.equal(outcome.status, 'incomplete'); assert.equal(outcome.receiverState, 'unknown');
+      assert.equal(outcome.submission, f.receipt); assert.equal(f.recorded.length, 1);
+      assert.deepEqual(quarantined, phase === 'cancel' ? [8] : []);
+      assert.equal(f.catalog.applied(), null); assert.equal(f.holds.size, 0);
+    } finally { await f.catalog.dispose(); }
+  });
   it('rejects an old program selection after channel removal or a newer resource notification', async () => {
     const f = fixture();
     try {

@@ -158,6 +158,40 @@ export function createNativeMidiRoutes({ client = new NativeMidiBridgeClient(), 
     allocateExecutionEpoch: () => api.allocateExecutionEpoch(), prepareOutput: grant => api.prepareOutput(grant),
     recordSubmission: row => api.recordSubmission(row), quarantineDeviceState: (grant, reason) => api.quarantineDeviceState(grant, reason)
   }, onChange: notify });
+  const pendingGrants = new Set();
+  const acquireGrant = async (request, endpoint = null) => {
+    const session = client.session, selected = inventory;
+    let complete;
+    const retirement = new Promise(resolve => { complete = resolve; });
+    pendingGrants.add(retirement);
+    let cleanupFailure;
+    try {
+      const receipt = await request();
+      // A grant number can be reused by the next connection. Never send a
+      // compensating close into a different session.
+      if (session !== client.session || (receipt.connectionEpoch ?? receipt.session ?? session) !== session ||
+          client.state === 'disconnected') throw new Error('Native route owner retired');
+      try {
+        if (disposed) throw new Error('Native route owner retired');
+        if (endpoint && selected !== inventory) throw new Error('Endpoint inventory changed while opening. Refresh the current devices.');
+        const grant = descriptor(receipt, endpoint);
+        if (receipt.direction === 'input') ingress.register(receipt);
+        grants.set(receipt.grant, grant); notify(); return grant;
+      } catch (error) {
+        try {
+          const closed = await client.closeGrant(receipt.grant);
+          if (!closed.nativeCloseConfirmed || closed.cleanupUnconfirmedNotes || closed.cleanupUnconfirmedControls)
+            throw new Error('Late grant closure or cleanup remains unconfirmed');
+        } catch (failure) {
+          cleanupFailure = new AggregateError([error, failure], 'Late native grant cleanup remains unconfirmed');
+          throw cleanupFailure;
+        }
+        throw error;
+      }
+    } finally {
+      pendingGrants.delete(retirement); complete(cleanupFailure);
+    }
+  };
   const api = Object.freeze({
     client, input: ingress, outputCapture, dataTransfer,
     startOutputCapture(grant) { const owner = grants.get(grant); if (!owner || owner.direction !== 'output' || owner.connectionEpoch !== client.session) throw new Error('Select a current owned native output to record'); return outputCapture.start({ session: client.session, grant, outputId: owner.logicalDestination, groupMask: owner.groupMask, initialOwnedNotes: [...performanceOwners].every(owner => owner.isQuiescent(grant) === true) ? 'empty-at-quiescent-boundary' : 'unknown-at-capture-start', hostTimeMs: client.now() }); },
@@ -357,17 +391,14 @@ export function createNativeMidiRoutes({ client = new NativeMidiBridgeClient(), 
       const endpoint = inventory.endpoints.find(row => row.endpointToken === options.endpointToken);
       if (!endpoint) throw new Error('Select a native endpoint');
       assertNativeTransportGrant(endpoint, options);
-      const receipt = await client.open(options);
-      if (disposed || receipt.connectionEpoch != null && receipt.connectionEpoch !== client.session) throw new Error('Native route owner retired');
-      if (receipt.direction === 'input') ingress.register(receipt);
-      grants.set(receipt.grant, descriptor(receipt, endpoint)); notify(); return grants.get(receipt.grant);
+      return acquireGrant(() => client.open(options), endpoint);
     },
     async revalidateGroups(grant, groupMask) {
       const owner = grants.get(grant); if (disposed || client.capabilities?.groupRetirementVersion !== 1 || !inventory || !owner || owner.virtual || !Number.isInteger(groupMask) || groupMask < 0 || groupMask > 65535 || groupMask & ~owner.originalGroupMask) throw new Error('Refresh devices and select a subset of the original owned groups');
       await Promise.all([...groupInvalidations.values()].filter(row => row.grant === grant).map(row => row.completion));
       const receipt = await client.revalidateGroups(grant, { inventoryEpoch: inventory.inventoryEpoch, groupMask }); if (receipt.kind !== 'revalidated-groups') throw new Error('Native group revalidation was not acknowledged'); return grants.get(grant);
     },
-    async publish(options) { if (disposed) throw new Error('Native routing owner retired'); const receipt = await client.publish(options); if (disposed) throw new Error('Native route owner retired'); if (receipt.direction === 'input') ingress.register(receipt); grants.set(receipt.grant, descriptor(receipt)); notify(); return grants.get(receipt.grant); },
+    async publish(options) { if (disposed) throw new Error('Native routing owner retired'); return acquireGrant(() => client.publish(options)); },
     async prepareOutput(grant) { if (unsupportedTiming(grants.get(grant))) throw new Error('Windows MIDI Services cannot supply this endpoint’s required JR timestamps'); if (!api.isGrantActive(grant)) throw new Error('Choose a current native output'); for (const registry of endpointRegistries.values()) if (registry.state().outputGrant === grant) await registry.prepareOutput(); },
     bind,
     bindDevicePatch({ laneId, catalog, receipt }) {
@@ -498,6 +529,7 @@ export function createNativeMidiRoutes({ client = new NativeMidiBridgeClient(), 
     dispose() {
       if (disposal) return disposal;
       disposed = true; unsubscribe(); unsubscribeInput();
+      const retiringGrants = Promise.all(pendingGrants);
       disposal = Promise.resolve().then(async () => {
         const failures = [];
         const settle = async operations => {
@@ -509,6 +541,7 @@ export function createNativeMidiRoutes({ client = new NativeMidiBridgeClient(), 
           ...[...endpointRegistries.values()].map(registry => () => registry.dispose()),
           ...[...ciSessions].map(session => () => api.closeCiSession(session))]);
         endpointRegistries.clear();
+        for (const failure of await retiringGrants) if (failure) failures.push(failure);
         await settle([...grants.keys()].map(grant => async () => {
           const receipt = await client.closeGrant(grant);
           if (receipt.nativeCloseConfirmed !== true || receipt.cleanupUnconfirmedNotes || receipt.cleanupUnconfirmedControls)

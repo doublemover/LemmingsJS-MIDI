@@ -57,6 +57,31 @@ describe('native endpoint inventory and reconnect transactions', () => {
       assert.equal(routes.state().inventory, null);
     } finally { await routes.dispose(); }
   });
+  for (const race of ['hotplug', 'reconnect', 'dispose', 'unconfirmed']) it('retires a late grant after ' + race, async () => {
+    let emit, respond;
+    const closed = [], events = [], deferred = () => new Promise(resolve => { respond = resolve; });
+    const client = { state: 'connected', session: 7, capabilities: {}, clockStatus: () => ({}), now: () => 1,
+      subscribe(fn) { emit = fn; return () => {}; }, open: deferred, publish: deferred,
+      enumerate: async () => ({ inventoryEpoch: 4, endpoints: [{ endpointToken: 1, name: 'Piano' }] }),
+      async closeGrant(grant) { events.push('close'); closed.push([this.session, grant]); return { nativeCloseConfirmed: race !== 'unconfirmed' }; },
+      disconnect() { events.push('disconnect'); } };
+    const routes = createNativeMidiRoutes({ client });
+    await routes.enumerate();
+    const publishing = race === 'dispose' || race === 'unconfirmed';
+    const pending = publishing ? routes.publish({ direction: 'output' }) : routes.open({ inventoryEpoch: 4, endpointToken: 1, groupMask: 1 });
+    if (race === 'hotplug') emit({ event: 'ports-changed' });
+    if (race === 'reconnect') client.session++;
+    const closing = publishing && routes.dispose();
+    if (closing) await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(events, []);
+    respond({ session: 7, direction: 'output', grant: 15, permissions: 0, groupMask: 1 });
+    await assert.rejects(pending, race === 'unconfirmed' ? /cleanup/ : /inventory changed|retired/);
+    assert.deepEqual(routes.state().grants, []);
+    if (race === 'unconfirmed') await assert.rejects(closing, AggregateError);
+    else await (closing || routes.dispose());
+    assert.deepEqual(closed, race === 'reconnect' ? [] : [[7, 15]]);
+    assert.equal(events.at(-1), 'disconnect');
+  });
   it('reuses only open CI scopes and joins repeated closes across twelve connection lifetimes', async () => {
     const cancellations = [], closed = [];
     const client = { session: 5, state: 'connected', capabilities: { ciCodec: true }, clockStatus: () => ({ status: 'synchronized' }), now: () => 0, subscribe: () => () => {},

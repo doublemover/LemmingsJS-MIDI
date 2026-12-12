@@ -43,6 +43,38 @@ describe('ordered MIDI-CI Property Exchange lifecycle', () => {
       assert.equal(client.state().pendingRequests, 0);
     } finally { acknowledge?.({ kind: 'cancelled-execution' }); await client.dispose(); }
   });
+  for (const scenario of ['retry', 'exhausted', 'premature', 'deadline']) it('guards multi-chunk writes through ' + scenario, async () => {
+    const peer = propertyPeer();
+    await peer.init([{ resource: 'Pad', canSet: 'full', fcOnSet: true }]);
+    const sent = [];
+    peer.onSend = request => {
+      if (request.operation !== 'pe-chunk') return;
+      const [transaction, requestId, total, chunk] = request.parameters;
+      sent.push(request.parameters);
+      if (chunk === total || scenario === 'premature') {
+        peer.reply(requestId, null, { status: 200 }, { subtype: 55 }); return;
+      }
+      if (scenario === 'deadline') peer.advance(30001);
+      const retry = scenario === 'exhausted' || sent.length === 1;
+      peer.event({ transaction, subtype: retry ? 127 : 125, statusCode: retry ? 18 : 17, statusData: 0,
+        details: [requestId, retry ? chunk - 1 : chunk, 0, 0, 0] });
+    };
+    try {
+      const outcome = await peer.client.set('Pad', { text: 'A'.repeat(500) }, { confirmed: true });
+      assert.equal(outcome.status, { retry: 'ok', exhausted: 'rejected', premature: 'malformed', deadline: 'timeout' }[scenario]);
+      assert.ok(sent[0][2] > 1);
+      if (scenario === 'retry') {
+        assert.deepEqual(sent[0], sent[1]);
+        assert.deepEqual(sent.slice(1).map(row => row[3]), Array.from({ length: sent[0][2] }, (_, i) => i + 1));
+      } else {
+        assert.equal(outcome.receiverState, 'unknown');
+        assert.equal(sent.length, scenario === 'exhausted' ? 4 : 1);
+        assert.ok(sent.every(row => row[3] === 1));
+      }
+      assert.equal(peer.client.state().outgoingBytes, 0); assert.equal(peer.holds.size, 0);
+      assert.equal(peer.client.state().pendingRequests, 0);
+    } finally { await peer.client.dispose(); }
+  });
   it('cannot publish a former selection across an awaited final flow-control ACK', async () => {
     const peer = propertyPeer(); await peer.init([{ resource: 'Pad', fcOnGet: true }]);
     let current = true, release;

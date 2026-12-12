@@ -31,13 +31,20 @@ export function createDeviceMutationOwner({ routes, ci, now = () => performance.
         const outputs = routes.state().grants.filter(row => row.direction === 'output');
         return (!allOutputs || outputs.length === affectedGrants.length) && affectedGrants.every(grant => outputs.some(row => row.grant === grant));
       };
+      const invalidate = async phase => {
+        const results = await Promise.allSettled(affectedGrants.map(async grant =>
+          routes.invalidateDeviceState(grant, phase + '-device-mutation:' + (requested.kind || 'profile'))));
+        const failure = results.find(row => row.status === 'rejected');
+        if (failure) throw failure.reason;
+      };
+      let result;
       try {
-        await Promise.all(affectedGrants.map(grant => routes.invalidateDeviceState(grant, 'explicit-device-mutation:' + (requested.kind || 'profile'))));
+        await invalidate('explicit');
         if (!current()) { finish(transaction, { status: 'cancelled', receiverState: 'unknown', reason: 'Device mutation scope changed' }); return completion; }
-        const result = await send(current);
-        await Promise.all(affectedGrants.map(grant => routes.invalidateDeviceState(grant, (transaction.cancelled ? 'cancelled-device-mutation:' : 'settled-device-mutation:') + (requested.kind || 'profile'))));
+        result = await send(current);
+        await invalidate(transaction.cancelled ? 'cancelled' : 'settled');
         if (active === transaction) finish(transaction, current() ? result : { ...result, status: 'cancelled', receiverState: 'unknown', reason: 'Device mutation scope changed after submission' });
-      } catch (error) { finish(transaction, { status: 'incomplete', receiverState: 'unknown', reason: error.message }); }
+      } catch (error) { finish(transaction, { ...(result ?? (error.submission && { submission: error.submission })), status: 'incomplete', receiverState: 'unknown', reason: error.message }); }
       return completion;
     },
     state: () => Object.freeze({ busy: !!active, latest, requested: active?.requested || null }),
