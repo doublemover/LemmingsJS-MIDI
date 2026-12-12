@@ -12004,3 +12004,14 @@ Dynamic recipe/dependency/embedded-asset maps publish only after scene registrat
 
 - Keep requested junction and release controls outside successful samples until their actual command identities take effect. The composition surface reports failures, unresolved and untested points, and gaps between observed samples. Recheck cancellation after fresh verification.
 - The actual-world checks cover occupied versus applied junctions, adaptive versus locked releases, future spread boundaries, missing actors and junctions, protected cells, exhausted work budgets, signed zero, nonfinite rejection, corrupt checkpoint projections, cancellation during restore and replay, and fresh finalist replay after a cache hit. Keyboard selection and one-step Apply/Undo passed in desktop Chromium at the supported viewport with a 200% CSS zoom step.
+
+### December 12, 2026 — workstation ownership and native route lifetime
+
+- [The contributor contract](physical-music-contracts.md#dependency-direction-and-ownership)
+  connects the imported session, checkpoint, clock and sink types to their
+  runtime checks. Keep the headless graph independent of device adapters
+  and compare physical checkpoint hashes across presentation changes.
+- [The route model](validation/native-route-model.json) covers grant reuse,
+  observation holds and reordered group and device retirements. Reconnecting
+  allocates a new application epoch even when a restarted companion reuses its
+  first session number. Preserve uncertainty in cleanup receipts.

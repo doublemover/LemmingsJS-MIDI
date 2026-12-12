@@ -499,7 +499,7 @@ AudioClockContracts.d.ts distinguishes host monotonic milliseconds, durations, s
 
 Critical checkJs checks the bridge, physical playback owner and physical score-clock producer. The score clock introduces its epoch/beat types at its validated canonical timeline mapping; the workstation introduces host milliseconds at its native Performance clock. Conversions stay at those unit boundaries. The playback factory preserves its inferred owner/method return type, so a checked consumer cannot bypass score-position arguments through an untyped overload.
 
-PhysicalPlaybackContracts.d.ts describes the precise graph/lane/display/output projections read by playback, not a second authoring schema. Fact payloads, instrument controls and generic observation receipts remain opaque until their owning validators interpret them; constructed intent provenance has a discriminated omitted-count form. External outputs require disposal, and checked consumers reject missing capabilities, wrong batch versions, mixed time domains, mutable published score positions and asynchronous context providers. Deeper document, checkpoint, admission and identity schemas remain tracked in #1089.
+PhysicalPlaybackContracts.d.ts describes the precise graph/lane/display/output projections read by playback, not a second authoring schema. Fact payloads, instrument controls and generic observation receipts remain opaque until their owning validators interpret them; constructed intent provenance has a discriminated omitted-count form. External outputs require disposal, and checked consumers reject missing capabilities, wrong batch versions, mixed time domains, mutable published score positions and asynchronous context providers. The checked document, checkpoint and admission boundaries below apply before an owner may publish those values.
 
 ### Committed binding presentation failure
 
@@ -520,7 +520,9 @@ state and owns display resources. Edits go through controller commands and
 become facts at a simulation boundary. The source-closure and renderer checks
 in [the startup graph tests](../test/procgen-startup-graph.test.js) cover these
 edges. They check direct writes through the renderer’s world reference.
-Runtime tests still need to exercise mutations through helper functions.
+[Renderer parity tests](../test/procgen-lane-renderer.test.js) compare the
+physics checkpoint after repeated projected and contiguous draws against an
+independent unpainted world. They step both again after the renderer retires.
 
 Use [the session contracts](../js/app/procgen/workstation/ProcgenBoundaryContracts.d.ts)
 when handling a saved project. The version-one session envelope contains a

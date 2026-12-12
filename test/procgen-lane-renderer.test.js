@@ -71,6 +71,26 @@ describe('bounded shared-lane renderer', () => {
     } finally { renderer.dispose(); world.dispose(); }
   });
 
+  it('keeps checkpoint identity and future physical evolution independent of paint cadence and helper views', async () => {
+    const masks = await loadProcgenMasks();
+    const worlds = [0, 1].map(() => new ProcgenLaneWorld({ masks, seed: 73, laneCount: 8 }));
+    const [visible, headless] = worlds;
+    const renderer = new ProcgenLaneRenderer({ canvas: canvasFixture(), world: visible, assets: { groundPieces: [] }, windowRef: { devicePixelRatio: 1, performance } });
+    const digest = world => hashProcgenPhysicsCheckpoint(captureProcgenCheckpoint(world));
+    try {
+      for (const laneIndices of [[6, 0, 7], undefined, [2, 4, 0, 1]]) {
+        for (let tick = 0; tick < 8; ++tick) { visible.step(); headless.step(); }
+        const expected = await digest(headless);
+        renderer.workstationLayout = createProcgenLaneProjection({ laneCount: 8, height: 450, laneIndices });
+        expect(renderer.render(true), renderer.getDisplayState().reason).to.equal(true);
+        renderer.render(false);
+        expect(await digest(visible)).to.equal(expected);
+      }
+      renderer.dispose();
+      visible.step(); headless.step();
+      expect(await digest(visible)).to.equal(await digest(headless));
+    } finally { renderer.dispose(); for (const world of worlds) world.dispose(); }
+  });
   it('rasterizes arbitrary physical rows with bounded pooled surfaces and retires them on contiguous return', async () => {
     const world = new ProcgenLaneWorld({ masks: await loadProcgenMasks(), laneCount: 8 }), renderer = new ProcgenLaneRenderer({ canvas: canvasFixture(), world, assets: { groundPieces: [] }, windowRef: { devicePixelRatio: 1, performance } });
     const before = await hashProcgenPhysicsCheckpoint(captureProcgenCheckpoint(world));
