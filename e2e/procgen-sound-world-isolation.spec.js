@@ -80,3 +80,115 @@ test('hold preview restores on keyboard release and commits only through the exp
   await dialog.getByRole('button', { name: 'Apply to selected lane', exact: true }).click(); await expect(dialog.getByLabel('Sound library status')).toContainText('Instrument applied');
   await page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.undo()); expect(await page.evaluate(() => JSON.stringify(window.__PROCGEN_STUDIO__.getProject()))).toBe(before);
 });
+
+test('sample cue and live replacement keep independent clocks and pins under resource pressure', { tag: '@boundary' }, async ({ page }, testInfo) => {
+  await ready(page);
+  const result = await page.evaluate(async () => {
+    const root = new URL('./js/app/', location.href);
+    const [{ createBrowserNotePreview }, { createResourceBudget }, { createRoutedInstrumentBackend }, { DECODER_VERSION }] =
+      await Promise.all(['midi-ui/browserNotePreview', 'resources/ResourceBudget', 'midi-ui/RoutedInstrumentBackend', 'midi-ui/AudioAssetRef']
+        .map(name => import(new URL(name + '.js', root))));
+    const limitBytes = 64 * 1048576, budget = createResourceBudget({ limitBytes });
+    const preview = createBrowserNotePreview({ resourceBudget: budget, cueVoices: 2, cueCostUnits: 4, volume: 0.025 });
+    const live = preview.createSession('held-live'), cue = preview.createSession('scrub', { workloadClass: 'cue' });
+    const check = (condition, message) => { if (!condition) throw new Error(message); };
+    const accept = receipt => { check(receipt?.status === 'accepted', JSON.stringify(receipt)); return receipt; };
+    const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const report = { scope: 'Chromium Web Audio, generated evolving PCM, explicit shared-pin adapter and real application budget. Rehearsal route. No physical output receipt.' };
+    const before = window.__PROCGEN_LANES__.world.tickIndex;
+    let router, pins = 0;
+    try {
+      check(await live.enable(), 'Live audio unavailable');
+      await preview.prepareCueRoute({ mode: 'rehearsal' });
+      check(await cue.enable(), 'Cue audio unavailable');
+      const context = live.getAudioContext(), rate = context.sampleRate, buffer = context.createBuffer(1, rate * 3, rate);
+      const pcm = buffer.getChannelData(0);
+      for (let i = 0; i < pcm.length; i++) {
+        const t = i / rate;
+        pcm[i] = 0.2 * Math.sin(2 * Math.PI * (165 * t + 33 * t * t)) * (1 + Math.cos(2 * Math.PI * t));
+      }
+      const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', pcm.buffer)), x => x.toString(16).padStart(2, '0')).join('');
+      const ref = { contentHash: hash, kind: 'sample', bytes: pcm.byteLength, frames: buffer.length, sourceSampleRate: rate, channels: 1 };
+      const token = {};
+      const acquire = () => {
+        if (!pins) budget.reserve({ token, owner: 'fixture', kind: 'asset', bytes: pcm.byteLength });
+        pins++; let active = true;
+        return { ref, variant: { contentHash: hash, targetSampleRate: rate, decoderVersion: DECODER_VERSION },
+          isActive: () => active, get buffer() { check(active, 'Read retired PCM'); return buffer; },
+          retain() { check(active, 'Reused retired PCM'); return acquire(); },
+          release() { if (!active) return false; active = false; if (!--pins) budget.release({ token, owner: 'fixture' }); return true; } };
+      };
+      const prepare = async (session, offset, revision) => {
+        const backend = await session.createSampleInstrumentBackend({ resolveRegion: () => ({
+          domain: 'source-frames', assetHash: hash, rootCents: 6000, onsetFrame: offset, endFrame: buffer.length,
+          selectionSeed: 123, loop: { mode: 'forward', startFrame: rate, endFrame: rate * 2, crossfadeFrames: 0 }
+        }) });
+        const pin = acquire();
+        try {
+          const ready = await backend.prepare({ status: 'ready', receipt: { patchId: 'evolving', revision },
+            patch: { id: 'evolving', revision, engineId: 'native-sample', engineVersion: 1, parameters: { releaseSeconds: 0.75 },
+              mix: { gain01: 0.4, pan01: 0 }, voicePolicy: { maxVoices: 8 },
+              sampleRefs: [{ sha256: hash, bytes: ref.bytes, required: true }] } }, [pin]);
+          check(ready.status === 'ready', JSON.stringify(ready));
+        } finally { pin.release(); }
+        return backend;
+      };
+      const frame = () => Math.ceil(context.currentTime * rate), laneId = 'lane-1';
+      const reach = async target => {
+        for (let i = 0; i < 250 && frame() < target; i++) await delay(10);
+        check(frame() >= target, 'The audio clock did not advance');
+      };
+      const intent = (voiceId, cents) => ({ version: 1, kind: 'begin', generation: 1, worldId: 'isolation',
+        laneId, voiceId, onsetId: 'onset-' + voiceId, actorId: voiceId, pitch: { cents, referenceHz: 440 }, velocity01: 0.6, expression: {} });
+      const voices = backend => backend.renderDiagnostics({ includeVoices: true }).voices;
+      const old = await prepare(live, 0, 1), fresh = await prepare(live, 0, 2);
+      router = createRoutedInstrumentBackend({ defaultBackend: live.createInstrumentBackend(), getContext: () => context,
+        getGeneration: () => 1, resourceBudget: budget });
+      router.assign(laneId, 'old', old);
+      const epoch = accept(router.backend.registerExecution({ generation: 1, executionEpoch: 'isolated-live' })).execution;
+      accept(router.backend.renewExecutionLease(1, epoch, frame() + rate * 20));
+      const chord = frame() + Math.floor(rate / 10);
+      for (const [id, pitch] of [['a', 6000], ['b', 6400]]) accept(router.backend.begin(intent(id, pitch), chord, epoch));
+      const cueBackend = await prepare(cue, Math.floor(rate * 0.75), 2);
+      accept(cueBackend.renewExecutionLease(1, 'scrub', frame() + rate * 10));
+      accept(cueBackend.begin(intent('a', 6000), frame() + Math.floor(rate / 20), 'scrub'));
+      await reach(chord + rate / 20);
+      const scrub = voices(cueBackend)[0];
+      check(scrub?.state === 'held' && scrub.region.onsetFrame > 0, 'Cue did not progress');
+      const pressure = {}, reserved = limitBytes - budget.diagnostics().accountedBytes;
+      budget.reserve({ token: pressure, owner: 'pressure', kind: 'asset', bytes: reserved });
+      try { router.assign(laneId, 'fresh', fresh); }
+      catch (error) { report.refusal = error.name; report.available = error.availableBytes; }
+      finally { budget.release({ token: pressure, owner: 'pressure' }); }
+      check(router.assignment(laneId) === 'old', 'Failed admission displaced the active patch');
+      router.assign(laneId, 'fresh', fresh);
+      const committed = frame() + Math.floor(rate / 10);
+      accept(router.backend.begin(intent('c', 6000), committed, epoch));
+      const prior = router.retainAssignment(laneId), canceled = await prepare(live, Math.floor(rate / 2), 3);
+      try { check(prior.restore(router.assign(laneId, 'canceled', canceled)).status === 'restored', 'Cancel lost its assignment'); }
+      finally { prior.release(); }
+      const stopped = preview.stopCue(); await stopped.completion;
+      check(stopped.outcome === 'complete', 'Cue retirement was incomplete');
+      await reach(committed + rate / 20);
+      const held = voices(old), current = voices(fresh);
+      check(held.length === 2 && held.every(v => v.state === 'held' && v.targetFrame === chord), 'Old chord changed');
+      check(current.length === 1 && current[0].state === 'held' && current[0].targetFrame === committed &&
+        current[0].region.onsetFrame === 0 && current[0].owner !== scrub.owner, 'Cue cursor leaked into live');
+      Object.assign(report, { rate, hash, chord, committed, held: held.length, live: current.length, cueOffset: scrub.region.onsetFrame,
+        liveOffset: current[0].region.onsetFrame, assignment: router.assignment(laneId), cueVoices: cue.getState().activeVoices, pinsAfterCue: pins });
+      const release = frame() + Math.floor(rate / 10);
+      report.tails = ['a', 'b', 'c'].map(id => accept(router.backend.end(id, { seconds: 0.1 }, release, epoch)).endFrame - release);
+      check(report.tails.every(length => Math.abs(length - rate * 0.75) <= 1), 'Authored release mismatch ' + report.tails);
+      await reach(release + rate / 20);
+      check(voices(old).every(v => v.state === 'release') && voices(old).length === 2, 'Lost the old tails at ' + frame() + ' for release ' + release + ': ' + JSON.stringify(voices(old)));
+      for (let i = 0; i < 100 && live.getState().activeVoices; i++) await delay(20);
+      report.liveAfterRelease = live.getState().activeVoices;
+    } finally {
+      try { await router?.dispose().completion; }
+      finally { await preview.dispose().completion; }
+    }
+    return { ...report, pins, bytes: budget.diagnostics().accountedBytes, tickChange: window.__PROCGEN_LANES__.world.tickIndex - before };
+  });
+  await testInfo.attach('sample-cue-overlap.json', { body: JSON.stringify(result), contentType: 'application/json' });
+  expect(result).toMatchObject({ refusal: 'ResourceBudgetError', assignment: 'fresh', cueVoices: 0, liveAfterRelease: 0, pins: 0, bytes: 0, tickChange: 0 });
+});
