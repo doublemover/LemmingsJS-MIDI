@@ -30,10 +30,11 @@ export function createBackgroundJobService({ admission = backgroundWorkerAdmissi
     if (BACKGROUND_WORKER_ONLY_JOB_KINDS.includes(kind) && typeof Worker !== 'function') throw failure('worker-required', 'This offline computation requires its admitted worker.');
     if (typeof Worker !== 'function' && !['asset-hash', 'recovery-checksum'].includes(kind) && inputBytes > 128 * 1024)
       throw failure('worker-required', 'This computation needs a worker; only small bounded fallback work is supported.');
-    const transportStagingBytes = typeof Worker === 'function' ? BACKGROUND_SNAPSHOT_PACKET_BYTES * 2 : 0, admissionPeakBytes = estimatedPeakBytes + transportStagingBytes;
+    const windowSize = kind === 'encode-recovery-page' || kind === 'encode-preference-pages' ? 8 : 1;
+    const transportStagingBytes = typeof Worker === 'function' ? BACKGROUND_SNAPSHOT_PACKET_BYTES * 2 * windowSize : 0, admissionPeakBytes = estimatedPeakBytes + transportStagingBytes;
     if (!Number.isSafeInteger(admissionPeakBytes) || admissionPeakBytes > 512 * 1048576) throw failure('transport-capacity', 'Background snapshot staging exceeds the worker admission ceiling.');
     const outputTransport = { mode: 'not-used', packets: 0, operations: 0, bytes: 0, ownedTransferredBytes: 0, maximumSliceMs: 0, elapsedMs: 0, retainedEstimateBytes: 0 };
-    const inputTransport = { schema: 'owned-background-snapshot-pages/v1', packets: 0, operations: 0, bytes: 0, maximumSliceMs: 0, maximumPostMessageMs: 0, elapsedMs: 0, stagingBytes: transportStagingBytes };
+    const inputTransport = { schema: 'owned-background-snapshot-pages/v1', packets: 0, operations: 0, bytes: 0, maximumSliceMs: 0, maximumPostMessageMs: 0, elapsedMs: 0, stagingBytes: transportStagingBytes, windowSize, peakInFlight: 0 };
     const controller = new AbortController(), identity = getActiveExecutionIdentity('browser-background-jobs'), startedAt = now();
     let lease = null, worker = null, input = null, result = null, released = false, workerFailedRetirement = false;
     let retirementWork = null, ownedWork = null, ownedWorkPending = false, lastProgressAt = -Infinity, progressSequence = 0, rejectWorker = null, preparedInputReleased = false;
@@ -94,15 +95,17 @@ export function createBackgroundJobService({ admission = backgroundWorkerAdmissi
       if (typeof Worker === 'function' && !nativeHash) {
         worker = new Worker(new URL('./BackgroundJobWorker.js', import.meta.url), { type: 'module', name: 'lemmings-background-' + kind });
         result = await interruptible(new Promise((resolve, reject) => {
-          let terminal = false, inputReady = false, acknowledgment = null, packetSliceMs = 0, outputReceiver = null, outputMetadata = null, outputReceiving = false, outputStarted = null;
-          const failed = error => { outputReceiver?.dispose(); outputReceiver = null; acknowledgment?.reject(error); acknowledgment = null; if (!terminal) { terminal = true; reject(error); } };
+          const acknowledgments = [];
+          let terminal = false, inputReady = false, packetSliceMs = 0, outputReceiver = null, outputMetadata = null, outputReceiving = false, outputStarted = null;
+          const failed = error => { outputReceiver?.dispose(); outputReceiver = null; for (const ack of acknowledgments.splice(0)) ack.reject(error); if (!terminal) { terminal = true; reject(error); } };
           const envelope = { protocol: BACKGROUND_JOB_PROTOCOL, jobId: lease.jobId, ownerEpoch, sourceRevision };
           const send = (payload, transfers = []) => new Promise((resolveAck, rejectAck) => {
-            check(); if (acknowledgment) throw failure('input-backpressure', 'One input packet must settle before another is sent.');
-            acknowledgment = { sequence: payload.sequence, resolve: resolveAck, reject: rejectAck };
+            check(); if (terminal || acknowledgments.length >= windowSize) throw failure('input-backpressure', 'The snapshot transfer window is full or closed.');
+            acknowledgments.push({ sequence: payload.sequence, resolve: resolveAck, reject: rejectAck });
+            inputTransport.peakInFlight = Math.max(inputTransport.peakInFlight, acknowledgments.length);
             try { const started = now(); worker.postMessage({ ...envelope, ...payload }, transfers); const duration = Math.max(0, now() - started);
               inputTransport.maximumPostMessageMs = Math.max(inputTransport.maximumPostMessageMs, duration); inputTransport.maximumSliceMs = Math.max(inputTransport.maximumSliceMs, (payload.type === 'input-page' ? packetSliceMs : 0) + duration);
-            } catch (error) { acknowledgment = null; rejectAck(error); }
+            } catch (error) { failed(error); rejectAck(error); }
           });
           rejectWorker = failed;
           worker.onmessage = event => {
@@ -112,8 +115,8 @@ export function createBackgroundJobService({ admission = backgroundWorkerAdmissi
               if (message?.protocol !== BACKGROUND_JOB_PROTOCOL || message.jobId !== lease.jobId || message.ownerEpoch !== ownerEpoch || message.sourceRevision !== sourceRevision)
                 throw failure('stale-envelope', 'Background worker response has stale ownership.');
               if (message.type === 'input-ack') {
-                if (!acknowledgment || message.sequence !== acknowledgment.sequence) throw failure('input-acknowledgment', 'Background snapshot acknowledgment is stale.');
-                const pending = acknowledgment; acknowledgment = null; pending.resolve(); return;
+                if (!acknowledgments.length || message.sequence !== acknowledgments[0].sequence) throw failure('input-acknowledgment', 'Background snapshot acknowledgment is stale.');
+                acknowledgments.shift().resolve(); return;
               }
               if (message.type === 'progress') { if (!inputReady) throw failure('early-progress', 'Worker computation preceded its completed snapshot.'); progress(message.progress); return; }
               if (message.type === 'failed') {
@@ -153,11 +156,21 @@ export function createBackgroundJobService({ admission = backgroundWorkerAdmissi
           ownedWorkPending = true;
           ownedWork = Promise.resolve().then(async () => {
             const started = now(); await send({ type: 'input-start', sequence: 0, kind, limits, requiredIdentity: identity });
+            // Every packet is still individually acknowledged in order. Stop
+            // producing after one bounded turn or one full transfer window.
+            let pending = [], turnStart = now();
             for await (const packet of encodeBackgroundSnapshotPages(input, { ...limits, signal: controller.signal, isCurrent, yieldTask: afterWorkerAcknowledgment, now,
               onSlice: slice => { packetSliceMs = slice.durationMs; } })) {
               check(); const sequence = packet.sequence; inputTransport.packets++; inputTransport.operations += packet.operations.length; inputTransport.bytes += packet.bytes;
-              await send({ type: 'input-page', sequence, packet }, backgroundSnapshotTransfers(packet));
+              const ack = send({ type: 'input-page', sequence, packet }, backgroundSnapshotTransfers(packet));
+              ack.catch(() => {}); pending.push(ack);
+              const duration = Math.max(0, now() - turnStart);
+              inputTransport.maximumSliceMs = Math.max(inputTransport.maximumSliceMs, duration);
+              if (pending.length >= windowSize || duration >= 1.5) {
+                await Promise.all(pending); pending = []; turnStart = now();
+              }
             }
+            if (pending.length) await Promise.all(pending);
             check(); inputTransport.elapsedMs = Math.max(0, now() - started); inputReady = true;
             worker.postMessage({ ...envelope, type: 'input-end', sequence: inputTransport.packets });
           }).catch(failed).finally(() => { ownedWorkPending = false; });

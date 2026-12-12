@@ -39,6 +39,32 @@ describe('background snapshot stream owner lifecycle', () => {
     const rejected = createBackgroundJobWorkerEndpoint({ postMessage: value => messages.push(value), close() {} });
     await rejected.receive({ ...envelope, type: 'input-start', sequence: 0, kind: 'parse-json', limits }); await rejected.receive({ ...envelope, ownerEpoch: 2, type: 'input-end', sequence: 0 }); expect(messages.at(-1).type).to.equal('failed');
   });
+  for (const outcome of ['reverse', 'abort']) it('bounds storage input ahead of acknowledgment and retires every pending packet on ' + outcome, async () => {
+    let worker, full, released = 0, stopped = 0;
+    const gate = new Promise(resolve => { full = resolve; }), controller = new AbortController();
+    class Worker {
+      constructor() { worker = this; this.pages = []; }
+      postMessage(message) {
+        if (message.type === 'input-start') queueMicrotask(() => this.onmessage({ data: { ...message, type: 'input-ack' } }));
+        else {
+          this.pages.push(message);
+          if (this.pages.length === 8) full();
+        }
+      }
+      terminate() { stopped++; }
+    }
+    const admission = createBackgroundWorkerAdmission(), jobs = createBackgroundJobService({ admission, Worker, now: () => 0 });
+    const pending = jobs.compute({ kind: 'encode-recovery-page', ownerId: 'recovery', ownerEpoch: 1, sourceRevision: 'v1', signal: controller.signal,
+      estimatedPeakBytes: 16 * 1048576, maxBytes: 1048576, prepareInput: () => Array(20000).fill(1), releasePreparedInput: () => { released++; } });
+    await gate; await new Promise(resolve => setTimeout(resolve, 0));
+    expect(worker.pages.map(page => page.sequence)).to.eql([1, 2, 3, 4, 5, 6, 7, 8]);
+    if (outcome === 'reverse') worker.onmessage({ data: { ...worker.pages[7], type: 'input-ack' } });
+    else controller.abort(new Error('recovery retired'));
+    const error = await pending.catch(value => value);
+    expect(error.message).to.include(outcome === 'reverse' ? 'acknowledgment is stale' : 'recovery retired');
+    await error.backgroundRetirementCompletion; expect(stopped).to.equal(1); expect(released).to.equal(1);
+    expect(admission.diagnostics().memory.accountedBytes).to.equal(0); jobs.dispose(); admission.dispose();
+  });
   it('streams a real parse through bounded worker messages and never includes a whole input object', async () => {
     let messages = 0, terminated = 0;
     class Worker {
