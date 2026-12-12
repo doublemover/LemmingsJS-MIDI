@@ -51,18 +51,19 @@ export function createPhysicalMappingEditorView({ document, owner, displaySchedu
   const option = (value, label, disabled = false) => { const item = node('option', label); item.value = value; item.disabled = disabled; return item; };
   const render = () => {
     if (disposed || !dialog.open) return;
-    const state = owner.state(), binding = state.bindings.find(value => value.id === selectedId);
+    const state = owner.state();
+    let binding = state.bindings.find(value => value.id === selectedId);
     title.textContent = 'Physical mappings · ' + (state.laneName || state.laneId || 'selected lane');
     status.textContent = state.error || (state.current ? state.phase + ' · changes remain a draft until Apply' : state.phase === 'committed' ? 'Mapping revision committed.' : 'The original target changed. Close and reopen to inspect its new revision.');
     const nextCatalogKey = state.definitionHash + ':' + state.parameterSchemaHash;
     if (catalogKey !== nextCatalogKey) {
       catalogKey = nextCatalogKey; controls.source.replaceChildren(); controls.target.replaceChildren();
-      for (const group of ['actor', 'action', 'contact']) { const parent = node('optgroup'); parent.label = group;
+      for (const group of ['actor', 'action', 'contact', 'flight']) { const parent = node('optgroup'); parent.label = group;
         for (const source of state.quantities.filter(value => value.group === group)) parent.append(option(source.id, source.payloadField + ' · ' + source.unit + ' · ' + source.sourceKind));
         controls.source.append(parent); }
       for (const group of ['spacing', 'field']) { const parent = node('optgroup'); parent.label = group; parent.append(option(group + ':unavailable', 'No admitted typed ' + group + ' source adapter for this patch', true)); controls.source.append(parent); }
       for (const parameter of state.parameters) controls.target.append(option(parameter.id, parameter.id + ' · ' + parameter.unit + ' · [' + parameter.min + ', ' + parameter.max + ']' +
-        (parameter.discrete ? ' · discrete target unavailable' : parameter.causalLiveSafe ? ' · onset/continuous' : ' · onset only'), parameter.discrete === true));
+        (parameter.readOnly ? ' · read only' : parameter.discrete ? ' · discrete target unavailable' : parameter.causalLiveSafe ? ' · onset/continuous' : ' · onset only'), !!(parameter.discrete || parameter.readOnly)));
       for (const [field, values] of [['mode', ['onset-only', 'continuous']], ['curve', ['linear', 'logarithmic', 'step']], ['composition', ['replace', 'add', 'scale']]]) controls[field].replaceChildren(...values.map(value => option(value, value)));
     }
     const query = search.value.toLowerCase();
@@ -70,12 +71,20 @@ export function createPhysicalMappingEditorView({ document, owner, displaySchedu
       rows = state.bindings.filter(value => [value.id, value.sourceKind, value.payloadField, value.target, value.unit].join(' ').toLowerCase().includes(query)).sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
       page = Math.min(page, Math.max(0, Math.ceil(rows.length / 32) - 1)); choices.replaceChildren(...rows.slice(page * 32, page * 32 + 32).map(value =>
         option(value.id, (value.enabled === false ? 'OFF · ' : '') + value.id + ' · ' + value.payloadField + ' → ' + value.target)));
+      if (binding && !rows.slice(page * 32, page * 32 + 32).includes(binding)) {
+        selectedId = null; binding = null;
+      }
       choices.value = selectedId || ''; renderedSerial = state.serial; renderedSearch = query;
     }
     previous.disabled = page === 0; more.disabled = (page + 1) * 32 >= rows.length;
     const ready = state.current && state.phase === 'ready'; add.disabled = !ready || state.bindings.length >= 64; remove.disabled = !ready || !binding;
     form.disabled = !ready || !binding; apply.disabled = !ready || invalid() || state.rangeReview.length > 0; reset.disabled = !ready;
-    if (!binding) { legend.textContent = 'Select or add a mapping'; return; }
+    if (!binding) {
+      form.hidden = true; legend.textContent = 'Select or add a mapping';
+      if (state.learning) owner.cancelLearn('The target left this page.');
+      return;
+    }
+    form.hidden = false;
     legend.textContent = binding.id;
     const parameter = state.parameters.find(value => value.id === binding.target);
     for (const [name, control] of Object.entries(controls)) {
@@ -99,26 +108,37 @@ export function createPhysicalMappingEditorView({ document, owner, displaySchedu
     line.setAttribute('points', detail.curve.map((point, index) => (10 + index / 64 * 300).toFixed(2) + ',' + (105 - (point.output - low) / span * 90).toFixed(2)).join(' '));
     observation.textContent = detail.source ? 'Observed completed physical fact · ' + detail.source.value + ' ' + detail.source.unit + ' · actor ' + detail.source.actorId + ' · tick ' + detail.source.tick +
       ' · event ' + detail.source.eventId + (detail.source.terminated ? ' · actor subsequently ended' : '') : 'No qualified source sample is available; absence is not zero.';
-    preview.textContent = 'Hypothetical curve: input [' + binding.inputMin + ', ' + binding.inputMax + '] ' + binding.unit + ' → contribution [' + binding.outputMin + ', ' + binding.outputMax + '] ' + binding.outputUnit +
+    preview.textContent = 'Hypothetical curve with event variation keyed to the observed fact or draft row. Input [' + binding.inputMin + ', ' + binding.inputMax + '] ' + binding.unit + ' → contribution [' + binding.outputMin + ', ' + binding.outputMax + '] ' + binding.outputUnit +
       '. Canonical base ' + detail.baseValue + '; hypothetical final target ' + detail.hypotheticalEffectiveValue + '. Order: ' + detail.compositionOrder +
       '. Contributions: ' + (detail.contributions.map(value => (value.bindingId || value.macroId || value.origin) + ' → ' + value.requestedValue + (value.clamped ? ' (clamped)' : '')).join('; ') || 'none') +
       '. Current authored macro values include accepted manual/MIDI pickup edits; historical automation is not synthesized for this preview. No musical command was sent.';
+    if (detail.contributors.length) preview.textContent += ' Shared target. Also mapped by ' + detail.contributors.join(', ') + '. Later replacements can override earlier contributions.';
+    const outcome = detail.bindingOutcomes.find(row => row.id === binding.id);
+    if (outcome?.state && outcome.state !== 'applied') observation.textContent += ' Current binding is ' + outcome.state + '.';
     const actual = readRuntimeValues(binding.target);
     runtime.textContent = actual.length ? 'Current owner host models: ' + actual.slice(0, 16).map(value => value.voiceId + ' · ' + value.patchId + '@' + value.revision + ' = ' + value.value + ' ' + detail.unit + ' · target frame ' + value.targetFrame + ' (' + value.evidence + ')').join('; ') :
       'No matching admitted local voice target is currently observed. This does not measure a hardware device or acoustic output.';
   };
   const surface = displayScheduler.register({ id, element: dialog, intervalMs: 100, write: render });
-  listen(search, 'input', () => { page = 0; surface.invalidate(); });
-  listen(choices, 'change', () => { if (invalid()) { choices.value = selectedId || ''; say('Finish the invalid numeric draft before changing mapping rows.'); return; } selectedId = choices.value || null; surface.invalidate(); });
-  listen(previous, 'click', () => { page = Math.max(0, page - 1); renderedSerial = -1; surface.invalidate(); });
-  listen(more, 'click', () => { page++; renderedSerial = -1; surface.invalidate(); });
+  const canNavigate = () => {
+    if (!invalid()) return true;
+    say('Finish or discard the invalid numeric edit before navigating.'); return false;
+  };
+  listen(search, 'input', () => {
+    if (!canNavigate()) { search.value = renderedSearch ?? ''; return; }
+    owner.cancelLearn('Search changed.'); page = 0; surface.invalidate();
+  });
+  listen(choices, 'change', () => { if (invalid()) { choices.value = selectedId || ''; say('Finish the invalid numeric draft before changing mapping rows.'); return; } if (selectedId !== choices.value) owner.cancelLearn('The selected mapping changed.'); selectedId = choices.value || null; surface.invalidate(); });
+  listen(previous, 'click', () => { if (!canNavigate()) return; owner.cancelLearn('Page changed.'); page = Math.max(0, page - 1); renderedSerial = -1; surface.invalidate(); });
+  listen(more, 'click', () => { if (!canNavigate()) return; owner.cancelLearn('Page changed.'); page++; renderedSerial = -1; surface.invalidate(); });
   listen(add, 'click', () => {
-    const state = owner.state(), parameter = state.parameters.find(value => !value.discrete), source = state.quantities[0]; if (!parameter || !source || invalid()) return;
+    const state = owner.state(), parameter = state.parameters.find(value => !value.discrete && !value.readOnly), source = state.quantities[0]; if (!parameter || !source || invalid()) return;
     let bindingId; do { bindingId = 'mapping-' + (++rowSerial); } while (state.bindings.some(value => value.id === bindingId));
+    search.value = ''; page = Math.floor(state.bindings.filter(row => row.id < bindingId).length / 32);
     selectedId = bindingId; owner.edit([...state.bindings, { id: bindingId, sourceKind: source.sourceKind, payloadField: source.payloadField, unit: source.unit, target: parameter.id,
       inputMin: 0, inputMax: 1, outputMin: parameter.min, outputMax: parameter.max, outputUnit: parameter.unit, curve: 'linear', composition: 'replace', mode: 'onset-only', smoothingMs: 0 }]); surface.invalidate();
   });
-  listen(remove, 'click', () => { owner.edit(owner.state().bindings.filter(value => value.id !== selectedId)); selectedId = null; surface.invalidate(); });
+  listen(remove, 'click', () => { if (!canNavigate()) return; owner.edit(owner.state().bindings.filter(value => value.id !== selectedId)); selectedId = null; surface.invalidate(); });
   listen(controls.source, 'change', () => { const source = owner.state().quantities.find(value => value.id === controls.source.value); if (source) change({ sourceKind: source.sourceKind, payloadField: source.payloadField, unit: source.unit }); });
   listen(controls.target, 'change', () => { const parameter = owner.state().parameters.find(value => value.id === controls.target.value); if (parameter) change({ target: parameter.id, outputUnit: parameter.unit, outputMin: parameter.min, outputMax: parameter.max, mode: 'onset-only', smoothingMs: 0, composition: 'replace' }); });
   for (const field of ['mode', 'curve']) listen(controls[field], 'change', () => change({ [field]: controls[field].value, ...(field === 'mode' && controls.mode.value === 'onset-only' ? { smoothingMs: 0 } : {}) }));
@@ -137,10 +157,12 @@ export function createPhysicalMappingEditorView({ document, owner, displaySchedu
   listen(reset, 'click', () => { owner.reset(); selectedId = null; for (const control of Object.values(controls)) control.removeAttribute('aria-invalid'); surface.invalidate(); });
   listen(apply, 'click', () => { owner.commit().then(() => { say('Mapping revision saved and admitted through the sound transaction.'); dialog.close(); }).catch(error => { say(error.message); surface.invalidate(); }); });
   listen(close, 'click', () => dialog.close());
-  listen(dialog, 'close', () => { owner.suspend(); previousFocus?.focus?.({ preventScroll: true }); });
-  return Object.freeze({ invalidate: () => surface.invalidate(), open() { previousFocus = document.activeElement; if (!dialog.open) dialog.showModal(); owner.prepare().then(() => surface.invalidate()).catch(error => { say(error.message); surface.invalidate(); }); },
-    suspend() { owner.suspend(); if (dialog.open) dialog.close(); },
-    dispose() { if (scope.getReceipt()) return scope.getReceipt(); disposed = true;
-      return scope.retire([{ name: 'mapping-controls', run: () => { surface.dispose(); for (const unlisten of listeners) unlisten(); dialog.remove(); } },
-        { name: 'mapping-editor-owner', run: () => owner.dispose() }, { name: 'mapping-control-storage', run: () => storage.release() }]); } });
+  listen(dialog, 'close', () => { if (dialog.open || disposed) return; owner.suspend(); previousFocus?.focus?.({ preventScroll: true }); });
+  return Object.freeze({ invalidate: () => surface.invalidate(), open() { if (disposed || dialog.open) return; previousFocus = document.activeElement;
+    for (const control of Object.values(controls)) control.removeAttribute('aria-invalid');
+    selectedId = null; search.value = ''; page = 0; renderedSerial = -1; dialog.showModal(); owner.prepare().then(() => surface.invalidate()).catch(error => { say(error.message); surface.invalidate(); }); },
+  suspend() { owner.suspend(); if (dialog.open) dialog.close(); },
+  dispose() { if (scope.getReceipt()) return scope.getReceipt(); disposed = true;
+    return scope.retire([{ name: 'mapping-controls', run: () => { surface.dispose(); for (const unlisten of listeners) unlisten(); dialog.remove(); } },
+      { name: 'mapping-editor-owner', run: () => owner.dispose() }, { name: 'mapping-control-storage', run: () => storage.release() }]); } });
 }
