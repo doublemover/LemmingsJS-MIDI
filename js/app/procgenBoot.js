@@ -19,7 +19,7 @@ import { loadTerrainRecipeBook } from './procgen/ProcgenTerrainRecipes.js';
 import { createProcgenLaneRuntime } from './procgen/ProcgenLaneRuntime.js';
 import { createProcgenRetirementScope, afterProcgenRetirement, retireProcgenWorldResources } from './procgen/ProcgenRetirement.js';
 import { createResourceBudget } from './resources/ResourceBudget.js';
-import { createProcgenResourceFactory } from './procgen/ProcgenResourceFactory.js';
+import { createProcgenResourceFactory, settleProcgenCollection, ownProcgenResources } from './procgen/ProcgenResourceFactory.js';
 import { GameTypes } from '../game/GameTypes.js';
 import { EditorLevel } from '../editor/EditorLevel.js';
 import { getStyle, getStyleNames } from '../editor/StyleRegistry.js';
@@ -404,7 +404,7 @@ const initWorkstation = async ({ session, lease, prepareOnly = false, sceneRecip
   if (!canvas) return;
   const settings = sceneRecipe ? { ...sceneRecipe.settings } : session ? { ...session.settings, laneCount: session.world.laneCount, laneHeight: session.world.laneHeight, seed: session.world.seed } : { ...procgenStudio.prepareSettings() };
   let candidate = null, lanes = null, terrain = null, assets = null, committed = false, staged = false, preparationError = null;
-  let stagedOwner = null, fileProvider = null, resourceLease = null, resources = null, resourcePromise = null, candidateBudgetToken = null, candidateBudgetOwner = 'candidate-world';
+  let stagedOwner = null, fileProvider = null, resourceLease = null, resources = null, resourcesTransferred = false, candidateBudgetToken = null, candidateBudgetOwner = 'candidate-world';
   const canCommit = () => serial === workstationInitSerial && !lease?.signal?.aborted;
   lease?.reportPhase?.('loading-assets');
   try {
@@ -412,12 +412,11 @@ const initWorkstation = async ({ session, lease, prepareOnly = false, sceneRecip
     fileProvider = factory.fileProvider;
     fileProvider?.setBudgetAdapter?.(procgenResourceBudget);
     resourceLease = fileProvider?.acquireLease?.() || null;
-    resourcePromise = factory.getGameResources(GameTypes.LEMMINGS);
-    const [configs, preparedResources, book] = await Promise.all([
-      Promise.all([GameTypes.LEMMINGS, GameTypes.OHNO, GameTypes.HOLIDAY94].map(type => factory.getConfig(type))),
-      resourcePromise, loadTerrainRecipeBook(fileProvider)
-    ]);
-    resources = preparedResources;
+    const [configs, book] = await settleProcgenCollection([
+      () => settleProcgenCollection([GameTypes.LEMMINGS, GameTypes.OHNO, GameTypes.HOLIDAY94].map(type => () => factory.getConfig(type)), lease?.signal),
+      () => loadTerrainRecipeBook(fileProvider),
+      async () => { resources = await factory.getGameResources(GameTypes.LEMMINGS); resources.shareVerifiedTemplates?.(procgenResourceBudget); }
+    ], lease?.signal);
     if (!canCommit()) return false;
     terrain = await loadProcgenMixedTerrain({ configs, fileProvider, book,
       laneAssignments: (sceneRecipe?.project || session?.project)?.procgen?.lanes?.map(lane => lane.worldThemeId || lane.family) || procgenStudio.getLaneAssignments(),
@@ -431,9 +430,9 @@ const initWorkstation = async ({ session, lease, prepareOnly = false, sceneRecip
     if (!canCommit()) return false;
     assets.decorationPack = getDecorationPack(settings.decoration);
     const palette = assets.assets?.gadgetImages?.find(image => image?.palette)?.palette || assets.groundPieces[0].image.palette;
-    const [sprites, masks, hudSprites] = await Promise.all([resources.getLemmingsSprite(palette), resources.getMasks(), resources.getSkillPanelSprite(palette)]);
-    if (!canCommit()) return false;
-    await procgenUi.prepareCharacters(sprites);
+    const [sprites, masks, hudSprites] = await settleProcgenCollection([
+      () => resources.getLemmingsSprite(palette), () => resources.getMasks(), () => resources.getSkillPanelSprite(palette)
+    ], lease?.signal);
     if (!canCommit()) return false;
     lease?.reportPhase?.('preparing');
     candidateBudgetToken = {};
@@ -447,7 +446,11 @@ const initWorkstation = async ({ session, lease, prepareOnly = false, sceneRecip
     if (session?.recoveryJournal) await replayProcgenRecoveryJournal(candidate, session.recoveryJournal, { signal: lease?.signal });
     if (sceneRecipe) { candidate.configurePhysicalAuthoring(sceneRecipe.project.procgen.physicalGraph, sceneRecipe.project.procgen.fragmentInstances || []); if (sceneRecipe.project.procgen.junctions?.length) configurePhysicalJunctions(candidate, sceneRecipe.project.procgen.junctions, 1); }
     await prepareProcgenRecoveryJournal(candidate, { resourceBudget: procgenResourceBudget, signal: lease?.signal, isCurrent: () => canCommit() && !committed });
-    lanes = createProcgenLaneRuntime({ canvas, resources, resourceLease, renderBudget, sprites, masks, assets, terrain, initialWorld: candidate, workstation: true, initiallySuspended: true,
+    // The live or staged runtime now owns both the decoded templates and
+    // provider. No candidate may update the character controls before commit.
+    const runtimeLease = ownProcgenResources(resources, resourceLease);
+    resourcesTransferred = true;
+    lanes = createProcgenLaneRuntime({ canvas, resources, resourceLease: runtimeLease, renderBudget, sprites, masks, assets, terrain, initialWorld: candidate, workstation: true, initiallySuspended: true,
       onMetrics: state => procgenUi?.syncMetrics(state), onActiveCount: count => procgenUi?.syncActiveCount(count), windowRef: window });
     resourceLease = null;
     lanes.renderer.hud = new ProcgenBitmapHud({ canvas, sprites: hudSprites });
@@ -472,7 +475,7 @@ const initWorkstation = async ({ session, lease, prepareOnly = false, sceneRecip
       window.procgenSeed = candidate.seed; window.procgenSelectedTheme = 'mixed'; window.procgenDebugState = lanes.getDebugState;
       const params = new URLSearchParams(window.location.search);
       if (params.has('e2e')) window.__PROCGEN_LANES__ = { world: candidate, renderer: lanes.renderer, getState: lanes.getDebugState, pause: lanes.pause, resume: lanes.resume, step: lanes.step };
-      procgenUi.sync({ charactersReady: true }); procgenStudio.bindRuntime({ session }); resizeCanvas();
+      procgenUi.sync(); procgenStudio.bindRuntime({ session }); resizeCanvas();
       registerServiceWorker({ profile: 'perf' }); return activeProcgenRuntime;
     };
     if (prepareOnly) {
@@ -496,12 +499,11 @@ const initWorkstation = async ({ session, lease, prepareOnly = false, sceneRecip
     const candidateRetirement = createProcgenRetirementScope();
     const retirement = createProcgenRetirementScope().retire([
       ...(!committed && !staged ? [
-        { name: 'candidate-runtime', run: () => candidateRetirement.retire([{ name: 'world-resources', run: () => lanes ? lanes.stop() : retireProcgenWorldResources({ world: candidate, terrain, assets }) }]) },
+        { name: 'candidate-runtime', run: () => candidateRetirement.retire([{ name: 'world-resources', run: () => lanes ? lanes.stop() : preparationError?.runtimeRetirement || retireProcgenWorldResources({ world: candidate, terrain, assets }) }]) },
         { name: 'candidate-budget', run: () => afterProcgenRetirement([candidateRetirement.getReceipt()], () => { if (candidateBudgetToken) procgenResourceBudget.release({ token: candidateBudgetToken, owner: candidateBudgetOwner }); }) }
       ] : []),
-      { name: 'preparation-provider-lease', run: () => afterProcgenRetirement([candidateRetirement.getReceipt()], () => resourceLease?.release()) },
-      { name: 'preparation-resources', run: () => afterProcgenRetirement([candidateRetirement.getReceipt()], () => resources?.dispose?.()) },
-      { name: 'late-preparation-resources', run: () => afterProcgenRetirement([candidateRetirement.getReceipt()], () => { if (!resources) return resourcePromise?.then(prepared => prepared.dispose?.(), () => {}); }) },
+      { name: 'preparation-provider-lease', run: () => afterProcgenRetirement([candidateRetirement.getReceipt()], () => !resourcesTransferred && resourceLease?.release()) },
+      { name: 'preparation-resources', run: () => afterProcgenRetirement([candidateRetirement.getReceipt()], () => !resourcesTransferred && resources?.dispose?.()) },
       { name: 'preparation-provider', run: () => afterProcgenRetirement([candidateRetirement.getReceipt()], () => { if (fileProvider?.acquireLease) return fileProvider.dispose(); }) }
     ]);
     await retirement.completion;

@@ -526,9 +526,8 @@ const createProcgenUiController = ({ document, window, getRuntime, restart, reso
       const policy = byId('procgenStallStatus');
       if (policy) policy.textContent = state.stall?.phase === 'cascade' ? 'Stalled cohort: staggered OHNO; restart follows the last actor.' : 'Progressing and working lanes stay protected. Reset follows all-lane probe/transit grace or a sustained growing pile.';
     },
-    prepareCharacters: sprites => characters.sync(sprites),
-    sync({ charactersReady = false } = {}) {
-      if (!charactersReady) characters.sync();
+    sync() {
+      characters.sync();
       syncProgress(); musicDirection.sync(); syncMusic(); spanControls.render(); spanOverlay.sync(); syncSpanTool(); syncWorkerLimits(); syncPopulation();
       setPaused(paused); setNukeArmed(false);
       if (byId('procgenSeed')) byId('procgenSeed').value = String(settings.seed ?? window.procgenSeed ?? '');

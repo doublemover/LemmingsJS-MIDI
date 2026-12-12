@@ -139,3 +139,41 @@ test('Compare keeps forecasts, captured frames and private audio tied to a singl
   await expect(apply).toBeDisabled();
   expect(await page.evaluate(() => window.composeMidiRequests)).toBe(0);
 });
+
+test('saved physical scene resumes from the exact frontier with warm resources and unchanged future identities', { tag: ['@boundary', '@workstation-storage'] }, async ({ page }, info) => {
+  await loadTwoWalls(page);
+  const before = await page.evaluate(() => {
+    const studio = window.__PROCGEN_STUDIO__, runtime = window.__PROCGEN_LANES__;
+    window.savedSceneSource = studio.capture();
+    return { hash: studio.getProject().procgen.sceneOrigin.sceneHash, tick: runtime.world.tickIndex, decoded: runtime.world.gameResources.templateStats() };
+  });
+  const play = () => page.evaluate(async () => {
+    const root = new URL('js/app/procgen/workstation/', location.href);
+    const [{ captureProcgenCheckpoint }, { hashProcgenPhysicsCheckpoint }] = await Promise.all([
+      import(new URL('ProcgenCheckpoint.js', root)), import(new URL('ProcgenCheckpointProvenance.js', root))
+    ]);
+    const studio = window.__PROCGEN_STUDIO__, runtime = window.__PROCGEN_LANES__, world = runtime.world;
+    const tick = world.tickIndex, facts = [];
+    const observe = batch => { for (const fact of batch.facts) facts.push([fact.eventId, fact.actorId, batch.tick, batch.sourceTimeMs]); };
+    world.soundEvents.onBatch.on(observe);
+    try {
+      studio.transport.play(); for (let i = 0; i < 180; i++) world.step(0);
+    } finally { studio.transport.pause(); runtime.pause(); world.soundEvents.onBatch.off(observe); }
+    const attacks = studio.getPhysicalDiagnostics().trace.filter(intent => intent.kind === 'begin' && intent.scoreTime.simTick > tick)
+      .map(intent => [intent.intentId, intent.sourceEventIds, intent.actorId, intent.scoreTime.simTick, intent.scoreTime.sourceTimeMs]);
+    return { attacks, facts, tick: world.tickIndex, physics: await hashProcgenPhysicsCheckpoint(captureProcgenCheckpoint(world)) };
+  });
+  const expected = await play(); expect(expected.facts.length).toBeGreaterThan(180); expect(expected.attacks.length).toBeGreaterThan(0);
+  const restored = await page.evaluate(async () => {
+    const studio = window.__PROCGEN_STUDIO__;
+    const accepted = await studio.handlers.import(new File([JSON.stringify(window.savedSceneSource)], 'scene-checkpoint.json', { type: 'application/json' }));
+    const world = window.__PROCGEN_LANES__.world;
+    return { accepted, tick: world.tickIndex, hash: studio.getProject().procgen.sceneOrigin.sceneHash, decoded: world.gameResources.templateStats(),
+      transport: studio.transport.getState().playing, output: studio.getPlaybackState().enabled, midiRequests: window.composeMidiRequests };
+  });
+  expect(restored).toMatchObject({ accepted: true, tick: before.tick, hash: before.hash, transport: false, output: false, midiRequests: 0 });
+  expect(restored.decoded.reused).toBe(3); expect(restored.decoded.decoded).toBe(0);
+  const actual = await play();
+  expect(actual.facts).toEqual(expected.facts); expect(actual.attacks).toEqual(expected.attacks); expect(actual.physics).toEqual(expected.physics);
+  await info.attach('warm-scene-continuation', { body: JSON.stringify({ before, restored, tick: actual.tick, physics: actual.physics, facts: actual.facts.length, attacks: actual.attacks }), contentType: 'application/json' });
+});

@@ -119,11 +119,12 @@ const createProcgenLaneRuntime = ({ canvas, resources, resourceLease = null, ren
       },
       resize() { if (activated && running) renderer.resize(); } };
   } catch (error) {
-    retirement.retire([
+    const failed = retirement.retire([
       { name: 'visibility-listener', run: () => { if (constructionVisibility) windowRef.document.removeEventListener?.('visibilitychange', constructionVisibility); } },
       { name: 'animation-frame', run: () => { if (constructionFrame != null) windowRef.cancelAnimationFrame(constructionFrame); } },
       { name: 'world-resources', run: () => retireProcgenWorldResources({ world, renderer, terrain, assets, resourceLease }) }
     ]);
+    if (error && typeof error === 'object') error.runtimeRetirement = failed;
     throw error;
   }
 };

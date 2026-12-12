@@ -48,7 +48,7 @@ export async function prepareProcgenInspectionWorld({ checkpoint, rootPath, reso
   try {
     const factory = new GameFactory(rootPath); provider = factory.fileProvider; provider.setBudgetAdapter?.(resourceBudget);
     providerLease = provider.acquireLease();
-    const resourcesPromise = factory.getGameResources(GameTypes.LEMMINGS).then(value => { resources = value; return value; });
+    const resourcesPromise = factory.getGameResources(GameTypes.LEMMINGS).then(value => { resources = value; resources.shareVerifiedTemplates?.(resourceBudget); return value; });
     const [configs, , book] = await settleAll([
       settleAll([GameTypes.LEMMINGS, GameTypes.OHNO, GameTypes.HOLIDAY94].map(type => factory.getConfig(type))), resourcesPromise, loadTerrainRecipeBook(provider)
     ]); check();
