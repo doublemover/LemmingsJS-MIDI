@@ -58,6 +58,23 @@ describe('Bounded audio command queue', () => {
 });
 
 describe('Owned sine worklet kernel', () => {
+  it('keeps pan ramps and lane balance sample-identical across cold and warm coefficient caches', () => {
+    const warm = new OwnedSineKernel(48000), cold = new OwnedSineKernel(48000);
+    for (const kernel of [warm, cold]) {
+      accept(kernel, [row(BEGIN, 0, 1, 0, 1, { 9: -0.5 }), row(UPDATE, 48, 2, 0, 1, { 9: 0.75, 14: 32, 15: 4 })]);
+      render(kernel, 1);
+      kernel.mix[3] = 0.8; kernel.mix[4] = -0.8; kernel.mix[5] = 64;
+    }
+    const expected = render(warm, 128, 1);
+    for (let i = 0; i < 128; i++) {
+      cold.panCache.fill(2);
+      const sample = render(cold, 1, i + 1);
+      for (const side of ['left', 'right']) expect(sample[side][0]).to.equal(expected[side][i]);
+    }
+    expect(warm.panCache[0]).to.equal(0.75);
+    expect(warm.panCache[3]).to.equal(-0.8);
+  });
+
   it('cancels a scheduled attack when its end arrives before the onset in either packet order', () => {
     for (const split of [false, true]) for (const reversed of [false, true]) for (const endFrame of [511,512]) {
       const kernel = new OwnedSineKernel(48000), rows = [row(BEGIN,512,1),row(END,endFrame,2)];

@@ -23,6 +23,8 @@ class OwnedSineKernel {
     this.width = width; this.source = source;
     this.sampleRate = sampleRate; this.maxVoices = maxVoices;
     this.queue = new Float64Array(CAPACITY * this.width); this.queueLength = 0;
+    // Derived coefficients only. Slot reuse and restore re-key from the actual sample pan.
+    this.panCache = new Float64Array(MAX_VOICES * 5); this.panCache.fill(2);
     this.mix = new Float64Array(MAX_VOICES * 6); this.gainControl = new Float64Array(MAX_VOICES * 2);
     this.pendingLanes = new Float64Array(MAX_VOICES * 2); this.laneRoutes = new Float64Array(MAX_VOICES * 5);
     this.voice = new Float64Array(MAX_VOICES * 28); this.active = new Uint8Array(MAX_VOICES);
@@ -346,17 +348,26 @@ class OwnedSineKernel {
         for (let offset = 0; offset <= 3; offset += 3) if (this.mix[mix + offset + 2] > 0) { this.mix[mix + offset] += (this.mix[mix + offset + 1] - this.mix[mix + offset]) / this.mix[mix + offset + 2]; this.mix[mix + offset + 2]--; }
         const envelope = sourceEnvelope ? 1 : voices[at + 4], phase = voices[at + 3], sourceSample = this.source ? this.source.sample(slot, voices[at + 5], frame) : Math.sin(phase),
           sample = sourceSample * envelope * voices[at + 7] * voices[at + 8], stereo = this.source?.stereo === true;
+        const cache = this.panCache, base = slot * 5, pan = voices[at + 10], balance = this.mix[mix + 3];
+        if (cache[base] !== pan) {
+          const angle = (pan + 1) * Math.PI / 4;
+          cache[base] = pan;
+          cache[base + 1] = stereo ? (pan > 0 ? Math.cos(pan * Math.PI / 2) : 1) : Math.cos(angle);
+          cache[base + 2] = stereo ? (pan < 0 ? Math.cos(pan * Math.PI / 2) : 1) : Math.sin(angle);
+        }
+        if (cache[base + 3] !== balance) {
+          cache[base + 3] = balance; cache[base + 4] = balance ? Math.cos(balance * Math.PI / 2) : 1;
+        }
         let voiceLeft, voiceRight;
         if (stereo) {
           const leftSample = this.source.leftSample * envelope * voices[at + 7] * voices[at + 8], rightSample = this.source.rightSample * envelope * voices[at + 7] * voices[at + 8];
-          voiceLeft = leftSample * (voices[at + 10] > 0 ? Math.cos(voices[at + 10] * Math.PI / 2) : 1);
-          voiceRight = rightSample * (voices[at + 10] < 0 ? Math.cos(voices[at + 10] * Math.PI / 2) : 1);
+          voiceLeft = leftSample * cache[base + 1];
+          voiceRight = rightSample * cache[base + 2];
           if (this.displayEnabled) this.measureDisplay(slot, Math.sqrt((leftSample * leftSample + rightSample * rightSample) * 0.5), frame, phase, voices[at + 18] ? 1 : 0,
             Math.max(Math.abs(leftSample), Math.abs(rightSample)));
         } else {
-          const angle = (voices[at + 10] + 1) * Math.PI / 4;
           if (this.displayEnabled) this.measureDisplay(slot, sample, frame, phase, voices[at + 18] ? 1 : 0);
-          voiceLeft = sample * Math.cos(angle); voiceRight = sample * Math.sin(angle);
+          voiceLeft = sample * cache[base + 1]; voiceRight = sample * cache[base + 2];
         }
         voices[at + 3] += 2 * Math.PI * voices[at + 5] / this.sampleRate;
         if (voices[at + 3] > 2 * Math.PI) voices[at + 3] -= 2 * Math.PI;
@@ -373,8 +384,8 @@ class OwnedSineKernel {
           if (stems.preChannels && weight) { this.preStemSums[index * 2] += voiceLeft * weight; this.preStemSums[index * 2 + 1] += voiceRight * weight; }
         }
         if (this.laneRoutes[route + 2] > 0) this.laneRoutes[route + 2]--;
-        voiceLeft *= this.mix[mix] * (this.mix[mix + 3] > 0 ? Math.cos(this.mix[mix + 3] * Math.PI / 2) : 1);
-        voiceRight *= this.mix[mix] * (this.mix[mix + 3] < 0 ? Math.cos(this.mix[mix + 3] * Math.PI / 2) : 1);
+        voiceLeft *= this.mix[mix] * (balance > 0 ? cache[base + 4] : 1);
+        voiceRight *= this.mix[mix] * (balance < 0 ? cache[base + 4] : 1);
         sumLeft += voiceLeft; sumRight += voiceRight;
         if (stems) for (let index = 0; index < stems.channels.length; index++) if (this.stemWeights[index]) { this.stemSums[index * 2] += voiceLeft * this.stemWeights[index]; this.stemSums[index * 2 + 1] += voiceRight * this.stemWeights[index]; }
       }
