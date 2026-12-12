@@ -1,9 +1,10 @@
 import { expect, test } from '@playwright/test';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { buildBrowserRuntime } from '../scripts/BrowserRuntimeBuild.js';
 import { installWebMidiStub } from './helpers/webmidiStub.js';
 import { useWorkstationControl } from './helpers/workstationChrome.js';
-import { armActualPhysicalClock, finishActualPhysicalClock } from './helpers/physicalMidiClock.js';
+import { armActualPhysicalClock, finishActualPhysicalClock, downloadActualPhysicalMidi, assertCapturedClockMidi } from './helpers/physicalMidiClock.js';
 
 test.beforeAll(async () => { await buildBrowserRuntime({ rootDir: fileURLToPath(new URL('../', import.meta.url)) }); });
 
@@ -160,4 +161,65 @@ for (const backend of ['audio', 'midi']) for (const scenario of ['rates-pause-st
       lateAttacks: outcomes.filter(outcome => outcome.reason === 'late-attack').length, profile: 'original-targets-even-when-all-accelerated-attacks-are-late' };
   }
   await testInfo.attach('native-live-clock-' + backend + '-' + scenario, { body: JSON.stringify({ journey, frames, stopped, viewport: page.viewportSize(), scope: 'Actual desktop runtime/owned local audio or declared WebMIDI output stub; independently recomputed original sink targets, strict lateness and terminal ownership. Catch-up includes a declared3x ordinary playback positive control before the10x phase; accelerated original targets and late rejections remain measured, with no10x realtime-capacity claim. Internal PCM and API submissions only; no receiver, OS suspension or acoustic qualification.' }), contentType: 'application/json' });
+});
+
+test('a live installed scene retains its physical roots across audio, two revoices, MIDI and archive reopen @boundary', { tag: ['@boundary', '@workstation-physical-music'] }, async ({ page }, testInfo) => {
+  test.setTimeout(150000);
+  await installLiveObservation(page);
+  const armed = await armActualPhysicalClock(page, { speed: 1 });
+  const before = await page.evaluate(() => ({ output: window.__PROCGEN_STUDIO__.getPlaybackState().enabled, midi: window.__WEBMIDI_STUB__.metrics().requests }));
+  expect(before).toEqual({ output: false, midi: 0 });
+  const journey = {};
+  await enableLiveOutput(page, 'audio'); await startLive(page); await advanceLive(page, 48, journey);
+  const actual = await finishActualPhysicalClock(page, armed.takeId);
+  const frames = assertLiveFrames(actual, 'audio');
+  expect(frames.admittedBegins).toBeGreaterThan(0);
+  await page.locator('#procgenPanic').click();
+  await expect.poll(() => page.evaluate(() => window.__PROCGEN_STUDIO__.getPlaybackState().activeNotes)).toBe(0);
+  const file = await downloadActualPhysicalMidi(page), midi = assertCapturedClockMidi(actual, file);
+  const result = await page.evaluate(async id => {
+    const root = new URL('./js/app/procgen/workstation/', location.href);
+    const [{ createProcgenSessionStorage }, { createProcgenCausalJournal }, { querySoundOnlyRevoice },
+      { prepareCausalTakeArchive, inspectCausalTakeArchive }] = await Promise.all(['ProcgenSessionStorage','ProcgenCausalJournal','CausalTake','CausalTakeArchive']
+      .map(name => import(new URL(name + '.js', root))));
+    const digest = async value => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(value)))))
+      .map(byte => byte.toString(16).padStart(2, '0')).join('');
+    const storage = createProcgenSessionStorage(), journal = createProcgenCausalJournal({ storage });
+    try {
+      const manifest = await journal.openTake(id);
+      const read = patch => querySoundOnlyRevoice({ journal, takeId: id, soundPatch: { id: patch }, executionEpoch: 'review:' + patch });
+      const first = await read('worklet-sine'), second = await read('worklet-pluck');
+      const source = await journal.query({ takeId: id, limit: 4096 });
+      if (source.nextSequence != null || first.nextSequence != null || second.nextSequence != null) throw new Error('Incomplete bounded source page');
+      const batches = source.records.filter(record => record.kind === 'physical-batch').map(record => record.payload);
+      const roots = new Map(batches.flatMap(batch => batch.facts.map(fact => [fact.eventId, fact])));
+      const starts = first.intents.filter(intent => intent.kind === 'begin');
+      const unrooted = starts.filter(intent => !intent.sourceEventIds.some(key => {
+        const fact = roots.get(key); return fact?.kind === 'MotionCommitted' && fact.actorId === intent.actorId;
+      }));
+      const { artifact } = await prepareCausalTakeArchive({ journal, storage, takeId: id });
+      let inspection;
+      try {
+        const lease = artifact.borrow();
+        try { inspection = await inspectCausalTakeArchive(lease.openChunks()); }
+        finally { lease.release(); }
+      } finally { artifact.discard(); }
+      const current = await journal.verify(id), studio = window.__PROCGEN_STUDIO__, reopened = await studio.handlers.inspectLastCausalTake();
+      return { takeId: id, sourceVersions: manifest.sourceVersions, canonicalHash: current.canonicalHash, sourceStatus: current.status,
+        physicalHash: await digest(batches), intents: await digest(first.intents), alternate: await digest(second.intents), onsets: starts.length, unrooted: unrooted.length,
+        revoices: [first, second].map(value => ({ epoch: value.executionEpoch, hash: value.sourceCanonicalHash, complete: value.sourceComplete })),
+        inspection, reopened, currentTick: window.__PROCGEN_LANES__.world.tickIndex, playing: studio.transport.getState().playing,
+        notes: studio.getPlaybackState().activeNotes, midiRequests: window.__WEBMIDI_STUB__.metrics().requests,
+        peak: window.__liveClockPeak, nonfinite: window.__liveClockNonfinite };
+    } finally { journal.dispose?.(); storage.close(); }
+  }, armed.takeId);
+  await testInfo.attach('physical-performance-chain.json', { body: JSON.stringify({ ...result, frames, midi, journey,
+    midiHash: createHash('sha256').update(file.bytes).digest('hex'), scope: 'Installed world, observed music roots, sink admission and aggregate digital peak. No per-voice acoustic attribution. Hardware unrun.' }), contentType: 'application/json' });
+  expect(result).toMatchObject({ canonicalHash: actual.canonicalHash, sourceStatus: 'complete', unrooted: 0, notes: 0, playing: false,
+    midiRequests: 0, nonfinite: false, currentTick: actual.tick, reopened: { takeId: armed.takeId, paused: true, status: 'complete' },
+    inspection: { complete: true, canonicalHash: actual.canonicalHash, inspection: { paused: true, hardware: false, recording: false, thru: false } } });
+  expect(result.intents).toBe(result.alternate); expect(result.onsets).toBe(actual.intents.filter(intent => intent.kind === 'begin').length);
+  expect(result.onsets).toBeGreaterThan(0); expect(result.peak).toBeGreaterThan(1e-8);
+  expect(result.revoices[0].epoch).not.toBe(result.revoices[1].epoch);
+  for (const value of result.revoices) expect(value).toMatchObject({ complete: true, hash: actual.canonicalHash });
 });
