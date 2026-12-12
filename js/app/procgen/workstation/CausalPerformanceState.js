@@ -47,6 +47,21 @@ const captureLane = (entry, sourceIndex) => {
   if (reusable) sealedInputs.set(entry, result);
   return result;
 };
+export async function prepareCausalLaneInputs(lanes, { signal, current, yieldTask, now = () => performance.now(), onSlice } = {}) {
+  if (!Array.isArray(lanes) || lanes.length > 1024) fail();
+  let started = now();
+  for (let index = 0; index < lanes.length; index++) {
+    if (signal?.aborted || !current()) return false;
+    if (isSealedMidiProjectNode(lanes[index])) captureLane(lanes[index], index);
+    if ((index & 15) === 15 && now() - started >= 1.5) {
+      onSlice?.({ durationMs: now() - started, phase: 'lane-validation' });
+      await yieldTask({ signal }); started = now();
+    }
+  }
+  signal?.throwIfAborted();
+  onSlice?.({ durationMs: now() - started, phase: 'lane-validation' });
+  return current();
+}
 export function captureCausalPerformanceState(lanes, actorTimbreLocks) {
   if (!Array.isArray(lanes) || lanes.length > 1024) fail();
   return validateCausalPerformanceState({ version: 1, actorTimbreLocks, lanes: lanes.map(captureLane) });

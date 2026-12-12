@@ -1,3 +1,4 @@
+import { prepareCausalLaneInputs } from '../js/app/procgen/workstation/CausalPerformanceState.js';
 import { sealMidiProjectSnapshot } from '../js/midi/project/MidiProjectSnapshot.js';
 import { expect } from 'chai';
 import { captureCausalPerformanceState, createCausalPerformanceState, diffCausalPerformanceState } from '../js/app/procgen/workstation/CausalPerformanceState.js';
@@ -6,6 +7,16 @@ import { createCausalMusicEngine } from '../js/app/procgen/workstation/CausalMus
 describe('captured causal lane performance inputs', () => {
   const lanes = () => [{ id: 'first', instrumentControls: { macros: { breath: 0.2 } }, instrumentRef: { definition: { schemaVersion: 2, causalBindings: [{ mode: 'continuous', sourceKind: 'MotionCommitted' }] } } },
     { id: 'second', instrumentControls: { macros: {}, variationSeed: 42 } }];
+  it('yields before acquiring the live frontier and abandons a superseded prevalidation', async () => {
+    const source = sealMidiProjectSnapshot(Array.from({ length: 1024 }, (_, i) => ({ id: 'lane-' + i })));
+    let current = true, time = 0, slices = 0;
+    const options = { current: () => current, now: () => ++time, yieldTask: async () => { current = false; }, onSlice: () => { slices++; } };
+    expect(await prepareCausalLaneInputs(source, options)).to.equal(false); expect(slices).to.equal(1);
+    current = true;
+    expect(await prepareCausalLaneInputs(source, { ...options, yieldTask: async () => {} })).to.equal(true);
+    const saved = captureCausalPerformanceState(source);
+    expect(saved.lanes[1023].id).to.equal('lane-1023');
+  });
   it('only shares deeply sealed authoring inputs at the same numeric source position', () => {
     const source = sealMidiProjectSnapshot(lanes()), first = captureCausalPerformanceState(source);
     expect(captureCausalPerformanceState(source).lanes[0]).to.equal(first.lanes[0]);

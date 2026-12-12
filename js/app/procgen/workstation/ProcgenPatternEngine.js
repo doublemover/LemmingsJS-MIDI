@@ -66,7 +66,7 @@ const createProcgenPatternEngine = ({ getProject, emit, emitCC, getSinkKey = () 
   const laneState = lane => {
     if (!Object.hasOwn(state.lanes, lane.id)) { continuationRevision++; Object.defineProperty(state.lanes, lane.id, { enumerable: true, configurable: true, writable: true, value: {
       slot: lane.activeSlot, launchSerial: -1, origin: 0, lastStep: -1, events: 0, attempts: 0, observed: { action: '', terrain: '' }, cc: {}
-    } }); }
+    } }); engineCursors.add(state.lanes[lane.id]); }
     return state.lanes[lane.id];
   };
   const audible = (project, lane) => !lane.mute && lane.gain > 0 && (!solo || lane.solo);
@@ -371,7 +371,8 @@ const createProcgenPatternEngine = ({ getProject, emit, emitCC, getSinkKey = () 
   };
   const reset = () => { admissionGeneration++; sweepAdmissions('engine-reset'); state = emptyState(); automation.reset(); };
   const snapshot = () => clone({ ...state, automation: automation.exportState(), admissionCursor: { ...admissions.counters(), eventSerial }, pendingAdmissions: [...deferred.values()].map(entry => ({ receipt: entry.receipt, cancelling: !!entry.cancelling, cancellationUnconfirmed: !!entry.cancellationUnconfirmed })) });
-  const cachedLaneCuts = new WeakMap();
+  const cachedLaneCuts = new WeakMap(), engineCursors = new WeakSet();
+  const emptyControls = Object.freeze({});
   const cursorFields = new Set(['slot', 'launchSerial', 'origin', 'lastStep', 'events', 'attempts', 'observed', 'cc', 'ccBySink',
     'ccTargets', 'ccRoute', 'queuedMeter', 'queuedSerial', 'launchBeat', 'eventMeta']);
   const scalarRecord = object => object && Object.getPrototypeOf(object) === Object.prototype &&
@@ -379,6 +380,10 @@ const createProcgenPatternEngine = ({ getProject, emit, emitCC, getSinkKey = () 
   const copyLaneCut = current => {
     const known = cachedLaneCuts.get(current);
     if (known) return known;
+    if (engineCursors.has(current) && !current.eventMeta && !current.ccBySink && !current.ccTargets) {
+      const cut = Object.freeze({ ...current, observed: Object.freeze({ ...current.observed }), cc: emptyControls });
+      cachedLaneCuts.set(current, cut); return cut;
+    }
     // Only the engine's scalar lane cursor has a cheap fixed shape.
     // Rich restored state and controller maps take the bounded general path.
     if (Object.keys(current).some(key => !cursorFields.has(key) ||

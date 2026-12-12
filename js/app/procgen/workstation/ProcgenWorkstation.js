@@ -44,6 +44,7 @@ import { createProcgenMidiPorts } from './ProcgenMidiPorts.js';
 import { createProcgenWorkstationView } from './ProcgenWorkstationView.js';
 import { createLaneDisplayEvidence } from './LaneDisplayEvidence.js';
 import { captureProcgenCheckpoint, captureProcgenCheckpointCooperative, assetIdentity } from './ProcgenCheckpoint.js';
+import { yieldBackgroundTask } from '../../resources/BackgroundTaskYield.js';
 import { createContinuationYield, continuationCaptureStale } from './CooperativeContinuationCapture.js';
 import { causalRuntimeSourceVersions, describeCausalReperformance } from './CausalRuntimeIdentity.js';
 import { borrowCausalPage, borrowCausalTake, retireCausalRead } from './CausalReadLeases.js';
@@ -58,7 +59,7 @@ import { createProcgenCausalJournal } from './ProcgenCausalJournal.js';
 import { PHYSICAL_CAPTURE_PROFILE, createCausalTakeRecorder, querySoundOnlyRevoiceOwned } from './CausalTake.js';
 import { getSupportedInstrumentDefinition } from '../../../midi/content/SoundContentReference.js';
 import { actorTimbreLocksFor, validateActorTimbreLock, actorTimbrePatchKey, EMPTY_ACTOR_TIMBRE_LOCKS } from '../../../midi/content/InstrumentActorLocks.js';
-import { captureCausalPerformanceState, diffCausalPerformanceState, diffCausalLanePerformance } from './CausalPerformanceState.js';
+import { prepareCausalLaneInputs, captureCausalPerformanceState, diffCausalPerformanceState, diffCausalLanePerformance } from './CausalPerformanceState.js';
 import { prepareCausalTakeArchive } from './CausalTakeArchive.js';
 import { preparePickupEdit } from './PhysicalGateEdit.js';
 import { createProcgenWorldInspector } from './ProcgenWorldInspector.js';
@@ -1827,6 +1828,14 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
         if (transport.getState().playing) throw new Error('Recovery journal needs compaction. Pause playback to capture a new bounded checkpoint.');
         await prepareProcgenRecoveryJournal(world, { resourceBudget, signal: controller.signal,
           isCurrent: () => !disposed && runtime()?.world === world && documentGeneration === sourceDocumentGeneration && !transport.getState().playing });
+      }
+      if (project.procgen.lanes.length >= 128 && journal) {
+        const plan = project;
+        const prepared = await prepareCausalLaneInputs(plan.procgen.lanes, {
+          signal: controller.signal, current: () => !disposed && !worldBusy && project === plan && runtime()?.world === world,
+          yieldTask: yieldBackgroundTask, onSlice: slice => { recoverySnapshotStats.maximumSliceMs = Math.max(recoverySnapshotStats.maximumSliceMs, slice.durationMs); }
+        });
+        if (!prepared) throw continuationCaptureStale();
       }
       const captureRecovery = async () => {
         if (disposed || documentGeneration !== sourceDocumentGeneration) throw new Error('Recovery document changed before snapshot admission.');

@@ -153,8 +153,11 @@ export function createProcgenPreferencePages({ open, jobs, resourceBudget, isCur
           const marker = { pendingPreferencePage: tasks.length }; tasks.push({ source, kind, maxBytes, reusable, marker }); return marker;
         });
         await beginStage(context, stageId); stageStarted = true;
+        // Leave room for an overlapping recovery base on high-density worlds.
+        // Each unencoded lane still reserves its full individual worst case.
+        const groupLimit = value.project.procgen.lanes.length >= 512 ? 4 : 8;
         for (let offset = 0; offset < tasks.length;) {
-          const group = [tasks[offset++]]; if (group[0].kind === 'project-lane') while (group.length < 8 && tasks[offset]?.kind === 'project-lane') group.push(tasks[offset++]);
+          const group = [tasks[offset++]]; if (group[0].kind === 'project-lane') while (group.length < groupLimit && tasks[offset]?.kind === 'project-lane') group.push(tasks[offset++]);
           const peak = group[0].kind === 'project-lane' ? group.length * 9 * 1048576 : 32 * 1048576, batch = []; let result;
           try {
             result = await compute('encode-preference-pages', group.map(task => ({ value: task.source, maxBytes: task.maxBytes })), context, peak, 64 * 1048576); check(context);

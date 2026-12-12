@@ -35,6 +35,14 @@ describe('bounded atomic authored preference pages', () => {
     retire({ phase: 'canceled' }); expect((await saving).message).to.equal('Paused');
     expect(f.records.get('preferences:stages').entries).to.deep.equal([]); expect(f.budget.diagnostics().accountedBytes).to.equal(0); f.store.dispose();
   });
+  it('bounds dense preference jobs while retaining all 1024 independently addressable lanes', async () => {
+    const f = setup(), value = authored(60, 1024);
+    try {
+      expect(await f.store.save(value, { revision: 2 })).to.include({ durable: true });
+      expect(f.calls.every(request => request.estimatedPeakBytes <= 36 * 1048576)).to.equal(true);
+      expect((await f.store.load()).project).to.eql(value.project);
+    } finally { f.store.dispose(); }
+  });
   it('round trips exact authored data through bounded worker groups and releases every prepared page', async () => {
     const f = setup(), value = authored(); expect(await f.store.load()).to.equal(null);
     expect(await f.store.save(value, { revision: 7 })).to.deep.equal({ durable: true, generation: 1, revision: 7 });
