@@ -140,14 +140,17 @@ export function createCausalNativeMidiSink({ routes, getLanes, now, onReceipt = 
     const provenance = entry.controlProvenance || Object.freeze({ ...causal(intent), ...(entry.onsetTimeTransform ? { onsetTimeTransform: entry.onsetTimeTransform } : {}), ...(contextEvents?.length ? { scoreContextEvents: contextEvents } : {}), ...(pianoUpdate ? { pianoPartControls: pianoUpdate.values } : {}), ...(entry.parameterObservations?.length ? { deviceParameters: entry.parameterObservations } : {}), ...(entry.orchestralWire ? { orchestralWire: entry.orchestralWire } : {}) });
     const dependencies = [...(deviceUpdate?.dependencies || [])];
     if (terminal && entry.onsetCompletion) dependencies.push({ completion: entry.onsetCompletion, requireSubmitted: true });
-    if (terminal && entry.lastBendCompletion) dependencies.push({ completion: entry.lastBendCompletion, requireSubmitted: false });
+    if (terminal && entry.lastControlCompletion) dependencies.push({ completion: entry.lastControlCompletion, requireSubmitted: false });
     if (pianoUpdate && entry.pianoPart.lastControlCompletion) dependencies.push({ completion: entry.pianoPart.lastControlCompletion, requireSubmitted: false });
     const submission = batches.enqueue({ dependencies, expression: expression && !deviceUpdate && !pianoUpdate && !organUpdate && !entry.controlProvenance && !contextEvents?.length, leasePolicyIds: deviceUpdate?.leasePolicyIds || [], grant: entry.route.grant, execution: entry.wireExecution, targetTimeMs: targetMicroseconds / 1000, priority, words, provenance,
       onReceipt: receipt => { if (receipt.kind === 'queued') report(entry, intent, admission, receipt, words); } });
     if (submission.status !== 'accepted') { report(entry, intent, admission, { kind: 'rejected', reason: submission.reason, acceptedWords: 0, acceptedPackets: 0, failedPacketUnconfirmed: false }, words); if (terminal || pianoUpdate || deviceUpdate?.words.length) retireFailedRelease(entry, submission.reason); return reject(submission.reason); }
     deviceUpdate?.commit(submission.completion);
     if (onset) entry.onsetCompletion = submission.completion;
-    else if (!terminal && entry.route.perNoteRange) entry.lastBendCompletion = submission.completion;
+    else if (!terminal && !entry.ending && entry.voiceId != null) {
+      entry.lastControlCompletion = submission.completion;
+      entry.lastTarget = targetMicroseconds;
+    }
     if (organUpdate) entry.organPart.owner.track(organUpdate, submission.completion);
     if (entry.pianoTuningRequested) entry.pianoPart.tuningQueued = true;
     if (pianoUpdate) { entry.pianoPart.lastControlCompletion = submission.completion; Object.assign(entry.pianoPart.queued, pianoUpdate.values); entry.pianoPart.pending++; }
@@ -377,8 +380,18 @@ export function createCausalNativeMidiSink({ routes, getLanes, now, onReceipt = 
       const entry = executions.get(execution)?.voices.get(voiceId);
       if (!enabled() || !entry || entry.state.closed || entry.uncertain || entry.ending) return reject('native-voice-unavailable');
       if (entry.choked) return Object.freeze({ status: 'accepted', stage: 'semantic-observation', outputRequested: false, reason: 'receiver-profile-mutually-exclusive-sound' });
-      const words = [], losses = []; entry.lastTarget = targetMicroseconds; if (entry.organPart) entry.organPart.owner.touch(voiceId, causeIntent || entry.intent, null, targetMicroseconds);
       if (!routes.allowsPerformance(entry.route.grant)) return reject('native-device-observation-active');
+      if (!Number.isSafeInteger(targetMicroseconds) || targetMicroseconds < 0) return reject('invalid-native-update-time');
+      if (entry.route.perNoteRange && expression && Object.hasOwn(expression,'pitchOffsetCents')) {
+        const offset = expression.pitchOffsetCents;
+        if (!Number.isFinite(offset)) return reject('invalid-native-pitch-offset');
+        const delta = (offset - entry.baseOffset) / 100;
+        if (Math.abs(delta) > entry.route.perNoteRange || entry.wirePitch + delta < 0 || entry.wirePitch + delta >= 128)
+          return reject('native-per-note-bend-out-of-range');
+      }
+      if (targetMicroseconds < entry.lastTarget) return reject('stale-native-voice-update');
+      const words = [], losses = [];
+      if (entry.organPart) { entry.lastTarget = targetMicroseconds; entry.organPart.owner.touch(voiceId, causeIntent || entry.intent, null, targetMicroseconds); }
       if (entry.pianoPart) { try { entry.pianoUpdate = pianoContribution(entry, causeIntent || entry.intent, expression, targetMicroseconds); words.push(...entry.pianoUpdate.words); } catch (error) { return reject(error.message); } }
       if (mode === 'primary' && laneFor(entry.laneId)?.deviceParameters?.length) {
         try { const plan = routes.deviceParameterWords(laneFor(entry.laneId), { ...entry.route, note: entry.note }, { ...(causeIntent || entry.intent), expression }, entry.parameterState, targetMicroseconds, entry.wireOwner.deviceControllers); words.push(...plan.words); entry.parameterObservations = plan.observations; entry.deviceUpdate = plan.controllerUpdate; }
@@ -401,9 +414,7 @@ export function createCausalNativeMidiSink({ routes, getLanes, now, onReceipt = 
           if (!unit(value)) return reject('invalid-native-pressure');
           words.push(...(entry.route.protocol === 'midi2' ? encodeIntent({ group: entry.route.group, channel: entry.route.channel, status: 'polyPressure', note: entry.note, controllerValue: { value: Math.round(value * 0xffffffff), bits: 32 } }) : midi1(entry.route, 10, entry.note, Math.round(value * 127))));
         } else if (name === 'pitchOffsetCents' && entry.route.perNoteRange) {
-          if (!Number.isFinite(value)) return reject('invalid-native-pitch-offset');
           const delta = (value - entry.baseOffset) / 100, range = entry.route.perNoteRange;
-          if (Math.abs(delta) > range || entry.wirePitch + delta < 0 || entry.wirePitch + delta >= 128) return reject('native-per-note-bend-out-of-range');
           const bend = bendWords(entry.route, entry.note, delta / range);
           words.push(...bend);
           const represented = (bend[1] - 0x80000000) / (delta < 0 ? 0x80000000 : 0x7fffffff) * range;
@@ -417,6 +428,7 @@ export function createCausalNativeMidiSink({ routes, getLanes, now, onReceipt = 
     updatePhysical(voiceId, cause, targetMicroseconds, execution, causeIntent, admission) {
       const entry = executions.get(execution)?.voices.get(voiceId), lane = entry && laneFor(entry.laneId);
       if (!enabled() || !entry || entry.state.closed || entry.uncertain || entry.ending || !routes.allowsPerformance(entry.route.grant)) return reject('native-voice-unavailable');
+      if (!Number.isSafeInteger(targetMicroseconds) || targetMicroseconds < entry.lastTarget) return reject('stale-native-voice-update');
       if (entry.organPart) { entry.lastTarget = targetMicroseconds; entry.organPart.owner.touch(voiceId, causeIntent || entry.intent, cause, targetMicroseconds); if (mode === 'auxiliary' || !lane?.deviceParameters?.length) return Object.freeze({ status: 'accepted', stage: 'semantic-observation', outputRequested: false }); }
       if (!lane?.deviceParameters?.length) return Object.freeze({ status: 'degraded', stage: 'semantic-observation', outputRequested: false, reason: 'no-discovered-device-physical-mapping' });
       try {
@@ -437,6 +449,10 @@ export function createCausalNativeMidiSink({ routes, getLanes, now, onReceipt = 
       if (!enabled() || entry.uncertain) { retireFailedRelease(entry, 'native-release-unconfirmed'); return reject('native-release-unconfirmed'); }
       const tail = options?.mode === 'one-shot' ? options.tailSeconds : 0;
       if (!Number.isFinite(tail) || tail < 0 || tail > 1.9) return reject('native-release-tail-outside-horizon');
+      if (!Number.isSafeInteger(targetMicroseconds)) return reject('invalid-native-release-time');
+      // A release can arrive before the outstanding expression target. Do
+      // not let the old control land on a newly assigned receiver address.
+      targetMicroseconds = Math.max(targetMicroseconds, entry.lastTarget);
       entry.lastTarget = targetMicroseconds; entry.organPart?.owner.remove(voiceId, targetMicroseconds);
       if (entry.controlOnly) { const update = entry.wireOwner.deviceControllers.removeVoice(voiceId); let submitted = null; if (update.words.length) { entry.deviceUpdate = update; entry.parameterObservations = update.observations; submitted = send(entry, causeIntent || entry.intent, admission, update.words, Math.max(targetMicroseconds, Math.round(now() * 1000)), update.releaseOnly ? 0 : 1); } removeVoice(entry); return submitted || Object.freeze({ status: 'accepted', stage: 'semantic-observation', outputRequested: false }); }
       const releaseTarget = Math.max(Math.round(now() * 1000), targetMicroseconds + Math.round(tail * 1000000));

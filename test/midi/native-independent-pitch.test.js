@@ -3,18 +3,18 @@ import { createCausalNativeMidiSink } from '../../js/app/procgen/workstation/Cau
 import { createNativeMidiRoutes } from '../../js/midi/native/NativeMidiRoutes.js';
 
 const turn = () => new Promise(resolve => setImmediate(resolve));
-const setup = (range = 12) => {
+const setup = (range = 12, beforeSubmit = null) => {
   const batches = [], route = { protocol: 'midi2', grant: 9, group: 2, channel: 4, outputId: 'native', sharing: 'dedicated', perNoteRange: range };
   const lanes = [{ id: 'lane', outputId: route.outputId }];
   const routes = { enabled: () => true, input: { subscribe: () => () => {} }, registerPerformanceOwner: () => () => {},
     resolve: () => route, allocateExecutionEpoch: () => 1, allowsPerformance: () => true, recordSubmission() {},
     client: { session: 1, now: () => 0, clockStatus: () => ({ status: 'synchronized' }), cancelExecution: async () => ({ kind: 'cancelled-execution' }),
-      sendBatch: async request => { batches.push(request); return { kind: 'driver-submitted', acceptedWords: request.words.length }; } } };
+      sendBatch: async request => { batches.push(request); if (beforeSubmit) await beforeSubmit(request); return { kind: 'driver-submitted', acceptedWords: request.words.length }; } } };
   const sink = createCausalNativeMidiSink({ routes, getLanes: () => lanes, now: () => 0 });
   const { backend } = sink.sinks[0], { execution } = backend.registerExecution({ executionEpoch: 'live', generation: 1 });
   const begin = (id, cents, referenceHz = 440) => backend.begin({ version: 1, kind: 'begin', route: 'local', worldId: 'world', generation: 1,
     batchId: 1, intentId: id, voiceId: id, onsetId: id, scoreTime: { epoch: 'score', beat: 0, simTick: 1 }, velocity01: .75, pitch: { cents, referenceHz }, laneId: 'lane' }, 10000, execution);
-  return { batches, begin, update: (id, pitchOffsetCents, time = 20) => backend.update(id, { pitchOffsetCents }, time * 1000, execution),
+  return { batches, begin, backend, execution, update: (id, pitchOffsetCents, time = 20) => backend.update(id, { pitchOffsetCents }, time * 1000, execution),
     end: (id, time = 30) => backend.end(id, {}, time * 1000, execution), dispose: () => sink.dispose().completion };
 };
 
@@ -69,6 +69,52 @@ describe('declared MIDI2 independent pitch', () => {
       f.begin('again',6000); await turn();
       expect(f.batches.at(-1).words.slice(0,2)).to.deep.equal([0x42643c00,0x80000000]);
     } finally { await f.dispose(); }
+  });
+  it('orders pressure before release without admitting stale control time or a duplicate end',async()=>{
+    let resume;
+    const delayed=new Promise(resolve=>{resume=resolve;});
+    const f=setup(null,request=>request.words[0]===0x42a43c00?delayed:undefined);
+    try {
+      f.begin('held',6000);await turn();
+      expect(f.backend.update('held',{pressure01:0.75},45000,f.execution).status).to.equal('accepted');
+      await turn();
+      expect(f.backend.update('held',{pressure01:0.1},44000,f.execution).reason).to.equal('stale-native-voice-update');
+      expect(f.end('held',30).status).to.equal('accepted');
+      expect(f.end('held',30).stage).to.equal('release-pending');await turn();
+      expect(f.batches).to.have.length(2);expect(f.begin('reuse',6000).reason).to.equal('native-same-pitch-voice-overlap');
+      resume();await turn();
+      expect(f.batches.map(b=>[b.targetTimeMs,b.words[0]])).to.deep.equal([[10,0x42943c00],[45,0x42a43c00],[45,0x42843c00]]);
+      expect(f.end('held',30).stage).to.equal('already-retired');
+      expect(f.begin('reuse',6000).status).to.equal('degraded');
+    } finally {resume();await f.dispose();}
+  });
+  it('preserves independent long glide precision through a repeated pitch, same-tick updates and stale generation callbacks',async()=>{
+    const f=setup(12);
+    try{
+      expect(f.begin('a',6000).status).to.equal('degraded');
+      expect(f.begin('b',6100).status).to.equal('degraded');await turn();
+      for(let i=0;i<=128;i++){
+        const offset=-1200+2400*i/128;
+        expect(f.update('a',offset,11+i).status).not.to.equal('rejected');
+        if(i%16===0) await turn();
+      }
+      await turn();
+      expect(f.batches.slice(1)).to.have.length(129);
+      for (const [i,b] of f.batches.slice(1).entries()) {
+        expect(b.words[0]).to.equal(0x42643c00);
+        const signed=b.words[1]-0x80000000;
+        const represented=60+12*signed/(signed<0?0x80000000:0x7fffffff);
+        expect(represented).to.be.closeTo(48+24*i/128,12/0x7fffffff);
+      }
+      expect(f.update('a',100,120).reason).to.equal('stale-native-voice-update');
+      const done=f.backend.retireExecution(f.execution);await done.completion;expect(done.outcome).to.equal('complete');
+      const fresh=f.backend.registerExecution({executionEpoch:'next',generation:2}).execution;
+      expect(f.backend.begin({kind:'begin',generation:2,worldId:'next',laneId:'lane',voiceId:'a',intentId:'new',batchId:2,onsetId:'new',
+        velocity01:0.5,route:'local',pitch:{cents:6000},scoreTime:{simTick:1}},200000,fresh).status).to.equal('degraded');
+      expect(f.update('a',5,210).reason).to.equal('native-voice-unavailable');
+      expect(f.end('a',220).stage).to.equal('already-retired');await turn();
+      expect(f.batches.at(-1).words.slice(0,2)).to.deep.equal([0x42643c00,0x80000000]);
+    }finally{await f.dispose();}
   });
   it('rejects the 129th unison without changing existing addresses', async () => {
     const f = setup();
