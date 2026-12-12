@@ -289,7 +289,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
   const getReplacementReview = () => {
     const world = runtime()?.world, drafts = view?.pendingDraftState?.() || { textDrafts: 0, gestures: 0 }, midi = ports.getState(), master = masterCapture?.state(), capture = master?.capture, rendered = causalAudioRender?.state(), audition = legacy.local.audio?.getAuditionState?.(), take = causalTake?.status();
     const projectFile = preparedExport?.metadata(), capturedFile = capture?.artifact?.metadata?.(), renderFiles = [rendered?.render?.prepared, rendered?.comparison?.prepared, rendered?.bodyComparison?.prepared].flatMap(bundle => bundle?.files || []).filter(file => file.artifact?.retained);
-    const artifacts = Number(!!projectFile?.retained) + Number(!!capturedFile?.retained) + renderFiles.length, saving = pendingSaveGenerations.has(documentGeneration), preparingFile = currentOperation?.kind === 'export' || !!midiExportPreparation || !!archiveExportPreparation, delivering = !!activeExportAbort || !!master?.writing || !!master?.pickingFile || !!rendered?.writing || !!rendered?.pickingFile;
+    const artifacts = Number(!!projectFile?.retained) + Number(!!capturedFile?.retained) + renderFiles.length, saving = pendingSaveGenerations.has(documentGeneration), preparingFile = currentOperation?.kind === 'export' || !!midiExportPreparation || !!archiveExportPreparation, delivering = !!exportPicker || !!activeExportAbort || !!master?.writing || !!master?.pickingFile || !!rendered?.writing || !!rendered?.pickingFile;
     const state = { documentIdentity: String(documentGeneration), name: savedName, dirty: editRevision !== savedRevision, physicalProgress: Number.isSafeInteger(world?.tickIndex) && world.tickIndex > 0, drafts,
       take: { recording: !!causalTake && !take.captureStopped, recovering: !!take?.captureStopped && !causalTake.canReplaceDocument(), finalizing: !!causalTakeStart || !!causalTakeStop },
       capture: { state: capture?.state || 'idle', unresolved: capture?.unresolvedOwnership === true }, recording: { active: midi.recording === true, learning: !!inputLease, retained: midi.recordedEvents },
@@ -1932,7 +1932,15 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
       return snapshotSession(name);
     } finally { if (resume && wasPlaying) play(); }
   };
-  let preparedExport = null, preparedManifest = null, lastDelivery = null, activeExportAbort = null, midiExportPreparation = null, archiveExportPreparation = null, lastMidiExportReceipt = null, exportPreparationRevision = 0;
+  let preparedExport = null, preparedManifest = null, lastDelivery = null, activeExportAbort = null, exportPicker = null, midiExportPreparation = null, archiveExportPreparation = null, lastMidiExportReceipt = null, exportPreparationRevision = 0;
+  const cancelExportPicker = () => {
+    const source = exportPicker; exportPicker = null;
+    if (source && preparedExport === source.artifact) {
+      lastDelivery = Object.freeze({ deliveryId: null, artifactId: source.artifact.artifactId, sinkKind: 'file-picker',
+        state: 'canceled', bytesWritten: 0, errorKind: 'cancelled', evidence: 'selection-revoked' });
+      publishExportState();
+    }
+  };
   const archiveExportTasks = new Set();
   const exportPreparationState = () => archiveExportPreparation && !archiveExportPreparation.controller.signal.aborted ? Object.freeze({ kind: 'causal-take', phase: 'verifying sources', completedUnits: 0, totalUnits: null }) : midiExportPreparation && !midiExportPreparation.controller.signal.aborted ? Object.freeze({ kind: 'midi', phase: midiExportPreparation.phase,
     completedUnits: midiExportPreparation.completedUnits, totalUnits: midiExportPreparation.totalUnits }) : null;
@@ -1946,7 +1954,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
       mediaType: 'application/json', suggestedFilename: filename + '.json', budgetAdapter: resourceBudget }); }
     catch (error) { artifact.discard(); throw error; }
     ++exportPreparationRevision;
-    preparedExport?.discard(); preparedManifest?.discard(); preparedExport = artifact; preparedManifest = manifest; lastDelivery = null; publishExportState();
+    exportPicker = null; preparedExport?.discard(); preparedManifest?.discard(); preparedExport = artifact; preparedManifest = manifest; lastDelivery = null; publishExportState();
     artifact.digest().then(() => { if (preparedExport === artifact && !disposed) publishExportState(); });
     return artifact;
   };
@@ -1969,7 +1977,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
       try {
         const prepared = await prepareCausalTakeArchive({ journal, storage, takeId, resourceBudget, jobs: backgroundJobs, signal: controller.signal });
         if (!isCurrent()) { prepared.artifact.discard(); return Object.freeze({ status: 'superseded', takeId }); }
-        preparedExport?.discard(); preparedManifest?.discard(); preparedManifest = null; preparedExport = prepared.artifact; lastDelivery = null;
+        exportPicker = null; preparedExport?.discard(); preparedManifest?.discard(); preparedManifest = null; preparedExport = prepared.artifact; lastDelivery = null;
         publishExportState(); status(`Causal take ${prepared.manifest.takeName} archive ready. Use Save file to stream its verified source records.`);
         return prepared.artifact.metadata();
       } catch (error) { if (!isCurrent()) return Object.freeze({ status: 'superseded', takeId }); throw error; }
@@ -3431,6 +3439,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
       publishExportState(); return receipt;
     },
     retryExport() {
+      if (exportPicker || activeExportAbort) { status('Finish the current file delivery before retrying.'); return null; }
       const receipt = deliverPrepared();
       if (!receipt) { status('No prepared file is available to retry.'); return null; }
       if (receipt.state === 'delivery-requested') status('Prepared file download requested again. Check your browser downloads.');
@@ -3442,23 +3451,35 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
       if (currentOperation?.kind === 'export') currentOperation.controller.abort();
       ++exportPreparationRevision;
       if (!preparedExport) { publishExportState(); if (preparing) status('File preparation canceled. The source project is unchanged.'); return preparing; }
-      preparedExport.discard(); preparedManifest?.discard(); preparedExport = preparedManifest = null; lastDelivery = null;
+      exportPicker = null; preparedExport.discard(); preparedManifest?.discard(); preparedExport = preparedManifest = null; lastDelivery = null;
       publishExportState(); status('Prepared file discarded. The source project is unchanged.'); return true;
     },
     cancelExportDelivery() {
       if (archiveExportPreparation) { archiveExportPreparation.controller.abort(); status('Canceling archive preparation. The previous prepared file remains ready.'); return true; }
       if (midiExportPreparation) { midiExportPreparation.controller.abort(); status('Canceling MIDI preparation. The previous prepared file remains ready.'); return true; }
+      if (exportPicker) {
+        cancelExportPicker();
+        status('Save selection canceled. A late file choice will be ignored.'); return true;
+      }
       if (!activeExportAbort) return false;
       activeExportAbort.abort(); status('Canceling file delivery. The prepared file remains ready.'); return true;
     },
     retryDisplay() { return renderer()?.recover?.() || false; },
     async savePreparedExport() {
       if (!preparedExport) { status('Prepare a project or MIDI export first.'); return null; }
-      if (activeExportAbort) { status('A file delivery is already in progress.'); return null; }
-      const artifact = preparedExport;
-      const selected = await requestExportFileHandle(artifact, { windowRef: window });
-      if (disposed || preparedExport !== artifact) return Object.freeze({ deliveryId: null, artifactId: artifact.artifactId,
-        sinkKind: 'file-picker', state: 'canceled', bytesWritten: 0, errorKind: 'source-replaced', evidence: 'artifact-retired-before-delivery' });
+      if (activeExportAbort || exportPicker) { status('A file delivery is already in progress.'); return null; }
+      const artifact = preparedExport, request = { artifact }; exportPicker = request;
+      lastDelivery = Object.freeze({ deliveryId: null, artifactId: artifact.artifactId, sinkKind: 'file-picker',
+        state: 'selecting', bytesWritten: 0, errorKind: null, evidence: 'awaiting-selection' });
+      const picking = requestExportFileHandle(artifact, { windowRef: window });
+      publishExportState();
+      const selected = await picking, ownsSelection = exportPicker === request;
+      if (ownsSelection) exportPicker = null;
+      if (disposed || !ownsSelection || preparedExport !== artifact) {
+        const replaced = disposed || preparedExport !== artifact;
+        return Object.freeze({ deliveryId: null, artifactId: artifact.artifactId, sinkKind: 'file-picker', state: 'canceled', bytesWritten: 0,
+          errorKind: replaced ? 'source-replaced' : 'cancelled', evidence: replaced ? 'artifact-retired-before-delivery' : 'selection-revoked' });
+      }
       if (selected.state !== 'selected') {
         if (selected.errorKind === 'artifact-expired') artifact.discard();
         lastDelivery = Object.freeze({ deliveryId: null, artifactId: artifact.artifactId, sinkKind: 'file-picker',
@@ -3582,6 +3603,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
   listen(document, 'keydown', event => { if (event.key === 'Escape' && inputLease) cancelInputEdits('canceled by user'); });
   pageLifecycle = createProcgenPageLifecycle({ document, window, suspend: ({ reason }) => {
     toolGate.cancel();
+    if (exportPicker) cancelExportPicker();
     physicalAuthoringAbort?.abort(); physicalAuthoringView?.suspend(); acousticFieldEditor?.suspend(); physicalMappingsView?.suspend(); quarryEchoView?.suspend(); crossExcitationView?.suspend(); travelColorationView?.suspend(); spectralFreezeView?.suspend(); sympatheticMapView?.suspend(); rectangularMembraneView?.suspend(); physicalJunctionView?.suspend();
     soundSeedLab?.suspend(); shapeFoundry?.suspend();
     stopPhysicalAudition();

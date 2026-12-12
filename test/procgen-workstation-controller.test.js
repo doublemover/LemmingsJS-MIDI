@@ -729,6 +729,24 @@ describe('ProcGen workstation orchestration', () => {
       if (action !== 'dispose') expect(f.studio.getExportState().artifact.retained).to.equal(true);
     } finally { release(); await f.studio.dispose().completion; jobs.dispose(); }
   });
+  it('owns picker selection before awaiting and ignores the original picker after cancel and retry', async () => {
+    const f = setup(), pending = []; let writes = 0;
+    f.document.body = { append() {} }; f.document.createElement = () => ({ click() {}, remove() {} });
+    f.window.URL = { createObjectURL: () => 'blob:picker', revokeObjectURL() {} };
+    f.window.showSaveFilePicker = () => new Promise(resolve => pending.push(resolve));
+    const handle = { async createWritable() { writes++; return { async write() {}, async close() {} }; } };
+    try {
+      await f.studio.handlers.exportMidi();
+      const old = f.studio.handlers.savePreparedExport();
+      expect(f.studio.getExportState().delivery.state).to.equal('selecting');
+      expect(await f.studio.handlers.savePreparedExport()).to.equal(null); expect(pending).to.have.length(1);
+      expect(f.studio.handlers.cancelExportDelivery()).to.equal(true);
+      const current = f.studio.handlers.savePreparedExport();
+      pending[0](handle); expect((await old).state).to.equal('canceled');
+      expect(writes).to.equal(0); expect(f.studio.getExportState().delivery.state).to.equal('selecting');
+      pending[1](handle); expect((await current).state).to.equal('close-acknowledged'); expect(writes).to.equal(1);
+    } finally { await f.studio.dispose().completion; }
+  });
   it('never writes a newer artifact to a picker opened for an older export', async () => {
     const f = setup(); let resolvePicker, opened = 0;
     f.document.body = { append() {} };

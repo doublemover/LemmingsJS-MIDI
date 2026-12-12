@@ -1874,11 +1874,11 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
     },
     exportState(artifact, delivery, preparation = null, manifest = null) {
       const ready = !!artifact?.retained && Date.now() < artifact.expiresAt;
-      const writing = delivery?.state === 'writing';
+      const writing = ['writing', 'selecting'].includes(delivery?.state);
       midiExportSource.disabled = midiExportPlacement.disabled = clipExportTempo.disabled = physicalMidiProgram.disabled = !!preparation;
       saveClipManifest.disabled = !manifest?.retained || Date.now() >= manifest.expiresAt || !!preparation;
       exportDesk.hidden = !preparation && !artifact?.retained && !delivery?.errorKind && !['writing', 'failed', 'interrupted', 'canceled'].includes(delivery?.state);
-      retryExport.disabled = !ready || !artifact.deliveryModes?.includes('anchor');
+      retryExport.disabled = !ready || writing || !artifact.deliveryModes?.includes('anchor');
       savePrepared.disabled = !ready || writing || typeof window.showSaveFilePicker !== 'function';
       cancelDelivery.disabled = !writing && !preparation; cancelDelivery.textContent = preparation ? 'Cancel preparation' : 'Cancel delivery'; discardPrepared.disabled = !artifact?.retained && !preparation;
       const size = artifact?.byteLength == null ? artifact?.streamingEstimate == null ? 'size pending' :
