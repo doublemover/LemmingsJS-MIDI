@@ -24,7 +24,8 @@ export function createCausalTakeAudioRenderView({ document, window, journal, res
   let realtimePrint = null, realtimePrintLoading = null, displayRealtimePrint = false;
   const printOwner = async () => { if (realtimePrint) return realtimePrint; if (!realtimePrintLoading) realtimePrintLoading = import('./CausalTakeRealtimePrint.js').then(({ createCausalTakeRealtimePrint }) => { if (disposed) throw new Error('The print view retired.'); return realtimePrint = createCausalTakeRealtimePrint({ journal, resourceBudget, jobs, getMaterialProvider, onState: () => surface.invalidate() }); }).finally(() => { realtimePrintLoading = null; }); return realtimePrintLoading; };
   let instrumentReference = null, instrumentSupported = false, instrumentError = null;
-  let disposed = false, owner = null, source = null, loading = false, preparing = false, loadSerial = 0, readController = null, picker = false, delivery = null, deliveryTask = null, lastDelivery = null, displayedBundle = null;
+  let disposed = false, owner = null, source = null, loading = false, preparing = false, loadSerial = 0, readController = null, picker = false, delivery = null, deliveryTask = null, displayedBundle = null, displayedFile = null, returnFocus = null;
+  const attempts = new WeakMap();
   const node = (tag, text) => { const element = document.createElement(tag); if (text != null) element.textContent = text; return element; };
   const listen = (element, event, callback) => { element.addEventListener(event, callback); listeners.push(() => element.removeEventListener(event, callback)); };
   const dialog = node('dialog'); dialog.className = 'studio-dialog studio-causal-render'; dialog.setAttribute('aria-label', 'Render causal take owned-source revoice');
@@ -83,6 +84,8 @@ export function createCausalTakeAudioRenderView({ document, window, journal, res
   const seekOnRelease = node('input'); seekOnRelease.type = 'checkbox'; seekOnRelease.setAttribute('aria-label', 'Prelisten when releasing the take seek cursor'); label('Prelisten on cursor release · isolated short window', seekOnRelease);
   const seekInfo = node('output', 'Take seek is private. Stop or completion returns to the existing live performance.'); seekInfo.setAttribute('aria-label', 'Take seek reconstruction status'); fields.append(seekInfo);
   const status = node('output', 'Idle'); status.setAttribute('role', 'status'); const details = node('p'), deliveryStatus = node('output'); deliveryStatus.setAttribute('aria-label', 'Rendered file delivery');
+  const fileSummary = node('p'); fileSummary.className = 'studio-file-summary';
+  fileSummary.setAttribute('aria-label', 'Selected WAV evidence'); fileSummary.style.overflowWrap = 'anywhere';
   const file = node('select'); file.setAttribute('aria-label', 'Prepared rendered file');
   const say = text => { if (!disposed) { deliveryStatus.textContent = text; try { onStatus(text); } catch { /* Status does not own a prepared render. */ } } };
   const run = action => async () => { try { await action(); } catch (error) { say(error.message); } paint(); };
@@ -91,6 +94,33 @@ export function createCausalTakeAudioRenderView({ document, window, journal, res
   const rendering = () => !!timbreComparisonOwner?.state().active || preparing || owner?.state().active || comparisonOwner?.state().active || bodyComparisonOwner?.state().active || realtimePrint?.state().active;
   const chosenEntry = () => { const bundle = preparedBundle(); return bundle && bundle === displayedBundle ? bundle.files.find(entry => entry.id === file.value) || null : null; };
   const chosen = () => chosenEntry()?.artifact || null;
+  const recordAttempt = (artifact, result, message, serial = loadSerial) => {
+    if (result.artifactId !== artifact.artifactId) throw new Error('Delivery does not match the prepared WAV.');
+    const prior = attempts.get(artifact);
+    attempts.set(artifact, Object.freeze({ count: (prior?.count || 0) + 1, result, message }));
+    if (!disposed && serial === loadSerial && artifact === chosen()) say(message);
+  };
+  const describeFile = (entry, metadata) => {
+    if (!entry || !metadata) return '';
+    const m = entry.manifest, from = m.timelineZeroSourceFrame, delivery = attempts.get(entry.artifact);
+    const items = [entry.label, metadata.retained ? 'Prepared' : 'Expired or discarded', metadata.suggestedFilename,
+      metadata.byteLength == null ? 'Stream length pending' : metadata.byteLength + ' bytes',
+      metadata.formatVersion, 'Artifact ' + metadata.artifactId];
+    if (m.takeId) items.push('Source ' + m.takeId + ' revision ' + m.takeRevision);
+    if (m.sourceCanonicalHash) items.push('Source hash ' + m.sourceCanonicalHash);
+    if (source && m.takeId && (m.takeId !== source.takeId || m.takeRevision !== source.revision ||
+        m.sourceCanonicalHash && m.sourceCanonicalHash !== source.hash)) items.push('Retained from an earlier take selection');
+    if (Number.isSafeInteger(m.frames)) items.push(m.frames + ' stereo frames at ' + m.sampleRate + ' Hz');
+    if (Number.isSafeInteger(from)) items.push('Frame range [' + from + ', ' + (from + m.frames) + ')');
+    if (m.tail?.mode) items.push('Tail ' + m.tail.mode);
+    if (m.stems?.recombination) items.push('Stems ' + m.stems.recombination);
+    if (m.causalOnsets) items.push(m.causalOnsets.total + ' onsets · ' + m.causalOnsets.omitted + ' omitted from the embedded list');
+    if (m.capture) items.push(m.capture.capturedFrames + ' captured frames · ' + m.capture.gaps.length + ' gaps');
+    if (m.pcmHash) items.push('PCM SHA-256 ' + m.pcmHash);
+    if (metadata.sha256) items.push('File SHA-256 ' + metadata.sha256);
+    items.push(delivery ? 'Delivery attempt ' + delivery.count + ' · ' + delivery.result.state : 'No delivery attempted');
+    return items.join(' · ');
+  };
   const prelisten = createPreparedWavePrelisten({ audio, resourceBudget, onState: () => surface.invalidate() });
   const seekOwner = audio ? createCausalTakeSeekOwner({ audio, journal, resourceBudget, jobs, getMaterialProvider, onState: () => surface.invalidate(), onReveal: () => { if (!disposed && !dialog.open) dialog.showModal(); } }) : null;
   const requestSeek = async () => {
@@ -205,26 +235,29 @@ export function createCausalTakeAudioRenderView({ document, window, journal, res
   const cancelRender = button('Cancel render', () => { loadSerial++; owner.cancel(); comparisonOwner.cancel(); bodyComparisonOwner.cancel(); timbreComparisonOwner?.cancel(); realtimePrint?.cancel(); });
   const download = button('Download selected WAV', run(() => {
     const artifact = chosen(); if (!artifact || rendering() || loading || picker || delivery) return;
-    const result = deliverArtifactToAnchor(artifact, { document, windowRef: window }); lastDelivery = result;
-    say(result.state === 'delivery-requested' ? 'Download requested. Browser completion is unacknowledged; the prepared WAV remains available.' : `Download ${result.state}: ${result.errorKind || result.evidence}.`);
+    const result = deliverArtifactToAnchor(artifact, { document, windowRef: window });
+    recordAttempt(artifact, result, result.state === 'delivery-requested' ? 'Download requested. Browser completion is unacknowledged; the prepared WAV remains available.' : `Download ${result.state}: ${result.errorKind || result.evidence}.`);
   }));
   const save = button('Save selected WAV…', run(async () => {
     const artifact = chosen(); if (!artifact || rendering() || loading || picker || delivery) return;
     const serial = loadSerial; picker = true; paint(); let selected;
     try { selected = await requestExportFileHandle(artifact, { windowRef: window }); } finally { picker = false; paint(); }
     if (disposed || serial !== loadSerial || artifact !== chosen() || !artifact.metadata().retained) return;
-    if (selected.state !== 'selected') { say(selected.state === 'canceled' ? 'Save canceled. The prepared WAV remains available.' : `Save unavailable: ${selected.errorKind}.`); return; }
+    if (selected.state !== 'selected') { recordAttempt(artifact, Object.freeze({ artifactId: artifact.artifactId, state: selected.state, errorKind: selected.errorKind, bytesWritten: 0, evidence: 'picker-only' }), selected.state === 'canceled' ? 'Save canceled. The prepared WAV remains available.' : `Save unavailable: ${selected.errorKind}.`); return; }
     const controller = new AbortController(); delivery = controller; paint();
     deliveryTask = deliverArtifactToFileHandle(artifact, selected.handle, { signal: controller.signal,
       onProgress: bytes => { if (!disposed) deliveryStatus.textContent = `Writing ${bytes.toLocaleString()} bytes…`; } });
-    try { lastDelivery = await deliveryTask; say(lastDelivery.state === 'close-acknowledged' ? 'WAV stream closed successfully. The prepared file remains available for retry.' :
-      `WAV delivery ${lastDelivery.state}: ${lastDelivery.errorKind}. The prepared file remains available.`); }
+    try { const lastDelivery = await deliveryTask; recordAttempt(artifact, lastDelivery, lastDelivery.state === 'close-acknowledged' ? 'WAV stream closed successfully. The prepared file remains available for retry.' :
+      `WAV delivery ${lastDelivery.state}: ${lastDelivery.errorKind}. The prepared file remains available.`, serial); }
     finally { if (delivery === controller) { delivery = null; deliveryTask = null; } paint(); }
   }));
   const cancelSave = button('Cancel file save', () => delivery?.abort());
   const discard = button('Discard prepared WAVs', run(() => { if (rendering() || loading || picker || delivery) return; const receipt = preparedBundle()?.discard();
     say(receipt?.outcome === 'partial' ? 'Prepared file retirement is unresolved.' : 'Prepared WAVs discarded; the original take is unchanged.'); }));
-  const close = () => { loadSerial++; readController?.abort(); owner.cancel(); comparisonOwner.cancel(); bodyComparisonOwner.cancel(); timbreComparisonOwner?.cancel(); realtimePrint?.cancel(); prelisten.stop(); seekOwner?.stop(); delivery?.abort(); dialog.close(); onClose(); };
+  const close = () => { loadSerial++; readController?.abort(); owner.cancel(); comparisonOwner.cancel(); bodyComparisonOwner.cancel(); timbreComparisonOwner?.cancel(); realtimePrint?.cancel(); prelisten.stop(); seekOwner?.stop(); delivery?.abort(); dialog.close(); onClose();
+    if (returnFocus?.isConnected && !returnFocus.disabled) returnFocus.focus({ preventScroll: true });
+    returnFocus = null;
+  };
   button('Close', close); listen(dialog, 'cancel', event => { event.preventDefault(); close(); });
   function paint() {
     if (disposed || !owner || !comparisonOwner || !bodyComparisonOwner || !timbreComparisonOwner) return;
@@ -236,7 +269,13 @@ export function createCausalTakeAudioRenderView({ document, window, journal, res
     startRealtime.disabled = busy || loading || !printState?.readyToPrint || !beforeRealtimePrint;
     sourceText.textContent = source ? `${source.takeName} · revision ${source.revision} · ${source.hash.slice(0, 16)} · ${source.seconds == null ? 'capture clock unavailable' : source.seconds.toFixed(3) + ' captured physical seconds'}${source.ownedSeconds != null ? ' · ' + source.ownedSeconds.toFixed(3) + ' owned audio seconds' : ''}` : loading ? 'Reading saved take boundaries…' : 'No selected saved take.';
     if (bundle !== displayedBundle) { displayedBundle = bundle; file.replaceChildren(); for (const entry of bundle?.files || []) { const option = node('option', entry.label); option.value = entry.id; file.append(option); } }
-    const artifact = chosen()?.metadata();
+    const entry = chosenEntry(), artifact = entry?.artifact.metadata();
+    const summary = describeFile(entry, artifact);
+    if (fileSummary.textContent !== summary) fileSummary.textContent = summary;
+    if (displayedFile !== entry?.artifact) {
+      displayedFile = entry?.artifact;
+      deliveryStatus.textContent = attempts.get(displayedFile)?.message || '';
+    }
     status.textContent = loading ? 'Reading take' : preparing && !rendered.active && !comparison.active ? 'Preparing render' : preview.active ? 'PRELISTEN · ' + preview.phase : `${current.phase}${current.progress ? ` · ${current.progress.completedUnits.toLocaleString()} / ${current.progress.totalUnits.toLocaleString()} frames` : ''}`;
     listenPrepared.disabled = !audio || busy || loading || picker || !!delivery || !artifact?.retained || !/^[a-f0-9]{64}$/.test(chosenEntry()?.manifest.pcmHash || '') || !!preview.unresolvedRetirement || chosenEntry()?.manifest.frames > chosenEntry()?.manifest.sampleRate * 16;
     stopPrelisten.disabled = !preview.active; showPrelisten.disabled = !onPrelisten;
@@ -279,7 +318,7 @@ export function createCausalTakeAudioRenderView({ document, window, journal, res
   for (const control of [sourceModel, effect, effectSend, rate, restore, timingMode, capturedRack, capturedStems, capturedLaneStems, capturedLaneSelection]) listen(control, 'change', () => { seekOwner?.stop(); realtimePrint?.cancel(); paint(); });
   for (const control of [first,last]) listen(control,'change',()=>{realtimePrint?.cancel();paint();});
   listen(file, 'change', () => { prelisten.stop(); paint(); }); listen(tail, 'change', paint);
-  dialog.append(title, description, sourceText, limits, fields, instrumentInfo, status, details, file, deliveryStatus, actions);
+  dialog.append(title, description, sourceText, limits, fields, instrumentInfo, status, details, file, fileSummary, deliveryStatus, actions);
   (document.getElementById('procgenPresentationRoot') || document.body).append(dialog);
   return Object.freeze({ async open({ takeId, instrumentRef = null, timbreTuningPairs = null } = {}) {
     if (disposed) return; if (readFaults.size) throw new Error('Take metadata reader retirement remains unresolved.');
@@ -290,7 +329,7 @@ export function createCausalTakeAudioRenderView({ document, window, journal, res
       timbrePairs = Object.freeze({ sourceSet: validateTimbreTuningSet(timbreTuningPairs.sourceSet), targetSet: validateTimbreTuningSet(timbreTuningPairs.targetSet) });
     } else { timbreWorkspace?.release(); timbreWorkspace = null; }
     const serial = ++loadSerial; readController?.abort(); const controller = readController = new AbortController();
-    loading = true; source = null; if (!dialog.open) dialog.showModal(); paint();
+    loading = true; source = null; if (!dialog.open) { returnFocus = document.activeElement; dialog.showModal(); } paint();
     let work; work = (async () => {
       const loan = await borrowCausalTake(journal, takeId, { signal: controller.signal });
       try {
@@ -314,9 +353,9 @@ export function createCausalTakeAudioRenderView({ document, window, journal, res
   }, scoreInterpretation(takeId, revision, hash) {
     const entry = chosenEntry(), manifest = entry?.manifest;
     if (!entry?.artifact.metadata().retained || manifest?.operation !== 'sound-only-revoice' || manifest.takeId !== takeId ||
-        manifest.takeRevision !== revision || manifest.sourceCanonicalHash !== hash || !manifest.engineRequirement?.engineId) return null;
+        manifest.takeRevision !== revision || manifest.sourceCanonicalHash !== hash || !manifest.engineRequirement?.engineId || !manifest.inputRange) return null;
     return Object.freeze({ patchId: manifest.patchId, engineId: manifest.engineRequirement.engineId, first: manifest.inputRange.startSeconds, last: manifest.inputRange.endSeconds });
-  }, state: () => Object.freeze({ render: owner.state(), realtimePrint: realtimePrint?.state() || null, preparing, comparison: comparisonOwner.state(), prelisten: prelisten.state(), seek: seekOwner?.state() || null, comparisonVisible: !!displayComparison, comparisonKind: displayComparison, bodyComparison: bodyComparisonOwner.state(), originalComparison: originalComparisonReference ? { patchId: originalComparisonReference.patchId, revision: originalComparisonReference.revision, definitionHash: originalComparisonReference.definitionHash } : null, selectedTake: source, sourceModel: sourceModel.value, effectPreset: effect.value, delivery: lastDelivery, pickingFile: picker, writing: !!delivery, unresolvedMetadata: readFaults.size, instrument: instrumentReference ? { patchId: instrumentReference.patchId, revision: instrumentReference.revision, engineId: instrumentReference.engineRequirement.engineId, supported: instrumentSupported } : null }),
+  }, state: () => Object.freeze({ render: owner.state(), realtimePrint: realtimePrint?.state() || null, preparing, comparison: comparisonOwner.state(), prelisten: prelisten.state(), seek: seekOwner?.state() || null, comparisonVisible: !!displayComparison, comparisonKind: displayComparison, bodyComparison: bodyComparisonOwner.state(), originalComparison: originalComparisonReference ? { patchId: originalComparisonReference.patchId, revision: originalComparisonReference.revision, definitionHash: originalComparisonReference.definitionHash } : null, selectedTake: source, sourceModel: sourceModel.value, effectPreset: effect.value, delivery: attempts.get(chosen())?.result || null, pickingFile: picker, writing: !!delivery, unresolvedMetadata: readFaults.size, instrument: instrumentReference ? { patchId: instrumentReference.patchId, revision: instrumentReference.revision, engineId: instrumentReference.engineRequirement.engineId, supported: instrumentSupported } : null }),
   suspend() { readController?.abort(); owner.cancel(); comparisonOwner.cancel(); bodyComparisonOwner.cancel(); timbreComparisonOwner?.cancel(); realtimePrint?.cancel(); prelisten.stop(); seekOwner?.stop(); delivery?.abort(); },
   dispose() {
     if (retirement.getReceipt()) return retirement.getReceipt(); disposed = true; loadSerial++; readController?.abort(); delivery?.abort();

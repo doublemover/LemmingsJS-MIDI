@@ -49,6 +49,8 @@ for (const engineId of ['worklet-sine', 'worklet-pluck']) test('an immutable wor
   await dialog.getByRole('button', { name: 'Prepare revoice WAV', exact: true }).click();
   await expect(dialog.getByRole('status', { name: '', exact: true })).toContainText('prepared', { timeout: 60000 });
   await expect(dialog.getByLabel('Prepared rendered file').locator('option')).toHaveCount(2);
+  const selectedWav = dialog.getByLabel('Prepared rendered file'), evidence = dialog.locator('.studio-file-summary');
+  await expect(evidence).toContainText('No delivery attempted');
   const downloading = page.waitForEvent('download'); await dialog.getByRole('button', { name: 'Download selected WAV', exact: true }).click();
   const download = await downloading, filename = testInfo.outputPath('actual-causal-' + engineId + '-master.wav'); await download.saveAs(filename);
   const bytes = await readFile(filename), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength); let manifest;
@@ -58,6 +60,18 @@ for (const engineId of ['worklet-sine', 'worklet-pluck']) test('an immutable wor
     acousticReceipt: false, operation: 'sound-only-revoice', originalRecordMutated: false });
   expect(manifest.applicationBuildId).toMatch(/^[a-f0-9]{64}$/); expect(manifest.commands.capturedBegins).toBeGreaterThan(0);
   expect(manifest.commands.applied).toBe(manifest.commands.submitted); expect(manifest.statistics.peak).toBeGreaterThan(0);
+  await expect(evidence).toContainText(manifest.frames + ' stereo frames at ' + manifest.sampleRate + ' Hz');
+  await expect(evidence).toContainText(bytes.byteLength + ' bytes');
+  await expect(evidence).toContainText('PCM SHA-256 ' + manifest.pcmHash);
+  await expect(evidence).toContainText('Delivery attempt 1 · delivery-requested');
+  const prior = await page.evaluate(() => window.__PROCGEN_STUDIO__.getCausalAudioRenderState().delivery);
+  await selectedWav.selectOption({ index: 1 });
+  await expect(evidence).toContainText('No delivery attempted');
+  await expect(dialog.getByLabel('Rendered file delivery')).toHaveText('');
+  expect(await page.evaluate(() => window.__PROCGEN_STUDIO__.getCausalAudioRenderState().delivery)).toBeNull();
+  await selectedWav.selectOption({ index: 0 });
+  expect(await page.evaluate(() => window.__PROCGEN_STUDIO__.getCausalAudioRenderState().delivery)).toEqual(prior);
+  await expect(dialog.getByLabel('Rendered file delivery')).toContainText('Download requested');
   expect(manifest.realization.liveAdmissionHistoryRecreated).toBe(false); expect(manifest.stems.allCapturedLanesIncluded).toBe(true);
   if (engineId === 'worklet-sine') { expect(manifest.realization.sourceControls.seededOnsets).toBe(0); expect(manifest.realization.sourceControls.seedContracts).toEqual([]); }
   else {
@@ -70,6 +84,7 @@ for (const engineId of ['worklet-sine', 'worklet-pluck']) test('an immutable wor
     audio: window.causalRenderAudioOpens, midi: window.causalRenderMidiRequests }));
   expect(after.project).toBe(before.project); expect(after.tick).toBe(before.tick); expect(after.audio).toBe(0); expect(after.midi).toBe(0);
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Render sine WAV…', exact: true })).toBeFocused();
   await expect(page.locator('.studio-score-sound')).toContainText(engineId);
   await expect(frozen).toHaveAttribute('data-event-id', sourceEvent); await expect(frozen).toHaveText(sourceLabel);
   await page.getByRole('button', { name: 'Render sine WAV…', exact: true }).click();
