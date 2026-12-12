@@ -2301,8 +2301,11 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
             if (stageSession?.active()) throw new Error('Exit Stage before loading a lesson world.');
             signal.throwIfAborted(); const scene = sceneCatalog.registry.resolve(reference);
             if (await performanceSceneHash(scene) !== reference.hash) throw new Error('The lesson source changed.'); signal.throwIfAborted(); sceneLoader.select(scene);
-            const prepared = await sceneLoader.prepare(); signal.throwIfAborted(); if (prepared.status !== 'ready') throw new Error('Lesson setup requirements are unavailable; the current world remains active.');
-            const applied = await applyPreparedScene({ signal }); signal.throwIfAborted(); if (applied.status !== 'committed') throw new Error('Lesson setup was canceled.');
+            const prepared = await sceneLoader.prepare(); signal.throwIfAborted(); if (prepared.status !== 'ready') {
+              const detail = sceneLoader.state().error?.message || 'The selected score requires unavailable material.';
+              throw new Error(detail + ' Restore the requirement and retry this lesson step. The current world remains active.');
+            }
+            const applied = await applyPreparedScene({ signal }); signal.throwIfAborted(); if (applied.status !== 'committed') throw new Error(applied.status === 'unavailable' ? (sceneLoader.state().error?.message || 'Lesson material changed.') + ' Restore it and retry this step.' : 'Lesson setup was canceled.');
             const world = runtime().world; return { sceneHash: reference.hash, worldId: world.worldId, generation: world.generation, documentEpoch: documentGeneration, assists: world.assists, junctionDefinitions: world.physicalJunctions.definitions, junctionStates: world.physicalJunctions.definitions.map(value => world.queryJunction(value.id, { includeDefinition: false }).actual).filter(Boolean), graph: world.physicalAuthoring.graph, releaseGesture: world.population.releaseGesture, soundIdentity: effectiveSoundLanes(project.procgen.lanes).map(lane => lane.instrumentRef?.definitionHash || lane.instrumentPatchId).join('|') };
           } });
         sceneBrowser = browsing.createPerformanceSceneBrowser({ document, window, registry: sceneCatalog.registry, loader: sceneLoader, onApply: applyPreparedScene, getDocumentIdentity: () => String(documentGeneration),

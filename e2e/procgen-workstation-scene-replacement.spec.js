@@ -97,6 +97,35 @@ test('an active physical take excludes fresh scene preparation and remains recov
   const result = await unchanged(page); expect(result.world && result.project).toBe(true);
 });
 
+test('a desktop without browser audio can observe the empty control and predict with no hearing grade @boundary', async ({ page }) => {
+  test.setTimeout(150000);
+  await page.addInitScript(() => {
+    for (const key of ['AudioContext', 'webkitAudioContext']) Object.defineProperty(window, key, { value: undefined, configurable: true });
+  });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await ready(page);
+  const scores = await prepare(page);
+  await scores.getByRole('button', { name: 'Learn this physical cause' }).press('Enter');
+  const lesson = page.getByRole('region', { name: 'Learn physical music' });
+  const button = name => lesson.getByRole('button', { name, exact: true });
+  await expect(lesson).toContainText('Browser audio is unavailable');
+  await button('Load empty control').press('Enter'); await discard(page);
+  await expect(lesson).toContainText('Loaded paused');
+  await page.evaluate(() => window.__PROCGEN_LANES__.step());
+  await expect(button('Load lesson setup')).toBeEnabled();
+  await button('Load lesson setup').press('Enter'); await discard(page);
+  await expect(lesson.getByLabel('Your prediction')).toBeEnabled();
+  await source(page);
+  await lesson.getByLabel('Your prediction').fill('The new pickup will move the crossing.');
+  await button('Keep prediction · observe baseline').press('Enter');
+  await expect(lesson).toContainText('unchanged physical baseline');
+  await expect(button('I heard the difference · self report')).toBeDisabled();
+  await button('Skip · explore freely').press('Enter');
+  const retained = await unchanged(page);
+  expect(retained.world && retained.project).toBe(true); expect(retained.document).toEqual(retained.original);
+  expect(await page.evaluate(() => window.__PROCGEN_STUDIO__.getPlaybackState().enabled)).toBe(false);
+});
+
 test('keyboard lesson navigation and canceled reset preserve the project without audio @boundary', async ({ page }) => {
   test.setTimeout(120000);
   await page.emulateMedia({ reducedMotion: 'reduce' });

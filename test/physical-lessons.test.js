@@ -40,6 +40,9 @@ describe('observed physical lessons (runtime/browser acceptance deferred)', () =
     const { session, progress } = ready(); session.observe(packet(1, 1)); const changed = packet(2, 2, 2, context(128)); session.observe(changed);
     const receipt = { ...changed.intents[0], status: 'accepted', stage: 'scheduled', outputRequested: true };
     expect(session.observeReceipt({ ...receipt, status: 'rejected' }, 2)).to.equal(false); expect(session.observeReceipt({ ...receipt, outputRequested: false }, 2)).to.equal(false); expect(session.observeReceipt(receipt, 1)).to.equal(false);
+    for (const invalid of [{ stage: '' }, { worldId: 'old-world' }, { sourceEventIds: receipt.sourceEventIds.join(',') }]) {
+      expect(session.observeReceipt({ ...receipt, ...invalid }, 2)).to.equal(false);
+    }
     expect(session.observeReceipt(receipt, 2)).to.equal(true); expect(session.state().reportedHearing).to.equal(false); session.reportHearing(); expect(session.state().reportedHearing).to.equal(true); expect(progress.read('lesson.pickup-relocation', 1)).to.include({ physicalObserved: true, soundAccepted: true, reportedHearing: true });
   });
   it('rejects stale generations, gaps, incomplete batches, foreign raw causes and an actorful zero-note control', () => {
@@ -80,6 +83,38 @@ describe('observed physical lessons (runtime/browser acceptance deferred)', () =
     button('Load lesson setup').click(); await settle(); const prediction = dom.window.document.querySelector('textarea'); prediction.value = 'The new cause will be at the moved pickup.'; button('Keep prediction · observe baseline').click(); view.observe(packet(1)); expect(button('I heard the difference · self report').disabled).to.equal(true);
     button('Next lesson').click(); button('Back').click(); button('Skip · explore freely').click(); expect(dom.window.document.querySelector('output').textContent).to.include('Physical evidence: pending'); expect(dom.window.document.querySelector('.studio-physical-lesson').hidden).to.equal(true); view.open(definitions[0].setupScene.id); button('Reset attempt').click(); await settle(); expect(loads).to.equal(3);
     button('Close lessons').click(); view.open(definitions[0].setupScene.id); const retired = view.dispose(); await retired.completion; expect(retired.outcome).to.equal('complete'); expect(dom.window.document.querySelector('.studio-physical-lesson')).to.equal(null); dom.window.close();
+  });
+  it('requires a fresh actor-free observation after restarting the empty control', () => {
+    const { session } = ready();
+    session.bindScene(binding('b', 3));
+    expect(session.state().zeroControl).to.equal(null);
+    expect(session.bindScene(binding('a', 4))).to.equal(false);
+    expect(session.state().phase).to.equal('reset-required');
+    expect(session.state().physicalObserved).to.equal(false);
+  });
+  it('retains the same step after missing material and never reports success for a mismatched retry', async () => {
+    const dom = new JSDOM('<body></body>', { url: 'http://localhost' });
+    let attempt = 0;
+    const view = createPhysicalLessonView({ document: dom.window.document, window: dom.window, definitions: [definition(), definition('entry-spacing-change')],
+      loadScene: async () => {
+        if (++attempt === 1) throw new Error('Missing glass asset. Restore and retry.');
+        return attempt === 2 ? binding('a', 2) : binding('b', 3);
+      } });
+    const button = name => [...dom.window.document.querySelectorAll('button')].find(element => element.textContent === name);
+    try {
+      view.open('practice.pickup-relocation');
+      const load = button('Load empty control'), panel = dom.window.document.querySelector('section');
+      load.click(); await settle();
+      expect(panel.textContent).to.include('Missing glass asset'); expect(load.disabled).to.equal(false);
+      load.click(); await settle();
+      expect(panel.textContent).to.include('Load the exact empty control'); expect(panel.textContent).not.to.include('Loaded paused');
+      expect(button('Load lesson setup').disabled).to.equal(true);
+      load.click(); await settle();
+      expect(panel.textContent).to.include('Loaded paused'); expect(panel.textContent).not.to.include('Missing glass asset');
+      view.observe(packet(1, null, 1, context(96, 12, 3)));
+      expect(button('Load lesson setup').disabled).to.equal(false);
+      button('Next lesson').click(); expect(panel.textContent).not.to.include('Loaded paused');
+    } finally { await view.dispose().completion; dom.window.close(); }
   });
   it('retires a canceled setup before re-entry and ignores its stale completion', async () => {
     const dom = new JSDOM('<body></body>', { url: 'http://localhost' }); let canceled = 0;

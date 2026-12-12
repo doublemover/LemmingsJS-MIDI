@@ -16,12 +16,13 @@ export function createPhysicalLessonSession({ progress, onState = () => {} } = {
   let advanced = null, journey = null;
   let lastTick = -1, lastOrdinal = -1, lastBatch = null, graphRef = null, graphValue = null;
   const accepted = new Set();
-  const state = () => freezeData({ phase, reason, definition, prediction, priorProgress: definition ? progress?.read?.(definition.id, definition.version) ?? null : null, zeroControl, baseline: [...baseline], changed: [...changed], physicalObserved: phase === 'physical-evidence-observed', soundAccepted: changed.length > 0 && changed.every(record => accepted.has(record.intentId)), reportedHearing,
+  const soundAccepted = () => changed.length > 0 && changed.every(record => accepted.has(record.intentId));
+  const state = () => freezeData({ phase, reason, definition, prediction, priorProgress: definition ? progress?.read?.(definition.id, definition.version) ?? null : null, zeroControl, baseline: [...baseline], changed: [...changed], physicalObserved: phase === 'physical-evidence-observed', soundAccepted: soundAccepted(), reportedHearing,
     journey: journey?.state().journey || null, evidencePath: reportedHearing ? 'reported-hearing' : 'visual', soundRendered: false, hearingEvidence: reportedHearing ? 'explicit-user-report;not-measured' : 'unverified', persistence: progress?.state?.().persistence ?? 'session-only' });
   const report = () => { if (!disposed) { try { onState(state()); } catch {} } };
   const fail = message => { reason = message; phase = 'reset-required'; binding = null; reportedHearing = false; accepted.clear(); report(); return false; };
   const clearAttempt = () => { advanced = journey = null; binding = null; baseline = []; changed = []; baselineGraph = baselineSpacing = soundIdentity = null; graphRef = graphValue = null; lastTick = -1; lastOrdinal = -1; lastBatch = null; accepted.clear(); reportedHearing = false; prediction = ''; reason = null; };
-  const persist = () => { if (phase === 'physical-evidence-observed') progress?.write(definition.id, { version: definition.version, physicalObserved: true, soundAccepted: changed.every(record => accepted.has(record.intentId)), reportedHearing, evidencePath: reportedHearing ? 'reported-hearing' : 'visual' }); };
+  const persist = () => { if (phase === 'physical-evidence-observed') progress?.write(definition.id, { version: definition.version, physicalObserved: true, soundAccepted: soundAccepted(), reportedHearing, evidencePath: reportedHearing ? 'reported-hearing' : 'visual' }); };
   const graph = value => {
     if (value === graphRef) return graphValue;
     const pickup = value?.pickups?.find(item => item.id === definition.success.pickupId); if (!pickup) throw new Error('The lesson pickup is missing.');
@@ -30,7 +31,7 @@ export function createPhysicalLessonSession({ progress, onState = () => {} } = {
   };
   const spacing = value => stamp({ nominalGapTicks: value?.nominalGapTicks ?? null, spreadTicks: value?.spreadTicks ?? null, lanePhase: value?.lanePhase ?? null, phaseStepTicks: value?.phaseStepTicks ?? null, grouping: value?.grouping ?? null, clockMode: value?.clockMode ?? null });
   const observeReceipt = (receipt, documentEpoch) => {
-    if (disposed || !binding || documentEpoch !== binding.documentEpoch || !integer(receipt?.generation) || receipt.generation !== binding.generation || receipt.status !== 'accepted' || receipt.outputRequested === false || receipt.stage === 'none' || typeof receipt.stage !== 'string' || accepted.has(receipt.intentId)) return false;
+    if (disposed || !binding || documentEpoch !== binding.documentEpoch || !integer(receipt?.generation) || receipt.generation !== binding.generation || receipt.status !== 'accepted' || receipt.outputRequested === false || receipt.stage === 'none' || typeof receipt.stage !== 'string' || !receipt.stage.trim() || !Array.isArray(receipt.sourceEventIds) || receipt.worldId != null && receipt.worldId !== binding.worldId || accepted.has(receipt.intentId)) return false;
     if (![...baseline, ...changed].some(record => record.intentId === receipt.intentId && record.batchId === receipt.batchId && record.sourceEventIds.every(id => receipt.sourceEventIds?.includes(id)))) return false;
     accepted.add(receipt.intentId); persist(); report(); return true;
   };
@@ -38,9 +39,10 @@ export function createPhysicalLessonSession({ progress, onState = () => {} } = {
     select(value) { if (disposed) throw new Error('Lesson owner is disposed.'); definition = validatePhysicalLessonDefinition(value); clearAttempt(); zeroControl = null; phase = 'load-zero-control'; report(); return state(); },
     bindScene({ sceneHash, worldId, generation, documentEpoch, graph: currentGraph, releaseGesture, soundIdentity: currentSound, assists, junctionDefinitions } = {}) {
       if (disposed || !definition || typeof worldId !== 'string' || !worldId || !integer(generation) || !integer(documentEpoch)) throw new TypeError('Bind the actual freshly loaded lesson world and document.');
+      const readyForSetup = phase === 'load-setup' && !!zeroControl;
       clearAttempt(); binding = { sceneHash, worldId, generation, documentEpoch };
-      if (sceneHash === definition.zeroNoteScene.hash) phase = 'observe-zero-control';
-      else if (sceneHash === definition.setupScene.hash && zeroControl) {
+      if (sceneHash === definition.zeroNoteScene.hash) { zeroControl = null; phase = 'observe-zero-control'; }
+      else if (sceneHash === definition.setupScene.hash && readyForSetup) {
         if (typeof currentSound !== 'string' || !currentSound || currentSound.length > 16384) return fail('The effective setup sound identity is unavailable.');
         soundIdentity = currentSound;
         try {
@@ -124,7 +126,7 @@ export function createPhysicalLessonSession({ progress, onState = () => {} } = {
       } catch (error) { return fail(error.message); }
     },
     observeReceipt,
-    reportHearing() { if (phase !== 'physical-evidence-observed' || !changed.every(record => accepted.has(record.intentId))) throw new Error('Physical evidence and matching backend acceptance are required before reporting hearing.'); reportedHearing = true; persist(); report(); },
+    reportHearing() { if (phase !== 'physical-evidence-observed' || !soundAccepted()) throw new Error('Physical evidence and matching backend acceptance are required before reporting hearing.'); reportedHearing = true; persist(); report(); },
     reset() { if (!definition || disposed) return; clearAttempt(); zeroControl = null; phase = 'load-zero-control'; report(); },
     skip() { clearAttempt(); zeroControl = null; phase = 'skipped'; report(); },
     suspend() { clearAttempt(); zeroControl = null; phase = 'closed'; report(); },
