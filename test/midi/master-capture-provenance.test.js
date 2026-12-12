@@ -22,6 +22,25 @@ describe('bounded browser-master capture provenance', () => {
     expect(result.segments[0].scoreMapping.exactApplicationFrames).to.equal(false);
     expect(owner.observe(snapshot(50))).to.equal(false);
   });
+  it('selects the latest pre-start route, resolves equal frames in capture order and excludes later observations', () => {
+    const owner = createMasterCaptureProvenance({ contextEpoch: 4, sampleRate: 48000 });
+    for (const [at, revision] of [[1, 1], [5, 2], [15, 3], [15, 4], [30, 5]]) owner.observe(snapshot(at, revision));
+    const result = owner.finish({ sourceStartFrame: 10, endFrameExclusive: 30, terminationReason: 'user-stop' });
+    expect(result.segments[0].routeRevision).to.equal(2);
+    expect(result.observationWindows).to.deep.equal([
+      { firstFrame: 10, endFrameExclusive: 15, observationIndex: 1, routeRevision: 2 },
+      { firstFrame: 15, endFrameExclusive: 30, observationIndex: 3, routeRevision: 4 }
+    ]);
+    expect(result.graphRevisionHistory).to.have.length(5); expect(result.exactGraphApplicationFrames).to.equal(false);
+  });
+  it('keeps the prefix unknown when its first observation came after the first PCM packet', () => {
+    const owner = createMasterCaptureProvenance({ contextEpoch: 4, sampleRate: 48000 });
+    owner.observe(snapshot(11));
+    const result = owner.finish({ sourceStartFrame: 8, endFrameExclusive: 20, terminationReason: 'user-stop' });
+    expect(result.complete).to.equal(false);
+    expect(result.segments[0].routeRevision).to.equal(null);
+    expect(result.observationWindows[0]).to.include({ firstFrame: 8, endFrameExclusive: 11, observationIndex: null });
+  });
   it('refuses another context, rate or backwards clock instead of concatenating domains', () => {
     for (const change of [{ contextEpoch: 5 }, { sampleRate: 44100 }, { observedFrame: 9 }]) {
       const owner = createMasterCaptureProvenance({ contextEpoch: 4, sampleRate: 48000 }); owner.observe(snapshot(10));

@@ -29,14 +29,32 @@ export function createMasterCaptureProvenance({ contextEpoch, sampleRate } = {})
   const finish = ({ sourceStartFrame, endFrameExclusive, terminationReason }) => {
     finalized = true;
     lastIdentity = null;
-    const available = observations.length > 0;
+    const bounded = frame(sourceStartFrame) && frame(endFrameExclusive) && endFrameExclusive > sourceStartFrame;
+    const windows = [];
+    if (bounded) {
+      let cursor = sourceStartFrame, previous = null;
+      const append = end => {
+        if (end <= cursor) return;
+        windows.push({ firstFrame: cursor, endFrameExclusive: end, observationIndex: previous,
+          routeRevision: previous == null ? null : observations[previous].routeRevision ?? null });
+        cursor = end;
+      };
+      for (let index = 0; index < observations.length; index++) {
+        const at = observations[index].observedFrame;
+        if (at >= endFrameExclusive) break;
+        append(at); previous = index;
+      }
+      append(endFrameExclusive);
+    }
+    const available = bounded ? windows.some(value => value.observationIndex != null) : observations.length > 0;
     return freezeData({ schema: 'lemmings-master-capture-provenance/v1',
-      status: available ? 'host-observed' : 'unavailable', complete: available && terminationReason !== 'provenance-unavailable', maximumObservations: MAX_OBSERVATIONS,
+      status: available ? 'host-observed' : 'unavailable', complete: available && bounded && windows[0].observationIndex != null && terminationReason !== 'provenance-unavailable', maximumObservations: MAX_OBSERVATIONS,
       maximumTextBytes: MAX_TEXT_BYTES, retainedTextBytes: textBytes,
       exactGraphApplicationFrames: false, graphRevisionHistory: observations,
-      segments: frame(sourceStartFrame) && frame(endFrameExclusive) && endFrameExclusive > sourceStartFrame ? [{
+      observationWindows: windows, windowPolicy: 'last-host-observation-at-or-before-frame;not-processor-application',
+      segments: bounded ? [{
         contextEpoch, sourceStartFrame, frameCount: endFrameExclusive - sourceStartFrame, sampleRate,
-        layout: 'audioStereo', routeRevision: observations[0]?.routeRevision ?? null,
+        layout: 'audioStereo', routeRevision: windows[0].routeRevision,
         scoreMapping: { kind: 'owner-scoped-host-observations', observationCount: observations.length,
           history: 'graphRevisionHistory', unscoredMasterOwnersAndAuditionsPossible: true,
           exactApplicationFrames: false }, terminationReason

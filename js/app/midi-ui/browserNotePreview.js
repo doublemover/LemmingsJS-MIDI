@@ -667,6 +667,7 @@ class BrowserNotePreview {
     return { contextEpoch: this._contextEpoch, sampleRate: context?.sampleRate,
       observedFrame: Math.ceil((context?.currentTime ?? 0) * (context?.sampleRate ?? 0)),
       routeRevision: this.getMonitorRouteState().revision ?? null,
+      monitorMode: this.getMonitorRouteState().mode, latencyProfile: this._runtimeConfig.latencyProfile,
       owners: [...this._sessions.values()].filter(session => !session.disposed && session.workloadClass === 'live').map(session => ({
         ownerId: session.id, generation: session.generation, enabled: session.enabled,
         graph: session.captureContext ?? null, effects: this._channels.get(session.id + ':0')?.effects?.captureSnapshot() ?? null

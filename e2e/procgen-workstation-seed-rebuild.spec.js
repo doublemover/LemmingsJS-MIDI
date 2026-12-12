@@ -108,7 +108,19 @@ test('a captured phrase durably branches a fitted body, preserves a shared froze
   await expect(lab.getByRole('button', { name: 'Apply derived branch to selected lane', exact: true })).toBeDisabled();
   await lab.getByRole('button', { name: 'Audition derived branch', exact: true }).click(); await readyInstrument(page, 'audibleAuditionReady', true);
   await lab.getByRole('button', { name: 'Save derived branch locally', exact: true }).click(); await readyInstrument(page, 'durable', true);
-  expect(await boundary(page)).toEqual(before); await lab.getByRole('button', { name: 'Apply derived branch to selected lane', exact: true }).click();
+  expect(await boundary(page)).toEqual(before);
+  await page.evaluate(() => {
+    const handlers = window.__PROCGEN_STUDIO__.handlers;
+    window.originalSeedApply = handlers.applyInstalledInstrument;
+    handlers.applyInstalledInstrument = () => false;
+  });
+  const applyBranch = lab.getByRole('button', { name: 'Apply derived branch to selected lane', exact: true });
+  await applyBranch.press('Enter');
+  await expect.poll(async () => (await state(page)).rebuild.error).toContain('remains saved');
+  expect(await boundary(page)).toEqual(before);
+  expect((await state(page)).rebuild.instrument.durable).toBe(true);
+  await page.evaluate(() => { window.__PROCGEN_STUDIO__.handlers.applyInstalledInstrument = window.originalSeedApply; });
+  await applyBranch.press('Enter');
   await expect.poll(() => page.evaluate(() => window.__PROCGEN_STUDIO__.getProject().procgen.lanes[0].instrumentRef?.packHash)).toBe(prepared.rebuild.summary.contentHash);
   const applied = await boundary(page); expect(applied.physics).toBe(before.physics); expect(applied.tick).toBe(before.tick); expect(applied.sameWorld).toBe(true);
   await page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.undo()); expect(await boundary(page)).toEqual(before);

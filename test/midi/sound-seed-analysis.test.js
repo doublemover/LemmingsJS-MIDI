@@ -6,10 +6,10 @@ import { analyzeSoundSeedWindow } from '../../js/app/resources/SoundSeedWindowAn
 import { createSoundSeedAnalysisOwner } from '../../js/app/midi-ui/SoundSeedAnalysisOwner.js';
 import { createResourceBudget } from '../../js/app/resources/ResourceBudget.js';
 
-const fixture = (budget, { gaps = [], impulse = 128, amplitude = 1, streaming = false } = {}) => {
+const fixture = (budget, { gaps = [], impulse = 128, amplitude = 1, streaming = false, provenance = null } = {}) => {
   const frames = 4096, pcm = new Uint8Array(frames * 8), view = new DataView(pcm.buffer); view.setFloat32(impulse * 8, amplitude, true); view.setFloat32(impulse * 8 + 4, -amplitude, true);
   const manifest = { schema: 'lemmings-master-pcm/v1', timelineFrames: frames, sampleRate: 48000, sourceStartFrame: 10000, endFrameExclusive: 10000 + frames,
-    channels: 2, state: gaps.length ? 'Partial' : 'Ready', terminalAcknowledged: true, gaps, tap: 'post-protection-shared-browser-master', nativeRetirement: 'complete' };
+    ...(provenance ? { provenance, contextEpoch: 4 } : {}), channels: 2, state: gaps.length ? 'Partial' : 'Ready', terminalAcknowledged: true, gaps, tap: 'post-protection-shared-browser-master', nativeRetirement: 'complete' };
   const bytes = encodeOwnedAudioWav(pcm, frames, 48000, manifest), fields = { immutableSourceRef: 'captured-fixture', formatVersion: manifest.schema, mediaType: 'audio/wav', suggestedFilename: 'fixture.wav' };
   const artifact = streaming ? prepareReplayableExportArtifact({ ...fields, byteLength: bytes.length, openChunks: async function* () {
     for (let start = 0; start < bytes.length; start += 37) yield bytes.slice(start, Math.min(bytes.length, start + 37));
@@ -36,6 +36,20 @@ describe('immutable sound-seed source windows and waveform analysis (deferred ru
     expect(result.value.manifest.ancestry[0]).to.include({ firstFrame: 100, endFrame: 600, parentTimelineOriginFrame: 10000 });
     const stopped = source.dispose(); await Promise.resolve(); expect(stopped.state).to.equal('retiring');
     await window.release().completion; await stopped.completion; expect(stopped.outcome).to.equal('complete'); await discard(f.artifact);
+    expect(budget.diagnostics().accountedBytes).to.equal(0);
+  });
+  it('clips host-observed graph changes to a selected frame region while retaining the exact master impulse and gap', async () => {
+    const budget = createResourceBudget(), provenance = { graphRevisionHistory: [9990, 10120, 10150, 10200].map((observedFrame, index) =>
+      ({ observedFrame, routeRevision: index + 1, owners: [{ graph: { graphRevision: index } }], latencyProfile: 'robust', monitorMode: 'separate-device' })) };
+    const f = fixture(budget, { provenance, gaps: [{ firstFrame: 10135, lastFrame: 10145, reason: 'transfer-buffer-pressure' }] });
+    const source = createOwnedSoundSeedSource({ ...f, resourceBudget: budget }), region = await source.readWindow({ firstFrame: 110, endFrame: 200 });
+    const result = await analyze(region), manifest = result.value.manifest;
+    expect(manifest.coverage.observedWindows.map(row => [row.firstFrame, row.endFrameExclusive, row.routeRevision])).to.deep.equal([[0, 10, 1], [10, 40, 2], [40, 90, 3]]);
+    expect(manifest.coverage.gaps[0]).to.include({ firstFrame: 25, endFrame: 35 });
+    expect(manifest.bakedEffects).to.equal('all-original-master-effects-and-protection');
+    expect(manifest.pcmHash).to.equal(manifest.rawPcmHash);
+    expect(manifest.coverage).to.include({ contextEpoch: 4, exactGraphApplicationFrames: false });
+    await region.release().completion; await source.dispose().completion; await discard(f.artifact);
     expect(budget.diagnostics().accountedBytes).to.equal(0);
   });
   it('keeps missing source frames explicit through nested sampling while admitting a clean subregion', async () => {

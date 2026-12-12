@@ -256,7 +256,11 @@ test('selected control WAV rendering uses a real immutable worker without enabli
 
 test('master recording uses the real capture worklet and keeps PCM after a canceled file save', { tag: '@boundary' }, async ({ page }) => {
   await page.addInitScript(() => {
-    window.captureMidiRequests = 0; window.capturePickerCount = 0; window.captureFileChunks = []; window.captureFileClosed = false;
+    window.captureMidiRequests = 0; window.captureMicRequests = 0;
+    if (navigator.mediaDevices) Object.defineProperty(navigator.mediaDevices, 'getUserMedia', { configurable: true, value: async () => {
+      window.captureMicRequests++; throw new Error('Unexpected microphone request');
+    } });
+    window.capturePickerCount = 0; window.captureFileChunks = []; window.captureFileClosed = false;
     Object.defineProperty(navigator, 'requestMIDIAccess', { configurable: true, value: async () => { window.captureMidiRequests++; throw new Error('Unexpected MIDI request'); } });
     window.showSaveFilePicker = async () => {
       if (++window.capturePickerCount === 1) throw new window.DOMException('Canceled by fixture', 'AbortError');
@@ -283,12 +287,16 @@ test('master recording uses the real capture worklet and keeps PCM after a cance
   await expect(dialog.getByRole('status')).toContainText(/ready|partial/);
   await dialog.getByRole('button', { name: 'Save captured WAV', exact: true }).click(); await expect(dialog).toContainText('Save canceled. Captured PCM remains available.');
   await dialog.getByRole('button', { name: 'Save captured WAV', exact: true }).click(); await expect(dialog).toContainText('WAV stream closed successfully.');
-  const receipt = await page.evaluate(() => ({ chunks: window.captureFileChunks, fileClosed: window.captureFileClosed, hardwareRequests: window.captureMidiRequests }));
+  const receipt = await page.evaluate(() => ({ chunks: window.captureFileChunks, fileClosed: window.captureFileClosed, hardwareRequests: window.captureMidiRequests, microphoneRequests: window.captureMicRequests }));
   const bytes = Buffer.concat(receipt.chunks.map(chunk => Buffer.from(chunk))); let manifest, samples;
   for (let offset = 12; offset < bytes.length;) {
     const id = bytes.toString('ascii', offset, offset + 4), length = bytes.readUInt32LE(offset + 4), body = bytes.subarray(offset + 8, offset + 8 + length);
     if (id === 'lmjs') manifest = JSON.parse(body.toString('utf8')); if (id === 'data') samples = body; offset += 8 + length + length % 2;
   }
+  expect(receipt.microphoneRequests).toBe(0);
+  expect(manifest.provenance.observationWindows.reduce((total, row) => total + row.endFrameExclusive - row.firstFrame, 0)).toBe(manifest.timelineFrames);
+  expect(manifest.provenance.exactGraphApplicationFrames).toBe(false);
+  expect(manifest.provenance.graphRevisionHistory[0].latencyProfile).toBeTruthy();
   expect(receipt.fileClosed).toBe(true); expect(receipt.hardwareRequests).toBe(0); expect(samples.length).toBe(manifest.timelineFrames * 8);
   expect(manifest).toMatchObject({ schema: 'lemmings-master-pcm/v1', tap: 'post-protection-shared-browser-master', channels: 2,
     includesCurrentMasterOwnersAndAuditions: true, acousticEvidence: false, terminalAcknowledged: true, format: 'float32-le' });

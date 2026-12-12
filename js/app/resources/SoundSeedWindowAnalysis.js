@@ -8,6 +8,26 @@ const integer = (value, low, high = Number.MAX_SAFE_INTEGER) => Number.isSafeInt
 const fail = message => { throw Object.assign(new Error(message), { name: 'SoundSeedAnalysisError', code: 'sound-seed-window-unavailable' }); };
 const digest = async bytes => [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(byte => byte.toString(16).padStart(2, '0')).join('');
 
+// Preserve host-observed revisions without asserting an exact render boundary.
+// Indexes refer to the immutable parent manifest, including for nested trims.
+function observedCaptureWindows(origin, first, end) {
+  const history = origin.provenance?.graphRevisionHistory;
+  if (!Array.isArray(history) || !history.length) return [];
+  if (history.length > 48 || !integer(origin.sourceStartFrame, 0)) fail('Invalid parent observation inventory.');
+  const windows = [];
+  let previous = -1;
+  for (let index = 0; index < history.length; index++) {
+    const entry = history[index];
+    if (!integer(entry.observedFrame, 0) || entry.observedFrame < previous) fail('Parent graph observations changed clock order.');
+    previous = entry.observedFrame;
+    const from = Math.max(first, entry.observedFrame - origin.sourceStartFrame);
+    const to = Math.min(end, index + 1 < history.length ? history[index + 1].observedFrame - origin.sourceStartFrame : end);
+    if (to <= from) continue;
+    windows.push({ firstFrame: from - first, endFrameExclusive: to - first, observationIndex: index,
+      routeRevision: entry.routeRevision ?? null, latencyProfile: entry.latencyProfile ?? null, monitorMode: entry.monitorMode ?? null });
+  }
+  return windows;
+}
 function sourceCoverage(origin, source, first, end) {
   if (origin.schema === 'lemmings-sound-seed/v1') {
     const prior = origin.coverage;
@@ -18,7 +38,9 @@ function sourceCoverage(origin, source, first, end) {
       const from = Math.max(first, gap.firstFrame), to = Math.min(end, gap.endFrame);
       if (to > from) gaps.push({ firstFrame: from - first, endFrame: to - first, reason: gap.reason });
     }
-    return { ...prior, status: gaps.length ? 'missing-source-region' : prior.status === 'missing-source-region' ? 'known-material' : prior.status, gaps, frameDomain: 'seed-local-output-frames', physicalEvidence: 'frozen-derived-material;original-coverage-retained' };
+    const observed = prior.observedWindows?.filter(row => row.firstFrame < end && row.endFrameExclusive > first)
+      .map(row => ({ ...row, firstFrame: Math.max(first, row.firstFrame) - first, endFrameExclusive: Math.min(end, row.endFrameExclusive) - first }));
+    return { ...prior, ...(observed ? { observedWindows: observed } : {}), status: gaps.length ? 'missing-source-region' : prior.status === 'missing-source-region' ? 'known-material' : prior.status, gaps, frameDomain: 'seed-local-output-frames', physicalEvidence: 'frozen-derived-material;original-coverage-retained' };
   }
   if (origin.schema !== 'lemmings-master-pcm/v1') return { status: 'known-material', originalState: origin.sourceState === 'partial' ? 'partial-take-covered-rendered-range' : 'complete-rendered-range', gaps: [], frameDomain: 'seed-local-output-frames',
     sourceTailTruncated: origin.tail?.truncated === true, physicalEvidence: 'new-render-from-covered-semantic-history;not-original-live-PCM' };
@@ -32,7 +54,9 @@ function sourceCoverage(origin, source, first, end) {
   }
   return { status: gaps.length ? 'missing-source-region' : origin.terminalAcknowledged === true ? 'known-material' : 'partial-source;terminal-coverage-unverified',
     originalState: origin.state, gaps, frameDomain: 'seed-local-output-frames', sourceTailTruncated: false, physicalEvidence: 'protected-browser-master;all-original-master-owners;no-separated-cause-claim',
-    originalTimelineFrames: source.sourceFrames };
+    originalTimelineFrames: source.sourceFrames, contextEpoch: origin.contextEpoch ?? null,
+    observedWindows: observedCaptureWindows(origin, first, end), exactGraphApplicationFrames: false,
+    graphHistorySource: 'parent-manifest-hash-and-observation-index' };
 }
 
 export async function analyzeSoundSeedWindow(input, { signal, current = () => true, yieldControl = () => new Promise(resolve => setTimeout(resolve, 0)), onProgress = () => {}, estimatedPeakBytes } = {}) {
