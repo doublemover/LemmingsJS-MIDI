@@ -1,3 +1,4 @@
+import { OWNED_SOURCE_IDS } from './OwnedSourceProfiles.js';
 import { DISPLAY_PROTOCOL, DISPLAY_WIDTH, DISPLAY_VOICES, MAX_VOICES, PROTOCOL } from './worklet/OwnedSineProcessor.js';
 
 const natural = value => Number.isSafeInteger(value) && value >= 0;
@@ -10,7 +11,7 @@ const validIdentity = value => value && text(value.worldId) && natural(value.gen
 // The host allocates bounded presentation objects only for active observers.
 // Musical receipts and commands never wait for this latest-wins mailbox.
 export function createAudioDisplayTelemetry({ owner, engineId = 'worklet-sine', getContext, getContextEpoch, getVoices, getRouteState = null, send, resources } = {}) {
-  if (!['worklet-sine', 'worklet-pluck', 'worklet-choir', 'worklet-spectrum', 'worklet-granular', 'worklet-sample', 'worklet-seed-layers'].includes(engineId)) throw new TypeError('Unknown audio display source.');
+  if (!OWNED_SOURCE_IDS.includes(engineId)) throw new TypeError('Unknown audio display source.');
   const sinePhase = engineId === 'worklet-sine';
   const observers = new Set(), routes = new Map(), latest = new Map();
   let contextStamp = null, resourceLease = null, tokens = null, sentTokens = null, sentInterval = 0, revision = 0, selected = 0, eligible = 0, stopped = false;

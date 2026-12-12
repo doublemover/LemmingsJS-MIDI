@@ -208,6 +208,15 @@ describe('renderer owners and explicit cue source costs', () => {
       preview._voices.clear();
       expect(preview.configureWorkloadProfile('live')).to.include({ status: 'unchanged', revision: 2 });
       expect(preview.configureWorkloadProfile('invalid')).to.include({ status: 'rejected', revision: 2 });
+      expect(preview.configureWorkloadProfile('constructor')).to.include({ status: 'rejected', revision: 2 });
+      expect(preview.configureWorkloadProfile('duet')).to.include({ status: 'applied', liveCostUnits: 62, cueCostUnits: 2, revision: 3 });
+      expect(admit(owner, 2)).to.equal(true); expect(admit(owner, 3)).to.equal(false);
+      expect(admit(null, 40)).to.equal(true);
+      preview._voices.add({ owner: null, workloadClass: 'live', start: 1, releaseAt: 2, end: 3, renderCost: 40 });
+      expect(admit(null, 22)).to.equal(true); expect(admit(null, 23)).to.equal(false);
+      expect(preview.configureWorkloadProfile('balanced')).to.include({ status: 'rejected', effective: 'duet' });
+      preview._voices.clear();
+      expect(preview.configureWorkloadProfile('balanced')).to.include({ status: 'applied', liveCostUnits: 32, cueCostUnits: 32 });
     } finally { preview._voices.clear(); await preview.dispose(); }
     expect(preview.configureWorkloadProfile('cue').status).to.equal('rejected');
     const custom = new BrowserNotePreview({ maxVoices: 1 });

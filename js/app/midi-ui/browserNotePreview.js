@@ -1,6 +1,6 @@
 import { describeFreezeWindow, rememberFreezeSource } from './FreezeWindowSources.js';
 import { readBrowserRuntimeCapabilities } from '../../runtime/BrowserDeploymentPolicy.js';
-import { normalizeAudioRuntimeConfig, audioRuntimeContextOptions, audioRuntimeSinkMatches } from './AudioRuntimeConfig.js';
+import { DSP_COST_UNITS, DSP_BUDGETS, normalizeAudioRuntimeConfig, audioRuntimeContextOptions, audioRuntimeSinkMatches } from './AudioRuntimeConfig.js';
 import { createAudioRuntimeObservation } from './AudioRuntimeObservation.js';
 import { createAudioRuntimeTransition } from './AudioRuntimeTransition.js';
 import { createAudioOutputWatch } from './AudioOutputWatch.js';
@@ -26,7 +26,7 @@ const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const finite = (value, fallback) => Number.isFinite(value) ? value : fallback;
 const MAX_SCHEDULED_VOICES = 64;
 const MAX_AUDIO_SESSIONS = 4;
-const MAX_RENDER_VOICES = 64;
+const MAX_RENDER_VOICES = DSP_COST_UNITS;
 const MAX_RELEASE_TAILS = 32;
 const MASTER_VOLUME_RAMP_SECONDS = 0.015;
 const MAX_MASTER_VOLUME = 4;
@@ -684,7 +684,7 @@ class BrowserNotePreview {
   configureWorkloadProfile(profile) {
     const receipt = (status, reason = null) => Object.freeze({ status, reason, requested: profile, effective: this._workloadProfile,
       revision: this._workloadRevision, liveCostUnits: this._liveCostUnits, cueCostUnits: this._maxCueCostUnits });
-    if (this._disposed || this._workloadProfile === 'fixed' || !['balanced', 'live', 'cue'].includes(profile))
+    if (this._disposed || this._workloadProfile === 'fixed' || typeof profile !== 'string' || !Object.hasOwn(DSP_BUDGETS, profile))
       return receipt('rejected', 'unsupported-workload');
     if (this._workloadProfile === profile) return receipt('unchanged');
     const audition = this.getAuditionState();
@@ -692,7 +692,7 @@ class BrowserNotePreview {
         this._pendingEnables.size || this._runtimeTransition.state().pending || audition.acceptedSources || audition.unresolvedOwnership ||
         [...this._sessions.values()].some(session => session.audioOperation || session.starting || session.stopping))
       return receipt('rejected', 'wait-for-audio-retirement');
-    this._liveCostUnits = profile === 'live' ? 48 : profile === 'cue' ? 16 : 32;
+    this._liveCostUnits = DSP_BUDGETS[profile].live;
     this._maxCueCostUnits = MAX_RENDER_VOICES - this._liveCostUnits;
     this._workloadProfile = profile; this._workloadRevision++;
     const result = receipt('applied');

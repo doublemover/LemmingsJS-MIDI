@@ -1,3 +1,5 @@
+import { DSP_BUDGETS, DSP_COST_UNITS } from './AudioRuntimeConfig.js';
+
 const milliseconds = seconds => Number.isFinite(seconds) ? (seconds * 1000).toFixed(1) + ' ms' : 'unknown';
 const durationMs = value => Number.isFinite(value) ? value.toFixed(1) + ' ms' : 'unknown';
 const correlationFreshness = { 'context-not-running': 'audio is stopped or suspended', 'hidden-or-unknown': 'page is hidden or visibility is unknown',
@@ -32,7 +34,8 @@ export function createAudioRuntimeSettingsView({ document, readSnapshot, configu
   const apply = node('button', 'Apply audio settings'), choose = node('button', 'Choose main output'), defaults = node('button', 'Use default output'), reset = node('button', 'Reset latency interval');
   const split = node('select'), splitLabel = label('DSP budget', split);
   split.setAttribute('aria-label', 'Live and cue DSP budget');
-  for (const [id, name] of [['balanced', '32 live / 32 cue · balanced'], ['cue', '16 live / 48 cue · audition a graft'], ['live', '48 live / 16 cue · perform a graft']]) {
+  for (const [id, { live, label }] of Object.entries(DSP_BUDGETS)) {
+    const name = live + ' live / ' + (DSP_COST_UNITS - live) + ' cue · ' + label;
     const option = node('option', name); option.value = id; split.append(option);
   }
   const controls = [profile, rate, apply, choose, defaults, reset, split]; for (const control of [apply, choose, defaults, reset]) control.type = 'button';
@@ -42,7 +45,7 @@ export function createAudioRuntimeSettingsView({ document, readSnapshot, configu
     const snapshot = readSnapshot(); element.hidden = !snapshot; if (!snapshot) return;
     const observation = snapshot.observation, config = observation?.config, nextKey = JSON.stringify(config);
     if (config && !dirty && nextKey !== configKey) { profile.value = config.latencyProfile; rate.value = config.preferredSampleRate === null ? '' : String(config.preferredSampleRate); configKey = nextKey; }
-    splitLabel.hidden = !configureWorkload || !['balanced', 'live', 'cue'].includes(snapshot.workloadProfile);
+    splitLabel.hidden = !configureWorkload || !Object.hasOwn(DSP_BUDGETS, snapshot.workloadProfile);
     if (!splitLabel.hidden && split.value !== snapshot.workloadProfile) split.value = snapshot.workloadProfile;
     const pending = busy || snapshot.transition.pending;
     for (const control of controls) control.disabled = pending;

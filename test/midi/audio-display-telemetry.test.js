@@ -1,3 +1,4 @@
+import { OWNED_SOURCE_IDS } from '../../js/app/midi-ui/OwnedSourceProfiles.js';
 import { expect } from 'chai';
 import { OwnedSineKernel, OwnedSineProcessor, WIDTH, BEGIN, UPDATE, END, PROTOCOL,
   DISPLAY_PROTOCOL, DISPLAY_WIDTH, DISPLAY_VOICES } from '../../js/app/midi-ui/worklet/OwnedSineProcessor.js';
@@ -32,7 +33,8 @@ const host = ({ owner = 'owner', engineId, resources, getRouteState } = {}) => {
 
 describe('Worklet-owned display reductions', () => {
   it('names the actual owned source and retains unclipped headroom without inventing sine phase', () => {
-    for (const engineId of ['worklet-pluck', 'worklet-choir']) {
+    expect(() => host({ engineId: 'worklet-unknown' })).to.throw('Unknown audio display source');
+    for (const engineId of OWNED_SOURCE_IDS.filter(id => id !== 'worklet-sine')) {
       const owner = host({ engineId }); owner.context.currentTime = 0; const samples = [], stop = owner.telemetry.observe(sample => samples.push(sample), { identity });
       const incoming = packet(); incoming.data[8] = 0.9; incoming.data[9] = 1.2; owner.telemetry.consume(incoming);
       expect(samples).to.have.length(1); expect(samples[0].nodeId).to.equal(engineId + '.voice-output');

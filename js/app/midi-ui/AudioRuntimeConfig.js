@@ -1,4 +1,12 @@
 // @ts-check
+export const DSP_COST_UNITS = 64;
+export const DSP_BUDGETS = Object.freeze({
+  balanced: Object.freeze({ live: 32, label: 'balanced' }),
+  cue: Object.freeze({ live: 16, label: 'audition a graft' }),
+  live: Object.freeze({ live: 48, label: 'perform a graft' }),
+  duet: Object.freeze({ live: 62, label: 'duet · wood graft and glass' })
+});
+
 /** @typedef {import('./AudioRuntimeContracts.js').AudioRuntimeConfig} AudioRuntimeConfig */
 /** @type {Readonly<Record<import('./AudioRuntimeContracts.js').AudioLatencyProfile, AudioContextLatencyCategory>>} */
 const profiles = Object.freeze({ performance: 'interactive', balanced: 'balanced', robust: 'playback' });

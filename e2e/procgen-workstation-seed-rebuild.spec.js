@@ -397,8 +397,22 @@ test('a frozen builder contact reopens on Palimpsest Walk and follows a committe
   await lab.getByRole('button', { name: 'Apply to selected lane', exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.__PROCGEN_STUDIO__.getProject().procgen.lanes[0].instrumentRef?.packHash)).toBe(instrument.contentHash);
   await lab.getByRole('button', { name: 'Close seed dock' }).press('Enter');
-  await changeBudget(page, 'live');
-  const turn = await page.evaluate(() => {
+  await changeBudget(page, 'duet');
+  const duet = () => page.evaluate(() => {
+    const status = window.__PROCGEN_STUDIO__.getPhysicalOutputDiagnostics({ requestSourceDiagnostics: true, includeSourceTraces: true });
+    if (status.instruments.failures.length) return { failures: status.instruments.failures };
+    return Object.fromEntries(status.sourceRender.renderers.filter(row => row.assignedLanes).map(({ diagnostics }) => [diagnostics.engineId, {
+      ready: diagnostics.readiness, faults: diagnostics.counters?.faults,
+      applied: diagnostics.traces?.some(row => row.stage === 'render-kernel-applied' && !!row.voiceId)
+    }]));
+  });
+  await page.evaluate(() => {
+    const studio = window.__PROCGEN_STUDIO__, lanes = window.__PROCGEN_LANES__;
+    studio.play(); lanes.pause(); lanes.step();
+  });
+  const lane = { ready: 'ready', faults: 0 };
+  await expect.poll(duet, { timeout: 15000 }).toMatchObject({ 'worklet-sample': lane, 'worklet-friction': lane });
+  const turn = await page.evaluate(async () => {
     const studio = window.__PROCGEN_STUDIO__, lanes = window.__PROCGEN_LANES__, world = lanes.world;
     const request = studio.handlers.requestJunction('palimpsest-turn', 'short');
     const changes = [];
@@ -407,8 +421,16 @@ test('a frozen builder contact reopens on Palimpsest Walk and follows a committe
         changes.push({ actor: fact.actorId, dx: fact.positionAfter.x - fact.positionBefore.x, tick: batch.tick });
     };
     world.soundEvents.onBatch.on(observe);
-    try { lanes.step(300); }
-    finally { world.soundEvents.onBatch.off(observe); }
+    try {
+      lanes.resume();
+      await new Promise(resolve => {
+        const check = () => {
+          if (changes.some(row => row.dx < 0) || world.tickIndex >= 320) return resolve();
+          requestAnimationFrame(check);
+        };
+        check();
+      });
+    } finally { lanes.pause(); world.soundEvents.onBatch.off(observe); }
     return { requested: request.status, actual: world.queryJunction('palimpsest-turn').actual?.configurationId,
       outbound: changes.find(row => row.dx > 0), reversed: changes.find(row => row.dx < 0),
       reference: studio.getProject().procgen.lanes[0].instrumentRef.assetHashes };
@@ -417,5 +439,7 @@ test('a frozen builder contact reopens on Palimpsest Walk and follows a committe
   expect(turn.reference).toContain(frozen.assetHash);
   expect(turn.reversed.actor).toBe(turn.outbound.actor);
   expect(turn.reversed.tick).toBeGreaterThan(turn.outbound.tick);
-  await testInfo.attach('builder-travel.json', { body: JSON.stringify({ turn, assetHash: frozen.assetHash, binding: instrument.recipe.traversalBinding }), contentType: 'application/json' });
+  const applied = { ...lane, applied: true };
+  await expect.poll(duet, { timeout: 10000 }).toMatchObject({ 'worklet-sample': applied, 'worklet-friction': applied });
+  await testInfo.attach('builder-travel.json', { body: JSON.stringify({ turn, renderers: await duet(), assetHash: frozen.assetHash, binding: instrument.recipe.traversalBinding }), contentType: 'application/json' });
 });

@@ -33,7 +33,8 @@ export function createPrelistenMonitor({ document, audio, home, displayScheduler
     const mode = routing.mode === 'rehearsal' ? 'Rehearsal on live output' : routing.mode === 'separate-device' ? 'Selected separate device' : 'Route not selected';
     route.textContent = `${mode} · ${routing.state} · ${routing.muted ? 'muted' : 'route open'} · master capture: ${routing.cueIncludedInMasterCapture ? 'included' : 'cue excluded'}` +
       (routing.mode === 'separate-device' ? ' · asynchronous buffering · physical isolation unverified' : '') +
-      (workload ? ` · cue quota ${workload.cueVoices}, live quota ${workload.liveVoices}` : '');
+      (workload ? ` · cue quota ${workload.cueVoices}, live quota ${workload.liveVoices}` : '') +
+      (Number.isInteger(workload?.cueCostUnits) ? ` · DSP units ${workload.liveCostUnits} live / ${workload.cueCostUnits} cue` : '');
     enable.disabled = !!audioState.enabled || !!preparing;
     separate.disabled = !audioState.enabled || preparing > 1 || routing.capabilities?.separateDevice === false;
     rehearsal.disabled = preparing > 1 || audition.unresolvedOwnership;
