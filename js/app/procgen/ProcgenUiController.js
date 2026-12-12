@@ -252,7 +252,7 @@ const createProcgenUiController = ({ document, window, getRuntime, restart, reso
   listen(byId('procgenHelp'), 'click', showHelp);
   const charactersHost = byId('procgenCharacters');
   if (charactersHost) mountCharacterControls(document, charactersHost);
-  const characters = createCharacterUiController({ document, window, getView: () => getRuntime()?.view,
+  const characters = createCharacterUiController({ document, window, previewHost: charactersHost, getView: () => getRuntime()?.view,
     defaults: { shape: 'mixed', bodyColor: 'random' }, initial: urlConfig.appearance });
   characters.bind();
   const fill = (id, choices, value) => {

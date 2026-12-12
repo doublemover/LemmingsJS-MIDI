@@ -25,9 +25,10 @@ const mountCharacterControls = (document, container) => {
   }
   const status = document.createElement('span'); status.id = 'characterStatus'; status.className = 'visually-hidden'; status.setAttribute('role', 'status'); container.appendChild(status);
 };
-const createCharacterUiController = ({ document, window, getView, defaults = {}, initial = {}, onChange, randomShapeImage = 'assets/characters/ui/random-shapes-32.png' }) => {
+const createCharacterUiController = ({ document, window, getView, previewHost = null, defaults = {}, initial = {}, onChange, randomShapeImage = 'assets/characters/ui/random-shapes-32.png' }) => {
   const byId = id => document?.getElementById(id);
-  let generation = 0;
+  let generation = 0, previewObserver = null;
+  const cancelPreviews = () => { previewObserver?.disconnect(); previewObserver = null; };
   let saved = null;
   try {
     saved = JSON.parse(window?.localStorage?.getItem(CHARACTER_STORAGE_KEY) || 'null');
@@ -80,6 +81,7 @@ const createCharacterUiController = ({ document, window, getView, defaults = {},
     select.dataset.options = key;
   };
   const sync = async (preparedSprites) => {
+    cancelPreviews();
     const request = ++generation;
     const sprites = preparedSprites || getView()?.game?.gameResources?.characterSprites;
     if (!byId('characterShape') || !sprites) return;
@@ -101,8 +103,18 @@ const createCharacterUiController = ({ document, window, getView, defaults = {},
     if (status) status.textContent = ok ? ''
       : `${sprites.activePreference ? 'Could not load this appearance. Keeping the previous look.' : 'Character art unavailable. Choose an appearance to retry.'} ${sprites.error || ''}`;
     getView()?.game?.render?.();
-    try { await updateCharacterPreviews({ document, sprites, preference: p, isCurrent: () => request === generation }); }
-    catch { /* Gameplay art remains ready even when a preview cannot load. */ }
+    const paint = async () => {
+      try { await updateCharacterPreviews({ document, sprites, preference: p, isCurrent: () => request === generation }); }
+      catch { /* Gameplay art remains ready even when a preview cannot load. */ }
+    };
+    // Keep the selected gameplay art ready. Defer the rest of the wardrobe
+    // until a real choice is visible, including after a world replacement.
+    if (!previewHost || !window?.IntersectionObserver) return paint();
+    const observer = previewObserver = new window.IntersectionObserver(entries => {
+      if (observer !== previewObserver || request !== generation || !entries.some(entry => entry.isIntersecting)) return;
+      cancelPreviews(); void paint();
+    });
+    observer.observe(previewHost);
   };
   const change = () => {
     const current = getCharacterPreference();
@@ -134,7 +146,7 @@ const createCharacterUiController = ({ document, window, getView, defaults = {},
     }
     for (const [id] of CHARACTER_FIELDS) byId(id)?.addEventListener('change', change);
   };
-  return { bind, sync };
+  return { bind, sync, dispose() { generation++; cancelPreviews(); } };
 };
 
 export { createCharacterUiController, mountCharacterControls };

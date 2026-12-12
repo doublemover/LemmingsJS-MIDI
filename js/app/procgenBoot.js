@@ -442,6 +442,7 @@ const initWorkstation = async ({ session, lease, prepareOnly = false, sceneRecip
     candidate = new ProcgenLaneWorld({ laneCount: settings.laneCount, laneHeight: settings.laneHeight, seed: settings.seed, sprites, masks, terrain,
       speed: settings.speed, cohorts: true, workstation: true, assists: (sceneRecipe?.assistPolicy ?? session?.project?.procgen?.sceneOrigin?.recipe?.assistPolicy) !== 'manual-only', hazardSpacing: settings.hazardSpacing,
       previousDistances: sceneRecipe ? [] : readProcgenDistances(), workerLimits: settings.workerLimits, populationPolicy: settings.populationPolicy, initialReleaseGesture: sceneRecipe?.initialReleaseGesture ?? null, actorBirthAbilities: sceneRecipe?.actorBirthAbilities ?? session?.project?.procgen?.sceneOrigin?.recipe?.actorBirthAbilities ?? session?.world?.actorBirthAbilities ?? null, particleTable: new ParticleTable(palette) });
+    if (!session && !initialTerrainLayout && !await candidate.prepareSpawnCollisions({ isCurrent: canCommit })) return false;
     if (session) restoreProcgenCheckpoint(candidate, session.world);
     if (session?.recoveryJournal) await replayProcgenRecoveryJournal(candidate, session.recoveryJournal, { signal: lease?.signal });
     if (sceneRecipe) { candidate.configurePhysicalAuthoring(sceneRecipe.project.procgen.physicalGraph, sceneRecipe.project.procgen.fragmentInstances || []); if (sceneRecipe.project.procgen.junctions?.length) configurePhysicalJunctions(candidate, sceneRecipe.project.procgen.junctions, 1); }

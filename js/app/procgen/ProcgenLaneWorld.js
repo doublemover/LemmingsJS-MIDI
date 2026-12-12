@@ -436,6 +436,25 @@ class ProcgenLaneWorld {
     this.challengeCache.set(key, challenge);
     return challenge;
   }
+  // Stage the same first collision lookup as the falling actors, before
+  // the live transport clock starts. Never reveal more terrain to do so.
+  async prepareSpawnCollisions({ isCurrent = () => true, now = () => performance.now(),
+    yieldTask = () => globalThis.scheduler?.postTask?.(() => {}, { priority: 'user-visible' }) ?? new Promise(resolve => setTimeout(resolve, 0)) } = {}) {
+    const generation = this.generation;
+    const current = () => !this._disposed && this.generation === generation && this.tickIndex === 0 && isCurrent();
+    if (!current()) return false;
+    if (!this.terrain || !this.workstationEnabled || this.terrainTopology.profiles.length) return true;
+    let start = now();
+    for (let lane = 0; lane < this.laneCount; lane++) {
+      this.baseGroundAt(36, (lane + 1) * this.laneHeight - LANE_HEIGHT + 42);
+      if (lane + 1 < this.laneCount && now() - start >= 5) {
+        await yieldTask();
+        if (!current()) return false;
+        start = now();
+      }
+    }
+    return current();
+  }
   // Collision cache slots are deliberately absent from physical checkpoints.
   // Recreate only already-revealed chunks needed by a recorded junction.
   restoreInterventionTerrain(command) {
