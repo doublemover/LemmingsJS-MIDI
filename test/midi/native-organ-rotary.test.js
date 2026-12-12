@@ -19,6 +19,14 @@ describe('native drawbar and rotary part ownership', () => {
     expect(binding.controlOnly).to.equal(profiles === 'rotary');
     if (binding.rotary) expect(() => organRotaryValues(binding, { rotaryBrake: true })).to.throw('brake');
   });
+  it('checks every supported registration address and rejects unknown control properties',()=>{
+    const binding=createOrganRotaryBinding(organ,rotary,policy('both'),{...target,optionalRotary:[34,39,41]});
+    expect(()=>organRotaryValues(binding,{rotaryFats:true})).to.throw('controls');
+    for(const optionalRotary of [[34,34],[128],[-1],[39.5]]) expect(()=>createOrganRotaryBinding(organ,rotary,policy('both'),{...target,optionalRotary})).to.throw();
+    const values=organRotaryValues(binding,{drawbars:[0,1,2,3,4,5,6,7,8],percussion:true,keyClick01:0.5,leakage01:0,rotaryFast:false,rotaryBrake:true,acceleration01:1});
+    expect(values).to.deep.equal({...Object.fromEntries(DRAWBAR_VALUES.map((v,i)=>['64:'+(48+i),v])),
+      '64:59':0xffffffff,'64:64':0x80000000,'64:65':0,'96:32':0,'96:34':0xffffffff,'96:39':0xffffffff,'96:41':0xffffffff});
+  });
   it('refuses stale or missing allocations and keeps optional controls independent', () => {
     for (const [left,right] of [[null,rotary],[organ,null],[organ,{ ...rotary, scope: 5 }],[{ ...organ, freshness: 'stale' },rotary]])
       expect(() => createOrganRotaryBinding(left,right,policy('both'),target)).to.throw();

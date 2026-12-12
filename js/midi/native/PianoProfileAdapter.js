@@ -17,6 +17,7 @@ export function createPianoProfileBinding(record, policy, { group, channel, grou
   const requested = validatePianoPerformancePolicy(policy), features = record?.pianoFeatures;
   if (!Number.isInteger(group) || group < 0 || group > 15 || !Number.isInteger(channel) || channel < 0 || channel > 15 || !record || record.id !== '7e20000101' || !record.enabled || record.freshness !== 'current' || record.channels !== 1 || record.group !== group || record.scope !== channel ||
       !(groupMask & 1 << group) || !['midi2', 'midi1-in-ump'].includes(protocol) || cleanupVersion !== 1 || !features || !features.toneGenerator && !features.reproducingUnit) throw new Error('Read a current receiving Piano Profile on this channel using a companion with owned-pedal cleanup');
+  if (!features.keyVelocity) throw new Error('The receiver did not report piano key velocity support for authored dynamics');
   if (requested.releaseVelocity01 != null && !features.noteOffVelocity) throw new Error('The piano did not report variable Note Off velocity support');
   if (requested.tuning && (!features.scaleTuning || !features.scaleTonic)) throw new Error('The piano did not report scale tuning and tonic support');
   return Object.freeze({ schema: 'lemmings-native-piano-profile/v1', profile: record.profile, record, policy: requested, policySignature: JSON.stringify(requested), features, group, channel, protocol,

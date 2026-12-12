@@ -12,7 +12,9 @@ export function validateOrganRotaryPolicy(value) {
     fullRotationRadiansPerSecond: value.fullRotationRadiansPerSecond, smoothingMs: value.smoothingMs, deadband01: value.deadband01, pickup: value.pickup, reconnect: 'explicit-profile-review-required' });
 }
 export function validateOrganRotaryControls(value = {}) {
-  if (!value || value.drawbars != null && !drawbars(value.drawbars) || value.rotaryFast != null && typeof value.rotaryFast !== 'boolean' ||
+  if (!value || typeof value !== 'object' || Array.isArray(value) ||
+      Object.keys(value).some(k => !['drawbars','rotaryFast','rotaryBrake','percussion','keyClick01','leakage01','acceleration01'].includes(k)) ||
+      value.drawbars != null && !drawbars(value.drawbars) || value.rotaryFast != null && typeof value.rotaryFast !== 'boolean' ||
       value.rotaryBrake != null && typeof value.rotaryBrake !== 'boolean' || value.percussion != null && typeof value.percussion !== 'boolean' ||
       value.keyClick01 != null && !unit(value.keyClick01) || value.leakage01 != null && !unit(value.leakage01) ||
       value.acceleration01 != null && !unit(value.acceleration01)) throw new Error('Invalid drawbar/rotary performance controls');

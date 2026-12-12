@@ -39,6 +39,56 @@ describe('native receiving instrument policies', () => {
   };
   const drain=()=>new Promise(resolve=>setImmediate(resolve));
 
+  it('applies sostenuto only to the held cohort at the rising edge and clears it independently of later strikes',async()=>{
+    const route={...target,grant:4,outputId:'piano',routeRevision:1};
+    route.piano=createPianoProfileBinding(pianoRecord(63),piano,route);
+    const lane={id:'keys',outputId:route.outputId,piano,pianoControls:{}}, f=openPart(lane,route);
+    const start=(id,note)=>f.start(id,note,{pianoPerformance:createPianoPerformanceIntent(piano,{},{velocity01:0.5})});
+    const active=new Set(),latched=new Set();
+    let sustained=false;
+    const receive=async()=>{
+      await drain();
+      for(const {words} of f.sent.splice(0)) for(let i=0;i<words.length;i+=2){
+        const type=words[i]>>>20&15,number=words[i]>>>8&127;
+        if(type===9)active.add(number);
+        if(type===8)active.delete(number);
+        if(type===11&&number===66){
+          const on=words[i+1]>=0x80000000;
+          if(on&&!sustained)for(const note of active)latched.add(note);
+          if(!on)latched.clear();
+          sustained=on;
+        }
+      }
+    };
+    try {
+      start('first',60);await receive();
+      lane.pianoControls={sostenuto01:1};f.sink.synchronizeLaneMix();await receive();
+      start('second',64);await receive();
+      f.backend.end('second',{},20000,f.execution);await receive();
+      f.backend.end('first',{},21000,f.execution);await receive();
+      expect([...active]).to.deep.equal([]);expect([...latched]).to.deep.equal([60]);
+      lane.pianoControls={sostenuto01:0};f.sink.synchronizeLaneMix();await receive();
+      expect(latched.size).to.equal(0);
+      await f.owner.invalidateGrant(route.grant);expect(f.owner.pianoPerformanceState('keys')).to.deep.equal([]);
+    } finally {await f.sink.dispose().completion;}
+  });
+  it('refuses velocity-blind dynamics and checks the full normalized sustain sweep in both wire protocols',()=>{
+    expect(()=>createPianoProfileBinding(pianoRecord(62),piano,target)).to.throw('key velocity');
+    for (const protocol of ['midi2','midi1-in-ump']) {
+      const route={...target,protocol},binding=createPianoProfileBinding(pianoRecord(63),piano,route);
+      let previous=-1;
+      for(let step=0;step<=128;step++){
+        const a=step/128;
+        const pedal=pianoPedalValues(binding,{},a);
+        const words=pianoControllerWords(route,64,Math.round(pedal.sustain01*0xffffffff));
+        const represented=protocol==='midi2'?words[1]/0xffffffff:(words[0]&127)/127;
+        expect(represented).to.be.closeTo(a,protocol==='midi2'?1/0xffffffff:1/127);
+        const intent={pianoPerformance:createPianoPerformanceIntent(piano,{},{velocity01:a})};
+        const note=pianoNoteWords(route,binding,intent,60,60),velocity=protocol==='midi2'?note[1]>>>16:note[0]&127;
+        expect(velocity).to.be.at.least(previous);previous=velocity;
+      }
+    }
+  });
   it('changes all nine drawbars without changing the held-note attack trace or allowing unsupported controls',async()=>{
     const attacks=[];
     for (const level of [0,4,8]) {

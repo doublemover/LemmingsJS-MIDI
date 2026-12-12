@@ -20,6 +20,8 @@ export function createOrganRotaryBinding(organ, rotary, policy, { group, channel
   if (!Number.isInteger(group) || group < 0 || group > 15 || !Number.isInteger(channel) || channel < 0 || channel > 15 ||
       !(groupMask & 1 << group) || !['midi2', 'midi1-in-ump'].includes(protocol) || needsOrgan && (!valid(organ) || !DRAWBAR_PROFILE_IDS.includes(organ.id) || !organ.organFeatures) ||
       needsRotary && (!valid(rotary) || rotary.id !== '7e22000101')) throw new Error('Read and enable the required independent organ/rotary profiles on this exact channel');
+  if (!Array.isArray(optionalRotary) || optionalRotary.length > 14 || optionalRotary.some(index => !Number.isInteger(index) || index < 32 || index > 45) ||
+      new Set(optionalRotary).size !== optionalRotary.length) throw new Error('Invalid declared rotary controller inventory');
   return Object.freeze({ schema: 'lemmings-native-organ-rotary/v1', policy: requested, policySignature: JSON.stringify(requested), organ: needsOrgan ? organ : null, rotary: needsRotary ? rotary : null,
     group, channel, protocol, optionalRotary: Object.freeze([...optionalRotary]), addresses: Object.freeze([Object.freeze({ group, channel })]), controlOnly: requested.routeMode === 'parallel-control',
     qualification: 'independent-receiver-reported-M2-121-v1.0.2-and-M2-122-v1.0.2' });
