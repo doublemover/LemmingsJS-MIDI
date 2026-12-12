@@ -69,6 +69,18 @@ describe('real-world feedback command ownership and exact command replay', () =>
   });
   it('retains a human command receipt for explicit anchored capture without inferring time proximity', () => {
     const w = ready(), log = [], c = connect(w, log); w.enqueueIntervention({ id: 'played-once', kind: 'assign-worker', origin: 'live-controller', target: { generation: w.generation, actorId: w.actors[0].id }, parameters: { workerKind: 'builders' } }); w.step(); w.step(); expect(c.diagnostics().capturableCommands[0].commandId).to.equal('played-once');
+    const captured = connect(w, [], { getGraph: () => ({ ...graph(), pickups: [{ id: 'gate' }] }) });
+    const actor = w.actors[0];
+    w.enqueueIntervention({ id: 'actual-human', kind: 'assign-worker', origin: 'live-controller', target: { generation: w.generation, actorId: actor.id }, parameters: { workerKind: 'builders' } });
+    w.step();
+    const layer = captured.capture({ commandId: 'actual-human', layerId: 'bridge', revision: 2,
+      anchor: { kind: 'PickupCrossing', pickupId: 'gate' }, binding: { version: 1, kind: 'source-actor' } });
+    expect(layer.humanCapture.requested.id).to.equal('actual-human');
+    expect(layer.humanCapture.outcome.status).to.equal(captured.diagnostics().capturableCommands.at(-1).status);
+    expect(layer.humanCapture.anchorChoice).to.equal('explicit-user-binding');
+    expect(layer.rules[0].source.pickupId).to.equal('gate');
+    expect(() => validatePhysicalFeedback({ version: 1, layers: [layer] }, { pickups: [] })).to.throw('Unresolved');
+    captured.dispose();
     expect(() => c.capture({ commandId: 'played-once', layerId: 'capture', anchor: { kind: 'PickupCrossing', pickupId: 'missing' }, binding: { version: 1, kind: 'source-actor' } })).to.throw('Unresolved'); expect(w.interventionState.pending).to.have.length(0); c.dispose(); w.dispose();
   });
   it('preserves original target identity through bounded eligibility waits and expires without substitution', () => {

@@ -155,6 +155,15 @@ describe('replay-qualified physical branch orchestration', function() {
     expect(branch.setTempo(90).status).to.equal('accepted'); expect(branch.setSpeed(6).status).to.equal('accepted');
     expect(branch.enqueueIntervention({ id: 'branch:builder', kind: 'assign-worker', origin: 'manual', target: { generation: 1, actorId: 1 }, parameters: { workerKind: 'builders' } }).recording.status).to.equal('accepted');
     const advanced = await branch.advance({ ticks: 5 }); expect(advanced).to.include({ phase: 'paused', tick: 11, completedBatches: 5 });
+    const cue = await branch.prepareAudition();
+    expect(cue).to.include({ state: 'recording', complete: false });
+    expect(cue.durableSequence).to.equal(cue.admittedSequence);
+    const { compilePerformanceLoop } = await import('../js/app/procgen/workstation/CausalPerformanceLoop.js');
+    const material = await journal.query({ takeId: cue.takeId, takeRevision: cue.revision, kinds: ['physical-batch', 'musical-intents'] });
+    const preview = manifest => compilePerformanceLoop({ manifest, records: material.records, executionEpoch: 'branch-cue', iterations: 1 });
+    expect(preview(cue).description).to.include({ firstTick: 1, lastTick: 11, parentTakeId: 'take:parent', forkSequence: fork });
+    expect(() => preview({ ...cue, prefix: { ...cue.prefix, parentHash: 'changed' } })).to.throw('parent boundary');
+    expect(branch.status()).to.include({ phase: 'paused', completedBatches: 5, tick: 11 });
     await branch.checkpoint(); const receipt = await branch.stop(); expect(receipt.complete).to.equal(true);
     const manifest = await journal.openTake('take:branch');
     expect(manifest.prefix.boundaryQualification.sourceTakeId).to.equal('take:parent');

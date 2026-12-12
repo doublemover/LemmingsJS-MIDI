@@ -158,6 +158,24 @@ const createCausalPhysicalBranch = async ({ journal, reperformance, parentTakeId
         return Object.freeze({ read: () => { if (released) throw new Error('The branch publication snapshot retired.'); return value; }, release() { if (released) return false; released = true; value = null; capturing = false; return reservation.release(); } });
       } catch (error) { capturing = false; reservation?.release(); throw error; }
     };
+    const prepareAudition = async ({ signal: auditionSignal } = {}) => {
+      writable();
+      if (!completedBatches) throw new Error('Step the paused branch before auditioning it.');
+      capturing = true;
+      try {
+        auditionSignal?.throwIfAborted();
+        await recorder.flush(); auditionSignal?.throwIfAborted();
+        const state = recorder.status();
+        if (state.failure || state.rejectedRange || state.durableSequence !== state.admittedSequence ||
+            state.state !== 'recording' || state.coverage.status !== 'complete' || disposed || world._disposed)
+          throw new Error('Save the complete branch prefix before auditioning it.');
+        const manifest = await journal.openTake(takeId, { signal: auditionSignal });
+        auditionSignal?.throwIfAborted();
+        if (state.revision !== manifest.revision || manifest.durableSequence !== state.durableSequence || manifest.state !== 'recording' ||
+            disposed || world._disposed || world.tickIndex !== state.sourceBoundary.tick) throw new Error('The branch changed during cue preparation.');
+        return Object.freeze({ ...manifest, coverage: state.coverage });
+      } finally { capturing = false; }
+    };
     const project = options => { writable(); return captureProcgenPausedProjection(world, { ...options, resourceBudget }); };
     const stop = ({ reason = 'physical-branch-stop' } = {}) => {
       if (capturing) throw journalError('branch-state', 'Finish the admitted branch publication before stopping.');
@@ -195,7 +213,7 @@ const createCausalPhysicalBranch = async ({ journal, reperformance, parentTakeId
         disposed = true; phase = 'disposed';
       })().catch(error => { if (!recorder.canReplaceDocument()) disposePromise = null; throw error; }); return disposePromise;
     };
-    return { receipt: qualification, branch: { status, advance, project, captureContinuation, armFeedback: ({ epoch } = {}) => { writable(); return feedback.arm({ mode: 'regenerate', epoch: epoch || `branch:${executionEpoch}:${world.generation}:${world.tickIndex}` }); }, disarmFeedback: () => { writable(); return feedback.disarm(); }, enqueueIntervention, setTempo, setSpeed, setPlayback, setMapping,
+    return { receipt: qualification, branch: { status, advance, project, prepareAudition, captureContinuation, armFeedback: ({ epoch } = {}) => { writable(); return feedback.arm({ mode: 'regenerate', epoch: epoch || `branch:${executionEpoch}:${world.generation}:${world.tickIndex}` }); }, disarmFeedback: () => { writable(); return feedback.disarm(); }, enqueueIntervention, setTempo, setSpeed, setPlayback, setMapping,
       mark: marker => { writable(); return recorder.mark(marker, sourceBoundary()); }, flush: recorder.flush,
       checkpoint: () => { writable(); return recorder.checkpoint({ value: session.snapshot(), ...sourceBoundary() }); },
       stop, dispose } };

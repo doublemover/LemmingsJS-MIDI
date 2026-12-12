@@ -46,6 +46,11 @@ describe('actual intervention layers across isolated continuation and exact comm
     expect(contended.commands).to.have.length(2);
     expect(contended.outcomes.map(outcome => outcome[1]).sort()).to.deep.equal(['CommandApplied','CommandRejected']);
     expect(contended.outcomes.find(value => value[1] === 'CommandRejected')[3]).to.equal('conflicting-command');
+    const [canceled] = await run({ contenders: 2, cancelFirst: true });
+    expect(canceled.commands).to.have.length(2);
+    expect(canceled.outcomes.filter(value => value[1] === 'CommandApplied').map(value => value[2])).to.deep.equal([canceled.commands[1][1]]);
+    expect(canceled.bricks[0][1]).to.include(canceled.commands[1][1]);
+    expect(canceled.bricks[0][1]).not.to.include(canceled.commands[0][1]);
     const [resumed] = await run({ skip: 3 });
     expect(resumed.crossings.slice(0, 4).map(value => value[0])).to.deep.equal([1, 121, 241, 361]);
     expect(resumed.commands.map(value => value[0])).to.deep.equal([362]);

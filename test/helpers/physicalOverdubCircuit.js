@@ -11,7 +11,7 @@ import { LemmingStateType } from '../../js/lemmings/LemmingStateType.js';
 export async function createOverdubCircuit() {
   const masks = await loadProcgenMasks(), factory = await createActualScoredWorldFactory({ masks });
   const layout = routeCircuitLayout([81]);
-  const run = async ({ count = 1, shift = 0, contenders = 1, empty = false, skip = 0 } = {}) => {
+  const run = async ({ count = 1, shift = 0, contenders = 1, empty = false, skip = 0, cancelFirst = false } = {}) => {
     const owner = await factory(layout, { empty }), world = owner.world;
     const graph = routeCircuitGraph([81]); delete graph.routes;
     for (const point of graph.pickups[0].geometry.points) point.x += shift;
@@ -50,6 +50,7 @@ export async function createOverdubCircuit() {
           for (let tick = 1; tick <= 120 * (1 + skip); tick++) {
             if (skip && tick === 120 * skip + 1) feedback.muteLayer('overdub-0', false);
             world.step(step * tick);
+            if (tick === 1 && cancelFirst) feedback.muteLayer('overdub-0', true);
             if (tick === 16 && !skip && !empty) {
               const revision = world.terrainRevision;
               feedback.muteLayer('overdub-0', true);

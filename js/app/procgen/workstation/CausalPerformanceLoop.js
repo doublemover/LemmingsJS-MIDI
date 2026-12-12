@@ -15,8 +15,13 @@ export function compilePerformanceLoop({ manifest, records, firstTick, lastTick,
   requireLoop(['eventTape', 'resimulate'].includes(mode) && typeof reverse === 'boolean' && (!reverse || mode === 'eventTape') &&
     ['release', 'carry', 'retrigger'].includes(heldVoicePolicy) && Number.isInteger(iterations) && iterations > 0 && iterations <= 100 &&
     typeof executionEpoch === 'string' && executionEpoch.length > 0 && executionEpoch.length <= 128, 'Invalid physical loop policy.');
-  requireLoop(manifest.complete && manifest.canonicalHash && !manifest.prefix && Array.isArray(manifest.boundaryState?.voices) &&
-    !manifest.boundaryState.voices.length, 'Choose a complete root take with a known silent starting boundary.');
+  const prefix = manifest.prefix, proof = prefix?.boundaryQualification;
+  requireLoop(!prefix || prefix.mode === 'immutable-prefix' && proof?.status === 'validated-by-current-runtime-reperformance' &&
+    proof.throughSequence === prefix.throughSequence && proof.sourceTakeId === prefix.takeId && proof.sourceCanonicalHash === prefix.parentHash,
+  'A branch loop requires a verified immutable parent boundary.');
+  requireLoop((manifest.complete || prefix && manifest.state === 'recording' && manifest.durableSequence === manifest.admittedSequence &&
+    manifest.coverage?.status === 'complete') && manifest.canonicalHash && Array.isArray(manifest.boundaryState?.voices) &&
+    !manifest.boundaryState.voices.length, 'Choose a complete take or flushed physical branch with a known silent starting boundary.');
   const source = manifest.coverage?.sourceRange;
   firstTick ??= source?.firstTick; lastTick ??= source?.lastTick;
   requireLoop(boundary(firstTick) && boundary(lastTick) && firstTick <= lastTick && lastTick - firstTick < 4096 &&
@@ -82,6 +87,7 @@ export function compilePerformanceLoop({ manifest, records, firstTick, lastTick,
   }
   const description = Object.freeze({ takeId: manifest.takeId, takeRevision: manifest.revision, sourceCanonicalHash: manifest.canonicalHash,
     firstTick, lastTick, throughSequence, mode, iterations, executionEpoch, durationMs, heldVoicePolicy,
+    parentTakeId: prefix?.takeId ?? null, forkSequence: prefix?.throughSequence ?? null, sourceState: manifest.state ?? 'finalized',
     tailPolicy: 'short-cue-release', transformed: reverse, direction: reverse ? 'reversed event contours' : 'forward',
     sourceAttacks: spans.length, liveWorld: 'paused', snapped: false });
   const iteration = index => {

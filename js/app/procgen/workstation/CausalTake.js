@@ -148,7 +148,7 @@ const createCausalTakeRecorder = async ({ journal, takeId, takeName, documentId,
     return record('marker', { type: 'coverage-gap', gap: value }, { tick: value.firstTick, generation: value.generation });
   };
   const status = () => { const gaps = coverageIndex.snapshot(); return freezeJournalData({ ...writer.status(), sourceBoundary: { worldId, tick: lastTick, generation: lastGeneration }, coverage: {
-    status: gaps.some(gap => ['physical-facts', 'all'].includes(gap.kind)) ? 'partial' : 'complete', gaps, index: coverageIndex.diagnostics() } }); };
+    status: gaps.some(gap => ['physical-facts', 'all'].includes(gap.kind)) ? 'partial' : 'complete', sourceRange: { firstTick, lastTick, worldId }, gaps, index: coverageIndex.diagnostics() } }); };
   return { recordCommittedBatch, recordIntervention: (command, outcome, boundary) => record('intervention', { command, outcome }, boundary),
     recordPerformance: (change, boundary, nextMapping = null) => {
       if (!profile.stateKinds.includes('instrument-performance')) return Object.freeze({ status: 'rejected', reason: 'performance-inputs-not-in-capture-profile' });

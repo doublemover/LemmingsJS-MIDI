@@ -149,4 +149,21 @@ test('looping a recorded crossing uses Prelisten and leaves the paused project u
   expect(result.loop).toMatchObject({ active: false, completedIterations: 2, mode: 'eventTape', comparedIterations: 0, liveWorld: 'paused' });
   expect(result.loop.scheduled).toBeGreaterThan(0); expect(await snapshot()).toEqual(before);
   await testInfo.attach('physical-loop.json', { body: JSON.stringify(result.loop), contentType: 'application/json' });
+  await page.getByRole('button', { name: 'Prepare physical branch', exact: true }).click();
+  const step = page.getByRole('button', { name: 'Step branch 32 ticks', exact: true });
+  await expect(step).toBeEnabled({ timeout: 60000 }); await step.click();
+  const audition = page.getByRole('button', { name: 'Audition branch on Prelisten', exact: true });
+  await expect(audition).toBeEnabled({ timeout: 30000 });
+  const branchId = (await state()).active.takeId;
+  await audition.click();
+  await expect.poll(async () => { const owner = await state(); return owner.failure?.message || owner.phase; },
+    { timeout: 30000 }).toBe('loop-playing');
+  await page.getByRole('button', { name: 'Stop physical loop', exact: true }).click();
+  await expect(step).toBeEnabled();
+  const stopped = await state();
+  expect(stopped.loop).toMatchObject({ active: false, takeId: branchId, parentTakeId: before.takeId });
+  expect(stopped.active).toMatchObject({ phase: 'paused', completedBatches: 32 });
+  expect(stopped.unknownRetirement).toBe(0); expect(await snapshot()).toEqual(before);
+  await page.getByRole('button', { name: 'Save and close branch', exact: true }).click();
+  await expect.poll(async () => (await snapshot()).takeId, { timeout: 30000 }).toBe(branchId);
 });

@@ -46,13 +46,19 @@ export function createCausalTakeWorkbench({ journal, createWorld, getRuntimeIden
       failure = Object.freeze({ code: String(error.code || error.name || 'take-operation').slice(0, 64), message: String(error.message || error).slice(0, 512),
         ...(typeof error.sourceId === 'string' ? { sourceId: error.sourceId.slice(0, 256) } : {}),
         ...(Number.isSafeInteger(error.firstSequence) && error.firstSequence >= 0 ? { firstSequence: error.firstSequence } : {}) });
-      phase = active ? operation.controller.signal.aborted ? 'branch-paused' : 'recovery-required' : inspection ? 'history-paused' : 'failed'; throw error;
+      const resumable = !unknown.size && (operation.controller.signal.aborted ||
+        nextPhase === 'loop-preparing' && active?.branch.status().recording.state === 'recording');
+      if (active) phase = resumable ? 'branch-paused' : 'recovery-required';
+      else phase = inspection ? 'history-paused' : 'failed'; throw error;
     })
       .finally(() => { if (pending === operation) pending = null; report(); }); return operation.promise;
   };
   const playLoop = ({ takeId, audio, ...options }) => run('loop-preparing', async operation => {
-    if (active || inspection) throw new Error('Close branch and history inspection before looping.');
-    const manifest = await journal.openTake(takeId, { signal: operation.controller.signal });
+    if (inspection || active && (options.mode !== 'eventTape' || takeId !== active.branch.status().takeId))
+      throw new Error('Close history or select the current branch before looping.');
+    const manifest = active ? await active.branch.prepareAudition({ signal: operation.controller.signal }) :
+      await journal.openTake(takeId, { signal: operation.controller.signal });
+    if (!active && !manifest.complete) throw new Error('Close the recorded take before looping.');
     const runtime = options.mode === 'resimulate' ? await replayRuntime(manifest, getRuntimeIdentity(manifest)) : null;
     try {
       last = null;
@@ -61,7 +67,7 @@ export function createCausalTakeWorkbench({ journal, createWorld, getRuntimeIden
           if (operation.controller.signal.aborted) return;
           loop = Object.freeze(value); phase = value.active ? 'loop-playing' : 'loop-preparing'; report();
         } });
-      phase = 'loop-complete'; return Object.freeze(loop);
+      phase = active ? 'branch-paused' : 'loop-complete'; return Object.freeze(loop);
     } catch (error) {
       if (error.retirement) unknown.add(error.retirement);
       throw error;

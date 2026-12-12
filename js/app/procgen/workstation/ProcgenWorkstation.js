@@ -895,7 +895,8 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
       if (disposed || sourceSerial !== causalWorkbenchSourceSerial) throw new Error('The selected take changed before comparison began.');
       if (loop) {
         if (transport.getState().playing || causalTake || causalTakeStart || causalTakeStop || worldBusy) throw new Error('Live transport or recording changed during loop preparation.');
-        return owner.playLoop({ ...loop, takeId, audio: legacy.local.audio });
+        const opened = owner.state().active;
+        return owner.playLoop({ ...loop, takeId: opened?.takeId || takeId, audio: legacy.local.audio });
       }
       const result = await owner.open({ takeId, throughSequence, takeName, branchTakeId: branch ? createProcgenDocumentId(window.crypto).replace(/^doc:/, 'take:') : null });
       if (!disposed && sourceSerial === causalWorkbenchSourceSerial) status(result.active ? 'Physical branch prepared paused. Step explicitly; the current project remains unchanged.' :

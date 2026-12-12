@@ -848,7 +848,7 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
                 labeled(label, field, loopOptions);
               }
               const tick = value => value === '' || value == null ? null : Number(value);
-              loopOptions.append(node('p', 'Pause first. Empty ticks use the full take. Short release tails, up to 100 iterations. The live world stays paused.', 'studio-hint'),
+              loopOptions.append(node('p', 'Pause first. Empty ticks use the full take. Short release tails, up to 100 iterations. The live world stays paused. Recorded events never trigger new interventions. Regenerate layers in a physical branch.', 'studio-hint'),
                 button('Play physical loop', () => handlers.playCausalLoop?.({ firstTick: tick(draft.firstTick), lastTick: tick(draft.lastTick),
                   iterations: Number(draft.iterations), heldVoicePolicy: draft.heldVoicePolicy, mode: draft.mode === 'reverse' ? 'eventTape' : draft.mode, reverse: draft.mode === 'reverse' })));
               loopOptions.disabled = !!branch?.busy; branchControls.append(loopOptions);
@@ -857,6 +857,9 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
             const prepare = button('Prepare physical branch', () => handlers.prepareCausalBranch?.(options())); prepare.disabled = !!branch?.busy; branchControls.append(compare, prepare);
           } else {
             const step = button('Step branch 32 ticks', () => handlers.advanceCausalBranch?.({ ticks: 32 })); step.disabled = !branch.canStep;
+            const auditionBranch = button('Audition branch on Prelisten', () => handlers.playCausalLoop?.({ mode: 'eventTape', iterations: 1, heldVoicePolicy: 'release' }),
+              'Play the durable parent prefix and the branch through its current paused tick with a private reference tone');
+            auditionBranch.disabled = !branch.canStep || !branch.active.completedBatches; branchControls.append(auditionBranch);
             const finish = button('Save and close branch', () => handlers.finishCausalBranch?.()); finish.disabled = !!branch.busy;
             const publish = button('Use branch as live world · paused', () => handlers.publishCausalBranch?.(), 'Adopt this physical checkpoint with undo history; audio resumes semantically only after explicit Play'); publish.disabled = !branch.canStep; branchControls.append(step, finish, publish);
             const feedback = button(branch.active.inspection?.physicalLayers ? 'Disarm branch feedback' : 'Regenerate physical feedback', () => branch.active.inspection?.physicalLayers ? handlers.disarmCausalBranchFeedback?.() : handlers.armCausalBranchFeedback?.()); feedback.disabled = !branch.canStep; branchControls.append(feedback);
@@ -880,8 +883,8 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
           if (branch?.busy) branchControls.append(button(branch.phase.startsWith('loop-') ? 'Stop physical loop' : 'Cancel comparison / step', () => handlers.cancelCausalWorkbench?.()));
           if (branch?.loop) {
             const info = branch.loop;
-            branchControls.append(node('p', [info.direction, info.mode, 'ticks ' + info.firstTick + '–' + info.lastTick,
-              'iteration ' + (info.iteration ?? info.completedIterations) + '/' + info.iterations, info.heldVoicePolicy, 'short cue tails',
+            branchControls.append(node('p', [info.takeId, info.direction, info.mode, 'ticks ' + info.firstTick + '–' + info.lastTick,
+              'iteration ' + (info.iteration ?? info.completedIterations) + '/' + info.iterations, info.heldVoicePolicy, 'short cue tails', 'layers off · recorded commands only',
               branch.phase === 'loop-preparing' ? 'Checking each pass before cue' : info.active ? 'Prelisten active' : 'Prelisten ended', 'live world paused'].join(' · '), 'studio-hint'));
           } else branchControls.append(node('p', branch?.active ? `${branch.active.takeId} · ${branch.phase} · tick ${branch.active.tick} · ${branch.active.completedBatches} new physical batches · output off` :
             `${branch?.phase || 'idle'} · isolated current-runtime comparison · current project unchanged · output off`, 'studio-hint'));
