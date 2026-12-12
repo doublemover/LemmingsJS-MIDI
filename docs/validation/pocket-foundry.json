@@ -1,0 +1,1382 @@
+{
+  "schema": "pocket-foundry-matrix/v1",
+  "agent": "rook",
+  "node": "v20.20.2",
+  "sourceHash": "d7d231dfbb39682d99992a66bab6f0713e873ca332518d0266b91a40d3f7ed98",
+  "engineHash": "8814579d45c2738382f5f01bf46777362d92f489c323c932eb94540ffc984be4",
+  "scope": "Pinned Node build. Original solids and signed site PCM. Material assumptions are authored. Numerical mesh agreement is reported separately from algebraic convergence. No automatic tier substitution, acoustic or listening qualification.",
+  "shapes": [
+    {
+      "shapeId": "pocket-bar",
+      "assetHash": "41a94893023b6a40c0082bc6c4c45cb7b6a0bfec083897f700db940241ad2699",
+      "rebuildMatched": true,
+      "residual": 3.58097427520317e-16,
+      "mesh": {
+        "status": "outside-profile-tolerances",
+        "comparedModes": 8,
+        "outsideIndividualTolerances": 7,
+        "ambiguousSubspaces": 1,
+        "minimumMac": 0.5522673312444157,
+        "maximumRelativeFrequencyError": 0.2344578909959353,
+        "parentVolumeError": 1.505836350674312e-16,
+        "coarse": 16,
+        "fine": 63,
+        "receiptHash": "5f87242c5e325060f95b989a7577d6f9356abd09418da574fe89a923af71ae16"
+      }
+    },
+    {
+      "shapeId": "slotted-plate",
+      "assetHash": "bb2271815296d6dd7aaa399c608e8b6f7e3791c3424ab0c4cbe9e9e098dae3c3",
+      "rebuildMatched": true,
+      "residual": 4.944648947720475e-16,
+      "mesh": {
+        "status": "outside-profile-tolerances",
+        "comparedModes": 8,
+        "outsideIndividualTolerances": 6,
+        "ambiguousSubspaces": 2,
+        "minimumMac": 0.638047157670747,
+        "maximumRelativeFrequencyError": 0.08154606646295874,
+        "parentVolumeError": 7.170649288925294e-16,
+        "coarse": 30,
+        "fine": 37,
+        "receiptHash": "0b112639e667dd9847d7c43544dc397d13c50f0f311499a38ac0f8d36948e288"
+      }
+    },
+    {
+      "shapeId": "asymmetric-pebble",
+      "assetHash": "f2d00fe0bd12b6bef2f18c2c2a08c0c93e9186cd247baebda08a4ac0b9dd7787",
+      "rebuildMatched": true,
+      "residual": 5.087739246910225e-16,
+      "mesh": {
+        "status": "outside-profile-tolerances",
+        "comparedModes": 8,
+        "outsideIndividualTolerances": 8,
+        "ambiguousSubspaces": 2,
+        "minimumMac": 0.37696566034978307,
+        "maximumRelativeFrequencyError": 0.13207301324575194,
+        "parentVolumeError": 2.4263957230116703e-16,
+        "coarse": 18,
+        "fine": 22,
+        "receiptHash": "24a45d7b57e90f946f99f5689049edf1db60fb25e30e6bdb9e2c58cdb218810a"
+      }
+    }
+  ],
+  "tiers": [
+    {
+      "shape": "pocket-bar",
+      "sampleRate": 44100,
+      "modeCount": 8,
+      "status": "measured",
+      "salience": 0.9793688569139815,
+      "sites": [
+        {
+          "id": "end",
+          "firstFrame": 1,
+          "centroidHz": 473.51657502877174,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.43215909600257874,
+          "rms": 0.06008071514939112,
+          "pcmHash": "15f29f84324b9215a4525395942810801453a284007e1ca088b89aed868bee1d"
+        },
+        {
+          "id": "shoulder",
+          "firstFrame": 1,
+          "centroidHz": 474.9606169457079,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.23912468552589417,
+          "rms": 0.03248797878088431,
+          "pcmHash": "f3d9b120bb14f4ac59c5bae3cfdb9cefbbd2d0d6ba82056dbc2295d612a84df6"
+        },
+        {
+          "id": "corner",
+          "firstFrame": 1,
+          "centroidHz": 933.4256618446788,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.5299128293991089,
+          "rms": 0.07074901292131774,
+          "pcmHash": "30b945f109a6779d415d45aa3f0725fba274dc1a5db93007e1763b5130632175"
+        }
+      ]
+    },
+    {
+      "shape": "slotted-plate",
+      "sampleRate": 44100,
+      "modeCount": 8,
+      "status": "measured",
+      "salience": 0.9605067757611034,
+      "sites": [
+        {
+          "id": "end",
+          "firstFrame": 1,
+          "centroidHz": 322.2237880648296,
+          "decay60Seconds": 0.97,
+          "censored": true,
+          "peak": 0.5008666515350342,
+          "rms": 0.06414444384436326,
+          "pcmHash": "8c79230fa53890b311631973c9c8182d8a8271b509dad1ab7c6557e14a15702b"
+        },
+        {
+          "id": "shoulder",
+          "firstFrame": 1,
+          "centroidHz": 227.15213275942045,
+          "decay60Seconds": 0.98,
+          "censored": true,
+          "peak": 0.35582566261291504,
+          "rms": 0.045015151832147104,
+          "pcmHash": "4997bca24ba5c2d4f6ffbef236f3bef202ac053f257f42c52ca2ad12545703b0"
+        },
+        {
+          "id": "corner",
+          "firstFrame": 1,
+          "centroidHz": 439.2028691718406,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.5351626873016357,
+          "rms": 0.06262044704012852,
+          "pcmHash": "44774983de8578885c2bd4d705393cf4a2d8146520fbe6c7becd2919045a877e"
+        }
+      ]
+    },
+    {
+      "shape": "asymmetric-pebble",
+      "sampleRate": 44100,
+      "modeCount": 8,
+      "status": "measured",
+      "salience": 0.6993224041798539,
+      "sites": [
+        {
+          "id": "end",
+          "firstFrame": 1,
+          "centroidHz": 235.54249770885065,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.556664228439331,
+          "rms": 0.055558175519100785,
+          "pcmHash": "598c86745ad3ee25f25bfcd1ade5a2958eeed20d9eda080ffe39673b29939b88"
+        },
+        {
+          "id": "shoulder",
+          "firstFrame": 1,
+          "centroidHz": 257.73508180942144,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.2548877000808716,
+          "rms": 0.029416977067469353,
+          "pcmHash": "faeee113eaeb2739639c2317e207fc7ddd688595bfd4c868882dcd87a996e456"
+        },
+        {
+          "id": "corner",
+          "firstFrame": 1,
+          "centroidHz": 251.4651798232757,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.4621986448764801,
+          "rms": 0.06703332547650166,
+          "pcmHash": "f2d68a29ebb61620712caecb2163a10ab25fc05dc7f249993494a6106e5354de"
+        }
+      ]
+    },
+    {
+      "shape": "pocket-bar",
+      "sampleRate": 44100,
+      "modeCount": 16,
+      "status": "measured",
+      "salience": 0.9948002058676804,
+      "sites": [
+        {
+          "id": "end",
+          "firstFrame": 1,
+          "centroidHz": 477.4359960203138,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.37649887800216675,
+          "rms": 0.04973957684187877,
+          "pcmHash": "b4513b6089c60cdfc6abe6af76b13b0f2bc5f19be5193d0ad76db4898fdec22c"
+        },
+        {
+          "id": "shoulder",
+          "firstFrame": 1,
+          "centroidHz": 499.2540047540221,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.21725700795650482,
+          "rms": 0.026964192209074752,
+          "pcmHash": "bd13103567cb2c10055efa8574c56f6ff31ae07dbb592c2542277ab3a3612535"
+        },
+        {
+          "id": "corner",
+          "firstFrame": 1,
+          "centroidHz": 949.44510254935,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.4612480401992798,
+          "rms": 0.05889658100515992,
+          "pcmHash": "e420e214e5473063daaa2b60436a781a594fc22b20954848f743fdb05a9e7afd"
+        }
+      ]
+    },
+    {
+      "shape": "slotted-plate",
+      "sampleRate": 44100,
+      "modeCount": 16,
+      "status": "measured",
+      "salience": 0.9989081628561505,
+      "sites": [
+        {
+          "id": "end",
+          "firstFrame": 1,
+          "centroidHz": 328.40687172556244,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.548450231552124,
+          "rms": 0.06074759372873414,
+          "pcmHash": "479f66c8b912e2f04b194a2260546822a08d2b685e1b20974c0301b166f6419c"
+        },
+        {
+          "id": "shoulder",
+          "firstFrame": 1,
+          "centroidHz": 261.7220844950749,
+          "decay60Seconds": 0.98,
+          "censored": true,
+          "peak": 0.4254731237888336,
+          "rms": 0.04485276816637123,
+          "pcmHash": "b9c4afd03f58e1ce3b959b82179fa6fdd1426f978d43b1368524be33b810ec4f"
+        },
+        {
+          "id": "corner",
+          "firstFrame": 1,
+          "centroidHz": 440.49132666730446,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.5334437489509583,
+          "rms": 0.058826761949272825,
+          "pcmHash": "4ab9d094e17fe7062ab7ac98e10675cd582199b5170b418a575346ab4bb1bbdf"
+        }
+      ]
+    },
+    {
+      "shape": "asymmetric-pebble",
+      "sampleRate": 44100,
+      "modeCount": 16,
+      "status": "measured",
+      "salience": 0.8769745637116634,
+      "sites": [
+        {
+          "id": "end",
+          "firstFrame": 1,
+          "centroidHz": 245.59848376231852,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.4657760560512543,
+          "rms": 0.041428575865754796,
+          "pcmHash": "c307f8dbebbaddbf0c78e870b3c6444e487af23eddfc032dd2dfc1e14b17aa1d"
+        },
+        {
+          "id": "shoulder",
+          "firstFrame": 1,
+          "centroidHz": 305.2187824868604,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.2032022327184677,
+          "rms": 0.025034054967689696,
+          "pcmHash": "de2f3c76f132851f58f77c257cc862dde838f6d741e1945bc9626a25a5e30c2b"
+        },
+        {
+          "id": "corner",
+          "firstFrame": 1,
+          "centroidHz": 266.66471533177673,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.38583889603614807,
+          "rms": 0.04947889305067671,
+          "pcmHash": "566f7f3752411bff408dfffe170786d4519ec1d47bd40b667e76690c0f284c8b"
+        }
+      ]
+    },
+    {
+      "shape": "pocket-bar",
+      "sampleRate": 44100,
+      "modeCount": 32,
+      "status": "measured",
+      "salience": 0.9996580954903832,
+      "sites": [
+        {
+          "id": "end",
+          "firstFrame": 1,
+          "centroidHz": 479.7905392556494,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.34358373284339905,
+          "rms": 0.045041311452828435,
+          "pcmHash": "1152d74a2cf3df6a56f98acf34904915cb304519ba3fc5e7b7d01ed30bc8c107"
+        },
+        {
+          "id": "shoulder",
+          "firstFrame": 1,
+          "centroidHz": 506.1820782951194,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.21265046298503876,
+          "rms": 0.02448064720383786,
+          "pcmHash": "a012eb994aafd2ba318b3aca868cc3f47b040b5542d59fda4a59fa53df0deb6e"
+        },
+        {
+          "id": "corner",
+          "firstFrame": 1,
+          "centroidHz": 953.4858519129912,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.4144533574581146,
+          "rms": 0.05339131749632904,
+          "pcmHash": "cf697b1be809b8f2b34e4f98873b367e959f2c66435beefe13dec05d41c4968d"
+        }
+      ]
+    },
+    {
+      "shape": "slotted-plate",
+      "sampleRate": 44100,
+      "modeCount": 32,
+      "status": "measured",
+      "salience": 0.9997176207472822,
+      "sites": [
+        {
+          "id": "end",
+          "firstFrame": 1,
+          "centroidHz": 328.424548367788,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.5455634593963623,
+          "rms": 0.059328036691321084,
+          "pcmHash": "31cc9995f3f723c0c4b7808b634529cc6940954af001c70003b5a8ff114482e6"
+        },
+        {
+          "id": "shoulder",
+          "firstFrame": 1,
+          "centroidHz": 264.94102211529923,
+          "decay60Seconds": 0.98,
+          "censored": true,
+          "peak": 0.4190402328968048,
+          "rms": 0.043838687584140223,
+          "pcmHash": "c0c906b0491b4c517d79740fb17c86f331682f11d30927c71913a24d48b73844"
+        },
+        {
+          "id": "corner",
+          "firstFrame": 1,
+          "centroidHz": 441.24319509954535,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.5290617346763611,
+          "rms": 0.057457547576949666,
+          "pcmHash": "b29dedaafb656c99143c5d80eccbcbcf92fceaa8c6ba18b11c70aa626e78bf7c"
+        }
+      ]
+    },
+    {
+      "shape": "asymmetric-pebble",
+      "sampleRate": 44100,
+      "modeCount": 32,
+      "status": "measured",
+      "salience": 0.989312572373371,
+      "sites": [
+        {
+          "id": "end",
+          "firstFrame": 1,
+          "centroidHz": 271.3207254959672,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.4233382046222687,
+          "rms": 0.03370857179040107,
+          "pcmHash": "809dc48b27ba742c162cbd0ecacaf9a9c519dbc3f425fceefce82ba3aaaec937"
+        },
+        {
+          "id": "shoulder",
+          "firstFrame": 1,
+          "centroidHz": 344.57772581875844,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.1907341480255127,
+          "rms": 0.022475030501206195,
+          "pcmHash": "e8b5e616acb9130a4b839248f03214ad76b8df59fecd79e2067ddd51eb931052"
+        },
+        {
+          "id": "corner",
+          "firstFrame": 1,
+          "centroidHz": 274.3207077488893,
+          "decay60Seconds": 0.94,
+          "censored": true,
+          "peak": 0.27560821175575256,
+          "rms": 0.03952700706475528,
+          "pcmHash": "f0f92bccbdba8c48dc4c9434829e19d2cc2207a7f3221dec507d04c49c632a86"
+        }
+      ]
+    },
+    {
+      "shape": "pocket-bar",
+      "sampleRate": 48000,
+      "modeCount": 8,
+      "status": "measured",
+      "salience": 0.9793688569139815,
+      "sites": [
+        {
+          "id": "end",
+          "firstFrame": 1,
+          "centroidHz": 473.8203319015066,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.4333064556121826,
+          "rms": 0.06008071516785622,
+          "pcmHash": "ecb2375ec01b820bb7108ec26e1401b472e1ff6c0df9cb5e6e27e70547e52d0d"
+        },
+        {
+          "id": "shoulder",
+          "firstFrame": 1,
+          "centroidHz": 474.89061434611324,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.23925726115703583,
+          "rms": 0.032487978786859474,
+          "pcmHash": "a3ae97d74476c1438cf7c70f414789074c7a6d10d510dc2e2981482cc73c265d"
+        },
+        {
+          "id": "corner",
+          "firstFrame": 1,
+          "centroidHz": 932.4180396803143,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.5321128368377686,
+          "rms": 0.07074901295736903,
+          "pcmHash": "d666f843eec68bf56bc0edea34647a2f54faf811f86e187d4c06f935433553d8"
+        }
+      ]
+    },
+    {
+      "shape": "slotted-plate",
+      "sampleRate": 48000,
+      "modeCount": 8,
+      "status": "measured",
+      "salience": 0.9605067757611034,
+      "sites": [
+        {
+          "id": "end",
+          "firstFrame": 1,
+          "centroidHz": 320.6383951410392,
+          "decay60Seconds": 0.97,
+          "censored": true,
+          "peak": 0.5018417239189148,
+          "rms": 0.06414444384195808,
+          "pcmHash": "df4dd42acd412fd1fff2646734d55ce5264b84093146a25ae711e964f7261831"
+        },
+        {
+          "id": "shoulder",
+          "firstFrame": 1,
+          "centroidHz": 225.8432640746309,
+          "decay60Seconds": 0.98,
+          "censored": true,
+          "peak": 0.3558981418609619,
+          "rms": 0.04501515186360533,
+          "pcmHash": "249c8895959a39866db4236f2eb9c0506a3c12419b4309d8b0ba7c16d1a4aed8"
+        },
+        {
+          "id": "corner",
+          "firstFrame": 1,
+          "centroidHz": 440.44646624978515,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.5367984771728516,
+          "rms": 0.06262044701502771,
+          "pcmHash": "90268f0f59590d8acd8cb7f52274c716b1b841550bf71ac4f9641c37968076c3"
+        }
+      ]
+    },
+    {
+      "shape": "asymmetric-pebble",
+      "sampleRate": 48000,
+      "modeCount": 8,
+      "status": "measured",
+      "salience": 0.6993224041798539,
+      "sites": [
+        {
+          "id": "end",
+          "firstFrame": 1,
+          "centroidHz": 236.60315841630674,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.5566882491111755,
+          "rms": 0.055558175514957064,
+          "pcmHash": "0816d40b583bd8844342685c64c8c29d97af7f08bdc0be90f6ae0382efcf27cb"
+        },
+        {
+          "id": "shoulder",
+          "firstFrame": 1,
+          "centroidHz": 259.80971590769565,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.2548833191394806,
+          "rms": 0.02941697707795671,
+          "pcmHash": "b882b4956eb20f957010e53590a4b2af680567a1ebd783fed48e19bf45394967"
+        },
+        {
+          "id": "corner",
+          "firstFrame": 1,
+          "centroidHz": 249.67847617448516,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.4622271955013275,
+          "rms": 0.06703332548563627,
+          "pcmHash": "8b0379e6d3ad8930e021321283bf76ac2892add52b20cfac6f19d38464e8debc"
+        }
+      ]
+    },
+    {
+      "shape": "pocket-bar",
+      "sampleRate": 48000,
+      "modeCount": 16,
+      "status": "measured",
+      "salience": 0.9948002058676804,
+      "sites": [
+        {
+          "id": "end",
+          "firstFrame": 1,
+          "centroidHz": 475.30393272646825,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.37771663069725037,
+          "rms": 0.049739576866927294,
+          "pcmHash": "d8571f3d9f4b4aaa73a75ade250c4c17584ef877ef32170c6e7429f5b05f835e"
+        },
+        {
+          "id": "shoulder",
+          "firstFrame": 1,
+          "centroidHz": 497.0921530039081,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.2170420140028,
+          "rms": 0.026964192217496928,
+          "pcmHash": "20898d2030eb0bda0e56ab19629ca4c034d5a72f3f594c4160109231e22b1e89"
+        },
+        {
+          "id": "corner",
+          "firstFrame": 1,
+          "centroidHz": 947.848653621115,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.4599533677101135,
+          "rms": 0.05889658101897272,
+          "pcmHash": "68ef9d89ff50dc7a29a52d1c74115dc28f45c829c2d2632849a1065a0b0f8895"
+        }
+      ]
+    },
+    {
+      "shape": "slotted-plate",
+      "sampleRate": 48000,
+      "modeCount": 16,
+      "status": "measured",
+      "salience": 0.9989081628561505,
+      "sites": [
+        {
+          "id": "end",
+          "firstFrame": 1,
+          "centroidHz": 329.96317957219804,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.5488673448562622,
+          "rms": 0.06074759369972504,
+          "pcmHash": "7189a5b2fc74e5475256fadcab696aade06455160fd4ea4c4783f9c16f20b76c"
+        },
+        {
+          "id": "shoulder",
+          "firstFrame": 1,
+          "centroidHz": 258.5752306838042,
+          "decay60Seconds": 0.98,
+          "censored": true,
+          "peak": 0.4254371225833893,
+          "rms": 0.044852768167216284,
+          "pcmHash": "c6d265382a1f8fed782e2dc2901bbb3a600cbd8ccf5bc51d3281aa49debb958d"
+        },
+        {
+          "id": "corner",
+          "firstFrame": 1,
+          "centroidHz": 441.7948726878324,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.5332855582237244,
+          "rms": 0.05882676196128032,
+          "pcmHash": "9f009258f1e8dfa55f9decfaaf08ad7f1379483ada458f0f3d6384ff68af997c"
+        }
+      ]
+    },
+    {
+      "shape": "asymmetric-pebble",
+      "sampleRate": 48000,
+      "modeCount": 16,
+      "status": "measured",
+      "salience": 0.8769745637116634,
+      "sites": [
+        {
+          "id": "end",
+          "firstFrame": 1,
+          "centroidHz": 244.26286511290064,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.4657959043979645,
+          "rms": 0.041428575862844826,
+          "pcmHash": "e6438ec2dcd4019b9e609b35bfd8a9fbd2837d688303871481458f6bc9054e33"
+        },
+        {
+          "id": "shoulder",
+          "firstFrame": 1,
+          "centroidHz": 304.7128951153835,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.2031942456960678,
+          "rms": 0.025034054967789415,
+          "pcmHash": "fd64ac17c6a8c766fc8e84ae982d8dc64b3d3add705fef8c1f1ad6d087f56e5d"
+        },
+        {
+          "id": "corner",
+          "firstFrame": 1,
+          "centroidHz": 263.20620967236414,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.3858325779438019,
+          "rms": 0.049478893057608796,
+          "pcmHash": "7c281bd00ea820d2688dc8eae609b10c698f50a065e92139e9320cdc7e8a1b6c"
+        }
+      ]
+    },
+    {
+      "shape": "pocket-bar",
+      "sampleRate": 48000,
+      "modeCount": 32,
+      "status": "measured",
+      "salience": 0.9996580954903832,
+      "sites": [
+        {
+          "id": "end",
+          "firstFrame": 1,
+          "centroidHz": 477.62116068865834,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.3428216576576233,
+          "rms": 0.045041311453373985,
+          "pcmHash": "4b65a907afeb78bda9a269457ce1ff1f5ac2dba9d6b30bf7a43fb746e48fafb9"
+        },
+        {
+          "id": "shoulder",
+          "firstFrame": 1,
+          "centroidHz": 504.32047190785704,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.2121630609035492,
+          "rms": 0.024480647218676953,
+          "pcmHash": "700eb95eff3c86adf9cbe4d03bb2ad87ede3214e2a3746b3bccb719690bf8b93"
+        },
+        {
+          "id": "corner",
+          "firstFrame": 1,
+          "centroidHz": 951.378317984517,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.4174726903438568,
+          "rms": 0.053391317520913154,
+          "pcmHash": "c1c246392bcf7386442ca6c310ce33cc8a6f065d803f60ed8f6c941aa66f4f84"
+        }
+      ]
+    },
+    {
+      "shape": "slotted-plate",
+      "sampleRate": 48000,
+      "modeCount": 32,
+      "status": "measured",
+      "salience": 0.9997176207472822,
+      "sites": [
+        {
+          "id": "end",
+          "firstFrame": 1,
+          "centroidHz": 330.20269913794033,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.5455858707427979,
+          "rms": 0.059328036714148887,
+          "pcmHash": "273f3c054b4e0b82b5a74877c607e1ff9d00715c01b70c779aa390f5aa27e39f"
+        },
+        {
+          "id": "shoulder",
+          "firstFrame": 1,
+          "centroidHz": 261.8903417762654,
+          "decay60Seconds": 0.98,
+          "censored": true,
+          "peak": 0.41895538568496704,
+          "rms": 0.04383868761456529,
+          "pcmHash": "2d5a5d2893cd90eac81d082686df80cf479a8cc6e9809c271ec2af5f504ca7d2"
+        },
+        {
+          "id": "corner",
+          "firstFrame": 1,
+          "centroidHz": 442.5329678770475,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.5283351540565491,
+          "rms": 0.05745754759079345,
+          "pcmHash": "5d988118cfa4f230da896a3243b63ce6c6e096f797b1f5151b4558d8459a5ecc"
+        }
+      ]
+    },
+    {
+      "shape": "asymmetric-pebble",
+      "sampleRate": 48000,
+      "modeCount": 32,
+      "status": "measured",
+      "salience": 0.989312572373371,
+      "sites": [
+        {
+          "id": "end",
+          "firstFrame": 1,
+          "centroidHz": 268.4651601193274,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.4233686625957489,
+          "rms": 0.03370857181994526,
+          "pcmHash": "a8bdb2bae980f8408aec381371b8b9b298afeca9ece75d1c27fc360045451137"
+        },
+        {
+          "id": "shoulder",
+          "firstFrame": 1,
+          "centroidHz": 344.4523203137214,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.19071847200393677,
+          "rms": 0.022475030521600523,
+          "pcmHash": "d1993a964488055b6b48e96e809c2044b3963e8170cfd5802f5c191d64c322e0"
+        },
+        {
+          "id": "corner",
+          "firstFrame": 1,
+          "centroidHz": 273.5661867782346,
+          "decay60Seconds": 0.94,
+          "censored": true,
+          "peak": 0.2755720317363739,
+          "rms": 0.03952700704867047,
+          "pcmHash": "8db7c7aa9ff6cd118bbbc60d5c75f7991ec035bd62ae0888048e3936c0558fbb"
+        }
+      ]
+    },
+    {
+      "shape": "pocket-bar",
+      "sampleRate": 96000,
+      "modeCount": 8,
+      "status": "measured",
+      "salience": 0.9793688569139815,
+      "sites": [
+        {
+          "id": "end",
+          "firstFrame": 1,
+          "centroidHz": 480.67248901029797,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.4333064556121826,
+          "rms": 0.06008071529673599,
+          "pcmHash": "19ee8a29b86fe5771505494dc6c80fc53ad1f6b90a109ecc06ee44ca5b6ed1c3"
+        },
+        {
+          "id": "shoulder",
+          "firstFrame": 1,
+          "centroidHz": 473.24229691865816,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.23925726115703583,
+          "rms": 0.03248797883575376,
+          "pcmHash": "46fcf06c435ee486c1e948f35be326fe4bea38c3fa80c27dd81ae3cbfde69a33"
+        },
+        {
+          "id": "corner",
+          "firstFrame": 1,
+          "centroidHz": 911.7847581043997,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.5321128368377686,
+          "rms": 0.07074901305421923,
+          "pcmHash": "77a3f9035e3c0c2066cf0a95832187f02ab0ed5e172262154b389d46888f4c91"
+        }
+      ]
+    },
+    {
+      "shape": "slotted-plate",
+      "sampleRate": 96000,
+      "modeCount": 8,
+      "status": "measured",
+      "salience": 0.9605067757611034,
+      "sites": [
+        {
+          "id": "end",
+          "firstFrame": 1,
+          "centroidHz": 312.18660359888054,
+          "decay60Seconds": 0.97,
+          "censored": true,
+          "peak": 0.5018417239189148,
+          "rms": 0.0641444439724305,
+          "pcmHash": "ac1f65e3bb049cd504784ecd2886ae0249223b2c6575c610af69b6480b03e51e"
+        },
+        {
+          "id": "shoulder",
+          "firstFrame": 1,
+          "centroidHz": 216.06980309001747,
+          "decay60Seconds": 0.98,
+          "censored": true,
+          "peak": 0.3558981418609619,
+          "rms": 0.045015151879471804,
+          "pcmHash": "df6da61503bfde7bdc89d076daa123714a29857d82bc8c0a77dbb8a208da820d"
+        },
+        {
+          "id": "corner",
+          "firstFrame": 1,
+          "centroidHz": 452.33616584783033,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.5367984771728516,
+          "rms": 0.06262044710794751,
+          "pcmHash": "9cbc18b7486b3217b6b261eb3f1033e2e8d2a4feb91309a351745ff4ab8fd1a5"
+        }
+      ]
+    },
+    {
+      "shape": "asymmetric-pebble",
+      "sampleRate": 96000,
+      "modeCount": 8,
+      "status": "measured",
+      "salience": 0.6993224041798539,
+      "sites": [
+        {
+          "id": "end",
+          "firstFrame": 1,
+          "centroidHz": 235.16736687800096,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.5566882491111755,
+          "rms": 0.055558175621518185,
+          "pcmHash": "045e47a4e179355a6929abf81a491d4206d80d8c5b4259131072eac60f51e7bc"
+        },
+        {
+          "id": "shoulder",
+          "firstFrame": 1,
+          "centroidHz": 257.2752623411735,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.2548833191394806,
+          "rms": 0.0294169771237542,
+          "pcmHash": "7365b2141d7abe5581bab8b09fcf297fbcad54b8a211deffc9422f664c629664"
+        },
+        {
+          "id": "corner",
+          "firstFrame": 1,
+          "centroidHz": 237.50422157375866,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.46225103735923767,
+          "rms": 0.06703332561827932,
+          "pcmHash": "3075013d9bda3726f929da7e7e5ec229294873c98c80a2b962c4c20412c0057b"
+        }
+      ]
+    },
+    {
+      "shape": "pocket-bar",
+      "sampleRate": 96000,
+      "modeCount": 16,
+      "status": "measured",
+      "salience": 0.9948002058676804,
+      "sites": [
+        {
+          "id": "end",
+          "firstFrame": 1,
+          "centroidHz": 488.3466424814433,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.37771663069725037,
+          "rms": 0.0497395769732934,
+          "pcmHash": "b3624e7d08fc417feaeb11fa2e11648a267970a1fdfe212437dbc616758fa54b"
+        },
+        {
+          "id": "shoulder",
+          "firstFrame": 1,
+          "centroidHz": 501.4926248590996,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.2173033058643341,
+          "rms": 0.026964192260688892,
+          "pcmHash": "377ea49f5375c11d4e3973cac150a0878073638d435dba312c1445f3d177c8c1"
+        },
+        {
+          "id": "corner",
+          "firstFrame": 1,
+          "centroidHz": 930.108352521653,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.462678998708725,
+          "rms": 0.05889658111486588,
+          "pcmHash": "667c2dc0fb5ddf7fa702d30581f690bf08b7e621d455ce154cadf65b8b5d5123"
+        }
+      ]
+    },
+    {
+      "shape": "slotted-plate",
+      "sampleRate": 96000,
+      "modeCount": 16,
+      "status": "measured",
+      "salience": 0.9989081628561505,
+      "sites": [
+        {
+          "id": "end",
+          "firstFrame": 1,
+          "centroidHz": 341.56551420474386,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.5488673448562622,
+          "rms": 0.06074759379237217,
+          "pcmHash": "3494d11740c2b9e4873559b83bc00c4b1673a517513391e1b98ad1c2651cd277"
+        },
+        {
+          "id": "shoulder",
+          "firstFrame": 1,
+          "centroidHz": 245.9385327540689,
+          "decay60Seconds": 0.98,
+          "censored": true,
+          "peak": 0.42556387186050415,
+          "rms": 0.04485276818623878,
+          "pcmHash": "921bc6774de0a1b984ff86717240122d2f6fc64d201b71ba545d4fd617e8bd7f"
+        },
+        {
+          "id": "corner",
+          "firstFrame": 1,
+          "centroidHz": 454.84384671425966,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.5337640643119812,
+          "rms": 0.05882676200855689,
+          "pcmHash": "fd9fec3c9e89d8820e3f3eae96501e2f488ce8ef8afd35767c9ec94d572f86ad"
+        }
+      ]
+    },
+    {
+      "shape": "asymmetric-pebble",
+      "sampleRate": 96000,
+      "modeCount": 16,
+      "status": "measured",
+      "salience": 0.8769745637116634,
+      "sites": [
+        {
+          "id": "end",
+          "firstFrame": 1,
+          "centroidHz": 247.09954715318142,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.4657959043979645,
+          "rms": 0.04142857593040648,
+          "pcmHash": "22707e45e444858a137b54cf17380fc25cec9804841cf4e7eaee7b078fe41475"
+        },
+        {
+          "id": "shoulder",
+          "firstFrame": 1,
+          "centroidHz": 307.98134998819864,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.20320634543895721,
+          "rms": 0.025034055008808977,
+          "pcmHash": "0ed93c007a66f8fc08f3c857b542a99d7d96e13385508d656ec20e38d1c06ae1"
+        },
+        {
+          "id": "corner",
+          "firstFrame": 1,
+          "centroidHz": 259.58066525552704,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.3858325779438019,
+          "rms": 0.04947889315637657,
+          "pcmHash": "56d0115acc7ac5b29e62271ca31e1e21fb4c845de244f167560fd4cc62d59a7b"
+        }
+      ]
+    },
+    {
+      "shape": "pocket-bar",
+      "sampleRate": 96000,
+      "modeCount": 32,
+      "status": "measured",
+      "salience": 0.9996580954903832,
+      "sites": [
+        {
+          "id": "end",
+          "firstFrame": 1,
+          "centroidHz": 491.5178740161544,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.34438398480415344,
+          "rms": 0.04504131152704318,
+          "pcmHash": "b7747e038c813d20c93c2a30124fc021ce0bd2badfd5b7c0c619572274cd15f0"
+        },
+        {
+          "id": "shoulder",
+          "firstFrame": 1,
+          "centroidHz": 511.26665500816864,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.21266405284404755,
+          "rms": 0.024480647257171313,
+          "pcmHash": "f2b1f46260710993a37fc3786ec3f732e817ab37e5a170e8e0a674c0f1ea67c1"
+        },
+        {
+          "id": "corner",
+          "firstFrame": 1,
+          "centroidHz": 933.6623185877703,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.4174726903438568,
+          "rms": 0.05339131756997691,
+          "pcmHash": "162e4b05ffaf58bf244594e29d0db926ef4c02a8fd5519fc9ba1d5793f3671c0"
+        }
+      ]
+    },
+    {
+      "shape": "slotted-plate",
+      "sampleRate": 96000,
+      "modeCount": 32,
+      "status": "measured",
+      "salience": 0.9997176207472822,
+      "sites": [
+        {
+          "id": "end",
+          "firstFrame": 1,
+          "centroidHz": 342.9393730574242,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.545912504196167,
+          "rms": 0.059328036799846454,
+          "pcmHash": "e024ece8358138d36faa1a2e982291e3ce0a12f3f4eb4468be281f05c421afa7"
+        },
+        {
+          "id": "shoulder",
+          "firstFrame": 1,
+          "centroidHz": 248.68342757482162,
+          "decay60Seconds": 0.98,
+          "censored": true,
+          "peak": 0.4190008044242859,
+          "rms": 0.04383868762960689,
+          "pcmHash": "2b322f702aa74115b1b96b0cc01c34016b06528213a2a48fce6c7c767698815e"
+        },
+        {
+          "id": "corner",
+          "firstFrame": 1,
+          "centroidHz": 455.4662547185672,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.5292795300483704,
+          "rms": 0.057457547657014316,
+          "pcmHash": "22d2533cfea2653845c30c62d3ba99ffd45502336f190af4e3ddcdb24cf5c3d7"
+        }
+      ]
+    },
+    {
+      "shape": "asymmetric-pebble",
+      "sampleRate": 96000,
+      "modeCount": 32,
+      "status": "measured",
+      "salience": 0.989312572373371,
+      "sites": [
+        {
+          "id": "end",
+          "firstFrame": 1,
+          "centroidHz": 271.33267307685213,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.42340612411499023,
+          "rms": 0.03370857184947868,
+          "pcmHash": "207c94d2e66f9f91f948063f317c4d7ef67df036e8e48f1784ceba88fd05f9ab"
+        },
+        {
+          "id": "shoulder",
+          "firstFrame": 1,
+          "centroidHz": 357.7535972747845,
+          "decay60Seconds": 0.99,
+          "censored": true,
+          "peak": 0.19073614478111267,
+          "rms": 0.022475030572431064,
+          "pcmHash": "b7918aa0c7d9aaf04e65197c1089ec9283cdfbc280110040b57188647efcb1a6"
+        },
+        {
+          "id": "corner",
+          "firstFrame": 1,
+          "centroidHz": 273.46184890911644,
+          "decay60Seconds": 0.94,
+          "censored": true,
+          "peak": 0.2756121754646301,
+          "rms": 0.039527007071668736,
+          "pcmHash": "75c37875730abbae74e0ba4b715a4088e496087ff17112cfaaa8278016d89cff"
+        }
+      ]
+    }
+  ],
+  "scenes": [
+    {
+      "modeCount": 8,
+      "sampleRate": 44100,
+      "timeline": "a7c5706a4e01be8f34f730dbb731b2fdd4741cb00c788f2000dc8d0b12a82602",
+      "strikes": 15,
+      "first": [
+        [
+          73,
+          0,
+          0,
+          "end",
+          4380
+        ],
+        [
+          85,
+          1,
+          1,
+          "end",
+          5100
+        ],
+        [
+          97,
+          2,
+          2,
+          "end",
+          5820
+        ]
+      ]
+    },
+    {
+      "modeCount": 16,
+      "sampleRate": 44100,
+      "timeline": "a7c5706a4e01be8f34f730dbb731b2fdd4741cb00c788f2000dc8d0b12a82602",
+      "strikes": 15,
+      "first": [
+        [
+          73,
+          0,
+          0,
+          "end",
+          4380
+        ],
+        [
+          85,
+          1,
+          1,
+          "end",
+          5100
+        ],
+        [
+          97,
+          2,
+          2,
+          "end",
+          5820
+        ]
+      ]
+    },
+    {
+      "modeCount": 32,
+      "sampleRate": 44100,
+      "timeline": "a7c5706a4e01be8f34f730dbb731b2fdd4741cb00c788f2000dc8d0b12a82602",
+      "strikes": 15,
+      "first": [
+        [
+          73,
+          0,
+          0,
+          "end",
+          4380
+        ],
+        [
+          85,
+          1,
+          1,
+          "end",
+          5100
+        ],
+        [
+          97,
+          2,
+          2,
+          "end",
+          5820
+        ]
+      ]
+    },
+    {
+      "modeCount": 8,
+      "sampleRate": 48000,
+      "timeline": "a7c5706a4e01be8f34f730dbb731b2fdd4741cb00c788f2000dc8d0b12a82602",
+      "strikes": 15,
+      "first": [
+        [
+          73,
+          0,
+          0,
+          "end",
+          4380
+        ],
+        [
+          85,
+          1,
+          1,
+          "end",
+          5100
+        ],
+        [
+          97,
+          2,
+          2,
+          "end",
+          5820
+        ]
+      ]
+    },
+    {
+      "modeCount": 16,
+      "sampleRate": 48000,
+      "timeline": "a7c5706a4e01be8f34f730dbb731b2fdd4741cb00c788f2000dc8d0b12a82602",
+      "strikes": 15,
+      "first": [
+        [
+          73,
+          0,
+          0,
+          "end",
+          4380
+        ],
+        [
+          85,
+          1,
+          1,
+          "end",
+          5100
+        ],
+        [
+          97,
+          2,
+          2,
+          "end",
+          5820
+        ]
+      ]
+    },
+    {
+      "modeCount": 32,
+      "sampleRate": 48000,
+      "timeline": "a7c5706a4e01be8f34f730dbb731b2fdd4741cb00c788f2000dc8d0b12a82602",
+      "strikes": 15,
+      "first": [
+        [
+          73,
+          0,
+          0,
+          "end",
+          4380
+        ],
+        [
+          85,
+          1,
+          1,
+          "end",
+          5100
+        ],
+        [
+          97,
+          2,
+          2,
+          "end",
+          5820
+        ]
+      ]
+    },
+    {
+      "modeCount": 8,
+      "sampleRate": 96000,
+      "timeline": "a7c5706a4e01be8f34f730dbb731b2fdd4741cb00c788f2000dc8d0b12a82602",
+      "strikes": 15,
+      "first": [
+        [
+          73,
+          0,
+          0,
+          "end",
+          4380
+        ],
+        [
+          85,
+          1,
+          1,
+          "end",
+          5100
+        ],
+        [
+          97,
+          2,
+          2,
+          "end",
+          5820
+        ]
+      ]
+    },
+    {
+      "modeCount": 16,
+      "sampleRate": 96000,
+      "timeline": "a7c5706a4e01be8f34f730dbb731b2fdd4741cb00c788f2000dc8d0b12a82602",
+      "strikes": 15,
+      "first": [
+        [
+          73,
+          0,
+          0,
+          "end",
+          4380
+        ],
+        [
+          85,
+          1,
+          1,
+          "end",
+          5100
+        ],
+        [
+          97,
+          2,
+          2,
+          "end",
+          5820
+        ]
+      ]
+    },
+    {
+      "modeCount": 32,
+      "sampleRate": 96000,
+      "timeline": "a7c5706a4e01be8f34f730dbb731b2fdd4741cb00c788f2000dc8d0b12a82602",
+      "strikes": 15,
+      "first": [
+        [
+          73,
+          0,
+          0,
+          "end",
+          4380
+        ],
+        [
+          85,
+          1,
+          1,
+          "end",
+          5100
+        ],
+        [
+          97,
+          2,
+          2,
+          "end",
+          5820
+        ]
+      ]
+    }
+  ]
+}

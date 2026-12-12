@@ -34,10 +34,22 @@ describe('explicit mass-weighted shape-refinement comparison', function() {
     const { assetHash, ...body } = forged; forged.assetHash = await hashData(body, { maxBytes: 2 * 1048576, maxNodes: 131072 }); await verifyShapeBodyAsset(forged);
     await rejects(compareShapeBodyRefinement({ coarse: forged, fine, comparisonBuildHash: compareBuild, profileId: SHAPE_REFINEMENT_PROFILE.id }, options), 'eigenpair'); expect(assetHash).to.equal(coarse.assetHash);
   });
+  for (const shapeId of ['slotted-plate', 'asymmetric-pebble']) it('refines the ' + shapeId + ' with identical surface sites and complete parent volumes', async () => {
+    const { coarse, fine, receipt } = await solveOriginalShapeRefinement({ shapeId, solverBuildHash: build, comparisonBuildHash: compareBuild }, options);
+    expect(coarse.id).to.equal(shapeId);
+    expect(fine.source.mesh.tetrahedra).to.have.length(coarse.source.mesh.tetrahedra.length * 2);
+    expect(receipt.geometricEvidence.maximumParentVolumeRelativeError).to.be.below(1e-8);
+    expect(receipt.summary.comparedModes).to.equal(8);
+    expect(receipt.automaticTierAdmission).to.equal(false);
+    for (const field of ['excitationSites', 'pickupSites']) {
+      expect(fine.source[field]).to.deep.equal(coarse.source[field]);
+      for (const { vertex } of coarse.source[field]) expect(fine.source.mesh.vertices[vertex]).to.deep.equal(coarse.source.mesh.vertices[vertex]);
+    }
+  });
   it('declines same-mesh substitutions, tampered artifacts, unknown profiles and cancellation', async () => {
     await rejects(compareShapeBodyRefinement({ coarse, fine: coarse, comparisonBuildHash: compareBuild, profileId: SHAPE_REFINEMENT_PROFILE.id }, options), 'genuine finer');
     const changed = copy(fine); changed.modes[0].displacementPerRootKg[0] += 1; await rejects(compareShapeBodyRefinement({ coarse, fine: changed, comparisonBuildHash: compareBuild, profileId: SHAPE_REFINEMENT_PROFILE.id }, options), 'artifact hash');
-    await rejects(solveOriginalShapeRefinement({ shapeId: 'slotted-plate', solverBuildHash: build, comparisonBuildHash: compareBuild }, options), 'Only the original pocket bar');
+    await rejects(solveOriginalShapeRefinement({ shapeId: 'unknown-solid', solverBuildHash: build, comparisonBuildHash: compareBuild }, options), 'supported original solid');
     const controller = new AbortController(); controller.abort(new Error('refinement canceled')); await rejects(compareShapeBodyRefinement({ coarse, fine, comparisonBuildHash: compareBuild, profileId: SHAPE_REFINEMENT_PROFILE.id }, { ...options, signal: controller.signal }), 'refinement canceled');
   });
 });

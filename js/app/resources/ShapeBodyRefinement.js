@@ -1,7 +1,7 @@
 import { assignBoundedMinimumCosts } from '../../core/BoundedMinimumAssignment.js';
 import { verifyShapeBodyAsset, tetrahedronDeterminant, shapeBodyFailure } from '../../midi/content/ShapeBodyAsset.js';
 import { canonicalDataText, hashData, freezeData } from '../../core/CanonicalData.js';
-import { createOriginalShapeBodySource } from '../../midi/content/OriginalShapeMeshes.js';
+import { createOriginalShapeBodySource, ORIGINAL_SHAPE_BODY_IDS } from '../../midi/content/OriginalShapeMeshes.js';
 import { solveShapeBody, assembleShapeBodySystem } from './ShapeBodySolver.js';
 
 export const SHAPE_REFINEMENT_REVISION = 'nested-tet4-coarse-mass-MAC-global-assignment-v1';
@@ -86,7 +86,7 @@ export async function compareShapeBodyRefinement(input, { signal, current = () =
 }
 
 export async function solveOriginalShapeRefinement({ shapeId = 'pocket-bar', solverBuildHash, comparisonBuildHash, profileId = SHAPE_REFINEMENT_PROFILE.id, expectedCoarseAssetHash = null } = {}, options = {}) {
-  if (shapeId !== 'pocket-bar' || profileId !== SHAPE_REFINEMENT_PROFILE.id || !/^[a-f0-9]{64}$/.test(solverBuildHash) || !/^[a-f0-9]{64}$/.test(comparisonBuildHash) || expectedCoarseAssetHash !== null && !/^[a-f0-9]{64}$/.test(expectedCoarseAssetHash)) shapeBodyFailure('Only the original pocket bar currently supplies this exact nested refinement profile and pinned build.');
+  if (!ORIGINAL_SHAPE_BODY_IDS.includes(shapeId) || profileId !== SHAPE_REFINEMENT_PROFILE.id || !/^[a-f0-9]{64}$/.test(solverBuildHash) || !/^[a-f0-9]{64}$/.test(comparisonBuildHash) || expectedCoarseAssetHash !== null && !/^[a-f0-9]{64}$/.test(expectedCoarseAssetHash)) shapeBodyFailure('Choose a supported original solid, nested refinement profile and pinned build.');
   const progress = mesh => value => options.onProgress?.({ ...value, phase: mesh + '-' + value.phase });
   options.signal?.throwIfAborted(); const coarse = await solveShapeBody({ source: createOriginalShapeBodySource(shapeId, { validate: false }), solverBuildHash }, { ...options, onProgress: progress('coarse') });
   if (expectedCoarseAssetHash !== null && coarse.assetHash !== expectedCoarseAssetHash) shapeBodyFailure('The rebuilt coarse body differs from the selected exact foundry body. Prepare the current source again.');

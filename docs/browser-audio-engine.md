@@ -2178,3 +2178,24 @@ and snapshot layout. A 32-bit rolling checksum detects changed rendered
 samples on strict replay. It serves as a diagnostic and cannot establish unique content identity.
 Save defaults stores the recipe only. A digital capture cannot establish
 what reached the speakers.
+
+### Pocket Foundry comparison
+
+**Compare selected shape refinement** solves a second mesh in a worker.
+The bar uses the original nested grid. The plate and pebble split each
+cell's common interior diagonal and preserve every surface triangle and
+strike site. The comparison checks parent volumes and residuals before
+matching the lowest eight elastic modes by mass-weighted correlation.
+
+[The recorded matrix](validation/pocket-foundry.json) shows that all three
+pairs fell outside the preset mesh agreement tolerances. The largest
+frequency differences were 23.45% for the bar, 8.15% for the plate and
+13.21% for the pebble. These are experimental musical models. The solver
+converged algebraically and reproduced the coarse assets on this build.
+The comparison leaves the selected instrument and its tier untouched.
+
+Run `node scripts/qualify-pocket-foundry.mjs --name=rook --out=.tmp/foundry.json`
+to measure the 8, 16 and 32 mode tiers at 44.1, 48 and 96 kHz. Each site
+uses the same body gain. The playback patch selects ordinary calibrated
+PCM. Comparing the same physical world across the nine configurations
+preserves the tick, actor, lane, site and onset time of every strike.

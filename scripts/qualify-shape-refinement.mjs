@@ -1,3 +1,4 @@
+import { ORIGINAL_SHAPE_BODY_IDS } from '../js/midi/content/OriginalShapeMeshes.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,7 +8,7 @@ import { canonicalDataText } from '../js/core/CanonicalData.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url)), args = {};
 for (const argument of process.argv.slice(2)) { const match = /^--(name|output|shape|profile)=(.+)$/.exec(argument); if (!match || Object.hasOwn(args, match[1])) throw new Error('Expected unique --name=, --output=, --shape= or --profile= options.'); args[match[1]] = match[2]; }
-if (args.name && !/^[a-z][a-z0-9-]{0,31}$/i.test(args.name) || args.shape && args.shape !== 'pocket-bar' || args.profile && args.profile !== SHAPE_REFINEMENT_PROFILE.id) throw new Error('Only the original pocket-bar low-eight-v1 comparison is available.');
+if (args.name && !/^[a-z][a-z0-9-]{0,31}$/i.test(args.name) || args.shape && !ORIGINAL_SHAPE_BODY_IDS.includes(args.shape) || args.profile && args.profile !== SHAPE_REFINEMENT_PROFILE.id) throw new Error('Choose an original solid and the low-eight-v1 comparison.');
 const inside = (parent, target) => { const relative = path.relative(parent, target); return relative && relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative); };
 const output = path.resolve(root, args.output || 'dist/shape-refinement'); if (!inside(path.join(root, 'dist'), output)) throw new Error('Refinement output must stay inside a repository dist subdirectory.');
 await fs.mkdir(output, { recursive: true }); const outputReal = await fs.realpath(output), rootReal = await fs.realpath(root);
@@ -25,7 +26,7 @@ const writeImmutable = async (name, bytes) => {
 try {
   await lock.writeFile(JSON.stringify({ pid: process.pid, agent: args.name || null }) + '\n');
   const solverFiles = ['js/app/resources/ShapeBodySolver.js', 'js/midi/content/ShapeBodyAsset.js', 'js/core/CanonicalData.js'], solverBuildHash = await hashFiles(solverFiles), comparisonBuildHash = await hashFiles(['js/app/resources/ShapeBodyRefinement.js', 'js/midi/content/OriginalShapeMeshes.js', ...solverFiles]);
-  const result = await solveOriginalShapeRefinement({ shapeId: 'pocket-bar', profileId: SHAPE_REFINEMENT_PROFILE.id, solverBuildHash, comparisonBuildHash }, { signal: controller.signal, estimatedPeakBytes: 128 * 1048576 });
+  const result = await solveOriginalShapeRefinement({ shapeId: args.shape || 'pocket-bar', profileId: SHAPE_REFINEMENT_PROFILE.id, solverBuildHash, comparisonBuildHash }, { signal: controller.signal, estimatedPeakBytes: 128 * 1048576 });
   const inputs = {};
   for (const kind of ['coarse', 'fine']) { const asset = result[kind], bytes = Buffer.from(canonicalDataText(asset, { maxBytes: 2 * 1048576, maxNodes: 131072 }).text + '\n'), fileHash = digest(bytes);
     inputs[kind] = { assetHash: asset.assetHash, fileHash, bytes: bytes.byteLength, path: await writeImmutable(fileHash + '.json', bytes) }; }

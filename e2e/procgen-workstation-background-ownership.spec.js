@@ -1,3 +1,5 @@
+import { fileURLToPath } from 'node:url';
+import { buildBrowserRuntime } from '../scripts/BrowserRuntimeBuild.js';
 import { expect, test } from '@playwright/test';
 
 test('native worker result retirement cannot publish an unowned computed result', { tag: ['@boundary', '@workstation-background-resource'] }, async ({ page }, info) => {
@@ -142,4 +144,39 @@ test('initial budget refusal never prepares native input or constructs a worker 
     expect(row).toMatchObject({ retirement: { phase: 'released', admission: 'not-granted' }, value: { marker: 'initial-native-ownership' }, method: 'dedicated-worker', created: 1, terminated: 1, sharedBytes: 0, externalBytes: 0 });
   }
   expect(result.source).toEqual({ sameWorld: true, sameProject: true, sameDocument: true, sameCheckpoint: true, playing: false });
+});
+
+test('original solids compare in a bound worker without promoting a tier or moving the live world @boundary', async ({ page }) => {
+  test.setTimeout(180000);
+  const build = await buildBrowserRuntime({ rootDir: fileURLToPath(new URL('../', import.meta.url)) });
+  await page.goto('/dist/browser/' + build.buildId + '/procgen.html?e2e=1&recipe=1&seed=42&lanes=2');
+  await page.waitForFunction(() => window.__PROCGEN_STUDIO__ && window.__PROCGEN_LANES__?.world);
+  await page.evaluate(async () => {
+    const studio = window.__PROCGEN_STUDIO__, lanes = window.__PROCGEN_LANES__;
+    studio.transport.pause(); lanes.pause();
+    window.sourceSolid = { project: studio.getProject(), world: lanes.world, tick: lanes.world.tickIndex };
+    await studio.handlers.openShapeFoundry();
+  });
+  const dialog = page.getByRole('dialog', { name: 'Original shape body authoring' });
+  const compare = dialog.getByRole('button', { name: 'Compare selected shape refinement' });
+  await dialog.getByLabel('Finite body sample · seconds').fill('0.2');
+  for (const id of ['slotted-plate','asymmetric-pebble','pocket-bar']) {
+    await dialog.getByLabel('Original solid').selectOption(id);
+    await dialog.getByRole('button', { name: 'Prepare original body' }).click();
+    await expect(compare).toBeEnabled({ timeout: 45000 });
+    await compare.click();
+    await expect(dialog).toContainText('minimum shape correlation', { timeout: 45000 });
+    const state = JSON.parse(await dialog.locator('pre').innerText());
+    expect(state.id).toBe(id);
+    expect(state.meshRefinementComparison.coarse.assetHash).toBe(state.assetHash);
+    expect(state.meshRefinementComparison.automaticTierAdmission).toBe(false);
+    expect(state.meshRefinementComparison.summary.comparedModes).toBe(8);
+    await expect(dialog.getByLabel('Explicit mode budget')).toHaveValue('8');
+    await expect(dialog.getByRole('button', { name: 'Apply to selected lane' })).toBeDisabled();
+  }
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  expect(await page.evaluate(() => {
+    const { project, world, tick } = window.sourceSolid;
+    return project === window.__PROCGEN_STUDIO__.getProject() && world === window.__PROCGEN_LANES__.world && world.tickIndex === tick;
+  })).toBe(true);
 });

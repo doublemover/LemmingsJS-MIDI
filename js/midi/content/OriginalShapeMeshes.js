@@ -12,18 +12,33 @@ function solidGrid(nx, ny, nz, transform, omit = () => false) {
   }
   return { units: 'authored-model-unit', scaleMeters: 0.6, vertices, tetrahedra };
 }
+// Each solidGrid cell is a fan of six tetrahedra around the same
+// internal diagonal. Bisect all six at its midpoint. Exterior faces,
+// adjacent cells and authored strike/pickup vertices remain unchanged.
+function bisectCellDiagonals(mesh) {
+  const vertices = mesh.vertices.slice(), tetrahedra = [];
+  for (let index = 0; index < mesh.tetrahedra.length; index += 6) {
+    const [a, , , d] = mesh.tetrahedra[index];
+    const center = vertices.push(vertices[a].map((value, axis) => (value + vertices[d][axis]) / 2)) - 1;
+    for (let offset = 0; offset < 6; ++offset) {
+      const [first, b, c, last] = mesh.tetrahedra[index + offset];
+      if (first !== a || last !== d) throw new Error('The authored cell has no common interior diagonal.');
+      tetrahedra.push([a,b,c,center], [center,b,c,d]);
+    }
+  }
+  return { ...mesh, vertices, tetrahedra };
+}
 export function createOriginalShapeBodySource(id = 'pocket-bar', { refined = false, validate = true } = {}) {
   let mesh, sites, pickups, young;
   if (id === 'pocket-bar') {
     const nx = refined ? 7 : 4, ny = refined ? 3 : 2, nz = refined ? 3 : 2;
     mesh = solidGrid(nx, ny, nz, (x, y, z) => [x, y * 0.3, z * 0.2]); sites = [0, refined ? 4 : 2, nx * ny - 1]; pickups = [nx * ny * (nz - 1), nx * ny * nz - 1]; young = 9e8;
   } else if (id === 'slotted-plate') {
-    if (refined) throw new TypeError('The slotted plate has no qualified refinement mesh in the bounded source profile.');
     mesh = solidGrid(5, 3, 2, (x, y, z) => [x, y * 0.7, z * 0.12], (x, y) => x === 1 && y === 1); sites = [0, 4, 14]; pickups = [15, 29]; young = 4e8;
   } else if (id === 'asymmetric-pebble') {
-    if (refined) throw new TypeError('The pebble has no qualified refinement mesh in the bounded source profile.');
     mesh = solidGrid(3, 3, 2, (x, y, z) => { const a = x - 0.5, b = y - 0.5, c = z - 0.5; return [a * (0.9 + 0.12 * b + 0.06 * c), b * (0.7 - 0.08 * a), c * (0.6 + 0.1 * a + 0.08 * b)]; }); sites = [0, 5, 8]; pickups = [9, 17]; young = 1.8e8;
   } else throw new TypeError('Unknown original shape mesh.');
+  if (refined && id !== 'pocket-bar') mesh = bisectCellDiagonals(mesh);
   return (validate ? validateShapeBodySource : freezeData)({ schema: 'lemmings-shape-body-source/v1', id, revision: refined ? 3 : 1, mesh,
     material: { model: 'isotropic-small-strain-elasticity', youngModulusPa: young, densityKgPerM3: 1800, poissonRatio: 0.27, rayleighAlphaPerSecond: 10, rayleighBetaSeconds: 1e-8, interpretation: 'authored-musical-assumptions;not-terrain-material-measurements' },
     boundary: { kind: 'free-solid', fixedVertices: [] }, excitationSites: sites.map((vertex, index) => ({ id: ['end', 'shoulder', 'corner'][index], vertex, direction: [0, 0, 1] })),
