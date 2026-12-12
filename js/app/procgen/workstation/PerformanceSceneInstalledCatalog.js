@@ -33,6 +33,7 @@ import { createGlassOrbitScores } from './GlassOrbitScore.js';
 import { createTactileCircleScores } from './TactileCircleScore.js';
 import { createBuilderMinerScores } from './BuilderMinerScore.js';
 import { createMetamorphicBridgeScore } from './MetamorphicBridgeScore.js';
+import { createMaterialRibbonScore } from './MaterialRibbonScore.js';
 import { createWindPerformanceScore } from './WindPerformanceScore.js';
 import { createFrictionPerformanceScore, createPalimpsestWalk } from './FrictionPerformanceScore.js';
 import { createAdditionalPracticeScores } from './PerformancePracticeScores.js';
@@ -215,6 +216,8 @@ export async function createInstalledPerformanceSceneCatalog({ getCatalog = getN
     if (modal?.capabilities.worldSpatialControl && modal.capabilities.sharedAcousticZoneSends) await registerAuthoredScores([await createPocketCathedralScore({ sourceHash, descriptor: modal, signal })]);
     const texture = catalog.descriptors.find(value => value.engineId === 'worklet-texture');
     if (descriptor.maximumVoices >= 4) await registerAuthoredScores(await createDiggingOcarinaScores({ sourceHash, descriptor, signal }));
+    if (texture?.capabilities.canonicalTextureTravel && texture.parameters?.some(field => field.id === 'textureKind' && field.max >= 4))
+      await registerAuthoredScores([await createMaterialRibbonScore({ sourceHash, descriptor: texture })]);
     if (texture?.capabilities.feedforwardTextureBody && texture.capabilities.canonicalTextureTravel && texture.maximumVoices >= 8 && wind?.capabilities.sealedFeedbackBody && wind.maximumVoices >= 2) await registerAuthoredScores([await createInstrumentNurseryScore({ sourceHash, textureDescriptor: texture, windDescriptor: wind, signal })]);
     if (modalWorkshopScores.length && modal.maximumVoices >= 12) await registerAuthoredScores(await createWorkshopFoleyScores({ sourceHash, descriptor: modal, scores: modalWorkshopScores, signal }));
     if (modalWorkshopScores.length) { await registerAuthoredScores(await createWorkshopCourierScores({ sourceHash, scores: modalWorkshopScores, signal })); await registerAuthoredScores(await createWorkshopSharedBodyScores({ sourceHash, scores: modalWorkshopScores, signal })); }

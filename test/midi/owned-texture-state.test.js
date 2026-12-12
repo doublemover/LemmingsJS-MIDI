@@ -23,7 +23,7 @@ const cut = kernel => { const bytes = new Uint8Array(kernel.stateByteLength()), 
 const reseal = bytes => { let crc = 0xffffffff; for (let at = 0; at < bytes.length; at++) { crc ^= at >= 252 && at < 256 ? 0 : bytes[at]; for (let bit = 0; bit < 8; bit++) crc = crc >>> 1 ^ (crc & 1 ? 0xedb88320 : 0); } new DataView(bytes.buffer).setUint32(252, (crc ^ 0xffffffff) >>> 0, true); return bytes; };
 
 describe('owned texture source state cuts (PCM/browser qualification deferred)', () => {
-  for (const rate of [44100, 48000, 96000]) for (const kind of [0, 1, 2, 3]) it('continues kind ' + kind + ' at ' + rate + ' with independent arrays and arbitrary render partitions', () => {
+  for (const rate of [44100, 48000, 96000]) for (const kind of [0, 1, 2, 3, 4]) it('continues kind ' + kind + ' at ' + rate + ' with independent arrays and arbitrary render partitions', () => {
     const original = create(rate, kind); render(original, 255); const saved = cut(original), restored = new OwnedTextureKernel(rate, 2); restored.restoreFrom(saved, identity);
     expect(render(restored, 4096, 17)).to.deep.equal(render(original, 4096, 128));
     for (const field of ['state', 'modes', 'pulses', 'observation', 'admission']) { expect(restored.source[field]).to.deep.equal(original.source[field]); expect(restored.source[field].buffer).not.to.equal(original.source[field].buffer); }

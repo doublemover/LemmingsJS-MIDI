@@ -351,14 +351,14 @@ test('Stage withdraws GO during master capture and retires private rehearsal bef
   expect(await page.evaluate(() => window.__PROCGEN_STUDIO__.getPlaybackState().enabled)).toBe(false);
 });
 
-test('both physical lanes reach the wind, bow and brush processors at desktop rate @boundary', async ({ page }, info) => {
+test('physical lanes reach the wind, bow, brush and ribbon processors at desktop rate @boundary', async ({ page }, info) => {
   test.setTimeout(210000);
   await ready(page);
   await page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.configureAudioRuntime({ preferredSampleRate: 48000 }));
   await page.locator('#procgenListen').click();
   await expect.poll(() => page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.audioRuntimeState().observation.actualSampleRate)).toBe(48000);
   const evidence = [];
-  for (const [title, engineId] of [['Breathing Stairwell', 'worklet-wind'], ['Bow Orchard', 'worklet-friction'], ['Held brush', 'worklet-friction']]) {
+  for (const [title, engineId] of [['Breathing Stairwell', 'worklet-wind'], ['Bow Orchard', 'worklet-friction'], ['Held brush', 'worklet-friction'], ['Material Ribbon', 'worklet-texture']]) {
     await command(page, 'Scenes');
     const dialog = page.getByRole('dialog', { name: 'Playable physical scores' });
     await dialog.getByRole('searchbox').fill(title);
@@ -390,8 +390,9 @@ test('both physical lanes reach the wind, bow and brush processors at desktop ra
         .map(({ diagnostics }) => ({ ready: diagnostics.readiness, applied: diagnostics.counters.applied, faults: diagnostics.counters.faults,
           voices: [...new Set(diagnostics.traces.filter(row => row.stage === 'render-kernel-applied' && row.voiceId).map(row => row.voiceId))] }));
     }, engineId);
-    await expect.poll(async () => (await read()).map(row => row.ready)).toEqual(['ready', 'ready']);
-    try { await expect.poll(async () => (await read()).map(row => row.applied > 1 && row.voices.length > 0), { timeout: 12000 }).toEqual([true, true]); }
+    const count = engineId === 'worklet-texture' ? 1 : 2;
+    await expect.poll(async () => (await read()).map(row => row.ready)).toEqual(Array(count).fill('ready'));
+    try { await expect.poll(async () => (await read()).map(row => row.applied > 1 && row.voices.length > 0), { timeout: 12000 }).toEqual(Array(count).fill(true)); }
     catch (error) {
       const detail = await page.evaluate(() => {
         const studio = window.__PROCGEN_STUDIO__, status = studio.getPhysicalOutputDiagnostics({ requestSourceDiagnostics: true, includeSourceTraces: true });
@@ -401,8 +402,8 @@ test('both physical lanes reach the wind, bow and brush processors at desktop ra
       throw new Error(title + JSON.stringify(detail) + error.message);
     }
     const lanes = await read();
-    expect(lanes.map(row => row.faults)).toEqual([0, 0]);
-    expect(lanes[0].voices[0]).not.toEqual(lanes[1].voices[0]);
+    expect(lanes.map(row => row.faults)).toEqual(Array(count).fill(0));
+    expect(new Set(lanes.map(row => row.voices[0])).size).toEqual(count);
     evidence.push({ title, engineId, lanes });
     await page.evaluate(() => { window.__PROCGEN_STUDIO__.transport.pause(); window.__PROCGEN_LANES__.pause(); });
   }

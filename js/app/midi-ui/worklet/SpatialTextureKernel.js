@@ -1,5 +1,5 @@
 import { validTextureBodyCommand } from '../../../midi/content/TextureBodyProfile.js';
-import { TEXTURE_EXCITER_LIMITS as LIMITS, TEXTURE_MODE_FREQUENCIES, textureSpatialHash } from '../../../midi/content/TextureExciter.js';
+import { MATERIAL_RIBBON, ribbonBlend, TEXTURE_EXCITER_LIMITS as LIMITS, TEXTURE_MODE_FREQUENCIES, textureSpatialHash } from '../../../midi/content/TextureExciter.js';
 
 const finite = (value, low, high) => Number.isFinite(value) && value >= low && value <= high;
 const integer = (value, low, high = Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(value) && value >= low && value <= high;
@@ -11,7 +11,7 @@ export class SpatialTextureKernel {
     this.rate = sampleRate; this.state = state; this.modes = modes; this.pulses = pulses; this.observation = observation; this.admission = admission; this.leftSample = this.rightSample = 0;
   }
   begin(kind, seed, roughness, drag, shade, bodySeconds, fromPixels, toPixels, firstFrame, endFrame, onsetFrame = firstFrame) {
-    if (!integer(onsetFrame, 0, firstFrame) || !integer(kind, 0, 3) || !integer(seed, 0, 0xffffffff) || !finite(roughness, 0.2, 0.8) || !finite(drag, 0, 1) || !finite(shade, 0, 1) || !finite(bodySeconds, kind === 3 ? 0.08 : 0.02, kind === 0 ? 0.07 : 0.25) || !this.validSpan(fromPixels, toPixels, firstFrame, endFrame)) return false;
+    if (!integer(onsetFrame, 0, firstFrame) || !integer(kind, 0, 4) || !integer(seed, 0, 0xffffffff) || !finite(roughness, 0.2, 0.8) || !finite(drag, 0, 1) || !finite(shade, 0, 1) || !finite(bodySeconds, kind === 3 ? 0.08 : 0.02, kind === 0 ? 0.07 : 0.25) || !this.validSpan(fromPixels, toPixels, firstFrame, endFrame)) return false;
     this.clear(); const s = this.state; s[0] = 1; s[1] = seed; s[2] = kind; s[3] = roughness; s[4] = drag; s[5] = shade; s[6] = bodySeconds; s[8] = fromPixels; s[10] = fromPixels; s[12] = firstFrame; s[13] = onsetFrame - 1; s[14] = Math.floor(fromPixels * roughness); s[28] = Math.exp(-2 * Math.PI * 120 / this.rate); s[29] = 1 - Math.exp(-2 * Math.PI * (2500 + 3500 * shade) / this.rate); s[41] = 1 - Math.exp(-1 / (bodySeconds * this.rate));
     for (let mode = 0; mode < 5; mode++) {
       if (kind === 3 && mode >= 2) continue;
@@ -60,17 +60,23 @@ export class SpatialTextureKernel {
     let response = Math.min(1, speed * s[4] / 64); if (s[2] === 3) { s[40] += (response - s[40]) * s[41]; if (Math.abs(s[40]) < 1e-24) s[40] = 0; response = s[40]; }
     let left = 0, right = 0;
     if (moving && delta !== 0) {
+      // The blend is a pure function of the signed travel cursor. The same
+      // pulse pool and body survive both boundaries, pauses and reversals.
+      const ribbon = s[2] === 4;
+      const sand = ribbon ? 1 - ribbonBlend(position, MATERIAL_RIBBON.sandEnd) : 0;
+      const foam = ribbon ? ribbonBlend(position, MATERIAL_RIBBON.clothEnd) : 0;
+      const pulseWeight = ribbon ? sand + 0.25 * foam : 1;
       const cellLow = Math.floor(Math.min(previous, position) * s[3]), cellHigh = Math.floor(Math.max(previous, position) * s[3]);
       if (cellHigh - cellLow > 1) throw new RangeError('Texture spatial step exceeds the bounded per-sample cell work.');
-      if (s[2] !== 1 && response > 0) for (let cell = cellLow; cell <= cellHigh; cell++) {
+      if (s[2] !== 1 && pulseWeight > 0 && response > 0) for (let cell = cellLow; cell <= cellHigh; cell++) {
         const hash = textureSpatialHash(s[1], cell, 1), location = (cell + unit(hash)) / s[3];
         if (!(delta > 0 ? location > previous && location <= position : location < previous && location >= position)) continue;
         const cluster = s[2] === 2 ? 1 + (hash >>> 16) % 4 : 1, spacing = Math.round((2 + 10 * unit(textureSpatialHash(s[1], cell, 2))) * this.rate / 1000), duration = Math.max(2, Math.round((1 + 4 * s[5]) * this.rate / 1000));
-        const amplitude = response * densityScale / LIMITS.pulses / Math.sqrt(cluster), sign = hash & 1 ? 1 : -1, side = textureSpatialHash(s[1], cell, 3) & 1 ? 1 : -1;
+        const amplitude = pulseWeight * response * densityScale / LIMITS.pulses / Math.sqrt(cluster), sign = hash & 1 ? 1 : -1, side = textureSpatialHash(s[1], cell, 3) & 1 ? 1 : -1;
         for (let child = 0; child < cluster; child++) { const start = frame + child * spacing; if (start >= s[12]) break; this.birth(frame, start, duration, amplitude * sign, amplitude * (0.8 * sign + 0.2 * side)); }
       }
-      if (s[2] === 1 || s[2] === 3) {
-        const coordinate = position * (320 * s[3]), cell = Math.floor(coordinate), fraction = coordinate - cell, amount = response * (s[2] === 3 ? 0.02 : 0.15);
+      if (s[2] === 1 || s[2] === 3 || ribbon && sand < 1) {
+        const coordinate = position * (320 * s[3]), cell = Math.floor(coordinate), fraction = coordinate - cell, amount = response * (ribbon ? (1 - sand - foam) * 0.0012 + foam * 0.00035 : s[2] === 3 ? 0.02 : 0.15);
         left = ((1 - fraction) * (2 * unit(textureSpatialHash(s[1], cell, 7)) - 1) + fraction * (2 * unit(textureSpatialHash(s[1], cell + 1, 7)) - 1)) * amount;
         right = left * 0.8 + ((1 - fraction) * (2 * unit(textureSpatialHash(s[1], cell, 8)) - 1) + fraction * (2 * unit(textureSpatialHash(s[1], cell + 1, 8)) - 1)) * amount * 0.2;
       }

@@ -29,7 +29,7 @@ const render = (kind, blockSize, motion = true) => {
 
 describe('owned spatial procedural textures (runtime and listening qualification deferred)', function() {
   this.timeout(30000);
-  for (const kind of [0, 1, 2, 3]) it('is silent without movement and invariant to render-block partition for kind ' + kind, () => {
+  for (const kind of [0, 1, 2, 3, 4]) it('is silent without movement and invariant to render-block partition for kind ' + kind, () => {
     const silent = render(kind, 128, false); expect(silent.pcm.every(value => value === 0)).to.equal(true);
     const baseline = render(kind, 128), other = render(kind, 17); expect(other.pcm).to.deep.equal(baseline.pcm); expect(baseline.pcm.some(value => value !== 0)).to.equal(true); expect(baseline.pcm.every(Number.isFinite)).to.equal(true);
     let begins = 0;

@@ -72,7 +72,7 @@ const profiles = Object.freeze({
     acceptsOnset: (p, frequency, pcm, rate) => validSealedBodyParameters(p, frequency, rate),
     beginFields: (p, seed, pcm, selected, travel) => ({ 18: seed, 19: p.frictionKind, 20: p.frictionDragSlope, 21: p.frictionPressure01, 22: p.frictionContact01, 23: p.frictionBodyMix01, ...textureBodyCommandFields(p), ...(travel ? { 34: travel.firstFrame, 35: travel.endFrame, 36: travel.from, 37: travel.to, 38: 1 } : {}) }) }),
   'worklet-texture': createProfile({ id: 'worklet-texture', controlReferenceRender: true, width: TEXTURE_LAYOUT.width, voices: TEXTURE_LAYOUT.voices, fields: NATIVE_TEXTURE_FIELDS, parameters: NATIVE_TEXTURE_PARAMETERS,
-    buildId: 'owned-texture-v4-held-macros-source-restore', abi: 'owned-texture-f64-command-v2', workletUrl: new URL('./worklet/OwnedTextureProcessor.js', import.meta.url).href,
+    buildId: 'owned-texture-v5-material-ribbon', abi: 'owned-texture-f64-command-v2', workletUrl: new URL('./worklet/OwnedTextureProcessor.js', import.meta.url).href,
     rateLimit: true, seedDomain: 'spatial-texture-v1', minHz: 20, maxHz: 2000, bendCents: 0, storageBytes: textureSourceBytes, heapEstimate: 65536, cost: p => 32 + (p.graftModeCount || 5),
     acceptsOnset: (p, frequency, pcm, rate) => validTextureBodyCommand(textureBodyCommandFields(p), frequency, rate),
     travelPlanner: planTextureTravel, travelReceiptKey: 'textureTravel', travelDomain: 'texture', travelPolicy: 'canonical-signed-axis-spatial-texture;completed-observed-spans;rest-closes-excitation;no-pitch-cycle', restoration: 'exactSnapshot', acceptsExpression: expression => expression.pitchOffsetCents == null || expression.pitchOffsetCents === 0,

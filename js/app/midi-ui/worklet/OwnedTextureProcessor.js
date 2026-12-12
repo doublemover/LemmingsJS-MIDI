@@ -1,7 +1,7 @@
 import { validTextureBodyCommand } from '../../../midi/content/TextureBodyProfile.js';
 import { OwnedSineKernel, OwnedSineProcessor } from './OwnedSineProcessor.js';
 import { SpatialTextureKernel } from './SpatialTextureKernel.js';
-import { TEXTURE_EXCITER_LIMITS as LIMITS, TEXTURE_EXCITER_REVISION } from '../../../midi/content/TextureExciter.js';
+import { MATERIAL_RIBBON, TEXTURE_EXCITER_LIMITS as LIMITS, TEXTURE_EXCITER_REVISION } from '../../../midi/content/TextureExciter.js';
 import { TEXTURE_LAYOUT, textureSourceBytes } from '../OwnedSourceLayout.js';
 
 const finite = (value, low, high) => Number.isFinite(value) && value >= low && value <= high;
@@ -30,13 +30,14 @@ export class OwnedTextureSource {
   retire(slot) { this.children[slot].clear(); }
   sample(slot, _frequency, frame) { const child = this.children[slot]; child.sample(frame); this.leftSample = child.leftSample; this.rightSample = child.rightSample; return (this.leftSample + this.rightSample) * 0.5; }
   diagnostics() { return { kind: 'owned-spatial-texture', revision: TEXTURE_EXCITER_REVISION, restoration: 'exactSnapshot;pcm-equivalence-qualification-pending', pulseSlotsPerVoice: LIMITS.pulses, maximumBirthsPer128Frames: LIMITS.birthsPer128Frames,
-    birthBucket: this.admission[0], bucketBirths: this.admission[1], voices: this.children.map((child, slot) => child.state[0] ? ({ slot, seed: child.state[1], kind: child.state[2], signedPositionPixels: child.state[8], lastOutputFrame: child.state[13], requestedChildren: child.state[24], rejectedChildren: child.state[25], peak: child.state[23], inputEnergy: child.state[34], outputEnergy: child.state[35], externalBodyModes: child.state[42], bodyInputStopped: !!child.state[45], maximumBodyInputPeak: child.state[46], fixedBodyRootHz: child.state[47] }) : null).filter(Boolean) }; }
+    birthBucket: this.admission[0], bucketBirths: this.admission[1], voices: this.children.map((child, slot) => child.state[0] ? ({ slot, seed: child.state[1], kind: child.state[2], signedPositionPixels: child.state[8],
+      ...(child.state[2] === 4 ? { ribbon: MATERIAL_RIBBON } : {}), lastOutputFrame: child.state[13], requestedChildren: child.state[24], rejectedChildren: child.state[25], peak: child.state[23], inputEnergy: child.state[34], outputEnergy: child.state[35], externalBodyModes: child.state[42], bodyInputStopped: !!child.state[45], maximumBodyInputPeak: child.state[46], fixedBodyRootHz: child.state[47] }) : null).filter(Boolean) }; }
 }
 export class OwnedTextureKernel extends OwnedSineKernel {
   constructor(rate, voices = TEXTURE_LAYOUT.voices) { super(rate, voices, { width: TEXTURE_LAYOUT.width, source: new OwnedTextureSource(rate, voices) }); }
 }
 export class OwnedTextureProcessor extends OwnedSineProcessor {
   createKernel(rate, voices) { return new OwnedTextureKernel(rate, Math.min(voices, TEXTURE_LAYOUT.voices)); }
-  runtimeIdentity() { return { engineId: 'worklet-texture', engineVersion: 1, runtimeABI: 'owned-texture-f64-command-v2', buildId: 'owned-texture-v4-held-macros-source-restore', restoration: 'exactSnapshot' }; }
+  runtimeIdentity() { return { engineId: 'worklet-texture', engineVersion: 1, runtimeABI: 'owned-texture-f64-command-v2', buildId: 'owned-texture-v5-material-ribbon', restoration: 'exactSnapshot' }; }
 }
 if (typeof globalThis.registerProcessor === 'function') globalThis.registerProcessor('lemmings-owned-texture-v1', OwnedTextureProcessor);
