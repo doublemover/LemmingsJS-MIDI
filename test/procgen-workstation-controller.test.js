@@ -1204,6 +1204,37 @@ describe('ProcGen workstation orchestration', () => {
     expect(f.positions).to.include(125); f.studio.dispose(); expect(f.view.disposed).to.equal(true);
   });
 
+  it('isolates document, transport, history and preview leases across two active workstations', async () => {
+    const a = setup(), b = setup();
+    const makeRouter = f => {
+      const adapter = createMidiWorkstationAdapterOwner();
+      const router = { scheduler: f.runtime.view.midiPreviewRouter.scheduler, resetClock() {}, bindWorkstationAdapter: adapter.bind };
+      f.runtime.view.setMidiPreviewRouter(router);
+      return { adapter, router };
+    };
+    try {
+      a.studio.bindRuntime(); b.studio.bindRuntime();
+      const left = makeRouter(a), right = makeRouter(b);
+      const event = { laneIndex: 0, action: 'building' };
+      expect(() => b.runtime.view.setMidiPreviewRouter(left.router)).to.throw('already has a workstation owner');
+      expect(left.adapter.handleEvent(event)).to.equal(true); expect(right.adapter.handleEvent(event)).to.equal(true);
+      b.runtime.view.setMidiPreviewRouter(right.router);
+      const original = JSON.stringify(b.studio.getProject());
+      a.studio.dispatch({ type: 'procgen/lane', laneId: 'lane-1', patch: { name: 'Only on the left' } });
+      a.studio.play(); a.time(250); a.studio.transport.pause();
+      expect(b.studio.transport.getState().beat).to.equal(0);
+      expect(await a.studio.handlers.save()).to.equal(true);
+      expect(a.stored.size).to.equal(1); expect(b.stored.size).to.equal(0);
+      expect(JSON.stringify(b.studio.getProject())).to.equal(original);
+      await a.studio.handlers.undo();
+      expect(a.studio.getProject().procgen.lanes[0].name).not.to.equal('Only on the left');
+      await a.studio.dispose().completion;
+      expect(left.adapter.handleEvent(event)).to.equal(false);
+      expect(right.adapter.handleEvent(event)).to.equal(true);
+      expect(JSON.stringify(b.studio.getProject())).to.equal(original);
+      expect(await b.studio.handlers.save()).to.equal(true);
+    } finally { await Promise.all([a.studio.dispose().completion, b.studio.dispose().completion]); }
+  });
   it('hooks replacement routers while keeping game events out of the complementary pattern lane', async () => {
     const f = setup(); f.studio.bindRuntime(); f.enable();
     const adapter = createMidiWorkstationAdapterOwner(), fresh = { scheduler: f.runtime.view.midiPreviewRouter.scheduler, resetClock() {}, bindWorkstationAdapter: adapter.bind };

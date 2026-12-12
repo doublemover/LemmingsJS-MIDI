@@ -510,3 +510,37 @@ Temporary imported-project reads belong only to the binding attempt and release 
 Actor timbre locks belong to one canonical project table, keyed by world, generation, actor birth ID and exact sound ID/revision. At most256locks and16sound revisions per actor are admitted. Frozen tables and actor-filtered arrays use weakly owned indexes; no per-frame RNG or pool/lane identity is involved. A lock captures the actor latent seed/amount for future onsets; strike factors stay event-owned, macros remain editable, and explicit Amount zero still yields the base patch. No existing voice is rewritten.
 
 The inspector resolves the current accepted actor selection and sends Lock/Unlock/Clear commands. Each is an ordinary reversible project edit. The existing causal performance state carries the project table and explicit lock-only changes; exact onset controls contain only the matching actor records. Undo/Redo records these changes in the same durable journal, and re-performance supplies the same birth identity. Instrument performance protocol5 identifies this capture contract; the existing variation hash algorithm remains unchanged. Dormant locks do not apply to another sound revision or generation. Relatedness listening and exact per-source noise-state qualification remain independent.
+
+### Dependency direction and ownership
+
+The world commits facts in simulation order. The causal engine reads those
+facts and returns musical intents. Neither core may import browser views,
+device clients, storage adapters, or Node built-ins. The renderer reads world
+state and owns display resources. Edits go through controller commands and
+become facts at a simulation boundary. The source-closure and renderer checks
+in [the startup graph tests](../test/procgen-startup-graph.test.js) cover these
+edges. They check direct writes through the renderer’s world reference.
+Runtime tests still need to exercise mutations through helper functions.
+
+Use [the session contracts](../js/app/procgen/workstation/ProcgenBoundaryContracts.d.ts)
+when handling a saved project. The version-one session envelope contains a
+separately versioned project. A validated header identifies lane count, seed
+and pattern containers. Treat the graph as unknown until the checkpoint
+decoder validates its codecs and references. A stored document carries its
+own revision. Only a verified recovery carries a recovery generation and
+matching checksum. Borrow a storage source for the operation, read its
+session while current and release it in the operation’s cleanup. Keep
+runtime callbacks and device handles outside serialized data.
+
+[The sink registry](../js/app/procgen/workstation/SinkAdmissionRegistry.js)
+checks [typed decisions and acknowledgements](../js/app/procgen/workstation/SinkAdmissionContracts.d.ts).
+For example, a physical action producing a silent semantic observation can
+be accepted with `outputRequested: false` and `ackState: 'none'`. A MIDI
+driver submission supplies its acknowledgement time and domain together.
+An audio frame can first be recorded at application and cannot be rewritten
+by a later observation. The pending slot ends before publishing a terminal
+receipt. Canceled work retains its slot until cancellation is confirmed.
+
+Run `npm run typecheck:critical` to check these implementations and the
+negative fixtures in [test/types](../test/types). A new boundary needs a
+typed call site, a failure example and a runtime test for stale ownership.
