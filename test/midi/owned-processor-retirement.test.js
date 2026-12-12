@@ -1,8 +1,30 @@
 import { expect } from 'chai';
 import { retireOwnedProcessorState } from '../../js/app/midi-ui/OwnedProcessorRetirement.js';
-import { OwnedSineProcessor } from '../../js/app/midi-ui/worklet/OwnedSineProcessor.js';
+import { BEGIN, PROTOCOL, WIDTH, OwnedSineProcessor } from '../../js/app/midi-ui/worklet/OwnedSineProcessor.js';
 
 describe('owned processor state retirement (protocol fixtures awaiting the combined pass)', () => {
+  it('anchors the first command horizon to an already-running context before the first process turn', () => {
+    const contextFrame = 48000 * 120;
+    const properties = [[OwnedSineProcessor.prototype, 'port', { postMessage() {} }], [globalThis, 'sampleRate', 48000], [globalThis, 'currentFrame', contextFrame]];
+    const previous = properties.map(([target, key]) => Object.getOwnPropertyDescriptor(target, key));
+    try {
+      for (const [target, key, value] of properties) Object.defineProperty(target, key, { configurable: true, value });
+      const processor = new OwnedSineProcessor({ processorOptions: { maxVoices: 1 } });
+      const send = (sequence, offset) => {
+        const frame = contextFrame + offset, data = new Float64Array(WIDTH);
+        data.set([1, frame, sequence, BEGIN, 0, 1, 440, 0.5, 1, 0, 48, 240, 0.7, 240, 0, 0, frame + 48000, 1]);
+        processor.port.onmessage({ data: { type: 'commands', protocol: PROTOCOL, packetSequence: sequence, count: 1, data } });
+      };
+      send(1, 7200); send(2, 480001);
+      expect(processor.kernel.queueLength).to.equal(1);
+      expect(processor.kernel.queue[1]).to.equal(contextFrame + 7200);
+      expect(processor.kernel.counters[0]).to.equal(1);
+    } finally {
+      properties.forEach(([target, key], i) => {
+        if (previous[i]) Object.defineProperty(target, key, previous[i]); else delete target[key];
+      });
+    }
+  });
   it('drops the real processor kernel before acknowledging and refuses further rendering', async () => {
     const saved = { port: Object.getOwnPropertyDescriptor(OwnedSineProcessor.prototype, 'port'), rate: Object.getOwnPropertyDescriptor(globalThis, 'sampleRate') };
     const main = { onmessage: null, close() { this.closed = true; }, postMessage(data) { thread.onmessage?.({ data }); } };

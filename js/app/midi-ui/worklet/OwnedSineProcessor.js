@@ -408,6 +408,10 @@ const ProcessorBase = globalThis.AudioWorkletProcessor || class {};
 class OwnedSineProcessor extends ProcessorBase {
   constructor(options) {
     super(); this.kernel = this.createKernel(globalThis.sampleRate, options?.processorOptions?.maxVoices || MAX_VOICES, options?.processorOptions);
+    // A freshly connected worklet can receive its first packet before
+    // process(). Its ten-second horizon starts at the current context frame,
+    // even when the AudioContext has already been running for minutes.
+    if (Number.isSafeInteger(globalThis.currentFrame) && globalThis.currentFrame >= 0) this.kernel.lastFrame = globalThis.currentFrame;
     this.retired = false; this.stateCut = null; this.stateRestore = null; this.sourceFrameOffset = 0; this.sourceTransport = null;
     this.laneTapBindings = new Array(LIVE_LANE_TAP_LIMIT).fill(null); this.laneRouteCount = 0; this.laneTapEnabled = new Uint8Array(LIVE_LANE_TAP_LIMIT); this.routeBarriers = new Float64Array(LIVE_LANE_TAP_LIMIT); this.routeBarrierCount = 0;
     this.laneTaps = options?.processorOptions?.laneTapProtocol === LIVE_LANE_TAP_PROTOCOL ? { routeMode: 'mask', routes: new Uint16Array(MAX_VOICES), tokens: new Uint32Array(MAX_VOICES), laneTokens: new Uint32Array(LIVE_LANE_TAP_LIMIT),
