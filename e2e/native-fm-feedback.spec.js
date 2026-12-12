@@ -112,3 +112,58 @@ test('FM Forge preserves timed release and velocity across the authored pitch gr
     expect(row.series[2].rms).toBeGreaterThan(row.series[1].rms);
   }
 });
+
+test('FM neutral and harmonic and inharmonic sidebands follow transposed carrier ratios @boundary', async ({ page }, testInfo) => {
+  await page.goto('/README.md');
+  const rows = await page.evaluate(async () => {
+    const { planNativeFmSource, createNativeFmSourceOwner } = await import('/js/app/midi-ui/NativeFmSource.js');
+    const { NATIVE_FM_PARAMETERS } = await import('/js/app/midi-ui/NativeInstrumentSchema.js');
+    const defaults = Object.fromEntries(Object.entries(NATIVE_FM_PARAMETERS).map(([id, spec]) => [id, spec.default]));
+    const rows = [];
+    for (const sampleRate of [44100, 48000, 96000]) for (const fundamentalHz of [200, 400, 800]) {
+      const render = async (ratio, index) => {
+        const context = new globalThis.OfflineAudioContext(1, sampleRate, sampleRate);
+        let source;
+        if (ratio === null) {
+          source = context.createOscillator(); source.frequency.value = fundamentalHz;
+        } else {
+          const plan = planNativeFmSource({ fundamentalHz, sampleRate, parameters: { ...defaults,
+            carrierRatio: 1, modulatorRatio: ratio, dualPair: 0, secondaryMix01: 0, pitchSettleCents: 0,
+            indexStart: index, indexEnd: index, feedbackIndex: 0 } });
+          source = createNativeFmSourceOwner(context, plan, 0); source.prepare();
+        }
+        source.connect(context.destination); source.start(0);
+        try { return (await context.startRendering()).getChannelData(0).slice(); }
+        finally { source.stop(1); source.disconnect(); }
+      };
+      const carrier = await render(null, 0), neutral = await render(2.71, 0);
+      let neutralError = 0;
+      for (let i = 0; i < carrier.length; i++) neutralError = Math.max(neutralError, Math.abs(carrier[i] - neutral[i]));
+      for (const ratio of [2, 2.71]) {
+        const samples = await render(ratio, 0.6);
+        // Exact integer cycles across one second avoid window leakage at
+        // the expected upper sideband and at the other ratio's frequency.
+        const amplitude = multiple => {
+          let real = 0, imaginary = 0;
+          const step = 2 * Math.PI * fundamentalHz * multiple / sampleRate;
+          for (let i = 0; i < samples.length; i++) {
+            real += samples[i] * Math.cos(step * i); imaginary -= samples[i] * Math.sin(step * i);
+          }
+          return 2 * Math.hypot(real, imaginary) / samples.length;
+        };
+        rows.push({ sampleRate, fundamentalHz, ratio, neutralError,
+          upperHz: fundamentalHz * (1 + ratio), upper: amplitude(1 + ratio), other: amplitude(ratio === 2 ? 3.71 : 3) });
+      }
+    }
+    return rows;
+  });
+  await testInfo.attach('fm-sidebands', { body: JSON.stringify(rows), contentType: 'application/json' });
+  expect(rows).toHaveLength(18);
+  for (const row of rows) {
+    // Native audio-rate modulation and an unconnected frequency parameter
+    // can use different oscillator paths. Bound sample error at -100 dBFS.
+    expect(row.neutralError).toBeLessThan(0.00001);
+    expect(row.upper).toBeGreaterThan(0.1);
+    expect(row.other).toBeLessThan(row.upper * 0.01);
+  }
+});

@@ -20,9 +20,9 @@ const bank = { schema: OWNED_SOURCE_BANK_SCHEMA, id: 'choir-v1', ...getOwnedSour
 const size = 16384, fft = createSoundSpectrumPlan(size), power = new Float64Array(size / 2 + 1);
 const vowels = [[350,900,2200],[700,1200,2600],[300,2200,3000]];
 const cases = [];
-function measure(rate, frequency, vowel, breath, seconds) {
+function measure(rate, frequency, vowel, breath, seconds, sizeRatio = 1) {
   const kernel = new OwnedChoirKernel(rate,1,bank), command = new Float64Array(CHOIR_WIDTH);
-  command.set([1,0,1,BEGIN,0,1,frequency,.4,1,0,0,0,1,rate*.005,0,0,rate*(seconds+2),1,191,vowel/2,breath,1,0,0,0,1]);
+  command.set([1,0,1,BEGIN,0,1,frequency,.4,1,0,0,0,1,rate*.005,0,0,rate*(seconds+2),1,191,vowel/2,breath,sizeRatio,0,0,0,1]);
   kernel.accept(command,1,1);
   const samples = new Float32Array(size), sums = new Float64Array(power.length);
   let peak = 0, windows = 0, frame = 0;
@@ -57,19 +57,22 @@ function measure(rate, frequency, vowel, breath, seconds) {
     const delta = halfWidth ? 0 : Math.max(-.5,Math.min(.5,.5*(a-c)/(a-2*b+c || 1)));
     return (best + delta) * rate / size;
   };
-  const measured = breath ? vowels[vowel].map((center,i) => peakNear(center,[150,220,300][i],Math.round(20*size/rate))) : [peakNear(frequency,frequency*.15,0)];
-  const expected = breath ? vowels[vowel] : [frequency], errorsHz = measured.map((value,i) => Math.abs(value-expected[i]));
-  const passed = peak > 0 && peak < 1 && silent && !kernel.nonfinite && errorsHz.every((error,i) => error <= (breath ? [80,120,180][i] : rate/size*.06));
-  cases.push({ rate, vowel, frequency, breath, frames: frame, windows, peak, silent, expected, measured, errorsHz, passed });
+  const measured = breath ? vowels[vowel].map((center,i) => peakNear(center/sizeRatio,[150,220,300][i]/sizeRatio,Math.round(20*size/rate))) : [peakNear(frequency,frequency*.15,0)];
+  const expected = breath ? vowels[vowel].map(center => center / sizeRatio) : [frequency], errorsHz = measured.map((value,i) => Math.abs(value-expected[i]));
+  const passed = peak > 0 && peak < 1 && silent && !kernel.nonfinite && errorsHz.every((error,i) => error <= (breath ? [80,120,180][i]/sizeRatio : rate/size*.06));
+  cases.push({ rate, vowel, frequency, breath, sizeRatio, frames: frame, windows, peak, silent, expected, measured, errorsHz, passed });
 }
 for (const rate of [44100,48000,96000]) for (let vowel = 0; vowel < 3; vowel++) {
   // Full breath isolates the artificial resonances from pitched harmonics.
-  measure(rate,220,vowel,1,12);
+  for (const scale of [0.8, 1, 1.4]) {
+    measure(rate,220,vowel,1,12,scale);
+    if (scale !== 1) measure(rate,220,vowel,0,3,scale);
+  }
   for (const pitch of [110,220,440]) measure(rate,pitch,vowel,0,60);
 }
 const report = { schema: 'choir-source-spectrum/v1', sources, bankHash: bank.hash, agent: options.name ?? null, runtime: process.version,
   scope: 'Owned kernel, fixed artificial landmarks, chorus and vibrato off. Digital observations only.',
-  measurement: { window: 'Hann', frames: size, voicedPeakToleranceBins: .06, noisePeakToleranceHz: [80,120,180], silenceAfterPanic: true },
+  measurement: { window: 'Hann', frames: size, voicedPeakToleranceBins: .06, noisePeakToleranceHzAtUnity: [80,120,180], toleranceScaling: 'divide-by-sizeRatio', silenceAfterPanic: true },
   cases, passed: cases.every(row => row.passed) };
 if (options.out) await writeFile(options.out,JSON.stringify(report,null,2)+'\n',{ flag: 'wx' });
 console.log(JSON.stringify({ passed: report.passed, cases: cases.length, failures: cases.filter(row => !row.passed) }));

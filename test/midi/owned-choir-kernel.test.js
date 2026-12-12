@@ -1,7 +1,7 @@
 import { fixedSourceBank } from './fixed-source-bank-fixture.js';
 import { expect } from 'chai';
 import { OwnedChoirKernel as RealChoirKernel, OwnedChoirSource as RealChoirSource, CHOIR_WIDTH, choirSourceBytes } from '../../js/app/midi-ui/worklet/OwnedChoirProcessor.js';
-import { BEGIN, UPDATE, PANIC } from '../../js/app/midi-ui/worklet/OwnedSineProcessor.js';
+import { BEGIN, END, UPDATE, PANIC } from '../../js/app/midi-ui/worklet/OwnedSineProcessor.js';
 import { CHOIR_EXCITER_HARMONICS, CHOIR_EXCITER_TABLE } from '../../js/app/midi-ui/worklet/ChoirExciterTable.js';
 
 class OwnedChoirKernel extends RealChoirKernel { constructor(rate, voices) { super(rate, voices, fixedSourceBank('choir-v1')); } }
@@ -44,6 +44,34 @@ describe('owned artificial formant choir', () => {
     expect(kernel.voice[5]).to.equal(220); expect(kernel.voice[2]).to.equal(token); expect(kernel.source.state[2]).not.to.equal(seedBefore);
     expect(kernel.source.bands[6]).to.be.closeTo(150, 1e-9); expect(kernel.source.bands[14]).to.be.closeTo(1100, 1e-8);
     expect(kernel.active[0]).to.equal(1); expect(kernel.nonfinite).to.equal(0);
+  });
+  it('keeps same-pitch voices on opposing formants and ends their breath independently', () => {
+    for (const rate of [44100, 48000, 96000]) {
+      const kernel = new OwnedChoirKernel(rate, 2), packet = new Float64Array(2 * CHOIR_WIDTH);
+      const first = begin(rate), second = begin(rate, 301);
+      second[2] = 2; second[4] = 1; second[5] = 2; second[19] = 1;
+      packet.set(first); packet.set(second, CHOIR_WIDTH);
+      kernel.accept(packet, 2, 1);
+      const out = new Float32Array(128);
+      for (let i = 0; i < 32; i++) kernel.render(out, null, kernel.lastFrame);
+      expect(kernel.source.bands[6]).to.be.closeTo(350, 1e-6);
+      expect(kernel.source.bands[30]).to.be.closeTo(300, 1e-6);
+      const update = new Float64Array(CHOIR_WIDTH);
+      update.set([1, kernel.lastFrame, 3, UPDATE, 0, 1]); update[14] = 1024; update[15] = 32; update[21] = 1.4;
+      kernel.accept(update, 1, 2);
+      for (let i = 0; i < 16; i++) kernel.render(out, null, kernel.lastFrame);
+      expect(kernel.source.bands[6]).to.be.closeTo(250, 1e-6);
+      expect(kernel.source.bands[30]).to.be.closeTo(300, 1e-6);
+      expect(kernel.voice[5]).to.equal(220); expect(kernel.voice[33]).to.equal(220);
+      const off = new Float64Array(CHOIR_WIDTH);
+      for (const slot of [0, 1]) {
+        off.set([1, kernel.lastFrame, 4 + slot, END, slot, slot + 1]); off[13] = 128; off[17] = 1;
+        kernel.accept(off, 1, 3 + slot);
+        for (let i = 0; i < 4; i++) kernel.render(out, null, kernel.lastFrame);
+        expect(kernel.active[slot]).to.equal(0);
+        expect(out.some(value => value !== 0)).to.equal(slot === 0);
+      }
+    }
   });
   it('keeps a 60-second held voice finite through rapid controls at every supported sample rate, then silences every layer', function() {
     this.timeout(60000);
