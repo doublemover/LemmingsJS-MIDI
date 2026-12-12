@@ -9,7 +9,7 @@ let nextOwner = 0;
 export function createCausalTakeSeekOwner({ audio, journal, resourceBudget, jobs, getMaterialProvider = null, onState = () => {}, onReveal } = {}) {
   if (!audio?.createSession || !journal?.queryOwned || !resourceBudget) throw new TypeError('Take seek needs the existing causal journal, isolated audio and shared resource owners.');
   const id = 'causal-seek-' + (++nextOwner), scope = createProcgenRetirementScope(), retained = new Set(); let current = null, active = null, queued = null, pumping = null, stopping = null, disposed = false, serial = 0, phase = 'idle', failure = null, last = null;
-  const state = () => Object.freeze({ phase, active: !!active || !!queued, playing: !!current?.prelisten.state().playing, request: active?.request.serial ?? queued?.serial ?? null,
+  const state = () => Object.freeze({ phase, active: !!active || !!queued, playing: !!current?.prelisten.state().playing, request: active?.request.serial ?? queued?.serial ?? null, queuedRequest: queued?.serial ?? null,
     last, error: failure, retainedCandidates: retained.size, source: current?.receipt || null, disposed });
   const report = () => { try { onState(state()); } catch {} };
   const close = record => {

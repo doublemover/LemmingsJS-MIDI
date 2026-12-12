@@ -65,6 +65,29 @@ const setup = async ({ capturedEffects = false } = {}) => {
 const denied = async (work, code) => { let error; try { await work; } catch (caught) { error = caught; } expect(error).to.be.instanceOf(Error); if (code) expect(error.code).to.equal(code); return error; };
 
 describe('owned causal render host and prepared file bundles', () => {
+  it('retires 100 canceled seek requests without publishing over the last complete WAV or accumulating reservations', async function() {
+    this.timeout(60000);
+    const owner=await setup(),request={takeId:owner.manifest.takeId,endSeconds:0.5};
+    try {
+      const first=await owner.renderer.prepare(request);
+      await first.bundle.files[0].artifact.digest();
+      const baseline=owner.budget.diagnostics().accountedBytes;
+      for (let serial=0;serial<100;serial++) {
+        const next=owner.renderer.prepare({...request,startSeconds:serial/1000,restorationMode:'owned-state-cut'});
+        const settled=next.catch(error=>error);
+        if (serial%2) await Promise.resolve();
+        expect(owner.renderer.cancel()).to.equal(true);
+        expect(await settled).to.be.instanceOf(Error);
+        expect(owner.renderer.getPrepared()).to.equal(first.bundle);
+        expect(owner.admission.diagnostics().retainedResults).to.equal(0);
+        expect(owner.budget.diagnostics().accountedBytes).to.equal(baseline);
+      }
+      const last=await owner.renderer.prepare({...request,startSeconds:0.15,restorationMode:'owned-state-cut'});
+      expect(owner.renderer.getPrepared()).to.equal(last.bundle);
+      expect(last.bundle).not.to.equal(first.bundle);
+    } finally { await owner.dispose(); }
+    expect(owner.budget.diagnostics().accountedBytes).to.equal(0);
+  });
   it('binds simultaneous effect files and preserves the previous complete bundle on graph/tap mismatch', async () => {
     const owner = await setup(), request = { takeId: owner.manifest.takeId, endSeconds: 0.5, includeAllLaneStems: true,
       effectGraph: createQuarryEcho({ send01: 0.4 }), effectReturnNodeIds: ['return'] };

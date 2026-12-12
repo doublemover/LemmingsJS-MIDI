@@ -59,6 +59,34 @@ for (const engineId of ['worklet-sine', 'worklet-pluck']) test('an immutable wor
   const dialog = page.getByRole('dialog', { name: 'Render causal take owned-source revoice', exact: true });
   await dialog.getByLabel('Render source model', { exact: true }).selectOption(engineId);
   await expect(dialog.getByRole('button', { name: 'Prepare revoice WAV', exact: true })).toBeEnabled();
+  if (engineId === 'worklet-sine') {
+    await dialog.getByLabel('Range reconstruction').selectOption('owned-state-cut');
+    const enable = dialog.getByLabel('Prelisten when releasing the take seek cursor');
+    await enable.check();
+    const churn = await dialog.getByLabel('Take seek cursor', { exact: true }).evaluate(cursor => {
+      const read = () => window.__PROCGEN_STUDIO__.getCausalAudioRenderState().seek;
+      const stop = Array.from(cursor.closest('dialog').querySelectorAll('button')).find(b => b.textContent === 'Stop take seek preview');
+      let maxOwners = 0, last = null;
+      for (let i = 0; i < 100; i++) {
+        cursor.value = String((i + 1) / 1000);
+        cursor.dispatchEvent(new Event('change', { bubbles: true }));
+        const owner = read();
+        maxOwners = Math.max(maxOwners, owner.retainedCandidates);
+        last = owner;
+      }
+      cursor.dispatchEvent(new Event('pointercancel', { bubbles: true }));
+      return { maxOwners, last, buttonPresent: !!stop };
+    });
+    expect(churn.buttonPresent).toBe(true);
+    expect(churn.maxOwners).toBe(1);
+    expect(churn.last.queuedRequest - churn.last.request).toBe(99);
+    await expect.poll(() => page.evaluate(() => window.__PROCGEN_STUDIO__.getCausalAudioRenderState().seek)).toMatchObject({
+      active: false, phase: 'idle', playing: false, retainedCandidates: 0, queuedRequest: null, source: null
+    });
+    await enable.uncheck();
+    await dialog.getByLabel('Range reconstruction').selectOption('forward-preroll');
+    await testInfo.attach('canceled-seek-requests', { body: JSON.stringify(churn), contentType: 'application/json' });
+  }
   const endSeconds = Math.min(5, Number(await dialog.getByLabel('End seconds from capture').getAttribute('max')));
   await dialog.getByLabel('End seconds from capture').fill(String(endSeconds)); await dialog.getByLabel('Include all captured dry lane stems').check();
   await dialog.getByRole('button', { name: 'Prepare revoice WAV', exact: true }).click();

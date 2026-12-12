@@ -1,0 +1,998 @@
+{
+  "schema": "causal-cut-matrix/v1",
+  "agent": "rook",
+  "scope": "Synthetic same-pitch two-lane journal. Production owned offline source and echo kernels, float32 master, dry lanes and shared return. Exact WAV PCM range comparison, no native graph serialization or real-time claim.",
+  "revoice": {
+    "version": 1,
+    "operation": "sound-only-revoice",
+    "takeId": "cut-control",
+    "takeRevision": 1,
+    "sourceCanonicalHash": "b258f8afefe8df715a906f5e13a31bbe249257c710283e99ceac44cd86ee267f",
+    "sourceState": "finalized",
+    "nextSequence": null,
+    "sourceVersions": {
+      "physical": 1,
+      "intent": 1
+    },
+    "coverage": {
+      "status": "known-covered"
+    },
+    "boundary": {
+      "status": "captured-initial-state",
+      "state": {
+        "voices": [],
+        "sourceTimeMs": 0
+      }
+    },
+    "finalBoundaryState": {
+      "sourceTimeMs": 750
+    },
+    "intents": [
+      {
+        "version": 1,
+        "kind": "begin",
+        "worldId": "control",
+        "generation": 1,
+        "laneId": 0,
+        "actorId": 1,
+        "voiceId": "actor-0",
+        "onsetId": "onset-0",
+        "intentId": "intent-1",
+        "sourceEventIds": [
+          "control-1"
+        ],
+        "pitch": {
+          "cents": 6000,
+          "referenceHz": 440
+        },
+        "velocity01": 0.5,
+        "expression": {},
+        "scoreTime": {
+          "sourceTimeMs": 50,
+          "subTick": 0,
+          "simTick": 1
+        }
+      },
+      {
+        "version": 1,
+        "kind": "begin",
+        "worldId": "control",
+        "generation": 1,
+        "laneId": 1,
+        "actorId": 2,
+        "voiceId": "actor-1",
+        "onsetId": "onset-1",
+        "intentId": "intent-2",
+        "sourceEventIds": [
+          "control-2"
+        ],
+        "pitch": {
+          "cents": 6000,
+          "referenceHz": 440
+        },
+        "velocity01": 0.5,
+        "expression": {},
+        "scoreTime": {
+          "sourceTimeMs": 70,
+          "subTick": 0,
+          "simTick": 2
+        }
+      },
+      {
+        "version": 1,
+        "kind": "update",
+        "worldId": "control",
+        "generation": 1,
+        "laneId": 0,
+        "actorId": 1,
+        "voiceId": "actor-0",
+        "onsetId": "onset-0",
+        "intentId": "intent-3",
+        "sourceEventIds": [
+          "control-3"
+        ],
+        "pitch": {
+          "cents": 6000,
+          "referenceHz": 440
+        },
+        "velocity01": 0.5,
+        "expression": {
+          "pressure01": 0.41,
+          "pan01": 0.4
+        },
+        "scoreTime": {
+          "sourceTimeMs": 120,
+          "subTick": 0,
+          "simTick": 3
+        }
+      },
+      {
+        "version": 1,
+        "kind": "update",
+        "worldId": "control",
+        "generation": 1,
+        "laneId": 1,
+        "actorId": 2,
+        "voiceId": "actor-1",
+        "onsetId": "onset-1",
+        "intentId": "intent-4",
+        "sourceEventIds": [
+          "control-4"
+        ],
+        "pitch": {
+          "cents": 6000,
+          "referenceHz": 440
+        },
+        "velocity01": 0.5,
+        "expression": {
+          "pressure01": 0.79,
+          "pan01": -0.3
+        },
+        "scoreTime": {
+          "sourceTimeMs": 160,
+          "subTick": 0,
+          "simTick": 4
+        }
+      },
+      {
+        "version": 1,
+        "kind": "end",
+        "worldId": "control",
+        "generation": 1,
+        "laneId": 0,
+        "actorId": 1,
+        "voiceId": "actor-0",
+        "onsetId": "onset-0",
+        "intentId": "intent-5",
+        "sourceEventIds": [
+          "control-5"
+        ],
+        "pitch": {
+          "cents": 6000,
+          "referenceHz": 440
+        },
+        "velocity01": 0.5,
+        "expression": {},
+        "scoreTime": {
+          "sourceTimeMs": 240,
+          "subTick": 0,
+          "simTick": 5
+        }
+      },
+      {
+        "version": 1,
+        "kind": "end",
+        "worldId": "control",
+        "generation": 1,
+        "laneId": 1,
+        "actorId": 2,
+        "voiceId": "actor-1",
+        "onsetId": "onset-1",
+        "intentId": "intent-6",
+        "sourceEventIds": [
+          "control-6"
+        ],
+        "pitch": {
+          "cents": 6000,
+          "referenceHz": 440
+        },
+        "velocity01": 0.5,
+        "expression": {},
+        "scoreTime": {
+          "sourceTimeMs": 300,
+          "subTick": 0,
+          "simTick": 6
+        }
+      }
+    ],
+    "laneRouting": {
+      "schema": "lemmings-captured-lane-routing/v1",
+      "covered": true,
+      "initial": [
+        {
+          "id": "a",
+          "sourceIndex": 0
+        },
+        {
+          "id": "b",
+          "sourceIndex": 1
+        }
+      ],
+      "changes": []
+    }
+  },
+  "cases": [
+    {
+      "engine": "worklet-sine",
+      "artifact": "41afb2e5d612f228f2e441ec3dd2fa428b28377a638dd853302b1de9f230b074",
+      "sampleRate": 44100,
+      "frames": 33075,
+      "maximumSumError": 1.1175870895385742e-8,
+      "silentPeak": 0,
+      "returnPeak": 0.014866302721202374,
+      "tailPeak": 0.007751124911010265,
+      "references": [
+        {
+          "name": "master",
+          "pcmHash": "9fd8f735e5fdbb66c1f5ffd4fe9b29510eb40e462800684ca59a6bb69162b3c4"
+        },
+        {
+          "name": "lane-1",
+          "pcmHash": "7bd0fb9402d5255a095e1064904861b1f93170d19eb340b87b184f4941b2855d"
+        },
+        {
+          "name": "lane-2",
+          "pcmHash": "7c7ffe859c6f90e17cee953baaf1ea69adb75d77f44e1e75b7269ca6d82ec8b6"
+        },
+        {
+          "name": "effect-return",
+          "pcmHash": "906450b39d3f316e12e10cce9c26ac913fcf9be2fbd24265922e091e25d72d58"
+        }
+      ],
+      "cuts": [
+        {
+          "phase": "attack",
+          "first": 2337,
+          "frames": 30738,
+          "stateHash": "55786c372b44d46c693cefa18ca305fe6db251addf8ebba765a4fe3fbd16f00d",
+          "sourceBytes": 194272,
+          "effectBytes": 389896,
+          "matchedFiles": 4
+        },
+        {
+          "phase": "held",
+          "first": 6747,
+          "frames": 26328,
+          "stateHash": "5dedc04b47b1ebfa4bae97d23559ea0121d5595fe6c4bfaf8607b8275b824422",
+          "sourceBytes": 194272,
+          "effectBytes": 389896,
+          "matchedFiles": 4
+        },
+        {
+          "phase": "release",
+          "first": 14068,
+          "frames": 19007,
+          "stateHash": "cac910ad9be054691e51c7080ea8ee19398d93a7fb5ffc1ff099e697252098d0",
+          "sourceBytes": 194272,
+          "effectBytes": 389896,
+          "matchedFiles": 4
+        },
+        {
+          "phase": "effect-tail",
+          "first": 20242,
+          "frames": 12833,
+          "stateHash": "496eb6cce0bbc85b40149ecaf85171d85e0e4baa74a917a568e729bd4f501261",
+          "sourceBytes": 194272,
+          "effectBytes": 389896,
+          "matchedFiles": 4
+        }
+      ]
+    },
+    {
+      "engine": "worklet-sine",
+      "artifact": "41afb2e5d612f228f2e441ec3dd2fa428b28377a638dd853302b1de9f230b074",
+      "sampleRate": 48000,
+      "frames": 36000,
+      "maximumSumError": 1.1175870895385742e-8,
+      "silentPeak": 0,
+      "returnPeak": 0.014867288060486317,
+      "tailPeak": 0.007753225974738598,
+      "references": [
+        {
+          "name": "master",
+          "pcmHash": "6c03c59c5b53493323ad182ef181d2c41f64fdd785893a396203e03bdc2e3596"
+        },
+        {
+          "name": "lane-1",
+          "pcmHash": "4e29f12273734650ed9feec26db2cdf557fdf076efc217c1c357ed889aaf81d1"
+        },
+        {
+          "name": "lane-2",
+          "pcmHash": "68bbd7c9d63c7014b0210d151a0f3a043b9f6831beb776246884a142d6d2a842"
+        },
+        {
+          "name": "effect-return",
+          "pcmHash": "f53c96d696bd86c428649159c2f5bcd0b8e2e9b43fccc912b138659bc5c1a00b"
+        }
+      ],
+      "cuts": [
+        {
+          "phase": "attack",
+          "first": 2544,
+          "frames": 33456,
+          "stateHash": "3173e74545081f625f932031054dc7fd52bb1e0aade08bb3384f45ae299ee7de",
+          "sourceBytes": 194272,
+          "effectBytes": 421096,
+          "matchedFiles": 4
+        },
+        {
+          "phase": "held",
+          "first": 7344,
+          "frames": 28656,
+          "stateHash": "b6dff051a84c589711f91efa1eedf7960a16a74e48057f66622bf889fe3e95a7",
+          "sourceBytes": 194272,
+          "effectBytes": 421096,
+          "matchedFiles": 4
+        },
+        {
+          "phase": "release",
+          "first": 15312,
+          "frames": 20688,
+          "stateHash": "cef0bf6166e5ec93402a9df089faa6e3ab89e457a0f26a9490a03d4614aabf7b",
+          "sourceBytes": 194272,
+          "effectBytes": 421096,
+          "matchedFiles": 4
+        },
+        {
+          "phase": "effect-tail",
+          "first": 22032,
+          "frames": 13968,
+          "stateHash": "cb2242e673c711f548428c01e7e08684c0c1352c04387494354530519ac06830",
+          "sourceBytes": 194272,
+          "effectBytes": 421096,
+          "matchedFiles": 4
+        }
+      ]
+    },
+    {
+      "engine": "worklet-sine",
+      "artifact": "41afb2e5d612f228f2e441ec3dd2fa428b28377a638dd853302b1de9f230b074",
+      "sampleRate": 96000,
+      "frames": 72000,
+      "maximumSumError": 1.1175870895385742e-8,
+      "silentPeak": 0,
+      "returnPeak": 0.014867288060486317,
+      "tailPeak": 0.007766557391732931,
+      "references": [
+        {
+          "name": "master",
+          "pcmHash": "a7ee1ba1478d87eba088f320cc62a05c0990dfadc1fa21ba3e506b3b89179fe4"
+        },
+        {
+          "name": "lane-1",
+          "pcmHash": "ac286665da707f637cb17785637b8ed33ea4f79069135f6fa2e584c32d1e5af4"
+        },
+        {
+          "name": "lane-2",
+          "pcmHash": "0c7febeaaad9d43d06874ce569073900fbbce46f4e852af538e91d343cd45547"
+        },
+        {
+          "name": "effect-return",
+          "pcmHash": "058fab9e8aa2ceaa5bafa6a5ad4bc3595f8c921f548661246abf032f1c5739b0"
+        }
+      ],
+      "cuts": [
+        {
+          "phase": "attack",
+          "first": 5088,
+          "frames": 66912,
+          "stateHash": "f9a5c35f8f2a658199f61b6a03fdcd3ec31eab9d6b1755935734134982919ac3",
+          "sourceBytes": 194272,
+          "effectBytes": 805096,
+          "matchedFiles": 4
+        },
+        {
+          "phase": "held",
+          "first": 14688,
+          "frames": 57312,
+          "stateHash": "162502183b22e07590f11f7c0b5469a151a5315c1edfeb7b46834a113604a493",
+          "sourceBytes": 194272,
+          "effectBytes": 805096,
+          "matchedFiles": 4
+        },
+        {
+          "phase": "release",
+          "first": 30624,
+          "frames": 41376,
+          "stateHash": "134a533d3cdd50afcb9703e890afe5cd04882125d5582625b42ba1572dde3e85",
+          "sourceBytes": 194272,
+          "effectBytes": 805096,
+          "matchedFiles": 4
+        },
+        {
+          "phase": "effect-tail",
+          "first": 44064,
+          "frames": 27936,
+          "stateHash": "dc9905dbf9f14d153209ef80f04bebf1c8ff7e466417796de76d1d836def24a6",
+          "sourceBytes": 194272,
+          "effectBytes": 805096,
+          "matchedFiles": 4
+        }
+      ]
+    },
+    {
+      "engine": "worklet-pluck",
+      "artifact": "6d38d7309d89aa7a4f2388eb927fa277a75137a2c2f5beade42524e81f8409c2",
+      "sampleRate": 44100,
+      "frames": 33075,
+      "maximumSumError": 2.7939677238464355e-9,
+      "silentPeak": 0,
+      "returnPeak": 0.0038966182619333267,
+      "tailPeak": 0.0005587140331044793,
+      "references": [
+        {
+          "name": "master",
+          "pcmHash": "f84c4329544df29c4e969abb56b1801516f2f0bf2db184d9e985f78d0f6896b0"
+        },
+        {
+          "name": "lane-1",
+          "pcmHash": "71df678f61a772fbb51db7d6d3cd779f4778730f9153846b27b91a6bf9b4db88"
+        },
+        {
+          "name": "lane-2",
+          "pcmHash": "0a644f482e2e0970647a56de5e53ae015fadb009a0ae9d9d0590f7bac0d05d1f"
+        },
+        {
+          "name": "effect-return",
+          "pcmHash": "72bbc93eb10c9720b83ea422ed065f1b3d3d5e75ae49835623db67cf1eb96d69"
+        }
+      ],
+      "cuts": [
+        {
+          "phase": "attack",
+          "first": 2337,
+          "frames": 30738,
+          "stateHash": "709477f7fd5a27a80d1d0abee996a23b08b7a013ee7c1eca0d916a4b77e1773f",
+          "sourceBytes": 322288,
+          "effectBytes": 389896,
+          "matchedFiles": 4
+        },
+        {
+          "phase": "held",
+          "first": 6747,
+          "frames": 26328,
+          "stateHash": "054d2741c68a1e6a4a98580ea99e2642efadbade65a2548c6fec0e8e95550da4",
+          "sourceBytes": 322288,
+          "effectBytes": 389896,
+          "matchedFiles": 4
+        },
+        {
+          "phase": "release",
+          "first": 14068,
+          "frames": 19007,
+          "stateHash": "4558d645e10b23df127a6feaf20da58075bf1d149729f17eca14ed8b7d25f6ab",
+          "sourceBytes": 322288,
+          "effectBytes": 389896,
+          "matchedFiles": 4
+        },
+        {
+          "phase": "effect-tail",
+          "first": 20242,
+          "frames": 12833,
+          "stateHash": "0b4299d7ccfbf6041ae5ce0166de1cfef06a82bc03bef9a300b99c6e19bcbc26",
+          "sourceBytes": 322288,
+          "effectBytes": 389896,
+          "matchedFiles": 4
+        }
+      ]
+    },
+    {
+      "engine": "worklet-pluck",
+      "artifact": "6d38d7309d89aa7a4f2388eb927fa277a75137a2c2f5beade42524e81f8409c2",
+      "sampleRate": 48000,
+      "frames": 36000,
+      "maximumSumError": 2.3283064365386963e-9,
+      "silentPeak": 0,
+      "returnPeak": 0.003476342186331749,
+      "tailPeak": 0.0006053163670003414,
+      "references": [
+        {
+          "name": "master",
+          "pcmHash": "eef9c47ea0f73dad0026c6a1821e28a2a7e0add61f6285b8aada4945d5e8eda8"
+        },
+        {
+          "name": "lane-1",
+          "pcmHash": "ab9bb9b56392f40053c56c38335be01b7bcc12b7934279a63d4e6b38cbdd5744"
+        },
+        {
+          "name": "lane-2",
+          "pcmHash": "4d35bbb2a0a08e7aaaae5f4771de9189afc2020f56ba031856d4cbfef3634424"
+        },
+        {
+          "name": "effect-return",
+          "pcmHash": "c6a7bfdb01d911889d930596f96e66a755aa05a35e3628f0c95d43a88554bf40"
+        }
+      ],
+      "cuts": [
+        {
+          "phase": "attack",
+          "first": 2544,
+          "frames": 33456,
+          "stateHash": "b44c7debbe1bf82254e44468799c52d273ce5ab609689acf57a278bc12f6c70d",
+          "sourceBytes": 331000,
+          "effectBytes": 421096,
+          "matchedFiles": 4
+        },
+        {
+          "phase": "held",
+          "first": 7344,
+          "frames": 28656,
+          "stateHash": "ad1f98d96610a3d3290a0a31149f97e7d35c5645ac8866c3b74866834ecca5b9",
+          "sourceBytes": 331000,
+          "effectBytes": 421096,
+          "matchedFiles": 4
+        },
+        {
+          "phase": "release",
+          "first": 15312,
+          "frames": 20688,
+          "stateHash": "750fdfbf55560aca7a07e24e1e2558c78583bb50cc5746f9ea9ca303921d2b6e",
+          "sourceBytes": 331000,
+          "effectBytes": 421096,
+          "matchedFiles": 4
+        },
+        {
+          "phase": "effect-tail",
+          "first": 22032,
+          "frames": 13968,
+          "stateHash": "aa1becac0a483a31b46216050418ab2603b6b73a5411bee2be4d5cd793d8ee9f",
+          "sourceBytes": 331000,
+          "effectBytes": 421096,
+          "matchedFiles": 4
+        }
+      ]
+    },
+    {
+      "engine": "worklet-pluck",
+      "artifact": "6d38d7309d89aa7a4f2388eb927fa277a75137a2c2f5beade42524e81f8409c2",
+      "sampleRate": 96000,
+      "frames": 72000,
+      "maximumSumError": 3.725290298461914e-9,
+      "silentPeak": 0,
+      "returnPeak": 0.0054847365245223045,
+      "tailPeak": 0.0007597430958412588,
+      "references": [
+        {
+          "name": "master",
+          "pcmHash": "9f8aa84b35f9ccdf5903b60183dabee3084031c9bebf4632462afeff8bbcb962"
+        },
+        {
+          "name": "lane-1",
+          "pcmHash": "5fcb08d5a0199653a523eabef5eefb5f7d2a4bc0b4abbb7dc2068dbb9628a4b0"
+        },
+        {
+          "name": "lane-2",
+          "pcmHash": "ff92611d9fbe398906e23260773c692018097c01c46e11e113c2332346aa52b5"
+        },
+        {
+          "name": "effect-return",
+          "pcmHash": "201e06ed0ef4280e972fe24e59e808532d307fde9f461cebabe7e749d9248698"
+        }
+      ],
+      "cuts": [
+        {
+          "phase": "attack",
+          "first": 5088,
+          "frames": 66912,
+          "stateHash": "f66d959a0ee333106be05d4deed7162439191f14f618da6857ddaa305266b98e",
+          "sourceBytes": 439000,
+          "effectBytes": 805096,
+          "matchedFiles": 4
+        },
+        {
+          "phase": "held",
+          "first": 14688,
+          "frames": 57312,
+          "stateHash": "1d438fcd1ea29556479fb3d4b2864b637f408f25010e7d477f78a9dfb9d834f1",
+          "sourceBytes": 439000,
+          "effectBytes": 805096,
+          "matchedFiles": 4
+        },
+        {
+          "phase": "release",
+          "first": 30624,
+          "frames": 41376,
+          "stateHash": "69c88b6f94ebe65a844c18f2c99c91af54d8ebdbb82702e1e6e61842970a131a",
+          "sourceBytes": 439000,
+          "effectBytes": 805096,
+          "matchedFiles": 4
+        },
+        {
+          "phase": "effect-tail",
+          "first": 44064,
+          "frames": 27936,
+          "stateHash": "b69a0559a9c5f28b0cfe69ee285d5fa2665559941a508e2d143433b02cc87f91",
+          "sourceBytes": 439000,
+          "effectBytes": 805096,
+          "matchedFiles": 4
+        }
+      ]
+    },
+    {
+      "engine": "worklet-choir",
+      "artifact": "7772aaf8542e2f301522d73fbdd7da99ae62259e35b0dfadaa38df65b5c0b01c",
+      "sampleRate": 44100,
+      "frames": 33075,
+      "maximumSumError": 1.3969838619232178e-9,
+      "silentPeak": 0,
+      "returnPeak": 0.0018127716612070799,
+      "tailPeak": 0.0016504324739798903,
+      "references": [
+        {
+          "name": "master",
+          "pcmHash": "d7cb837938db01b4ab4e16272e0ed93c512186d3d03176cca91d2aa2e4dd6339"
+        },
+        {
+          "name": "lane-1",
+          "pcmHash": "700b8a9202daab67722102c1ab98ccd7c83d6d0add3e968c08f5aa874a49993e"
+        },
+        {
+          "name": "lane-2",
+          "pcmHash": "0ca5a1022a3d4f684c31b92a8775b3ba748bab7cf779d442769f0f1decb9cd82"
+        },
+        {
+          "name": "effect-return",
+          "pcmHash": "f68319f9be41c56e7d19382d8644329a970b3e6e374d742447c0db18a02c4a77"
+        }
+      ],
+      "cuts": [
+        {
+          "phase": "attack",
+          "first": 2337,
+          "frames": 30738,
+          "stateHash": "0dedbbe03630c77593a004e08759380954341cd2081d19fdfac387f05caf7a3d",
+          "sourceBytes": 239584,
+          "effectBytes": 389896,
+          "matchedFiles": 4
+        },
+        {
+          "phase": "held",
+          "first": 6747,
+          "frames": 26328,
+          "stateHash": "8a164047bf0fb087e1a8c6c2806134e5eed87d1a4426bd8e7f401ce3d0849fdb",
+          "sourceBytes": 239584,
+          "effectBytes": 389896,
+          "matchedFiles": 4
+        },
+        {
+          "phase": "release",
+          "first": 14068,
+          "frames": 19007,
+          "stateHash": "10adc1d152ec1f3c2a275cddc97020f3913eec3e44cb24bb17072a1e6c851ada",
+          "sourceBytes": 239584,
+          "effectBytes": 389896,
+          "matchedFiles": 4
+        },
+        {
+          "phase": "effect-tail",
+          "first": 20242,
+          "frames": 12833,
+          "stateHash": "512f2021b3d4898708884202720672ec791f3b86ed1c044f6943b25720c09893",
+          "sourceBytes": 239584,
+          "effectBytes": 389896,
+          "matchedFiles": 4
+        }
+      ]
+    },
+    {
+      "engine": "worklet-choir",
+      "artifact": "7772aaf8542e2f301522d73fbdd7da99ae62259e35b0dfadaa38df65b5c0b01c",
+      "sampleRate": 48000,
+      "frames": 36000,
+      "maximumSumError": 1.3969838619232178e-9,
+      "silentPeak": 0,
+      "returnPeak": 0.0017953034257516265,
+      "tailPeak": 0.0016271524364128709,
+      "references": [
+        {
+          "name": "master",
+          "pcmHash": "9366f12e35dfa72a513718deac5f01d832153f9431b4c27248042b9fa6685669"
+        },
+        {
+          "name": "lane-1",
+          "pcmHash": "f483d7f510dcb14e2f128033d2f9892d55718c969203c083d3b065d0337060e2"
+        },
+        {
+          "name": "lane-2",
+          "pcmHash": "42b96ec700240b0c3ae76a387d41169f7c876136d95cb7b7483d570c9bd2789e"
+        },
+        {
+          "name": "effect-return",
+          "pcmHash": "e2e61bcd00d864e9613434a0d402e455f8488199b6d0b9ba4ed5372377548954"
+        }
+      ],
+      "cuts": [
+        {
+          "phase": "attack",
+          "first": 2544,
+          "frames": 33456,
+          "stateHash": "ccb8d81c029170fa068d4210638a6420a9517184c317553d803f63f5e3357074",
+          "sourceBytes": 239584,
+          "effectBytes": 421096,
+          "matchedFiles": 4
+        },
+        {
+          "phase": "held",
+          "first": 7344,
+          "frames": 28656,
+          "stateHash": "40d14734aea49137506de27bb852f2b9f60db862269713769ed671935c78c608",
+          "sourceBytes": 239584,
+          "effectBytes": 421096,
+          "matchedFiles": 4
+        },
+        {
+          "phase": "release",
+          "first": 15312,
+          "frames": 20688,
+          "stateHash": "10e846c44b1ef683255dd72ed993e7ac10d6419282fe7e1bd6208044f2fd7c73",
+          "sourceBytes": 239584,
+          "effectBytes": 421096,
+          "matchedFiles": 4
+        },
+        {
+          "phase": "effect-tail",
+          "first": 22032,
+          "frames": 13968,
+          "stateHash": "50f3e60a7d57dedfa56d1b48f5e24047af43e6fd09d83bcf342435de203c6626",
+          "sourceBytes": 239584,
+          "effectBytes": 421096,
+          "matchedFiles": 4
+        }
+      ]
+    },
+    {
+      "engine": "worklet-choir",
+      "artifact": "7772aaf8542e2f301522d73fbdd7da99ae62259e35b0dfadaa38df65b5c0b01c",
+      "sampleRate": 96000,
+      "frames": 72000,
+      "maximumSumError": 1.3969838619232178e-9,
+      "silentPeak": 0,
+      "returnPeak": 0.0018041010480374098,
+      "tailPeak": 0.0015924038598313928,
+      "references": [
+        {
+          "name": "master",
+          "pcmHash": "674b42a8297536d69eeca81d6f63c0f263b9a86236df8edc6322187306a20e50"
+        },
+        {
+          "name": "lane-1",
+          "pcmHash": "5bf52ffb38158508cdcab3680e0a413695ee62295e2796ed55c04b5ee6d9621b"
+        },
+        {
+          "name": "lane-2",
+          "pcmHash": "7c16183a25b19c6c9f3185b0061e431977a08f40bc7f24707395f3ac87f5a16a"
+        },
+        {
+          "name": "effect-return",
+          "pcmHash": "9a1e62c514e03e4050161ad42174c5186541b564a8697e551ff21bbda4fb8a63"
+        }
+      ],
+      "cuts": [
+        {
+          "phase": "attack",
+          "first": 5088,
+          "frames": 66912,
+          "stateHash": "42f8d484e43f9caa8595f682f521f2cb9ed43bf211e7bb465e182740e0661c0a",
+          "sourceBytes": 239584,
+          "effectBytes": 805096,
+          "matchedFiles": 4
+        },
+        {
+          "phase": "held",
+          "first": 14688,
+          "frames": 57312,
+          "stateHash": "47f4052dedaa6580c69ed849f5b30111d50e207d55f09acac741a885148bdde7",
+          "sourceBytes": 239584,
+          "effectBytes": 805096,
+          "matchedFiles": 4
+        },
+        {
+          "phase": "release",
+          "first": 30624,
+          "frames": 41376,
+          "stateHash": "c019a834fee6e2f2b6edd16cc4439ea2e783aa8ab9b3166e0e78d559505675da",
+          "sourceBytes": 239584,
+          "effectBytes": 805096,
+          "matchedFiles": 4
+        },
+        {
+          "phase": "effect-tail",
+          "first": 44064,
+          "frames": 27936,
+          "stateHash": "5e30705cef86cec33781e56aa08607fd1a0747dba4b85b81f77f7d055704d2d4",
+          "sourceBytes": 239584,
+          "effectBytes": 805096,
+          "matchedFiles": 4
+        }
+      ]
+    },
+    {
+      "engine": "worklet-spectrum",
+      "artifact": "767bd46cfaa5ae4b778014c49b765d3b036ed5be9bfeb8e8e3aad8c9cb3f6725",
+      "sampleRate": 44100,
+      "frames": 33075,
+      "maximumSumError": 5.587935447692871e-9,
+      "silentPeak": 0,
+      "returnPeak": 0.009825589135289192,
+      "tailPeak": 0.005283611826598644,
+      "references": [
+        {
+          "name": "master",
+          "pcmHash": "f1b0a5ce5124de0405ec623df6a40cd4d45551bd267ddf71f6aac1012bf04891"
+        },
+        {
+          "name": "lane-1",
+          "pcmHash": "014917f0ca6afc13724366b186cccf1103c3260716f99d115c61013add61136e"
+        },
+        {
+          "name": "lane-2",
+          "pcmHash": "1f8ce63132fe34dae8453918c43a841b0631a12c83b33d46cc4597485aaf46bc"
+        },
+        {
+          "name": "effect-return",
+          "pcmHash": "a57226c09a447bc0ad416d5f2aa102b3207bdf30e33d339fa978df1435e9fde1"
+        }
+      ],
+      "cuts": [
+        {
+          "phase": "attack",
+          "first": 2337,
+          "frames": 30738,
+          "stateHash": "4c6128a4b605e8c73dbe97a00467130ba6d43ebfb1604fbcfe48c284f5c6375b",
+          "sourceBytes": 450528,
+          "effectBytes": 389896,
+          "matchedFiles": 4
+        },
+        {
+          "phase": "held",
+          "first": 6747,
+          "frames": 26328,
+          "stateHash": "51aa0e7bfe6855f8c37cc75024e657daa3d560cd4065623e3f9541ab2b347688",
+          "sourceBytes": 450528,
+          "effectBytes": 389896,
+          "matchedFiles": 4
+        },
+        {
+          "phase": "release",
+          "first": 14068,
+          "frames": 19007,
+          "stateHash": "9208eebed31c968848e79eeebabc1d340e3f8909273313b1d40007e0cbf5ead2",
+          "sourceBytes": 450528,
+          "effectBytes": 389896,
+          "matchedFiles": 4
+        },
+        {
+          "phase": "effect-tail",
+          "first": 20242,
+          "frames": 12833,
+          "stateHash": "ed576e7b762f4592eb02e235fc6ec65acd6b347092a6e1eef79c3f08db4146f0",
+          "sourceBytes": 450528,
+          "effectBytes": 389896,
+          "matchedFiles": 4
+        }
+      ]
+    },
+    {
+      "engine": "worklet-spectrum",
+      "artifact": "767bd46cfaa5ae4b778014c49b765d3b036ed5be9bfeb8e8e3aad8c9cb3f6725",
+      "sampleRate": 48000,
+      "frames": 36000,
+      "maximumSumError": 5.587935447692871e-9,
+      "silentPeak": 0,
+      "returnPeak": 0.009825511835515499,
+      "tailPeak": 0.005283805541694164,
+      "references": [
+        {
+          "name": "master",
+          "pcmHash": "8c06d7a776234acb61e114c1adfe6d24d1a1682a4e3cc737ad17bbc5304101e2"
+        },
+        {
+          "name": "lane-1",
+          "pcmHash": "351fc8c7b7b17c9051f340a6a78185800a8dd91fef9eeb72602c5794b87281d4"
+        },
+        {
+          "name": "lane-2",
+          "pcmHash": "5f7aefe6480b80dab97c78cc1517f6f331ea2ee203b71a4990547ac7e451b991"
+        },
+        {
+          "name": "effect-return",
+          "pcmHash": "1214a8275aca50cdd61058ed1850400a1309f6103dcdd4f687cb0f74b826146a"
+        }
+      ],
+      "cuts": [
+        {
+          "phase": "attack",
+          "first": 2544,
+          "frames": 33456,
+          "stateHash": "22f314bb87c79ba035418e58ecf5ac63aad42d626f362a9b8dd9267c2b09e483",
+          "sourceBytes": 450528,
+          "effectBytes": 421096,
+          "matchedFiles": 4
+        },
+        {
+          "phase": "held",
+          "first": 7344,
+          "frames": 28656,
+          "stateHash": "d88bab503237f9e2f54abcaf69919e4254163175c42d0c520cd45912aac89ebb",
+          "sourceBytes": 450528,
+          "effectBytes": 421096,
+          "matchedFiles": 4
+        },
+        {
+          "phase": "release",
+          "first": 15312,
+          "frames": 20688,
+          "stateHash": "6b02a17e0f279d56f4c068223db6dbf7cdbe1b2b04fcb15c5dbbd7debc804bb6",
+          "sourceBytes": 450528,
+          "effectBytes": 421096,
+          "matchedFiles": 4
+        },
+        {
+          "phase": "effect-tail",
+          "first": 22032,
+          "frames": 13968,
+          "stateHash": "a6b4467d7de3291e162010acb8373f5a05562fa62e2316477e3cdeb1f7d891ed",
+          "sourceBytes": 450528,
+          "effectBytes": 421096,
+          "matchedFiles": 4
+        }
+      ]
+    },
+    {
+      "engine": "worklet-spectrum",
+      "artifact": "767bd46cfaa5ae4b778014c49b765d3b036ed5be9bfeb8e8e3aad8c9cb3f6725",
+      "sampleRate": 96000,
+      "frames": 72000,
+      "maximumSumError": 5.587935447692871e-9,
+      "silentPeak": 0,
+      "returnPeak": 0.009824874810874462,
+      "tailPeak": 0.005287159699946642,
+      "references": [
+        {
+          "name": "master",
+          "pcmHash": "0649397dd5e6cd2efbef86ebc5bc99dc6bff0a4393ed4165273ecf2a47792231"
+        },
+        {
+          "name": "lane-1",
+          "pcmHash": "c85eeabadb2e04bff10e1acb14be4cc7b5ad9260979f651d064451395909d8d2"
+        },
+        {
+          "name": "lane-2",
+          "pcmHash": "b23a01ddfb6c64d2dfbe76e297d019f9cb9f956f427efe159dbab48921bd0ea3"
+        },
+        {
+          "name": "effect-return",
+          "pcmHash": "0fe8a8354f2c1a0ba13c2a25500b0a7c02cafb9890d91aa5dd9f1be5af2a1b6f"
+        }
+      ],
+      "cuts": [
+        {
+          "phase": "attack",
+          "first": 5088,
+          "frames": 66912,
+          "stateHash": "8d9c1ebc7861cd211b19ed10a5a8e9922266deb4209bc63e4d113857a79007b8",
+          "sourceBytes": 450528,
+          "effectBytes": 805096,
+          "matchedFiles": 4
+        },
+        {
+          "phase": "held",
+          "first": 14688,
+          "frames": 57312,
+          "stateHash": "0fd3bf8ebd7012aa1974cd241e3a3c45b7e67722e3b042e23d4eb1403547b297",
+          "sourceBytes": 450528,
+          "effectBytes": 805096,
+          "matchedFiles": 4
+        },
+        {
+          "phase": "release",
+          "first": 30624,
+          "frames": 41376,
+          "stateHash": "3e8f87fc1baa0eec49b60f651689daad12f9540a304c132a607cca3319f719ce",
+          "sourceBytes": 450528,
+          "effectBytes": 805096,
+          "matchedFiles": 4
+        },
+        {
+          "phase": "effect-tail",
+          "first": 44064,
+          "frames": 27936,
+          "stateHash": "2cfaff5a12940e83169dd88abfce5558be3dc4f23bb85cb44ee306902692de7c",
+          "sourceBytes": 450528,
+          "effectBytes": 805096,
+          "matchedFiles": 4
+        }
+      ]
+    }
+  ]
+}
