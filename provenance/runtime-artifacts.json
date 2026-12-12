@@ -864,6 +864,7 @@
         "js/midi/native/NativeMidiRoutes.js",
         "js/midi/native/NativeRouteIntent.js",
         "js/midi/native/NativeSubmittedClip.js",
+        "js/midi/native/NativeSubmittedSmf.js",
         "js/midi/native/NativeUmpCapture.js",
         "js/midi/native/OrchestralProfileAdapter.js",
         "js/midi/native/OrganRotaryPart.js",
@@ -875,6 +876,7 @@
         "js/midi/native/PropertyDataCodec.js",
         "js/midi/protocol/MidiClipFile.js",
         "js/midi/protocol/MidiControllerMutations.js",
+        "js/midi/protocol/MidiProtocolLowering.js",
         "js/midi/protocol/UmpFlexData.js",
         "native/midi-codec/UmpBatchGuard.hpp",
         "native/midi-codec/dependencies.json",
@@ -898,8 +900,8 @@
         "scripts/native-midi/NativeMidiBridgeServer.js",
         "scripts/native-midi/NativeMidiProcess.js"
       ],
-      "fileCount": 80,
-      "sha256": "f30cfda5a65e6b8074081e7a6745521a2af54d0e07d7d71d71efa6a1fde1710a",
+      "fileCount": 82,
+      "sha256": "a80416ad3a5c8c02f5919a8a9467dfd5413581fdd3b0a175a721aaa283232892",
       "inventoryScope": "first-party-artifact"
     },
     {
@@ -1507,6 +1509,7 @@
         "js/midi/native/NativeMidiRoutes.js",
         "js/midi/native/NativeRouteIntent.js",
         "js/midi/native/NativeSubmittedClip.js",
+        "js/midi/native/NativeSubmittedSmf.js",
         "js/midi/native/NativeUmpCapture.js",
         "js/midi/native/OrchestralProfileAdapter.js",
         "js/midi/native/OrganRotaryPart.js",
@@ -1559,8 +1562,8 @@
         "js/util/Range.js",
         "js/util/performanceInstrumentation.js"
       ],
-      "fileCount": 645,
-      "sha256": "7156cddc2729a2e7fddb4521f1b9a1ec63d3edcf9bd29a772fba44fd57e8f9fc",
+      "fileCount": 646,
+      "sha256": "225d4bda13122dfe503bb013b4de4f2333bd95d3bf1564e5a2ec323a0d4daa3e",
       "inventoryScope": "first-party-artifact"
     },
     {
@@ -2269,6 +2272,7 @@
         "js/midi/native/NativeMidiRoutes.js",
         "js/midi/native/NativeRouteIntent.js",
         "js/midi/native/NativeSubmittedClip.js",
+        "js/midi/native/NativeSubmittedSmf.js",
         "js/midi/native/NativeUmpCapture.js",
         "js/midi/native/OrchestralProfileAdapter.js",
         "js/midi/native/OrganRotaryPart.js",
@@ -2286,8 +2290,8 @@
         "js/midi/protocol/UmpPayloadCollector.js",
         "js/runtime/ActiveExecutionIdentity.js"
       ],
-      "fileCount": 71,
-      "sha256": "33aeff40182186a2b9652aa9a54b19b08a2ab96f021afcc31f67a5af951c4b91",
+      "fileCount": 72,
+      "sha256": "96e08a03fca793c0bf2f6dc17c35ac996742570bc66ed900c95c64a3ebbdd8c8",
       "inventoryScope": "first-party-artifact"
     },
     {

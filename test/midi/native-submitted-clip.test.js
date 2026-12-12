@@ -26,6 +26,42 @@ const events = bytes => Array.from(new JZZ.MIDI.Clip(bytes), message => [message
   new DataView(Uint8Array.from(message).buffer).getUint32(4 * i))]).filter(([, header]) => header !== 0xf0210000);
 
 describe('native submitted output Clip attribution', () => {
+  const compatibility = { ...fixed, format: 'smf1', scope: 'selected-group', group: 1 };
+  async function project(rows, options = compatibility) {
+    const { capture, record } = start();
+    for (const [time, words] of rows) record(words, time);
+    capture.stop({ finalOwnedNotes: empty });
+    const lease = await capture.snapshot();
+    try { return await encodeNativeSubmittedClip(lease.snapshot, options); }
+    finally { lease.release(); capture.clear(); }
+  }
+  it('reads a deterministic single-group SMF1 through JZZ with explicit omissions and exact call-time seconds', async () => {
+    const rows = [[0,tempo],[100,on],[100,[0x41633c00,0x87654321]],[200,[0x40933c00,0x80000000]],[500100,off]];
+    const { bytes, manifestBytes, report } = await project(rows);
+    expect((await project(rows)).bytes).to.deep.equal(bytes);
+    const parsed = new JZZ.MIDI.SMF(bytes);
+    expect(parsed.type).to.equal(1); expect(parsed.ppqn).to.equal(30000); expect(parsed.length).to.equal(2);
+    expect(Array.from(parsed[1]).filter(m => m[0] < 240).map(m => [m.tt, ...m])).to.deep.equal([[0,0x93,60,76],[15000,0x83,60,9]]);
+    expect(parsed.player().durationMS()).to.be.closeTo(500, 0.01);
+    expect(report.smf.lossCounts).to.deep.equal({ 'velocity/reduced-resolution': 2, 'controller/per-note-pitch-unavailable': 1 });
+    expect(report.exclusions).to.include({ otherGroupPackets: 1, tempoPackets: 1 });
+    const manifest = JSON.parse(new TextDecoder().decode(manifestBytes));
+    expect(manifest.smfSha256).to.match(/^[0-9a-f]{64}$/); expect(manifest.smf.omitted).to.equal(1);
+    expect(manifest.attribution[manifest.smf.examples[1].sequenceIndex].driverSequence).to.equal(102);
+  });
+  it('uses owned rounded pitch for release and handles a later MIDI1 zero-velocity release independently', async () => {
+    const rows = [[0,[0x41933c03,0x80000000 + 61 * 512 + 300]],[500,off],[600,[0x21943d40]],[900,[0x21943d00]]];
+    const { bytes, report } = await project(rows);
+    expect(Array.from(new JZZ.MIDI.SMF(bytes)[1]).filter(m => m[0] < 240).map(m => m[1])).to.deep.equal([62,62,61,61]);
+    expect(report.smf.lossCounts['pitch/rounded-pitch']).to.equal(1);
+  });
+  it('refuses colliding, incomplete, mixed-protocol, unscoped or overlong SMF projections before publication', async () => {
+    await assertError(project([[0,on],[1,on],[2,off],[3,off]]), /collide/);
+    await assertError(project([[0,on]], { ...compatibility, allowIncomplete: true }), /closed note/);
+    await assertError(project([[0,on],[1,off],[2,[0x21c30000]]]), /Mixed MIDI/);
+    await assertError(project([[0,on],[1,off]], { ...compatibility, scope: 'single-captured-grant' }), /one selected group/);
+    await assertError(project([[0,on],[10000000000,off]]), /time gap/);
+  });
   it('links identical notes by actual submission ranges, excluding JR and other endpoints without deduplicating unisons', async () => {
     const { capture, record } = start();
     const client = { session: 5, now: () => 0, sendBatch: async ({ words }) => {

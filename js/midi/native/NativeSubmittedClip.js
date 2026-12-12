@@ -1,3 +1,4 @@
+import { encodeNativeSubmittedSmf } from './NativeSubmittedSmf.js';
 import { encodeMidiClipFile } from '../protocol/MidiClipFile.js';
 import { decodeUmpPacket } from '../protocol/UmpPacketCodec.js';
 import { encodeFlexScoreValue } from '../protocol/UmpFlexData.js';
@@ -5,7 +6,11 @@ import { encodeFlexScoreValue } from '../protocol/UmpFlexData.js';
 const safe = value => Number.isSafeInteger(value) && value >= 0;
 const rowAt = (snapshot, index) => { const page = snapshot.pages[Math.floor(index / snapshot.pageSize)], at = index % snapshot.pageSize; return { page, at }; };
 export async function encodeNativeSubmittedClip(snapshot, options = {}, controls = {}) {
-  const { sourceLayer, timeProjection, metadataPolicy, scope, group, initialTempoBpm, ppq = 48000, allowIncomplete = false, allowBaselineDependentRelative = false } = options;
+  const smf = options.format === 'smf1';
+  const { sourceLayer, timeProjection, metadataPolicy, scope, group, initialTempoBpm, ppq = smf ? 30000 : 48000, allowIncomplete = false, allowBaselineDependentRelative = false } = options;
+  if (options.format !== undefined && !['smf1', 'clip'].includes(options.format)) throw new Error('Unknown native export format');
+  if (smf && (scope !== 'selected-group' || metadataPolicy !== 'fixed-seconds-omit-tempo-meter' || ppq !== 30000))
+    throw new Error('Submitted SMF requires one selected group and fixed seconds at 30000 PPQ');
   if (snapshot?.schema !== 'lemmings-native-SDK-output-capture/v1' || snapshot.sourceLayer !== 'native-SDK-call-observations' || snapshot.clockDomain !== 'companion-steady-microseconds' || !Number.isInteger(snapshot.count) || snapshot.count < 1 || snapshot.count > 65536 || snapshot.pageSize !== 512 ||
       !Array.isArray(snapshot.pages) || snapshot.pages.length !== Math.ceil(snapshot.count / 512) || sourceLayer !== 'driver-submitted' || timeProjection !== 'native-SDK-call-start' ||
       !['fixed-seconds-omit-tempo-meter', 'strict-original-context'].includes(metadataPolicy) || !['single-captured-grant', 'selected-group'].includes(scope) ||
@@ -74,6 +79,7 @@ export async function encodeNativeSubmittedClip(snapshot, options = {}, controls
   if (snapshot.unconfirmed !== exclusions.unconfirmedPackets) throw new Error('Native capture confirmation counts disagree');
   const knownEnd = snapshot.latest?.finalOwnedNotes === 'empty-at-quiescent-boundary';
   const incomplete = !knownEnd || snapshot.dropped > 0 || snapshot.unconfirmed > 0 || unmatchedReleases > 0 || openNotes > 0 || !knownStart;
+  if (smf && incomplete) throw new Error('Submitted SMF requires confirmed closed note boundaries');
   if (incomplete && allowIncomplete !== true) throw new Error('This accepted-output range has unknown/open note boundaries or missing/unconfirmed data; explicitly select incomplete export');
   if (relativeControllers && allowBaselineDependentRelative !== true) throw new Error('Actual relative controller output is baseline-dependent; explicitly select raw relative replay');
   const first = rowAt(snapshot, selected[0]), firstPacket = decodeUmpPacket(Array.from(first.page.words.subarray(first.at * 4, first.at * 4 + first.page.lengths[first.at])));
@@ -89,7 +95,7 @@ export async function encodeNativeSubmittedClip(snapshot, options = {}, controls
     previousEnd = range.last;
   }
   const attribution = [], linkedSources = []; let offset = 0, sourceCursor = 0, linkedPackets = 0;
-  if (initialTempoAdded) { sequence.words.set(firstTempoWords); offset = 4; sequence.offsets[1] = 4; attribution.push({ sequenceIndex: 0, derived: 'explicit-initial-Clip-tempo-for-selected-time-projection' }); }
+  if (initialTempoAdded) { sequence.words.set(firstTempoWords); offset = 4; sequence.offsets[1] = 4; attribution.push({ sequenceIndex: 0, derived: smf ? 'fixed-60-BPM-conductor-track' : 'explicit-initial-Clip-tempo-for-selected-time-projection' }); }
   for (let index = 0; index < count; index++) {
     const sourceIndex = selected[index], { page, at } = rowAt(snapshot, sourceIndex), length = page.lengths[at];
     sequence.offsets[index + initialTempoAdded] = offset; sequence.words.set(page.words.subarray(at * 4, at * 4 + length), offset); offset += length; sequence.offsets[index + initialTempoAdded + 1] = offset;
@@ -105,17 +111,18 @@ export async function encodeNativeSubmittedClip(snapshot, options = {}, controls
     if (index % 1024 === 1023) await pulse(snapshot.count);
   }
   const configuration = { ticks: new Float64Array([0]), offsets: new Uint32Array([0, 4]), words: Uint32Array.from(firstTempoWords) };
-  const result = await encodeMidiClipFile({ ppq, configurationEndTick: 0, endTick: sequence.ticks.at(-1), configuration, sequence }, { ...controls, maximumEvents: 262144, estimatedPeakBytes: 128 * 1048576, coalesceEqualClockstamps: true, yieldControl });
+  const result = smf ? await encodeNativeSubmittedSmf(sequence, group, ppq, () => pulse(snapshot.count)) : await encodeMidiClipFile({ ppq, configurationEndTick: 0, endTick: sequence.ticks.at(-1), configuration, sequence }, { ...controls, maximumEvents: 262144, estimatedPeakBytes: 128 * 1048576, coalesceEqualClockstamps: true, yieldControl });
   guard(); const digest = Array.from(new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', result.bytes)), byte => byte.toString(16).padStart(2, '0')).join(''); guard();
-  const report = Object.freeze({ schema: 'lemmings-native-submitted-clip/v1', captureId: snapshot.captureId, session: snapshot.session, grant: snapshot.grant, sourceLayer, timeProjection,
+  const report = Object.freeze({ schema: smf ? 'lemmings-native-submitted-smf/v1' : 'lemmings-native-submitted-clip/v1', captureId: snapshot.captureId, session: snapshot.session, grant: snapshot.grant, sourceLayer, timeProjection,
     outputId: snapshot.outputId, groupMask: snapshot.groupMask, sourceLinkage: Object.freeze({ linkedPackets, unlinkedPackets: count - linkedPackets, omittedRanges: snapshot.omittedSources ?? 0 }),
     originMonoUs: originUs, placement: 'rebased-first-included-SDK-call', metadataPolicy, scope, group: scope === 'selected-group' ? group : null, ppq, packets: count,
     sourcePackets: snapshot.count, exclusions: Object.freeze(exclusions), incomplete, omittedCapturePackets: snapshot.dropped, unconfirmedCapturePackets: snapshot.unconfirmed,
     noteBoundaries: Object.freeze({ initial: snapshot.initialOwnedNotes, final: snapshot.latest?.finalOwnedNotes || 'unknown', unmatchedReleases, openNotes, repair: 'none' }),
     relativeReplay: relativeControllers ? 'explicit-baseline-dependent-original-words' : 'none', relativeControllers, initialReceiverState: 'unknown-control-plane-setup-excluded',
     multipartText: Object.freeze({ pinnedTextPackets, maximumTextShiftUs, policy: 'one-event-time-for-complete-multipart-text-original-call-times-in-attribution' }),
-    quantization: Object.freeze({ maximumTimingErrorUs, collapsedDistinctTimes, policy: 'nearest-integer-Clip-tick-preserving-source-order' }),
-    claim: 'accepted-native-SDK-observation-projection-not-physical-render-receiver-or-acoustic-time', clipSha256: digest, derivedConfiguration: 'explicit-Clip-time-projection', initialTempoAdded: !!initialTempoAdded, clip: result.report });
+    quantization: Object.freeze({ maximumTimingErrorUs, collapsedDistinctTimes, policy: smf ? 'nearest-integer-SMF-tick-preserving-source-order' : 'nearest-integer-Clip-tick-preserving-source-order' }),
+    claim: 'accepted-native-SDK-observation-projection-not-physical-render-receiver-or-acoustic-time', ...(smf ? { smfSha256: digest, derivedConfiguration: 'fixed-60-BPM', smf: result.report } :
+      { clipSha256: digest, derivedConfiguration: 'explicit-Clip-time-projection', initialTempoAdded: !!initialTempoAdded, clip: result.report }) });
   const manifestBytes = new TextEncoder().encode(JSON.stringify({ ...report, omittedScoreContext, sources: linkedSources, attribution }));
   if (manifestBytes.length > 32 * 1048576) throw new Error('Native Clip attribution capacity');
   guard(); return Object.freeze({ bytes: result.bytes, manifestBytes, report });
