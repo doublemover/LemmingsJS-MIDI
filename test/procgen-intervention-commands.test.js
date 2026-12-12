@@ -48,6 +48,59 @@ describe('simulation boundary intervention commands', () => {
     expect(brick.parentCauseIds).to.deep.equal(['builder:1']);
     world.dispose();
   });
+  it('links real later walker support and semantic work to an accepted builder across cadence and cancellation', async () => {
+    const { createCausalMusicEngine } = await import('../js/app/procgen/workstation/CausalMusicEngine.js');
+    const run = (hz, mode) => {
+      const world = ready(), batches = [], notes = [];
+      const actor = world.actors[0], x = actor.x;
+      const graph = { version: 1, revision: 1, instruments: [{ id: 'brick', sourceKind: 'TerrainWorkCommitted',
+        operationKind: 'build', workChangePolicy: 'solid', pitchCents: 6000, velocity01: 0.75, role: 'percussion', route: 'local' }] };
+      const engine = createCausalMusicEngine({ getGraph: () => graph });
+      try {
+        const walker = world._spawn(0, false);
+        walker.x = x - 14; walker.y = world.surfaceAt(0, walker.x); walker.lookRight = true;
+        walker.setAction(world.actions[State.WALKING]);
+        world.soundEvents.onBatch.on(batch => { batches.push(batch); notes.push(...engine.processBatch(batch)); });
+        if (mode !== 'none') world.enqueueIntervention(command(world, 'builder:linked'));
+        if (mode === 'cancel') world.cancelIntervention('builder:linked');
+        for (let i = 0; i < 36; i++) world.step(i * 1000 / hz);
+        const facts = batches.flatMap(value => value.facts);
+        const work = facts.find(fact => fact.kind === 'TerrainWorkCommitted' && fact.operationKind === 'build');
+        if (mode === 'apply') {
+          const edit = work.physicalPayload.terrainEdit;
+          expect(work.parentCauseIds).to.deep.equal(['builder:linked']);
+          expect(edit).to.include({ transactionId: 'builder:linked', actorId: actor.id, tag: 'bridge-contour' });
+          const note = notes.find(item => item.kind === 'begin');
+          expect(note.sourceEventIds).to.include(work.eventId);
+          const support = facts.find(fact => fact.actorId === walker.id && fact.physicalPayload?.terrainProvenance?.editId === edit.editId);
+          expect(support, 'walking follower must reach a real brick').to.exist;
+          expect(support.physicalPayload.terrainProvenance).to.include({ tag: 'bridge-contour', revision: edit.revisionAfter });
+          expect(support.causalSequence).to.be.greaterThan(work.causalSequence);
+        } else { expect(work).to.equal(undefined); expect(notes).to.be.empty; }
+        return { actors: world.actors.map(item => [item.id,item.x,item.y,item.frameIndex]), terrain: world.terrainScoreState.transactions,
+          notes, commands: facts.filter(fact => fact.kind === 'CommandApplied').map(fact => fact.commandId) };
+      } finally { engine.dispose(); world.dispose(); }
+    };
+    const recorded = run(15, 'apply');
+    expect(run(60, 'apply')).to.deep.equal(recorded); expect(run(120, 'apply')).to.deep.equal(recorded);
+    expect(run(60, 'cancel')).to.deep.equal(run(60, 'none'));
+  });
+  it('keeps empty basher work out of terrain revisions and solid-change notes', async () => {
+    const { createCausalMusicEngine } = await import('../js/app/procgen/workstation/CausalMusicEngine.js');
+    const world = ready(), actor = world.actors[0], events = [], notes = [];
+    const graph = { version: 1, revision: 1, instruments: [{ id: 'cut', sourceKind: 'TerrainWorkCommitted', operationKind: 'bash',
+      workChangePolicy: 'solid', pitchCents: 4800, velocity01: 0.7, route: 'local', role: 'percussion' }] };
+    const engine = createCausalMusicEngine({ getGraph: () => graph });
+    try {
+      world.soundEvents.onBatch.on(batch => { events.push(...batch.facts); notes.push(...engine.processBatch(batch)); });
+      actor.x = 140; actor.y = 22; actor.setAction(world.actions[State.BASHING]);
+      const revision = world.terrainRevision, serial = world.terrainScoreState.serial;
+      for (let i = 0; i < 2; i++) { actor.frameIndex = 1; world.step(); }
+      const attempts = events.filter(fact => fact.kind === 'TerrainWorkCommitted' && fact.operationKind === 'bash');
+      expect(attempts).to.have.length(2); expect(attempts.every(fact => fact.outcome === 'no-change' && !fact.physicalPayload.terrainEdit)).to.equal(true);
+      expect(world.terrainRevision).to.equal(revision); expect(world.terrainScoreState.serial).to.equal(serial); expect(notes).to.be.empty;
+    } finally { engine.dispose(); world.dispose(); }
+  });
   it('starts canonical crew tracking only for an explicit accepted worker request', () => {
     for (const trackCrew of [false, true]) {
       const world = ready(), batches = []; world.soundEvents.onBatch.on(batch => batches.push(batch));

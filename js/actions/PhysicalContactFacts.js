@@ -1,13 +1,20 @@
 const SUPPORTED_ACTIONS = new Set(['walk', 'blocking', 'building', 'bashing', 'digging', 'mining', 'shrug']);
 
+// Walking resolves to the first solid row, including a one-cell bridge.
+// Other actions (notably blocking) explicitly query the row below the actor.
+export const hasPhysicalSupport = (level, actor, x, y) =>
+  actor.action?.actionName === 'walk' && level.hasGroundAt(x, y) || level.hasGroundAt(x, y + 1);
+const supportRow = (level, actor, x = actor.x, y = actor.y) =>
+  actor.action?.actionName === 'walk' && level.hasGroundAt(x, y) ? y : y + 1;
+
 // A qualified contact observation is a discrete support-cell query against the
 // completed terrain. It asserts neither pressure nor continuous sub-tick touch.
 const observePhysicalSupport = (level, actor) => {
   if (!actor.runtime?.physicalFacts?.enabled?.(actor)) return;
   const existing = actor._physicalContactSpan;
   const covered = SUPPORTED_ACTIONS.has(actor.action?.actionName) && !actor.removed && !actor.failureReason && !actor.terminalReason;
-  const anchor = { x: actor.x, y: actor.y + 1 };
-  const supported = covered && level.hasGroundAt(anchor.x, anchor.y);
+  const anchor = { x: actor.x, y: covered ? supportRow(level, actor) : actor.y + 1 };
+  const supported = covered && (anchor.y === actor.y || level.hasGroundAt(anchor.x, anchor.y));
   if (existing && existing.lastObservedTick !== level.tickIndex - 1) actor.endPhysicalContactSpan('unknown-coverage');
   else if (existing && existing.surfaceRevision !== level.terrainRevision && !level.hasGroundAt(existing.anchor.x, existing.anchor.y)) {
     actor.endPhysicalContactSpan('support-topology-invalidated');

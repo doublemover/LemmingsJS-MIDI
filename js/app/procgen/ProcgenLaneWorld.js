@@ -380,7 +380,7 @@ class ProcgenLaneWorld {
       terminalReason: actor.terminalReason ?? null, spawnTick: actor.spawnTick, spawnLaneIndex: actor.spawnLaneIndex,
       direction: actor.lookRight ? 'right' : 'left', birthCohortId: actor.birthCohortId ?? null,
       crewOriginIds: Object.freeze([...(actor.crewOriginIds || [])]), crewOriginComplete: actor.crewOriginComplete !== false,
-      terrainProvenance: Object.freeze(terrainContactProvenance(this, actor.x, actor.y + 1)),
+      terrainProvenance: Object.freeze(terrainContactProvenance(this, actor.x, actor._physicalContactSpan?.lastObservedTick === this.tickIndex ? actor._physicalContactSpan.anchor.y : actor.y + 1)),
       abilities: Object.freeze({ climb: !!actor.canClimb, parachute: !!actor.hasParachute })
     })));
     const lanes = Object.freeze(this.stall.lanes.map((lane, index) => Object.freeze({ laneId: index,

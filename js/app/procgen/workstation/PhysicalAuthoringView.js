@@ -24,11 +24,12 @@ export function createPhysicalAuthoringView({ document, getWorld, getProject, ge
   const open = () => {
     if (disposed) return; close(); previousFocus = document.activeElement; const ownerGeneration = generation; dialog = node('dialog'); dialog.setAttribute('aria-label', 'Physical terrain and fragment authoring'); dialog.style.maxWidth = 'min(96vw, 1000px)';
     const title = node('h2', 'Physical authoring'), note = node('p', 'Preview is read-only. Apply requires paused playback, no active take and an empty physical command queue; it captures Undo, advances one real physical boundary, and stays paused. Unknown/protected cells are never silently generated or moved. Amber rectangles are authored encounter regions, not collisions.'), result = node('pre'); result.setAttribute('aria-live', 'polite'); result.style.maxHeight = '180px'; result.style.overflow = 'auto';
-    const action = (label, run) => { const button = node('button', label); button.type = 'button'; button.addEventListener('click', async () => { if (busy) return; busy = true; button.disabled = true; try { const value = await run(); if (ownerGeneration === generation && value != null) result.textContent = JSON.stringify(value, null, 2).slice(0, 12000); } catch (error) { report(error); } finally { busy = false; button.disabled = false; if (ownerGeneration === generation) refresh(); } }); return button; };
+    let reviewed = null;
+    const action = (label, run) => { const button = node('button', label); button.type = 'button'; button.addEventListener('click', async () => { if (busy) return; busy = true; button.disabled = true; try { const value = await run(); if (ownerGeneration === generation && value != null) result.textContent = JSON.stringify(value, null, 2).slice(0, 12000); } catch (error) { if (ownerGeneration === generation) { result.textContent = error.message; report(error); } } finally { busy = false; button.disabled = false; if (ownerGeneration === generation) refresh(); } }); return button; };
     const number = (label, value, min, max) => { const wrap = node('label', label + ' '), input = node('input'); input.type = 'number'; input.value = String(value); input.min = String(min); input.max = String(max); input.step = '1'; input.style.width = '6em'; wrap.append(input); return { wrap, input }; };
     const x = number('World X', 100, 0, 1e9), y = number('World Y', 0, 0, 1e9), width = number('Width', 32, 1, 128), height = number('Height', 32, 1, 128), origin = node('fieldset'); origin.append(node('legend', 'Finite world-space region'), x.wrap, y.wrap, width.wrap, height.wrap);
     canvas = node('canvas'); canvas.tabIndex = 0; canvas.setAttribute('aria-label', 'Terrain cell selection. Drag to paint cells; arrows move cursor, Space toggles, Escape clears.'); canvas.style.cssText = 'width:min(70vw,512px);max-height:512px;image-rendering:pixelated;touch-action:none;border:1px solid #8797aa';
-    const setBounds = () => { const values = [x, y, width, height].map(field => Number(field.input.value)); if (!values.every(Number.isSafeInteger) || values[0] < 0 || values[1] < 0 || values[2] < 1 || values[3] < 1 || values[2] > 128 || values[3] > 128 || values[2] * values[3] > 8192) throw new Error('Choose an integer region of at most 8,192 cells.'); lease?.cancel('region-changed'); cells.clear(); cursor = { x: 0, y: 0 };
+    const setBounds = () => { const values = [x, y, width, height].map(field => field.input.valueAsNumber); if (!values.every(Number.isSafeInteger) || values[0] < 0 || values[1] < 0 || values[2] < 1 || values[3] < 1 || values[2] > 128 || values[3] > 128 || values[2] * values[3] > 8192) throw new Error('Choose an integer region of at most 8,192 cells.'); lease?.cancel('region-changed'); reviewed = null; cells.clear(); cursor = { x: 0, y: 0 };
       const nextToken = token || {}; resourceBudget?.reserve({ token: nextToken, owner: 'physical-authoring-preview', category: 'canvas', bytes: values[2] * values[3] * 12 + 131072, pinned: true, reloadable: false }); token = nextToken;
       bounds = { x1: values[0], y1: values[1], x2: values[0] + values[2], y2: values[1] + values[3] }; canvas.width = values[2]; canvas.height = values[3]; canvas.style.aspectRatio = `${values[2]}/${values[3]}`; context = canvas.getContext('2d'); if (!context) throw new Error('Canvas preview is unavailable.'); lastSignature = null; lastDraw = null; selectionRevision++; draw(); };
     origin.append(action('Inspect region', setBounds));
@@ -42,9 +43,32 @@ export function createPhysicalAuthoringView({ document, getWorld, getProject, ge
     canvas.addEventListener('keydown', event => { if (busy || !bounds) return; if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' ', 'Escape'].includes(event.key)) event.preventDefault(); if (event.key === 'Escape') { lease?.cancel('escape'); cells.clear(); } else if (event.key === ' ') { const key = `${cursor.x}:${cursor.y}`; if (!cells.delete(key)) cells.add(key); } else { cursor.x = Math.max(0, Math.min(canvas.width - 1, cursor.x + (event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0))); cursor.y = Math.max(0, Math.min(canvas.height - 1, cursor.y + (event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0))); } selectionRevision++; refresh(); });
     const operation = node('select'); operation.setAttribute('aria-label', 'Terrain operation'); for (const value of ['addSolid', 'removeSolid', 'annotate']) { const option = node('option', value); option.value = value; operation.append(option); }
     const tag = node('input'), material = node('input'); tag.placeholder = 'Material tag (required for annotate)'; tag.maxLength = 128; tag.setAttribute('aria-label', 'Terrain semantic tag'); material.placeholder = 'Material identity'; material.maxLength = 128; material.setAttribute('aria-label', 'Terrain material identity');
-    const terrainInput = () => ({ operation: operation.value, spans: spans(), tag: tag.value || null, materialId: material.value || null });
+    const terrainInput = () => {
+      if ([x, y, width, height].some(({ input }, index) => input.valueAsNumber !== [bounds.x1, bounds.y1, bounds.x2 - bounds.x1, bounds.y2 - bounds.y1][index]))
+        throw new Error('Inspect the changed region before editing its cells.');
+      return { operation: operation.value, spans: spans(), tag: tag.value || null, materialId: material.value || null };
+    };
+    const review = () => {
+      if (lease) throw new Error('Finish or cancel the brush gesture first.');
+      const input = terrainInput(), plan = previewTerrain(input);
+      reviewed = { input: JSON.stringify(input), identity: identity(), plan };
+      return plan;
+    };
+    const commit = async () => {
+      if (lease) throw new Error('Finish or cancel the brush gesture first.');
+      const input = terrainInput();
+      if (!reviewed) review();
+      if (reviewed.input !== JSON.stringify(input) || reviewed.identity !== identity())
+        throw new Error('The selection or physical source changed. Preview the current stroke before applying.');
+      const plan = reviewed.plan;
+      if (plan.status !== 'prepared') return plan;
+      result.textContent = 'Applying ' + plan.changedCells + ' changed cells as one physical transaction…';
+      const receipt = await applyTerrain({ ...input, review: plan.review });
+      reviewed = null;
+      return { ...receipt, changedCells: plan.changedCells, changedSpans: plan.changedSpans, previewCounts: plan.counts };
+    };
     const terrain = node('fieldset'); terrain.append(node('legend', 'Bounded terrain brush'), canvas, action('Select entire region', () => { for (let y = 0; y < canvas.height; y++) for (let x = 0; x < canvas.width; x++) cells.add(`${x}:${y}`); selectionRevision++; }), action('Clear selection', () => { cells.clear(); selectionRevision++; }), operation, tag, material,
-      action('Preview terrain', () => previewTerrain(terrainInput())), action('Apply terrain + physical Undo', () => applyTerrain(terrainInput())));
+      action('Preview terrain', review), action('Apply terrain + physical Undo', commit));
     const fragmentId = node('input'); fragmentId.value = 'fragment-1'; fragmentId.maxLength = 96; fragmentId.setAttribute('aria-label', 'Captured fragment identity');
     const captureSpec = node('textarea'); captureSpec.rows = 4; captureSpec.cols = 65; captureSpec.maxLength = 262144; captureSpec.value = JSON.stringify({ ports: [], parameters: [], allowedInterventions: [] }, null, 2); captureSpec.setAttribute('aria-label', 'Additional fragment authoring specifications JSON');
     const capture = node('fieldset'); capture.append(node('legend', 'Capture immutable region + spatial musical dependencies'), fragmentId, captureSpec, action('Capture to project library', async () => { const result = await captureFragment({ ...JSON.parse(captureSpec.value), id: fragmentId.value, bounds }); refreshChoices(); libraryText.value = JSON.stringify(getProject().procgen.fragments || [], null, 2); return result; }));

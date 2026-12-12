@@ -106,6 +106,31 @@ const enclosedTunnel = () => {
   };
 };
 describe('real assisted tunnel oscillation and pile recovery', () => {
+  it('changes realized pickup times after tunnel excavation while palette colors leave material and notes invariant', async () => {
+    const { createCausalMusicEngine } = await import('../js/app/procgen/workstation/CausalMusicEngine.js');
+    const masks = await loadProcgenMasks();
+    const run = (excavate, color) => {
+      const terrain = enclosedTunnel(); terrain.palette = { getColor: () => color };
+      const world = new ProcgenLaneWorld({ masks, terrain, assists: false });
+      const graph = { version: 1, revision: 1, instruments: [{ id: 'arrival', sourceKind: 'MotionCommitted', gateX: 91, crossingDirection: 'positive',
+        pitchCents: 6000, velocity01: 0.5, role: 'gate', route: 'local' }] };
+      const engine = createCausalMusicEngine({ getGraph: () => graph });
+      try {
+        const arrivals = [], actor = world.actors[0];
+        Object.assign(actor, { x: 60, y: 72, lookRight: true }); actor.setAction(world.actions[State.WALKING]);
+        world.soundEvents.onBatch.on(batch => {
+          for (const intent of engine.processBatch(batch)) if (intent.kind === 'begin') arrivals.push([batch.tick, intent.pitch, intent.sourceEventIds]);
+        });
+        if (excavate) for (let x = 65; x < 90; x++) for (let y = 55; y < 72; y++) world.clearGroundAt(x, y);
+        for (let i = 0; i < 45; i++) world.step(i * 16);
+        return { arrivals, provenance: world.terrainContactProvenance(80, 72), revision: world.terrainRevision };
+      } finally { engine.dispose(); world.dispose(); }
+    };
+    const original = run(false, 0xff00ffff), changed = run(true, 0xff00ffff);
+    expect(original.arrivals).to.be.empty; expect(changed.arrivals.map(row => row[0])).to.deep.equal([31]);
+    expect(changed.revision).to.be.greaterThan(original.revision);
+    expect(run(true, 0xffff00ff)).to.deep.equal(changed);
+  });
   it('opens crowd access with a real basher while a sparse scout preserves the tunnel-ceiling turn', async () => {
     const world = new ProcgenLaneWorld({ masks: await loadProcgenMasks(), terrain: enclosedTunnel(), cohorts: true, maxActors: 8,
       populationPolicy: { scoutsEvery: 8, scoutDelayTicks: 0 }, stallPolicy: { ...pilePolicySettings, releaseIntervalTicks: 10 } });

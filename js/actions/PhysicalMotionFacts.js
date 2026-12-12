@@ -1,7 +1,11 @@
+import { hasPhysicalSupport } from './PhysicalContactFacts.js';
+
 const physicalContactForMotion = (level, actor, beforeX, beforeY) => {
   const span = actor._physicalContactSpan;
   if (!span || span.lastObservedTick !== level.tickIndex - 1 || span.actionInstanceId !== actor._physicalActionInstanceId ||
-      !level.hasGroundAt(beforeX, beforeY + 1) || !level.hasGroundAt(actor.x, actor.y + 1) || !level.hasGroundAt(span.anchor.x, span.anchor.y)) return null;
+      !level.hasGroundAt(span.anchor.x, span.anchor.y) ||
+      (beforeX !== span.anchor.x || beforeY !== span.anchor.y && beforeY + 1 !== span.anchor.y) && !hasPhysicalSupport(level, actor, beforeX, beforeY) ||
+      !hasPhysicalSupport(level, actor, actor.x, actor.y)) return null;
   return span.spanId;
 };
 

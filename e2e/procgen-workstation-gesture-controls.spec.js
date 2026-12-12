@@ -39,7 +39,7 @@ const setup = async (page, kind) => {
       let project = window.__PROCGEN_STUDIO__.getProject();
       const originalProject = project;
       f.widget = createPhysicalAuthoringView({ document, getWorld: () => window.__PROCGEN_LANES__.world, getProject: () => project,
-        previewTerrain: input => { calls.push({ kind: 'preview', input }); return input; }, applyTerrain: input => { calls.push({ kind: 'terrain', input }); return input; } });
+        previewTerrain: input => { calls.push({ kind: 'preview', input }); return { status: 'prepared', review: { fixture: true }, changedSpans: input.spans }; }, applyTerrain: input => { calls.push({ kind: 'terrain', input }); return input; } });
       f.widget.open(); f.target = document.querySelector('dialog[aria-label="Physical terrain and fragment authoring"] canvas');
       f.target.focus(); f.target.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }));
       f.value = () => null;
@@ -172,7 +172,26 @@ test('production native terrain selection applies once and retains physical Undo
   const before = await page.evaluate(() => ({ solid: window.__PROCGEN_LANES__.world.hasGroundAt(104, 6), tick: window.__PROCGEN_LANES__.world.tickIndex, revision: window.__PROCGEN_LANES__.world.physicalAuthoring.revision }));
   expect(before.solid).toBe(false);
   await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + 2, y + 2); await page.mouse.up();
-  await dialog.getByRole('button', { name: 'Apply terrain + physical Undo', exact: true }).click();
+  const preview = dialog.getByRole('button', { name: 'Preview terrain', exact: true });
+  const apply = dialog.getByRole('button', { name: 'Apply terrain + physical Undo', exact: true });
+  const output = dialog.locator('pre').last();
+  await preview.click();
+  const painted = JSON.parse(await output.textContent());
+  expect(painted.changedSpans).toEqual([{ x1: 104, x2: 105, y: 6 }]);
+  expect(painted.previewHardwareNotes).toBe(false);
+  await dialog.getByLabel('World X', { exact: true }).fill('104');
+  await dialog.getByLabel('World Y', { exact: true }).fill('6');
+  await dialog.getByLabel('Width', { exact: true }).fill('1');
+  await dialog.getByLabel('Height', { exact: true }).fill('1');
+  await dialog.getByRole('button', { name: 'Inspect region', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Select entire region', exact: true }).click();
+  await preview.click(); const numeric = JSON.parse(await output.textContent());
+  expect(numeric).toEqual(painted);
+  await dialog.getByLabel('Terrain operation', { exact: true }).selectOption('removeSolid');
+  await apply.click(); await expect(output).toContainText('Preview the current stroke');
+  expect(await page.evaluate(() => window.__PROCGEN_LANES__.world.tickIndex)).toBe(before.tick);
+  await dialog.getByLabel('Terrain operation', { exact: true }).selectOption('addSolid');
+  await preview.click(); await apply.click(); await expect(output).toContainText('"accepted"');
   await expect.poll(() => page.evaluate(() => window.__PROCGEN_LANES__.world.hasGroundAt(104, 6))).toBe(true);
   const applied = await page.evaluate(() => ({ tick: window.__PROCGEN_LANES__.world.tickIndex, revision: window.__PROCGEN_LANES__.world.physicalAuthoring.revision, paused: !window.__PROCGEN_STUDIO__.transport.getState().playing, command: window.__PROCGEN_LANES__.world.physicalAuthoring.lastApplied }));
   expect(applied.tick).toBe(before.tick + 1); expect(applied.revision).toBe(before.revision + 1); expect(applied.paused).toBe(true);

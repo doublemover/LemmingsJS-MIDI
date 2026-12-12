@@ -2554,16 +2554,38 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     },
     previewTerrainAuthoring(input) {
       const world = runtime()?.world; if (!world || world._stepping) throw new Error('Wait for a completed physical boundary.');
-      const plan = planTerrainCommand({ ...input, generation: world.generation, transactionId: `terrain-preview:${world.generation}:${world.tickIndex}` }, world);
-      return { status: plan.status, reason: plan.reason, counts: plan.counts, conflicts: plan.rejected, patchCount: plan.patchCount, previewHardwareNotes: false };
+      const plan = planTerrainCommand({ ...input, generation: world.generation, transactionId: 'terrain-preview:' + world.generation + ':' + world.tickIndex }, world);
+      const changed = [];
+      for (const cell of plan.cells) {
+        const previous = changed.at(-1);
+        if (previous && previous.y === cell.y && previous.x2 === cell.x) previous.x2++;
+        else changed.push({ x1: cell.x, x2: cell.x + 1, y: cell.y });
+      }
+      return { status: plan.status, reason: plan.reason, counts: plan.counts, conflicts: plan.rejected, patchCount: plan.patchCount,
+        changedCells: plan.cells.length, changedSpans: changed, previewHardwareNotes: false,
+        review: { documentGeneration, worldId: world.worldId, generation: world.generation, tick: world.tickIndex, projectRevision,
+          terrainRevision: world.terrainRevision, digest: plan.digest, expectedScoreRevision: plan.command.expectedScoreRevision,
+          expectedRegionRevisionSet: plan.command.expectedRegionRevisionSet } };
     },
-    applyTerrainAuthoring(input) {
+    async applyTerrainAuthoring(input) {
       const frozenInput = clone(input);
-      return applyPausedPhysicalCommand((world, source, id) => ({ id, transactionId: id, kind: 'physical-authoring', origin: 'manual', target: { generation: world.generation }, parameters: { authoring: {
-        version: 1, operation: 'terrain-and-graph', transactionId: id, expectedRevision: world.physicalAuthoring.revision, expectedJunctionRevision: world.physicalJunctions.revision, expectedGraphDigest: digestPlan(world.physicalAuthoring.graph),
-        graph: { ...source.procgen.physicalGraph, revision: source.procgen.physicalGraph.revision + 1, editCommandId: id }, instances: source.procgen.fragmentInstances || [], junctions: source.procgen.junctions || [],
-        terrain: normalizeTerrainCommand({ ...frozenInput, generation: world.generation, transactionId: id })
-      } } }));
+      const current = handlers.previewTerrainAuthoring(frozenInput);
+      const review = frozenInput.review || current.review;
+      const verify = plan => {
+        if (JSON.stringify(plan.review) !== JSON.stringify(review)) throw new Error('Terrain or selection changed. Preview the current stroke before applying.');
+        if (plan.status !== 'prepared') throw new Error('Terrain stroke refused. ' + plan.reason);
+      };
+      verify(current);
+      if (!current.changedCells) return { status: 'no-change', counts: current.counts, changedSpans: [], historyAdded: false };
+      return applyPausedPhysicalCommand((world, source, id) => {
+        verify(handlers.previewTerrainAuthoring(frozenInput));
+        return { id, transactionId: id, kind: 'physical-authoring', origin: 'manual', target: { generation: world.generation }, parameters: { authoring: {
+          version: 1, operation: 'terrain-and-graph', transactionId: id, expectedRevision: world.physicalAuthoring.revision, expectedJunctionRevision: world.physicalJunctions.revision, expectedGraphDigest: digestPlan(world.physicalAuthoring.graph),
+          graph: { ...source.procgen.physicalGraph, revision: source.procgen.physicalGraph.revision + 1, editCommandId: id }, instances: source.procgen.fragmentInstances || [], junctions: source.procgen.junctions || [],
+          terrain: normalizeTerrainCommand({ ...frozenInput, generation: world.generation, transactionId: id,
+            expectedScoreRevision: review.expectedScoreRevision, expectedRegionRevisionSet: review.expectedRegionRevisionSet })
+        } } };
+      });
     },
     capturePhysicalFragment(input) {
       const world = runtime()?.world; if (!world || worldBusy || physicalAuthoringAbort || world._stepping) throw new Error('Wait for an available authoring boundary.');
