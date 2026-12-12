@@ -1,10 +1,31 @@
+import { PNG } from 'pngjs';
 import { expect, test } from '@playwright/test';
+
+// Compare every RGBA byte on the production canvas, plus the overlay geometry.
+// A locator screenshot can include transient UI above the same source image.
+const recoveredPixels = async (page, info, before, screenshot) => {
+  await expect(page.locator('.studio-causal-layer')).toBeVisible();
+  await expect(page.locator('.studio-causal-summary')).toHaveAttribute('data-axis-domain', 'world-distance');
+  const after = await page.evaluate(() => window.__displayNativePixels());
+  await info.attach('canvas-recovery.json', { body: JSON.stringify({ before, after }), contentType: 'application/json' });
+  const rendered = await page.locator('#gameCanvas').screenshot({ animations: 'disabled' });
+  const original = PNG.sync.read(screenshot), recovered = PNG.sync.read(rendered);
+  const samePixels = original.width === recovered.width && original.height === recovered.height && original.data.equals(recovered.data);
+  if (!samePixels || after.pixelHash !== before.pixelHash) {
+    await info.attach('before-recovery.png', { body: screenshot, contentType: 'image/png' });
+    await info.attach('after-recovery.png', { body: rendered, contentType: 'image/png' });
+  }
+  expect(after).toEqual(before);
+  expect(samePixels, 'composited canvas RGBA differs after recovery').toBe(true);
+  await expect(page.locator('#gameCanvas')).toBeVisible();
+};
 
 const ready = async page => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/procgen.html?e2e=1&seed=42&lanes=8');
   await page.waitForFunction(() => window.__PROCGEN_LANES__?.renderer?.getDisplayState().state === 'ready');
   for (let tick = 0; tick < 8; tick++) await page.locator('#procgenStep').click();
+  await page.mouse.move(0, 0);
   await page.evaluate(() => {
     const api = window.__PROCGEN_LANES__; api.pause(); window.__PROCGEN_STUDIO__?.transport.pause(); api.renderer.follow = false; api.renderer.render();
     const events = []; api.world.soundEvents.onEvent.on(event => { if (events.length < 64) events.push(event); });
@@ -36,11 +57,14 @@ const ready = async page => {
         overlay: { hidden: layer.hidden, text: summary.textContent, rect: summary.getBoundingClientRect().toJSON() } };
     };
   });
+  await expect(page.locator('.studio-causal-layer')).toBeVisible();
+  await expect(page.locator('.studio-causal-summary')).toHaveAttribute('data-axis-domain', 'world-distance');
 };
 
 test('production paint failure recovers identical pixels without physical or output changes', { tag: '@boundary' }, async ({ page, browser }, testInfo) => {
   await ready(page);
-  const canvas = page.locator('#gameCanvas'), pixels = await canvas.screenshot(), before = await page.evaluate(() => window.__displayQualificationEvidence());
+  const native = await page.evaluate(() => window.__displayNativePixels());
+  const canvas = page.locator('#gameCanvas'), pixels = await canvas.screenshot({ animations: 'disabled' }), before = await page.evaluate(() => window.__displayQualificationEvidence());
   const failure = await page.evaluate(() => {
     const renderer = window.__PROCGEN_LANES__.renderer;
     window.__displayOriginalUpload = renderer.terrainContext.putImageData;
@@ -55,7 +79,7 @@ test('production paint failure recovers identical pixels without physical or out
     renderer.terrainContext.putImageData = window.__displayOriginalUpload; renderer.recover(); renderer.render();
   });
   await expect(page.locator('.studio-display-status')).toHaveText('Display ready');
-  expect(await canvas.screenshot()).toEqual(pixels);
+  await recoveredPixels(page, testInfo, native, pixels);
   const after = await page.evaluate(() => window.__displayQualificationEvidence());
   expect(after).toEqual(before);
   await testInfo.attach('display-recovery-receipt.json', { body: JSON.stringify({ browser: browser.version(), dpr: await page.evaluate(() => globalThis.devicePixelRatio),
@@ -195,7 +219,7 @@ test('one hundred native display rebuild and desktop raster resize cycles retire
 test('production context-loss state keeps transport and Panic available and retries on the same canvas', { tag: '@boundary' }, async ({ page }, testInfo) => {
   await ready(page);
   const before = await page.evaluate(() => window.__displayQualificationEvidence());
-  const pixels = await page.locator('#gameCanvas').screenshot();
+  const pixels = await page.locator('#gameCanvas').screenshot({ animations: 'disabled' }), native = await page.evaluate(() => window.__displayNativePixels());
   await page.evaluate(() => {
     window.__displayOriginalCanvas = window.__PROCGEN_LANES__.renderer.canvas;
     window.__displayOriginalCanvas.dispatchEvent(new Event('contextlost', { cancelable: true }));
@@ -204,10 +228,11 @@ test('production context-loss state keeps transport and Panic available and retr
   await expect(page.locator('#procgenPause')).toBeEnabled();
   await expect(page.getByRole('button', { name: 'Panic', exact: true })).toBeEnabled();
   await page.getByRole('button', { name: 'Retry display', exact: true }).click();
+  await page.mouse.move(0, 0);
   await expect(page.locator('.studio-display-status')).toHaveText('Display ready');
   await page.waitForFunction(() => !!window.__PROCGEN_LANES__.renderer.lastFrameKey && window.__PROCGEN_LANES__.renderer.canvas.width > 0);
   expect(await page.evaluate(() => window.__displayOriginalCanvas === document.getElementById('gameCanvas'))).toBe(true);
-  expect(await page.locator('#gameCanvas').screenshot()).toEqual(pixels);
+  await recoveredPixels(page, testInfo, native, pixels);
   const after = await page.evaluate(() => window.__displayQualificationEvidence()); expect(after).toEqual(before);
   await testInfo.attach('context-event-recovery-receipt.json', { body: JSON.stringify({ before, after,
     qualification: 'Production DOM and real canvas, synthetic contextlost event exercising recovery admission; not proof of native GPU-reset support.' }, null, 2), contentType: 'application/json' });

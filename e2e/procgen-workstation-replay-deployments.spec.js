@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { pauseWorkstationWhenReady } from './helpers/workstationReady.js';
 import { MIN_DESKTOP_VIEWPORT } from './helpers/desktopViewports.js';
 import { browserGenerationServer } from './helpers/browserGenerationServer.js';
 import { createReplayDeploymentFixture, updateReplayDeployment } from './helpers/replayDeploymentFixture.js';
@@ -7,13 +8,14 @@ import { installReplayDeploymentObservers, captureReplayDeployment, inspectRepla
 test('actual changed code and terrain deployments preserve recorded takes and refuse tampered installations', { tag: ['@boundary', '@workstation-physical-music'] }, async ({ browser }, info) => {
   test.setTimeout(480000);
   const fixture = await createReplayDeploymentFixture(), context = await browser.newContext({ viewport: MIN_DESKTOP_VIEWPORT, permissions: [] });
-  const rows = [], tampered = [], requests = new Map(); let server, source, migration;
+  const rows = [], tampered = [], startups = [], requests = new Map(); let server, source, migration;
   const open = async build => {
     const page = await context.newPage(); await installReplayDeploymentObservers(page);
     await page.goto(server.url + 'procgen.html?e2e=1&workstation=1&seed=42&lanes=2');
     await page.waitForURL(server.url + build.buildId + '/procgen.html?**', { timeout: 180000 });
-    await page.waitForFunction(() => window.__PROCGEN_STUDIO__ && window.__PROCGEN_LANES__?.world?.terrain, null, { timeout: 90000 });
-    await page.evaluate(() => { window.__PROCGEN_STUDIO__.transport.pause(); window.__PROCGEN_LANES__.pause(); }); return page;
+    const startup = await pauseWorkstationWhenReady(page, { timeout: 90000, retryLoading: true });
+    startups.push({ buildId: build.buildId, ...startup });
+    return page;
   };
   const unchanged = async page => {
     const result = await page.evaluate(verifyReplayDeploymentUnchanged);
@@ -61,7 +63,7 @@ test('actual changed code and terrain deployments preserve recorded takes and re
     }
     for (const row of rows) { expect(row.allocations).toBe(0); expect(row.exact.exactQualified).toBe(false); expect(row.unchanged).toBe(true); expect(row.audioContexts).toBe(0); expect(row.midiRequests).toBe(0); }
   } finally {
-    await info.attach('actual-cross-deployment-replay', { body: JSON.stringify({ source: source || null, rows, migration: migration || null, tampered,
+    await info.attach('actual-cross-deployment-replay', { body: JSON.stringify({ source: source || null, startups, rows, migration: migration || null, tampered,
       mutations: fixture.mutations, builds: fixture.builds.map(build => ({ buildId: build.buildId, manifest: build.manifest })),
       originalSource: fixture.source,
       scope: 'Actual immutable first-party applications with changed owned JavaScript and terrain JSON bytes, native durable source and current-runtime comparison; corrupted published code/assets fail fresh installation. Exact archived execution, listening and hardware remain unqualified.' }), contentType: 'application/json' });

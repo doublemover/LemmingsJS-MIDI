@@ -1,3 +1,5 @@
+import { Worker } from 'node:worker_threads';
+import { createOverdubCircuit } from './helpers/physicalOverdubCircuit.js';
 import { expect } from 'chai';
 import { runPhysicalMusicStudy } from '../js/app/procgen/workstation/PhysicalMusicStudy.js';
 import { createPhysicalMusicStarterGoal } from '../js/app/procgen/workstation/PhysicalMusicStarter.js';
@@ -21,6 +23,33 @@ const policy = physicalFeedbackMode => ({ schema: 'lemmings-simulation-execution
 const finish = async host => { if (!host) return; const receipt = host.dispose(); await receipt.completion; expect(receipt.outcome).to.equal('complete'); };
 describe('actual intervention layers across isolated continuation and exact command tape', function() {
   this.timeout(180000);
+  it('restarts a gate-bound builder from the same 120-tick circuit and keeps work downstream of accepted commands', async () => {
+    const run = await createOverdubCircuit();
+    const rows = await run({ count: 10 }), first = rows[0];
+    const worker = new Worker(new URL('./helpers/physicalOverdubCircuit.js', import.meta.url), { workerData: { overdubCircuit: true } });
+    try {
+      const threaded = await new Promise((resolve, reject) => {
+        worker.once('message', resolve); worker.once('error', reject);
+        worker.once('exit', code => reject(new Error('Circuit worker exited without a result: ' + code)));
+      });
+      expect(threaded).to.have.length(3);
+      for (const row of [...rows, ...threaded]) expect(row).to.deep.equal(first);
+    } finally { await worker.terminate(); }
+    expect(first.commands).to.have.length(1); expect(first.crossings[0][0]).to.equal(1);
+    expect(first.commands[0]).to.deep.equal([2, first.outcomes[0][2], first.crossings[0][1]]);
+    expect(first.outcomes[0][1]).to.equal('CommandApplied'); expect(first.bricks[0][0]).to.be.greaterThan(2);
+    expect(first.bricks[0][1]).to.include(first.commands[0][1]);
+    const [shifted] = await run({ shift: 5 });
+    expect(shifted.crossings[0][0]).to.equal(6); expect(shifted.commands[0][0]).to.equal(7);
+    expect((await run({ empty: true }))[0]).to.deep.equal({ commands: [], outcomes: [], crossings: [], bricks: [], attacks: 0 });
+    const [contended] = await run({ contenders: 2 });
+    expect(contended.commands).to.have.length(2);
+    expect(contended.outcomes.map(outcome => outcome[1]).sort()).to.deep.equal(['CommandApplied','CommandRejected']);
+    expect(contended.outcomes.find(value => value[1] === 'CommandRejected')[3]).to.equal('conflicting-command');
+    const [resumed] = await run({ skip: 3 });
+    expect(resumed.crossings.slice(0, 4).map(value => value[0])).to.deep.equal([1, 121, 241, 361]);
+    expect(resumed.commands.map(value => value[0])).to.deep.equal([362]);
+  });
   it('continues canonical layer fuel/occurrences once and never doubles exact recorded commands', async () => {
     const masks = await loadProcgenMasks(), layout = routeCircuitLayout(), factory = await createActualScoredWorldFactory({ masks }), original = await factory(layout), world = original.world,
       clock = createProcgenPhysicalScoreClock(), performance = createCausalPerformanceState(captureCausalPerformanceState([{ id: 'lane0' }, { id: 'lane1' }]));

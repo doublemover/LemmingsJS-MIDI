@@ -1,3 +1,4 @@
+import { pauseWorkstationWhenReady } from './helpers/workstationReady.js';
 import { expect, test } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 import { readFile } from 'node:fs/promises';
@@ -129,9 +130,10 @@ test('native physical take MIDI revoice uses recorded clocks and independent mel
     Object.defineProperty(navigator, 'requestMIDIAccess', { configurable: true, value: async () => { window.physicalMidiRequests++; throw new Error('Unexpected MIDI permission request'); } });
   });
   await page.goto('/dist/browser/procgen.html?e2e=1&workstation=1&seed=42&lanes=1');
-  await page.waitForFunction(() => window.__PROCGEN_STUDIO__ && window.__PROCGEN_LANES__);
+  const startup = await pauseWorkstationWhenReady(page, { timeout: 45000, retryLoading: true });
+  await testInfo.attach('midi-workstation-startup.json', { body: JSON.stringify(startup), contentType: 'application/json' });
   const before = await page.evaluate(async () => {
-    const studio = window.__PROCGEN_STUDIO__; studio.transport.pause(); window.__PROCGEN_LANES__.pause();
+    const studio = window.__PROCGEN_STUDIO__;
     studio.dispatch({ type: 'procgen/physicalGraph', graph: { version: 1, revision: studio.getProject().procgen.physicalGraph.revision + 1,
       instruments: [{ id: 'midi-crossing', sourceKind: 'MotionCommitted', gateX: 40, crossingDirection: 'positive', pitchCents: 6012.34567,
         velocity01: 0.8, role: 'crossing', route: 'local' }] } });
@@ -168,9 +170,10 @@ test('native physical take MIDI revoice uses recorded clocks and independent mel
 test('native captured epoch chooser exports one closed score origin and cancels without replacing its prior file @boundary', async ({ page }, testInfo) => {
   test.setTimeout(120000);
   await page.goto('/dist/browser/procgen.html?e2e=1&workstation=1&seed=42&lanes=1');
-  await page.waitForFunction(() => window.__PROCGEN_STUDIO__ && window.__PROCGEN_LANES__);
+  const startup = await pauseWorkstationWhenReady(page, { timeout: 45000, retryLoading: true });
+  await testInfo.attach('midi-workstation-startup.json', { body: JSON.stringify(startup), contentType: 'application/json' });
   const fixture = await page.evaluate(async () => {
-    const studio = window.__PROCGEN_STUDIO__; studio.transport.pause(); window.__PROCGEN_LANES__.pause();
+    const studio = window.__PROCGEN_STUDIO__;
     const load = relative => import(new URL(relative, window.location.href).href);
     const [{ createProcgenSessionStorage }, { createProcgenCausalJournal }, { createCausalTakeRecorder }, { createProcgenPhysicalScoreClock }, { createResourceBudget }] = await Promise.all([
       load('js/app/procgen/workstation/ProcgenSessionStorage.js'), load('js/app/procgen/workstation/ProcgenCausalJournal.js'), load('js/app/procgen/workstation/CausalTake.js'),
