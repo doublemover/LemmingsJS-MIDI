@@ -72,8 +72,8 @@ export async function runResourceRecoveryBrowserScenario({ laneCount, dpr, build
     const startTick = initial.world.tickIndex; studio.play();
     for (let revision = 0; revision < 8; revision++) {
       await delay(250); const before = studio.getRecoveryState(); studio.dispatch({ type: 'procgen/lane', laneId: lanes[0].id, patch: { gain: .5 + revision / 16 } });
-      const started = performance.now(), accepted = await studio.recover(), after = studio.getRecoveryState();
-      report.writes.push({ accepted, elapsedMs: performance.now() - started, error: after.error?.message || after.snapshot.lastDeferredReason || null, failedPage: after.error?.recoveryPage || null, durable: accepted === true && after.lastCommit?.documentRevision === after.durableRevision &&
+      const started = performance.now(), playingBefore = studio.transport.getState().playing, tickBefore = initial.world.tickIndex, accepted = await studio.recover(), after = studio.getRecoveryState();
+      report.writes.push({ accepted, playingBefore, playingAfter: studio.transport.getState().playing, tickBefore, tickAfter: initial.world.tickIndex, elapsedMs: performance.now() - started, error: after.error?.message || after.snapshot.lastDeferredReason || null, failedPage: after.error?.recoveryPage || null, durable: accepted === true && after.lastCommit?.documentRevision === after.durableRevision &&
           after.durableRevision === after.pendingRevision && after.lastCommit?.generation === after.durableGeneration && after.durableGeneration !== before.durableGeneration,
       state: after.state, tick: after.durableTick, revision: after.durableRevision, snapshotMs: after.snapshot.lastMaximumSliceMs, retries: after.snapshot.retriedBoundaries - before.snapshot.retriedBoundaries, snapshotWallMs: after.snapshot.totalMs - before.snapshot.totalMs,
       encodeMs: after.storage.encodeMs - before.storage.encodeMs, commitMs: after.storage.commitMs - before.storage.commitMs, transactionMaximumSliceMs: after.storage.transactionMaximumSliceMs, maximumStoredPayloadBytes: after.storage.maximumStoredPayloadBytes,

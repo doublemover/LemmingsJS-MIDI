@@ -1813,7 +1813,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     }
   };
   const recover = async () => {
-    if (disposed || worldBusy || recoveryPending || persistenceReadHolds.size || !runtime()?.world) return false;
+    if (disposed || worldBusy || recoveryPending || recoveryOwnershipFailure || persistenceReadHolds.size || !runtime()?.world) return false;
     if (recoveryTimer != null) { window.clearTimeout?.(recoveryTimer); recoveryTimer = null; }
     recoveryPending = true; lastRecovery = now(); recoveryState = 'saving'; recoveryError = null; storageStatus();
     const controller = new AbortController(); recoveryAbort = controller;

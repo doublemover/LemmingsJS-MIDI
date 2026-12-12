@@ -60,8 +60,8 @@ describe('workstation replay persistence ownership', () => {
     expect(disposal.resources.find(resource => resource.name === 'recovery-write').status).to.equal('failed');
     expect(f.studio.getRecoveryState().lastCommit).to.include({ generation: 7, canceledAfterCommit: true });
   });
-  for (const first of ['preferences', 'recovery']) for (const fault of ['none', 'preferences', 'recovery', 'both']) {
-    it(`waits for ${first} first and ${fault === 'none' ? 'replays after both copies retire' : 'refuses unknown ' + fault + ' retirement'}`, async () => {
+  for (const first of ['preferences', 'recovery']) for (const fault of ['none', first]) {
+    it(`interrupts ${first} and ${fault === 'none' ? 'replays after the active copy retires' : 'refuses unknown ' + fault + ' retirement'}`, async () => {
       const masks = await loadProcgenMasks(), memory = createMemoryCausalStore(), timers = [];
       const budget = createResourceBudget({ limitBytes: 384 * 1048576 });
       const copies = Object.fromEntries(['preferences', 'recovery'].map(name => [name, { token: {}, entered: deferred(), retired: deferred(), calls: 0 }]));
@@ -96,27 +96,37 @@ describe('workstation replay persistence ownership', () => {
         expect(f.physicalOwner.step()).to.equal(true); await f.studio.stopCausalTake();
         await f.studio.handlers.selectCausalTake(takeId);
         timers.find(timer => timer?.delay === 250).callback(); await copies.preferences.entered.promise;
-        const recovery = f.studio.recover(); await copies.recovery.entered.promise;
+        const retire = name => {
+          if (fault !== name) budget.release({ token: copies[name].token, owner: name });
+          copies[name].retired.resolve({ phase: fault === name ? 'retirement-unknown' : 'canceled' });
+        };
+        const recovery = f.studio.recover();
+        await turn();
+        expect(f.studio.getPreferenceState().suspended).to.equal(true);
+        expect(copies.recovery.calls).to.equal(0);
+        // Recovery reserves its copy only after preference retirement. Replay
+        // can interrupt either the wait or the subsequent recovery write.
+        if (first === 'recovery') {
+          retire('preferences');
+          await copies.recovery.entered.promise;
+        }
         const comparison = f.studio.handlers.compareCausalTake();
         const observed = comparison.then(result => ({ result }), error => ({ error }));
         await turn();
         expect(admitted).to.equal(0); expect(f.studio.getPreferenceState().suspended).to.equal(true);
-        expect(await f.studio.recover()).to.equal(false); expect(copies.recovery.calls).to.equal(1);
-        const retire = name => {
-          if (!(fault === name || fault === 'both')) budget.release({ token: copies[name].token, owner: name });
-          copies[name].retired.resolve({ phase: fault === name || fault === 'both' ? 'retirement-unknown' : 'canceled' });
-        };
-        retire(first); await turn(); expect(admitted).to.equal(0);
-        retire(first === 'preferences' ? 'recovery' : 'preferences');
+        expect(await f.studio.recover()).to.equal(false);
+        expect(copies.recovery.calls).to.equal(Number(first === 'recovery'));
+        retire(first);
         await recovery; const outcome = await observed;
         if (fault !== 'none') {
           expect(outcome.error).to.equal(undefined); expect(outcome.result).to.equal(false); expect(admitted).to.equal(0);
-          if (fault === 'recovery' || fault === 'both') {
+          if (fault === 'recovery') {
             expect(f.studio.getRecoveryState().error.name).to.equal('ResourceOwnershipError');
             expect(f.studio.getRecoveryState().retirement.status).to.equal('unknown');
           }
-          expect(budget.inspectOwners().owners.some(owner => owner.owner === (fault === 'both' ? 'recovery' : fault))).to.equal(true);
-          await f.studio.recover();
+          expect(budget.inspectOwners().owners.some(owner => owner.owner === fault)).to.equal(true);
+          expect(await f.studio.recover()).to.equal(false);
+          expect(copies.recovery.calls).to.equal(Number(first === 'recovery'));
           expect(await f.studio.handlers.compareCausalTake()).to.equal(false); expect(admitted).to.equal(0);
         } else {
           expect(outcome.error).to.equal(undefined); expect(outcome.result.receipt.compatibilityMatch).to.equal(true);
@@ -130,7 +140,7 @@ describe('workstation replay persistence ownership', () => {
         const disposal = await f.studio.dispose().completion;
         if (fault !== 'none') {
           expect(disposal.outcome).to.equal('partial');
-          for (const name of ['preferences', 'recovery']) if (fault === name || fault === 'both') {
+          for (const name of ['preferences', 'recovery']) if (fault === name) {
             expect(disposal.resources.find(resource => resource.name === (name === 'preferences' ? 'preference-writer' : 'recovery-write')).status).to.equal('failed');
           }
         } else expect(disposal.outcome).to.equal('complete');
