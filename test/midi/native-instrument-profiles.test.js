@@ -1,7 +1,8 @@
 import { createOrganRotaryBinding, decodeDrawbarFeatures, DRAWBAR_VALUES } from '../../js/midi/native/OrganRotaryProfileAdapter.js';
 import { expect } from 'chai';
+import { createHash } from 'node:crypto';
 import { createCausalNativeMidiSink } from '../../js/app/procgen/workstation/CausalNativeMidiSink.js';
-import { createDrumMapBinding, decodeDrumFeatures, resolvePercussionHit, DRUM_PROFILE_ID } from '../../js/midi/native/DrumProfileAdapter.js';
+import { createDrumMapBinding, decodeDrumFeatures, resolvePercussionHit, DEFAULT_DRUM_ROLES, DRUM_PROFILE_ID } from '../../js/midi/native/DrumProfileAdapter.js';
 import { createPercussionHitIntent, validatePercussionIntentPolicy } from '../../js/midi/content/PercussionRoleIntent.js';
 import { createPianoProfileBinding, decodePianoFeatures, pianoPedalValues, pianoControllerWords, pianoNoteWords, pianoTuningWords } from '../../js/midi/native/PianoProfileAdapter.js';
 import { createPianoPerformanceIntent, validatePianoPerformancePolicy } from '../../js/midi/content/PianoPerformanceIntent.js';
@@ -216,6 +217,50 @@ describe('native receiving instrument policies', () => {
       expect(sent.flat().filter((_,i) => i % 2 === 0)).to.deep.equal([0x42942e00,0x42942a00,0x42842e00,0x42842a00]);
     } finally { await sink.dispose().completion; }
   });
+  for (const protocol of ['midi1-in-ump','midi2']) it('preserves drum identity under divergent expression on ' + protocol, async () => {
+    const route = { ...target, protocol, grant: 4, outputId: 'kit', routeRevision: 1 };
+    route.percussion = createDrumMapBinding(drumRecord, drums, route);
+    const f = openPart({ id: 'drums', outputId: 'kit', percussion: drums }, route);
+    const attack = (id, pressure01) => f.start(id, 60, { percussionHit: hit('walking'), expression: { pressure01 } });
+    try {
+      expect(attack('one', 0.2).stage).to.equal('accepted');
+      expect(attack('two', 0.9).reason).to.equal('native-same-pitch-voice-overlap');
+      await drain();
+      expect(f.backend.update('one', { pressure01: 0.7 }, 17000, f.execution).status).to.equal('degraded');
+      expect(f.backend.end('one', {}, 22000, f.execution).stage).to.equal('accepted');
+      await drain();
+      expect(f.sent).to.have.length(2);
+      const data = f.sent.map(row => row.words);
+      expect(data.map(words => words[0] >>> 8 & 127)).to.deep.equal([46, 46]);
+      expect(data.map(words => words[0] >>> 16 & 255)).to.deep.equal([0x94, 0x84]);
+      expect(data.map(words => words[0] >>> 24 & 15)).to.deep.equal([2, 2]);
+      expect(data.map(words => words.length)).to.deep.equal(protocol === 'midi2' ? [2, 2] : [1, 1]);
+    } finally { await f.sink.dispose().completion; }
+  });
+
+  it('matches all published drum addresses, choke sets and one-hot discovery bits', () => {
+    // MIDI Association M2-125-UM v1.0 (2025-01-15), Table 5 pp. 14–16.
+    // https://midi.org/midi-ci-profile-for-default-drum-note-map
+    // Source PDF SHA256 527337d06472cf692f79c6022d15bebfe7144a9e8125496884c128aa790b19ff
+    // Independent extraction in table order, UTF-8 JSON, decimal note,
+    // lowercase hyphenated name without " 1", MES or zero, byte and bit.
+    const rows = [];
+    for (let byte = 2; byte <= 10; byte++) for (let bit = 0; bit < 7; bit++) {
+      const data = Array(10).fill(0); data[byte - 1] = 1 << bit;
+      if (byte === 10 && bit === 6) { expect(() => decodeDrumFeatures(data)).to.throw(); continue; }
+      const features = decodeDrumFeatures(data);
+      expect(features.availableNotes).to.have.length(1);
+      const [note] = features.availableNotes, { instrumentRole } = DEFAULT_DRUM_ROLES.find(role => role.note === note);
+      const policy = { ...drums, instrumentRole, actions: [] };
+      const binding = createDrumMapBinding({ ...drumRecord, drumFeatures: features }, policy, target);
+      const resolved = resolvePercussionHit(binding, createPercussionHitIntent(policy, { velocity01: 0.7 }));
+      rows.push([resolved.note, resolved.instrumentRole, resolved.mutuallyExclusiveSet ?? 0, byte, bit]);
+      expect(() => createDrumMapBinding({ ...drumRecord, drumFeatures: decodeDrumFeatures(Array(10).fill(0)) }, policy, target)).to.throw();
+    }
+    expect(rows).to.have.length(62);
+    expect(createHash('sha256').update(JSON.stringify(rows)).digest('hex')).to.equal('12e753ed6c7f8117513ae0955a6da2ed53e5e697cee2b4ff016d9d4844deba5a');
+  });
+
   it('refuses unknown, stale, ambiguous and out-of-group drum addresses', () => {
     for (const patch of [{ group: 34 }, { channel: 9 }, { groupMask: 1 }])
       expect(() => createDrumMapBinding(drumRecord, drums, { ...target, ...patch })).to.throw();
