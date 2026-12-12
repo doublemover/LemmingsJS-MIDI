@@ -25,21 +25,44 @@ export function createCausalNativeMidiSink({ routes, getLanes, now, onReceipt = 
   if (!['primary', 'auxiliary'].includes(mode)) throw new Error('Invalid native sink role');
   const batches = createNativeMidiBatchQueue({ client: routes.client });
   const invalidatingGrants = new Map();
+  const routeGroups = route => route.mpe ? route.mpe.addresses.reduce((mask, row) => mask | 1 << row.group, 0) : 1 << route.group;
+  const retiring = route => {
+    if (!invalidatingGrants.size) return false;
+    const mask = routeGroups(route);
+    for (const pending of invalidatingGrants.values()) if (pending.grant === route.grant && pending.mask & mask) return true;
+    return false;
+  };
+  const retiredSource = entry => entry.state.closed || entry.wireOwner?.retiring || retiring(entry.route) ||
+    (entry.voiceId != null && entry.state.voices.get(entry.voiceId) !== entry);
+  const cancelWire = (owner, nativeRetirement = null) => {
+    if (owner.cancellation) return owner.cancellation;
+    owner.retiring = true;
+    batches.cancelExecution(owner.grant, owner.execution);
+    // Publish ownership before a synchronous client callback can re-enter.
+    owner.cancellation = Promise.resolve().then(async () => {
+      if (nativeRetirement && !nativeRetirement.cleanupUnconfirmedNotes && !nativeRetirement.cleanupUnconfirmedControls &&
+          (nativeRetirement.nativeCloseConfirmed === true || nativeRetirement.executions?.includes(owner.execution))) return;
+      const receipt = await routes.client.cancelExecution(owner.grant, owner.execution);
+      if (receipt.kind !== 'cancelled-execution' || receipt.cleanupUnconfirmedNotes || receipt.cleanupUnconfirmedControls)
+        throw new Error('Native owned-note cleanup is unconfirmed');
+    });
+    return owner.cancellation;
+  };
   const invalidateGroups = (grant, groupMask = 65535, nativeRetirement = null) => {
-    const scopeKey = grant + ':' + groupMask; if (invalidatingGrants.has(scopeKey)) return invalidatingGrants.get(scopeKey);
-    const completion = (async () => {
+    const scopeKey = grant + ':' + groupMask; if (invalidatingGrants.has(scopeKey)) return invalidatingGrants.get(scopeKey).completion;
+    const pending = { grant, mask: groupMask, completion: null };
+    let resolve, reject;
+    const completion = new Promise((done, fail) => { resolve = done; reject = fail; });
+    pending.completion = completion; invalidatingGrants.set(scopeKey, pending);
+    const run = async () => {
       const results = await Promise.allSettled([...executions.values()].map(async state => {
         const owned = [...state.grantExecutions].filter(([, row]) => row.grant === grant && row.groupMask & groupMask); if (!owned.length) return;
-        if (nativeRetirement && 'nativeCloseConfirmed' in nativeRetirement && (nativeRetirement.nativeCloseConfirmed !== true || nativeRetirement.cleanupUnconfirmedNotes || nativeRetirement.cleanupUnconfirmedControls)) { for (const entry of state.voices.values()) if (entry.route.grant === grant) entry.uncertain = true; throw new Error('Retired native grant retains unconfirmed cleanup'); }
+        if (nativeRetirement && 'nativeCloseConfirmed' in nativeRetirement && (nativeRetirement.nativeCloseConfirmed !== true || nativeRetirement.cleanupUnconfirmedNotes || nativeRetirement.cleanupUnconfirmedControls)) { for (const entry of state.voices.values()) if (entry.route.grant === grant && entry.wireOwner.groupMask & groupMask) entry.uncertain = true; throw new Error('Retired native grant retains unconfirmed cleanup'); }
         const ids = new Set(owned.map(([, row]) => row.execution)), retiredMask = owned.reduce((mask, [, row]) => mask | row.groupMask, 0);
-        for (const [, row] of owned) batches.cancelExecution(grant, row.execution);
-        await Promise.all(owned.map(async ([, row]) => {
-          if (nativeRetirement && !nativeRetirement.cleanupUnconfirmedNotes && !nativeRetirement.cleanupUnconfirmedControls && (nativeRetirement.nativeCloseConfirmed === true || nativeRetirement.executions?.includes(row.execution))) return;
-          const receipt = await routes.client.cancelExecution(grant, row.execution);
-          if (receipt.kind !== 'cancelled-execution' || receipt.cleanupUnconfirmedNotes || receipt.cleanupUnconfirmedControls) throw new Error('Native group-change cleanup remains unconfirmed');
-        }));
+        for (const [, row] of owned) pending.mask |= row.groupMask;
+        await Promise.all(owned.map(([, row]) => cancelWire(row, nativeRetirement)));
         for (const entry of state.voices.values()) if (entry.route.grant === grant && ids.has(entry.wireExecution)) removeVoice(entry);
-        for (const [key, row] of owned) { row.deviceControllers?.dispose(); state.grantExecutions.delete(key); }
+        for (const [key, row] of owned) if (state.grantExecutions.get(key) === row) { row.deviceControllers?.dispose(); state.grantExecutions.delete(key); }
         if (![...state.grantExecutions.values()].some(row => row.grant === grant)) state.grants.delete(grant);
         for (const [key, part] of state.organParts) if (part.route.grant === grant && ids.has(part.wireExecution)) { part.owner.dispose(); state.organParts.delete(key); }
         for (const [key, part] of state.pianoParts) if (part.route.grant === grant && ids.has(part.wireExecution)) state.pianoParts.delete(key);
@@ -47,7 +70,10 @@ export function createCausalNativeMidiSink({ routes, getLanes, now, onReceipt = 
         for (const [, row] of owned) for (const key of row.mpeKeys) { state.mpeSetups.delete(key); state.mpeGains.delete(key); }
       }));
       const failures = results.filter(row => row.status === 'rejected'); if (failures.length) throw new AggregateError(failures.map(row => row.reason), 'Native group-change retirement failed');
-    })(); invalidatingGrants.set(scopeKey, completion); completion.then(() => invalidatingGrants.delete(scopeKey), () => {}); return completion;
+    };
+    run().then(resolve, reject);
+    completion.then(() => invalidatingGrants.delete(scopeKey), () => {});
+    return completion;
   };
   const invalidateGrant = (grant, nativeRetirement = null) => invalidateGroups(grant, 65535, nativeRetirement);
   const executions = new Map(), wireVoices = new Map(), channelVoices = new Map(), retirement = createProcgenRetirementScope();
@@ -99,7 +125,7 @@ export function createCausalNativeMidiSink({ routes, getLanes, now, onReceipt = 
     for (const state of executions.values()) if (!state.closed) {
       const seen = new Set();
       for (const entry of state.voices.values()) {
-        if (seen.has(entry.route.outputId) || !routes.resolve(entry.route.outputId, entry.laneId)) continue; seen.add(entry.route.outputId);
+        if (retiredSource(entry) || seen.has(entry.route.outputId) || !routes.resolve(entry.route.outputId, entry.laneId)) continue; seen.add(entry.route.outputId);
         const lane = laneFor(entry.laneId); if (!lane) continue;
         const plan = scoreContextPlan(entry, lane, score, sourceContext.batchId + ':' + lane.id); if (!plan.words.length) continue;
         const target = anchor && anchor.scoreEpoch === score.epoch ? anchor.hostMs + (score.beat - anchor.beat) * 60000 / anchor.bpm : null;
@@ -134,6 +160,7 @@ export function createCausalNativeMidiSink({ routes, getLanes, now, onReceipt = 
     void routes.invalidateDeviceGroups(entry.route.grant, entry.wireOwner?.groupMask || 1 << entry.route.group, reason || 'native-source-release-unconfirmed').catch(error => routes.quarantineDeviceState(entry.route.grant, error.message));
   };
   const send = (entry, intent, admission, words, targetMicroseconds, priority = 1, terminal = false, onset = false, expression = false) => {
+    if (entry.state.closed || entry.wireOwner?.retiring || retiring(entry.route)) return reject('native-scope-retiring');
     const contextEvents = entry.contextEvents; entry.contextEvents = null;
     const deviceUpdate = entry.deviceUpdate; entry.deviceUpdate = null;
     const pianoUpdate = entry.pianoUpdate; entry.pianoUpdate = null; const organUpdate = entry.organUpdate; entry.organUpdate = null;
@@ -157,6 +184,7 @@ export function createCausalNativeMidiSink({ routes, getLanes, now, onReceipt = 
     submission.completion.then(receipt => {
       if (pianoUpdate) { entry.pianoPart.pending--; if (receipt.kind === 'driver-submitted') Object.assign(entry.pianoPart.submitted, pianoUpdate.values); else entry.pianoPart.fault = receipt.reason || 'piano-part-control-unconfirmed'; routes.notifyPerformanceChange?.(); }
       report(entry, intent, admission, receipt, words);
+      if (retiredSource(entry)) return;
       if (receipt.kind !== 'driver-submitted') { if (entry.setupRequested) entry.state.programs.delete(channelKey(entry.route)); if (entry.mpeSetupRequested) entry.state.mpeSetups.delete(entry.mpeSetupRequested); entry.uncertain = !onset || !!receipt.acceptedWords || !!receipt.failedPacketUnconfirmed; if (!entry.uncertain) removeVoice(entry); if (terminal || pianoUpdate || deviceUpdate?.words.length) retireFailedRelease(entry, receipt.reason); }
       else {
         if (onset && entry.percussion?.mutuallyExclusiveSet) {
@@ -171,13 +199,14 @@ export function createCausalNativeMidiSink({ routes, getLanes, now, onReceipt = 
         if (entry.mpeSetupRequested) { const gain = entry.state.mpeGains.get(entry.mpeSetupRequested); if (gain) gain.pending = false; } if (terminal) removeVoice(entry); }
     }, error => {
       if (pianoUpdate) { entry.pianoPart.pending--; entry.pianoPart.fault = error.message; routes.notifyPerformanceChange?.(); }
+      if (retiredSource(entry)) { report(entry, intent, admission, { kind: 'error', reason: error.message, failedPacketUnconfirmed: true }, words); return; }
       entry.uncertain = true; if (terminal || pianoUpdate || deviceUpdate?.words.length) retireFailedRelease(entry, error.message); if (entry.mpeSetupRequested) entry.state.mpeSetups.delete(entry.mpeSetupRequested); report(entry, intent, admission, { kind: 'error', reason: error.message, failedPacketUnconfirmed: true }, words);
     });
     return Object.freeze({ status: 'accepted', stage: submission.stage });
   };
   const synchronizeMpeGain = (entry, lane) => {
     const state = entry.state, route = entry.route, key = route.grant + ':' + route.routeRevision, control = state.mpeGains.get(key), value = Math.min(1, lane.gain ?? 1);
-    if (!route.mpe || !control || control.pending || control.fault || control.value === value || !routes.allowsPerformance(route.grant) || entry.uncertain) return;
+    if (retiredSource(entry) || !route.mpe || !control || control.pending || control.fault || control.value === value || !routes.allowsPerformance(route.grant) || entry.uncertain) return;
     const words = mpeManagerGainWords(route, route.mpe, value), provenance = Object.freeze({ schema: 'lemmings-native-cohort-control/v1', kind: 'lane-gain', laneId: lane.id,
       outputId: route.outputId, connectionEpoch: route.connectionEpoch, routeRevision: route.routeRevision, executionEpoch: state.epoch, value, observedHostMs: now() });
     const queued = batches.enqueue({ grant: route.grant, execution: entry.wireExecution, targetTimeMs: now() + 10, priority: 1, words, provenance });
@@ -253,9 +282,8 @@ export function createCausalNativeMidiSink({ routes, getLanes, now, onReceipt = 
     const state = executions.get(execution); if (!state) return createProcgenRetirementScope().retire(); if (state.retirement) return state.retirement.getReceipt();
     state.closed = true; state.retirement = createProcgenRetirementScope();
     const receipt = state.retirement.retire([...state.grantExecutions.values()].map(owner => ({ name: 'native-grant-' + owner.grant + '-execution-' + owner.execution, run: async () => {
-      const grant = owner.grant; batches.cancelExecution(grant, owner.execution);
-      const receipt = await routes.client.cancelExecution(grant, owner.execution);
-      if (receipt.kind !== 'cancelled-execution' || (receipt.cleanupUnconfirmedNotes || receipt.cleanupUnconfirmedControls)) throw new Error('Native owned-note cleanup is unconfirmed');
+      const grant = owner.grant;
+      await cancelWire(owner);
       for (const entry of state.voices.values()) if (entry.route.grant === grant && entry.wireExecution === owner.execution) removeVoice(entry);
     } })));
     receipt.completion.then(done => { if (done.outcome === 'complete') { for (const part of state.organParts.values()) part.owner.dispose(); state.organParts.clear(); for (const owner of state.grantExecutions.values()) owner.deviceControllers.dispose(); executions.delete(execution); if (!executions.size) anchor = null; } });
@@ -273,6 +301,7 @@ export function createCausalNativeMidiSink({ routes, getLanes, now, onReceipt = 
     begin(intent, targetMicroseconds, execution, admission) {
       const state = executions.get(execution), lane = laneFor(intent.laneId); let route = resolveLane(lane);
       if (!enabled() || !state || state.closed || intent.generation !== state.generation || !route) return reject('native-route-unavailable');
+      if (retiring(route)) return reject('native-scope-retiring');
       if (mode === 'primary' && lane.devicePatch && (!sameDevicePatchIntent(lane.devicePatch, route.patchBinding?.intent) || lane.externalProgram !== lane.devicePatch.bankPC[2] || lane.bankMSB !== lane.devicePatch.bankPC[0] || lane.bankLSB !== lane.devicePatch.bankPC[1])) return reject('explicit-current-device-patch-recall-required');
       const silence = unavailable(lane); if (silence) return reject(silence);
       if (!routes.allowsPerformance(route.grant)) return reject('native-device-observation-active');
@@ -308,7 +337,7 @@ export function createCausalNativeMidiSink({ routes, getLanes, now, onReceipt = 
       const wireKey = keyFor(route, note);
       if (!route.organ?.controlOnly && wireVoices.has(wireKey)) return reject('native-same-pitch-voice-overlap');
       const ownerKey = route.grant + ':' + (route.mpe ? 'mpe:' + route.routeRevision : 'group:' + route.group);
-      let wireOwner = state.grantExecutions.get(ownerKey); if (!wireOwner) { wireOwner = { grant: route.grant, execution: routes.allocateExecutionEpoch(), groupMask: route.mpe ? route.mpe.addresses.reduce((mask, row) => mask | 1 << row.group, 0) : 1 << route.group, mpeKeys: new Set(), contextGroups: new Map(), contextChannels: new Map(), deviceControllers: createDeviceControllerCohort() }; state.grantExecutions.set(ownerKey, wireOwner); }
+      let wireOwner = state.grantExecutions.get(ownerKey); if (!wireOwner) { wireOwner = { grant: route.grant, execution: routes.allocateExecutionEpoch(), groupMask: routeGroups(route), mpeKeys: new Set(), contextGroups: new Map(), contextChannels: new Map(), deviceControllers: createDeviceControllerCohort() }; state.grantExecutions.set(ownerKey, wireOwner); }
       const entry = { state, route, wireOwner, onsetTimeTransform: admission?.timeTransform || null, wireExecution: wireOwner.execution, intent, voiceId: intent.voiceId, laneId: lane.id, note, pitch, baseOffset: intent.expression?.pitchOffsetCents ?? 0, losses: [], uncertain: false, ending: false, setupRequested: false, parameterState: new Map(), parameterObservations: [], percussion, choked: false, controlOnly: route.organ?.controlOnly === true, auxiliary: mode === 'auxiliary', lastTarget: targetMicroseconds };
       if (route.perNoteRange) {
         entry.wirePitch = Math.round(pitch * 512) / 512;
@@ -332,6 +361,7 @@ export function createCausalNativeMidiSink({ routes, getLanes, now, onReceipt = 
           const key = route.grant + ':' + route.routeRevision; let part = state.organParts.get(key);
           if (!part) { if (state.organParts.size >= 1024) throw new Error('Organ part capacity'); const wireExecution = entry.wireExecution;
             const owner = createOrganRotaryPart({ routes, route, laneId: lane.id, now, getLane: () => laneFor(lane.id), submit: (words, provenance, target) => {
+              if (state.closed || wireOwner.retiring || retiring(route)) return reject('native-scope-retiring');
               const accepted = batches.enqueue({ grant: route.grant, execution: wireExecution, priority: 1, targetTimeMs: target / 1000, words, provenance });
               accepted.completion?.then(receipt => routes.recordSubmission({ words, provenance, receipt }), error => routes.recordSubmission({ words, provenance, receipt: { session: route.connectionEpoch, grant: route.grant, execution: wireExecution, kind: 'error', acceptedWords: 0, failedPacketUnconfirmed: error.notSubmitted !== true, submissionExtent: error.notSubmitted ? 'observed-prefix' : 'unobserved-batch', reason: error.message } })); return accepted;
             } }); part = { owner, route, laneId: lane.id, wireExecution }; state.organParts.set(key, part);
@@ -378,7 +408,7 @@ export function createCausalNativeMidiSink({ routes, getLanes, now, onReceipt = 
     },
     update(voiceId, expression, targetMicroseconds, execution, slewSeconds, causeIntent, admission) {
       const entry = executions.get(execution)?.voices.get(voiceId);
-      if (!enabled() || !entry || entry.state.closed || entry.uncertain || entry.ending) return reject('native-voice-unavailable');
+      if (!enabled() || !entry || retiredSource(entry) || entry.uncertain || entry.ending) return reject('native-voice-unavailable');
       if (entry.choked) return Object.freeze({ status: 'accepted', stage: 'semantic-observation', outputRequested: false, reason: 'receiver-profile-mutually-exclusive-sound' });
       if (!routes.allowsPerformance(entry.route.grant)) return reject('native-device-observation-active');
       if (!Number.isSafeInteger(targetMicroseconds) || targetMicroseconds < 0) return reject('invalid-native-update-time');
@@ -427,7 +457,7 @@ export function createCausalNativeMidiSink({ routes, getLanes, now, onReceipt = 
     },
     updatePhysical(voiceId, cause, targetMicroseconds, execution, causeIntent, admission) {
       const entry = executions.get(execution)?.voices.get(voiceId), lane = entry && laneFor(entry.laneId);
-      if (!enabled() || !entry || entry.state.closed || entry.uncertain || entry.ending || !routes.allowsPerformance(entry.route.grant)) return reject('native-voice-unavailable');
+      if (!enabled() || !entry || retiredSource(entry) || entry.uncertain || entry.ending || !routes.allowsPerformance(entry.route.grant)) return reject('native-voice-unavailable');
       if (!Number.isSafeInteger(targetMicroseconds) || targetMicroseconds < entry.lastTarget) return reject('stale-native-voice-update');
       if (entry.organPart) { entry.lastTarget = targetMicroseconds; entry.organPart.owner.touch(voiceId, causeIntent || entry.intent, cause, targetMicroseconds); if (mode === 'auxiliary' || !lane?.deviceParameters?.length) return Object.freeze({ status: 'accepted', stage: 'semantic-observation', outputRequested: false }); }
       if (!lane?.deviceParameters?.length) return Object.freeze({ status: 'degraded', stage: 'semantic-observation', outputRequested: false, reason: 'no-discovered-device-physical-mapping' });
@@ -445,7 +475,7 @@ export function createCausalNativeMidiSink({ routes, getLanes, now, onReceipt = 
     },
     end(voiceId, options, targetMicroseconds, execution, causeIntent, admission) {
       const entry = executions.get(execution)?.voices.get(voiceId); if (!entry) return Object.freeze({ status: 'accepted', stage: 'already-retired', outputRequested: false });
-      if (entry.ending) return Object.freeze({ status: 'accepted', stage: 'release-pending' });
+      if (entry.ending || retiredSource(entry)) return Object.freeze({ status: 'accepted', stage: 'release-pending' });
       if (!enabled() || entry.uncertain) { retireFailedRelease(entry, 'native-release-unconfirmed'); return reject('native-release-unconfirmed'); }
       const tail = options?.mode === 'one-shot' ? options.tailSeconds : 0;
       if (!Number.isFinite(tail) || tail < 0 || tail > 1.9) return reject('native-release-tail-outside-horizon');
@@ -484,14 +514,15 @@ export function createCausalNativeMidiSink({ routes, getLanes, now, onReceipt = 
         const lane = laneFor(entry.laneId); if (lane && entry.route.mpe && !entry.ending) synchronizeMpeGain(entry, lane); if (!entry.ending && (unavailable(lane) || !entry.auxiliary && lane.outputId !== entry.route.outputId)) backend.end(entry.voiceId, {}, Math.round(now() * 1000), execution, entry.intent);
       }
       for (const state of executions.values()) if (!state.closed) for (const owner of state.grantExecutions.values()) {
+        if (owner.retiring) continue;
         const update = owner.deviceControllers.prune(laneFor); if (!update.words.length) continue;
         const representative = [...state.voices.values()].find(entry => entry.wireOwner === owner); if (!representative) continue;
         const entry = { ...representative, voiceId: null, deviceUpdate: update, parameterObservations: update.observations, pianoUpdate: null, organUpdate: null };
         send(entry, representative.intent, null, update.words, Math.round((now() + 10) * 1000), update.releaseOnly ? 0 : 1);
       }
-      for (const state of executions.values()) if (!state.closed) for (const part of state.organParts.values()) part.owner.synchronize();
+      for (const state of executions.values()) if (!state.closed) for (const part of state.organParts.values()) if (!retiring(part.route)) part.owner.synchronize();
       for (const state of executions.values()) if (!state.closed) for (const part of state.pianoParts.values()) {
-        if (part.pending || part.fault || !part.latestIntent || !routes.allowsPerformance(part.route.grant)) continue;
+        if (retiring(part.route) || part.pending || part.fault || !part.latestIntent || !routes.allowsPerformance(part.route.grant)) continue;
         const lane = laneFor(part.laneId), silent = unavailable(lane) || lane?.outputId !== part.route.outputId;
         try {
           const target = Math.round((now() + 10) * 1000), actual = silent ? { pianoControls: { sustain01: 0, sostenuto01: 0, unaCorda01: 0 } } : lane, update = pianoWords(part, actual, target, { force: !!silent });

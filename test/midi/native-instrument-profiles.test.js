@@ -23,14 +23,14 @@ const pianoRecord = flags => {
 };
 
 describe('native receiving instrument policies', () => {
-  const openPart = (lane,route) => {
+  const openPart = (lane,route, overrides = {}) => {
     let owner,epoch=0;
     const sent=[],canceled=[];
     const routes={profileControllerBaseline:()=>({}),enabled:()=>true,allowsPerformance:()=>true,allocateExecutionEpoch:()=>++epoch,recordSubmission(){},
       resolve:()=>route,registerPerformanceOwner(value){owner=value;return ()=>{};},input:{subscribe:()=>()=>{}},
       client:{session:1,now:()=>0,clockStatus:()=>({status:'synchronized'}),
         cancelExecution:async(grant,execution)=>{canceled.push({grant,execution});return {kind:'cancelled-execution'};},
-        sendBatch:async({words,targetTimeMs})=>{sent.push({words,targetTimeMs});return {kind:'driver-submitted',acceptedWords:words.length};}}};
+        sendBatch:async({words,targetTimeMs})=>{sent.push({words,targetTimeMs});return {kind:'driver-submitted',acceptedWords:words.length};}, ...overrides}};
     const sink=createCausalNativeMidiSink({routes,getLanes:()=>[lane],now:()=>0}),backend=sink.sinks[0].backend;
     const {execution}=backend.registerExecution({executionEpoch:'held-part',generation:1});
     const start=(voiceId,note,extra={},time=10000)=>backend.begin({kind:'begin',voiceId,batchId:'a',generation:1,laneId:lane.id,scoreTime:{simTick:1},
@@ -161,6 +161,38 @@ describe('native receiving instrument policies', () => {
       expect(f.owner.isQuiescent(9)).to.equal(true);
     } finally {await f.sink.dispose().completion;}
   });
+  it('keeps a replacement hat alive when the old execution acknowledges after confirmed group cleanup', async () => {
+    const route = { ...target, grant: 4, outputId: 'kit', routeRevision: 1, percussion: createDrumMapBinding(drumRecord, drums, target) };
+    let complete, cancel, cancellations = 0, submitted = 0;
+    const f = openPart({ id: 'drums', outputId: 'kit', percussion: drums }, route, {
+      sendBatch({ words }) {
+        const receipt = { kind: 'driver-submitted', acceptedWords: words.length };
+        if (++submitted === 1) return new Promise(resolve => { complete = () => resolve(receipt); });
+        return Promise.resolve(receipt);
+      },
+      cancelExecution() {
+        if (++cancellations > 1) return Promise.resolve({ kind: 'cancelled-execution' });
+        return new Promise(resolve => { cancel = () => resolve({ kind: 'cancelled-execution' }); });
+      }
+    });
+    try {
+      expect(f.start('same-id', 46, { percussionHit: hit('walking') }).stage).to.equal('accepted');
+      await drain();
+      const pending = f.owner.invalidateGroups(4, 4);
+      expect(f.owner.invalidateGroups(4, 4)).to.equal(pending);
+      const wider = f.owner.invalidateGrant(4);
+      expect(f.start('early',42,{ percussionHit: hit('building') }).reason).to.equal('native-scope-retiring');
+      expect(f.backend.update('same-id', {}, 11000, f.execution).status).to.equal('rejected');
+      expect(f.backend.end('same-id', {}, 12000, f.execution).stage).to.equal('release-pending');
+      await drain(); expect(cancellations).to.equal(1); cancel(); await Promise.all([pending, wider]);
+      expect(f.start('same-id', 42, { percussionHit: hit('building') }, 13000).stage).to.equal('accepted');
+      await drain(); complete(); await drain();
+      expect(f.backend.update('same-id', {}, 14000, f.execution).reason).not.to.equal('receiver-profile-mutually-exclusive-sound');
+      expect(f.backend.end('same-id', {}, 15000, f.execution).stage).to.equal('accepted');
+      await drain(); expect(submitted).to.equal(3);
+    } finally { cancel?.(); complete?.(); await f.sink.dispose().completion; }
+  });
+
   it('keeps the later same-batch hi-hat alive, never rotates a duplicate and uses the configured group and channel', async () => {
     const route = { ...target, grant: 4, outputId: 'kit', routeRevision: 1, percussion: createDrumMapBinding(drumRecord, drums, target) };
     const lanes = [{ id: 'drums', outputId: 'kit', percussion: drums }], sent = [];
