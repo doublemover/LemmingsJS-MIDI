@@ -30,7 +30,7 @@ export function createSoundSeedInstrumentOwner({ audio, resourceBudget, jobs = b
   const retirement = createProcgenRetirementScope(), unknown = new Set();
   let current = null, active = null, disposed = false, sequence = 0, error = null, phase = 'no-patch';
   const state = () => Object.freeze({ phase, active: !!active, disposed, error, unknownRetirement: unknown.size,
-    compiledPatchReady: !!current?.stage.metadata().retained, audibleAuditionReady: !!current && !!installation.getAudition(current.stage, current.identity),
+    compiledPatchReady: !!current?.stage.metadata().retained, maximumVoices: current?.maximumVoices ?? null, audibleAuditionReady: !!current && !!installation.getAudition(current.stage, current.identity),
     durable: !!current?.installed, targetCurrent: !current?.targetIdentity || current.targetIdentity === targetIdentity(), assetHash: current?.assetHash || null, recipe: current?.contract || null, patchIdentity: current?.identity || null, contentHash: current?.stage.metadata().contentHash || null });
   const report = () => { if (!disposed) { try { onState(state()); } catch {} } };
   const discard = record => {
@@ -99,7 +99,7 @@ export function createSoundSeedInstrumentOwner({ audio, resourceBudget, jobs = b
       next = await reader.stageArchive(new Blob([prefix, header, ...payloads.map(entry => entry.blob)]), { engineDescriptors: catalog.descriptors,
         signal: operation.controller.signal, isCurrent: () => !disposed && active === operation && isCurrent(), stageIsCurrent: () => !disposed }); check();
       const identities = next.metadata().patches; if (identities.length !== 1) throw fail('Seed compilation did not produce one complete instrument.');
-      const record = { stage: next, identity: identities[0], contract: recipe.contract, assetHash: metadata.assetHash, targetIdentity: motionTarget, installed: false };
+      const record = { stage: next, identity: identities[0], maximumVoices: recipe.source.recipes[0].voicePolicy?.maxVoices ?? null, contract: recipe.contract, assetHash: metadata.assetHash, targetIdentity: motionTarget, installed: false };
       // Publish after producer/input retirement, preserving the old patch on failure.
       job.release(); if (!['released', 'canceled'].includes(job.retirementState().phase)) { unknown.add({ job, loan, workspace, stage: next }); job = loan = workspace = next = null; throw fail('Seed compiler retirement is unresolved.'); } job = null; prepared = null;
       const childReceipt = releaseExtraLoans(); await childReceipt.completion;

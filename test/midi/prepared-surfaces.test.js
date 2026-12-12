@@ -1,3 +1,5 @@
+import { TestDocument } from '../helpers/test-dom.js';
+import { createPreparedBodyAnatomyView } from '../../js/app/midi-ui/PreparedBodyAnatomyView.js';
 import { expect } from 'chai';
 import { createPreparedSurfaceMapping, validatePreparedSurfaceDefinitions } from '../../js/app/procgen/workstation/physical/PreparedSurfaceMapping.js';
 import { createPreparedSurfaceBodyOwner } from '../../js/app/procgen/workstation/PreparedSurfaceBodyOwner.js';
@@ -115,6 +117,36 @@ describe('mapped shared-surface preparation ownership', () => {
       if (kind !== 'map') expect(mapper.diagnostics().heldPreparations).to.equal(0);
     }
   });
+  it('presents retained contact owners independently and never leaves an over-limit selection actionable', async () => {
+    const f = await fixture(), first = await f.bind(0);
+    const document = new TestDocument(), create = document.createElement.bind(document);
+    document.createElement = tag => {
+      const node = create(tag);
+      node.removeEventListener = (type, listener) => node.listeners.set(type, (node.listeners.get(type) || []).filter(item => item !== listener));
+      node.replaceChildren = (...items) => { while (node.firstChild) node.removeChild(node.firstChild); node.append(...items); };
+      return node;
+    };
+    let overflow = false;
+    const view = createPreparedBodyAnatomyView({ document, getPlayback: () => ({
+      preparedBodyAnatomy: () => ({ surfaces: overflow ? { bodies: Array(9).fill(first), bindings: [] } : f.owner.state() })
+    }) });
+    const text = element => element.textContent + ' ' + element.children.map(text).join(' ');
+    const selector = view.element.children.find(node => node.tagName === 'SELECT');
+    try {
+      f.owner.consume(command(1), 'execution-a');
+      f.owner.consume(command(2, { actorId: 2, contactSpanId: 'span-b' }), 'execution-a');
+      view.refresh(); expect(selector.value).to.equal(first.bodyInstanceId);
+      f.replace(); const second = await f.bind(1,map(1),2); view.refresh();
+      expect(text(view.element)).to.include('Retained body').and.include('2 contributing actors').and.include('span-b').and.include('keep-old-tail');
+      f.owner.consume(command(3, { operation: 'end', sourceKind: 'ContactSpanEnded', position: null, radius01: null, amount01: null }), 'execution-a');
+      view.refresh(); expect(text(view.element)).to.include('1 contributing actor').and.not.include('span-a');
+      f.retireFirst(); f.owner.prune(); view.refresh();
+      expect(selector.value).to.equal(second.bodyInstanceId); expect(text(view.element)).to.include('Previous body retired').and.not.include('span-b');
+      overflow = true; view.refresh(); expect(selector.disabled).to.equal(true); expect(selector.children).to.have.length(0);
+    } finally { view.dispose(); f.owner.dispose(); }
+    expect(selector.listeners.get('change')).to.be.empty;
+  });
+
   it('keeps two touch owners on the old body, admits future contacts on the replacement and rejects an old-map update', async () => {
     const f = await fixture(), first = await f.bind(0); expect(f.owner.consume(command(1), 'execution-a').status).to.equal('accepted');
     expect(f.owner.consume(command(2, { actorId: 2, contactSpanId: 'span-b', position: { x: 80, y: 50 } }), 'execution-a').status).to.equal('accepted');
