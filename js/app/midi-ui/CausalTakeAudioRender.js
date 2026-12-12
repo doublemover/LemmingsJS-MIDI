@@ -1,3 +1,4 @@
+import { validateCausalTailReceipt } from './CausalTailBoundary.js';
 import { ownedGraphCutWorkspaceBytes } from './worklet/OwnedStateBundle.js';
 import { createCausalRenderLaneResolver } from '../procgen/workstation/CausalLaneRouting.js';
 import { prepareGraftComparison } from '../../midi/content/GraftComparison.js';
@@ -213,18 +214,8 @@ export function createCausalTakeAudioRenderer({ journal, resourceBudget, jobs = 
             !Array.isArray(value.files) || value.files.length !== fileCount || !['engineId', 'engineVersion', 'artifactHash', 'parameterSchemaHash'].every(key => manifest.engineRequirement?.[key] === engineRequirement[key]))
           throw failure('render-result-mismatch', 'The worker result differs from the selected immutable source, range or renderer.');
         if (timbreTuningReadout && (manifest.timbreTuningReadout?.sourceTuningHash !== timbreTuningReadout.sourceSet.tuningRef.hash || manifest.timbreTuningReadout?.targetTuningHash !== timbreTuningReadout.targetSet.tuningRef.hash || manifest.timbreTuningReadout?.targetSpectrumHash !== timbreTuningReadout.targetSet.spectrumRef.hash || !HASH.test(manifest.timbreTuningReadout?.onsetIdentityHash) || manifest.intentHash !== manifest.timbreTuningReadout.readoutIntentHash)) throw failure('paired-tuning-readout-mismatch', 'The worker readout differs from the exact selected spectrum/tuning pair.');
-        if (policy.mode === 'threshold-tail') {
-          const measured = manifest.tail?.threshold, final = manifest.renderedEndSourceFrame;
-          const cap = manifest.exactEndSourceFrame + Math.round((policy.maxSeconds ?? 4) * sampleRate);
-          if (manifest.tail?.mode !== policy.mode || measured?.peakAmplitude !== 0.0001 || measured.guardFrames !== Math.ceil(sampleRate * 0.05) ||
-              !Number.isSafeInteger(final) || final < manifest.exactEndSourceFrame || final > cap || final - manifest.timelineZeroSourceFrame !== manifest.frames ||
-              !Number.isSafeInteger(measured.evaluatedEndSourceFrame) || measured.evaluatedEndSourceFrame < final || measured.evaluatedEndSourceFrame > cap ||
-              measured.trimmedFrames !== measured.evaluatedEndSourceFrame - final ||
-              (measured.lastAboveFrame === null ? final !== manifest.exactEndSourceFrame :
-                !Number.isSafeInteger(measured.lastAboveFrame) || measured.lastAboveFrame < manifest.exactEndSourceFrame ||
-                measured.lastAboveFrame >= final || Math.min(measured.evaluatedEndSourceFrame, measured.lastAboveFrame + 1 + measured.guardFrames) !== final))
-            throw failure('render-tail-mismatch', 'The measured tail does not match the selected range and cap.');
-        }
+        if (policy.mode === 'threshold-tail' && !validateCausalTailReceipt(manifest, policy.maxSeconds ?? 4))
+          throw failure('render-tail-mismatch', 'The measured tail does not match the selected range and cap.');
         if (effectPlan ? manifest.effectGraph?.hash !== effectHash || !manifest.effectGraph.definition || !manifest.effectGraph.processingRevisions || !Array.isArray(manifest.stems?.sharedReturns) || await hashData(manifest.effectGraph.definition) !== effectDefinitionHash ||
             canonicalDataText(manifest.effectGraph.processingRevisions).text !== canonicalDataText(effectPlan.processingRevisions).text || manifest.effectGraph.latencyFrames !== (effectReplay?.latencyFrames ?? effectPlan.latencyFrames) || manifest.effectGraph.maximumTailFrames !== (effectReplay?.maximumTailFrames ?? effectPlan.maximumTailFrames) ||
             manifest.effectGraph.controls !== (effectReplay ? 'captured-native-API-commands-new-owned-realization' : 'explicit-authored-defaults-not-replayed-live-gestures') || effectReplay && (manifest.effectGraph.commandReplay?.hash !== effectReplay.hash || await hashData(manifest.effectGraph.commandReplay.history ?? null) !== await hashData(capturedEffectHistoryReceipt(effectReplay))) || canonicalDataText(manifest.stems.sharedReturns).text !== canonicalDataText(returns).text : manifest.effectGraph != null)

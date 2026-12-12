@@ -169,6 +169,17 @@ describe('native shared convolution rendering (API/codec fixtures, no acoustic q
     expect(validateOwnedConvolutionSourceReceipt(prepared.input.manifest).planeByteHashes).to.deep.equal(raw.planeByteHashes);
     const encoded = await encodeNativeOfflineRender(prepared.input, { yieldControl: immediate }); expect(encoded.files).to.have.length(3);
     expect(encoded.manifest.engineRequirement.engineId).to.equal('worklet-sine'); expect(encoded.manifest.frames).to.equal(100);
+    const quiet=structuredClone(prepared.input);
+    quiet.manifest.exactEndSourceFrame=80;
+    quiet.manifest.tail={...quiet.manifest.tail,mode:'threshold-tail',maxSeconds:1};
+    for(const plane of quiet.planes) plane.fill(0,80);
+    const trimmed=await encodeNativeOfflineRender(quiet,{yieldControl:immediate});
+    expect(trimmed.manifest.frames).to.equal(52);
+    expect(trimmed.manifest.tail.threshold.trimmedFrames).to.equal(48);
+    expect(validateOwnedConvolutionSourceReceipt(trimmed.manifest).frames).to.equal(128);
+    const forged=structuredClone(trimmed.manifest);
+    forged.tail.threshold.evaluatedEndSourceFrame++;
+    expect(()=>validateOwnedConvolutionSourceReceipt(forged)).to.throw('cropped output');
     const wrong = structuredClone(prepared.input.manifest); wrong.sourcePcmProducer.planeByteHashes[0] = '0'.repeat(64);
     expect(() => validateOwnedConvolutionSourceReceipt(wrong)).to.throw('input hashes');
     prepared.release(); expect(owner.budget.diagnostics().accountedBytes).to.equal(0); await owner.resources.dispose().completion; owner.admission.dispose();

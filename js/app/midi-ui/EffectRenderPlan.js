@@ -1,3 +1,4 @@
+import { validateCausalTailReceipt } from './CausalTailBoundary.js';
 import { impulseResponseGain } from '../../midi/content/ImpulseResponseDescriptor.js';
 import { resonatorBlendBodyIdentity } from '../../midi/content/ResonatorBlendProfile.js';
 import { pairedModalBodyIdentity } from '../../midi/content/PairedModalBodyProfile.js';
@@ -95,12 +96,15 @@ export const validateNativeConvolutionRenderReceipt = validateNativeEffectRender
 
 export function validateOwnedConvolutionSourceReceipt(manifest) {
   const source = manifest?.sourcePcmProducer, native = manifest?.nativeScheduling?.sourcePcm;
+  const measured = manifest?.tail?.threshold;
+  if (measured && !validateCausalTailReceipt(manifest,manifest.tail.maxSeconds))
+    fail('owned-convolution-source-mismatch', 'The cropped output does not match its original native body interval.');
   if (source?.schema !== 'lemmings-causal-source-pcm-receipt/v1' || source.scope !== 'same-owned-source-kernel-full-history-before-native-body-and-crop' ||
       !Number.isSafeInteger(source.frames) || source.frames < 1 || !Number.isSafeInteger(source.channels) || source.channels < 2 || source.channels > 32 || ![44100, 48000, 96000].includes(source.sampleRate) ||
       !Array.isArray(manifest.stems?.laneIds) || !/^[a-f0-9]{64}$/.test(source.applicationBuildId) || !/^[a-f0-9]{64}$/.test(source.sourceCanonicalHash) ||
       source.engineRequirement?.engineVersion !== 1 || !/^[a-f0-9]{64}$/.test(source.engineRequirement?.artifactHash) || !/^[a-f0-9]{64}$/.test(source.engineRequirement?.parameterSchemaHash) || manifest.nativeScheduling?.nativeSourceBackend !== source.engineRequirement?.engineId ||
       source.laneIds != null && (!Array.isArray(source.laneIds) || source.laneIds.length > 15 || source.laneIds.some(id => typeof id !== 'string' || !id || id.length > 128) || new Set(source.laneIds).size !== source.laneIds.length || manifest.stems.laneIds.some(id => !source.laneIds.includes(id))) ||
-      source.frames !== manifest.renderedEndSourceFrame || source.channels !== 2 + (source.laneIds || manifest.stems.laneIds).length * 2 || source.sampleRate !== manifest.sampleRate ||
+      source.frames !== (measured?.evaluatedEndSourceFrame ?? manifest.renderedEndSourceFrame) || source.channels !== 2 + (source.laneIds || manifest.stems.laneIds).length * 2 || source.sampleRate !== manifest.sampleRate ||
       source.sourceCanonicalHash !== manifest.sourceCanonicalHash || source.applicationBuildId !== manifest.applicationBuildId ||
       canonicalDataText(source.engineRequirement).text !== canonicalDataText(manifest.engineRequirement).text ||
       source.worker?.method !== 'dedicated-worker' || source.worker.kind !== 'render-causal-source-pcm' || source.worker.sourceRevision !== manifest.sourceCanonicalHash ||
