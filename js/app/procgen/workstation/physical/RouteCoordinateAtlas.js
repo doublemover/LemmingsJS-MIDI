@@ -83,7 +83,9 @@ export function createRouteCoordinateAtlas({ maxTrackers = 16384, maxRoutes = 12
   };
   const observe = (batch, crossings) => {
     if (boundary !== `${batch.worldId}:${batch.generation}`) { trackers.clear(); invalid.clear(); boundary = `${batch.worldId}:${batch.generation}`; }
-    currentTick = batch.tick; const actors = new Map((batch.snapshot?.actors || []).map(actor => [actor.actorId, actor])), observations = [], motionDistances = new Map(), motionSources = new Map(), motionDiscontinuities = new Set();
+    currentTick = batch.tick;
+    if (!definitions.length && !trackers.size) { lastObservations = []; return Object.freeze(lastObservations); }
+    const actors = new Map((batch.snapshot?.actors || []).map(actor => [actor.actorId, actor])), observations = [], motionDistances = new Map(), motionSources = new Map(), motionDiscontinuities = new Set();
     for (const state of trackers.values()) { state.previousSPixels = state.sPixels; state.previousObservationTick = state.observationTick; state.worldId = batch.worldId; state.generation = batch.generation; }
     for (const fact of batch.facts) if (fact.kind === 'MotionCommitted') {
       motionDistances.set(fact.actorId, (motionDistances.get(fact.actorId) || 0) + Math.hypot(fact.positionAfter.x - fact.positionBefore.x, fact.positionAfter.y - fact.positionBefore.y)); motionSources.set(fact.actorId, fact);

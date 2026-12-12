@@ -341,15 +341,19 @@ const createCausalMusicEngine = ({ getGraph, deliver = () => {}, scoreTimeline =
     const actionAdmissions = actionAdmission.prepare(batch);
     const observations = physical.observe(batch);
     try { tones.observe(batch, physical); } catch { endMatching(batch, () => true, null, 'incomplete-tonal-observation', output); recoveryRequired = true; return publish(batch, output); }
-    const responses = rhythmic.expand(batch, [...batch.facts, ...observations.facts].sort((a, b) => a.causalSequence - b.causalSequence || (a.subTick || 0) - (b.subTick || 0)), physical);
+    // Source sequences are strictly increasing at admission. Only merge and
+    // sort when another observer contributes interleaved derived facts.
+    const observed = observations.facts.length ? [...batch.facts, ...observations.facts] : batch.facts;
+    const responses = rhythmic.expand(batch, observations.facts.length ? observed.slice().sort((a, b) => a.causalSequence - b.causalSequence || (a.subTick || 0) - (b.subTick || 0)) : observed, physical);
     if (observations.completeness.status !== 'complete' || responses.completeness.status !== 'complete' || actionAdmissions.completeness.status !== 'complete') { endMatching(batch, () => true, null, 'incomplete-physical-observation', output); recoveryRequired = true; return publish(batch, output); }
-    const relationships = encounters.observe(batch, [...batch.facts, ...observations.facts], physical);
-    const cargoResult = cargo.observe(batch, [...batch.facts, ...observations.facts, ...relationships.facts]);
+    const relationships = encounters.observe(batch, observed, physical);
+    const related = relationships.facts.length ? [...observed, ...relationships.facts] : observed;
+    const cargoResult = cargo.observe(batch, related);
     let outputObservation; try { outputObservation = getActivityOutputState(); } catch { outputObservation = { status: 'unobserved' }; }
-    const activityResult = activity.observe(batch, [...batch.facts, ...observations.facts, ...relationships.facts], physical, { heldVoices: [...active.values()], relationships: relationships.completeness.status, getLaneState, output: outputObservation });
+    const activityResult = activity.observe(batch, related, physical, { heldVoices: [...active.values()], relationships: relationships.completeness.status, getLaneState, output: outputObservation });
     const activityById = new Map(activityResult.windows.map(value => [value.id, value]));
     endMatching(batch, record => activityById.get(record.instrument.activityWindowId)?.releasesHeldVoices, null, 'physical-activity-policy', output);
-    const recognized = motifs.observe(batch, [...batch.facts, ...observations.facts, ...relationships.facts, ...activityResult.facts], physical, { activity: activityResult.completeness.status, encounters: relationships.completeness.status });
+    const recognized = motifs.observe(batch, activityResult.facts.length ? [...related, ...activityResult.facts] : related, physical, { activity: activityResult.completeness.status, encounters: relationships.completeness.status });
     latestPhysicalAnalysis = freezePhysical({ batchId: batch.batchId, tick: batch.tick, generation: batch.generation, ensembles: observations.ensembles || [], facts: Object.freeze([...observations.facts, ...relationships.facts, ...cargoResult.facts, ...recognized.facts, ...activityResult.facts]), windows: activityResult.windows, completeness: { status: cargoResult.completeness.status === 'complete' && relationships.completeness.status === 'complete' && recognized.completeness.status === 'complete' && activityResult.completeness.status === 'complete' ? 'complete' : 'censored', cargo: cargoResult.completeness, encounters: relationships.completeness, motifs: recognized.completeness, activity: activityResult.completeness } });
     endMatching(batch, record => { if (!record.instrument.ensembleId) return false; const member = physical.membership(record.instrument.ensembleId, record.actorId); return member.status !== 'complete' || !member.includes; }, null, 'ensemble-membership-ended', output);
     endMatching(batch, record => record.instrument.actionVoicePolicy && batch.tick - record.startedTick >= record.instrument.actionVoicePolicy.maximumHoldTicks, null, 'maximum-hold', output);
@@ -366,7 +370,9 @@ const createCausalMusicEngine = ({ getGraph, deliver = () => {}, scoreTimeline =
         output.push(intentFor(batch, { actorId: record.actorId, laneId: record.laneId }, record.instrument, 'update', record.voiceId, null, batch.generation, { pitchOffsetCents: offset }, { slewSeconds: 0.03, topology: { componentId: component.id, boundTopologyRevision: result.sourceRevision } })); record.topologyPitchCents = component.musical.pitchCents; physicalUpdates++;
       }
     }
-    const sourceFacts = [...batch.facts, ...observations.facts, ...responses.facts, ...actionAdmissions.facts, ...relationships.responses, ...cargoResult.responses, ...recognized.responses, ...activityResult.responses].sort((a, b) => a.causalSequence - b.causalSequence || (a.subTick || 0) - (b.subTick || 0) || (a.observationId || '').localeCompare(b.observationId || ''));
+    const sourceFacts = !observations.facts.length && !responses.facts.length && !actionAdmissions.facts.length &&
+      !relationships.responses.length && !cargoResult.responses.length && !recognized.responses.length && !activityResult.responses.length ?
+      batch.facts : [...observed, ...responses.facts, ...actionAdmissions.facts, ...relationships.responses, ...cargoResult.responses, ...recognized.responses, ...activityResult.responses].sort((a, b) => a.causalSequence - b.causalSequence || (a.subTick || 0) - (b.subTick || 0) || (a.observationId || '').localeCompare(b.observationId || ''));
     const probabilityContext = current.instruments.some(instrument => instrument.probability && (instrument.probability.identity !== 'cause' || instrument.probability.conditions.length)) ? createCausalProbabilityContext(batch) : () => ({});
     const responds = (instrument, fact, stableCauseId = fact.eventId) => {
       const decision = causalPolicyDecision({ policy: instrument.probability, seed: causalNamespaceSeed(current.randomSeeds, 'musical-response', current.seed), mappingId: instrument.id, generation: batch.generation,
@@ -379,11 +385,12 @@ const createCausalMusicEngine = ({ getGraph, deliver = () => {}, scoreTimeline =
     };
     const reject = instrument => { rejected++; rejectedByInstrument.set(instrument.id, (rejectedByInstrument.get(instrument.id) || 0) + 1); };
     const transitions = new Map();
-    const actionEntries = new Map(); for (const entry of sourceFacts) if (entry.kind === 'ActionEntered') { if (!actionEntries.has(entry.actorId)) actionEntries.set(entry.actorId, []); actionEntries.get(entry.actorId).push(entry); }
+    const actionEntries = new Map(); if (current.instruments.some(instrument => instrument.actionVoicePolicy)) for (const entry of sourceFacts) if (entry.kind === 'ActionEntered') { if (!actionEntries.has(entry.actorId)) actionEntries.set(entry.actorId, []); actionEntries.get(entry.actorId).push(entry); }
+    const trackTravel = current.instruments.some(instrument => instrument.articulation || instrument.contactTravel);
     const motionCounts = new Map(), motionOrdinals = new Map();
-    for (const fact of sourceFacts) if (fact.kind === 'MotionCommitted') motionCounts.set(fact.actorId, (motionCounts.get(fact.actorId) || 0) + 1);
+    if (trackTravel) for (const fact of sourceFacts) if (fact.kind === 'MotionCommitted') motionCounts.set(fact.actorId, (motionCounts.get(fact.actorId) || 0) + 1);
     for (const originalFact of sourceFacts) {
-      if (originalFact.kind === 'MotionCommitted') motionOrdinals.set(originalFact.actorId, (motionOrdinals.get(originalFact.actorId) || 0) + 1);
+      if (trackTravel && originalFact.kind === 'MotionCommitted') motionOrdinals.set(originalFact.actorId, (motionOrdinals.get(originalFact.actorId) || 0) + 1);
       let fact = originalFact;
       if (fact.kind === 'PickupCrossing' && fact.transition === 'exit') endMatching(batch, record => record.lifetimeScope === 'pickupOccupancy' && record.scopeInstanceId === `${fact.gateId}:${fact.actorId}`, fact, fact.reason || 'pickup-exit', output);
       travel.observeLifecycle(batch, fact);

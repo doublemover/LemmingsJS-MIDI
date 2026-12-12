@@ -14,6 +14,25 @@ const batch = (tick, facts, generation = 1, completeness = { status: 'complete',
 });
 
 describe('causal musical intent engine', () => {
+  it('retains source order across the transition from a dense unobserved motion batch to action and travel processing', () => {
+    let current=graph([instrument('cross','MotionCommitted',{gateX:40,crossingDirection:'positive'})]);
+    const engine=createCausalMusicEngine({getGraph:()=>current});
+    const motion=(actorId,from,to)=>({kind:'MotionCommitted',actorId,laneId:0,action:'walking',actionInstanceId:'walk:'+actorId,
+      positionBefore:{x:from,y:70},positionAfter:{x:to,y:70}});
+    try {
+      const first=batch(1,Array.from({length:1024},(_,i)=>motion(i,1,2)));
+      Object.freeze(first.facts);
+      expect(engine.processBatch(first)).to.deep.equal([]);
+      const next=batch(2,[motion(1,39,40),motion(2,39,40),motion(3,39,40)]);
+      Object.freeze(next.facts);
+      expect(engine.processBatch(next).filter(row=>row.kind==='begin').map(row=>row.actorId)).to.deep.equal([1,2,3]);
+      current={...current,revision:2,instruments:[instrument('motion','MotionCommitted',{articulation:{spacingPixels:8,
+        metric:'axis-projection',orientation:'signedX',lifetimeScope:'actorJourney',phaseMode:'direction-reversing',sustain:true}})]};
+      const travel=batch(3,[motion(1,40,41),motion(1,41,42)]);
+      travel.tickDurationMs=60;
+      expect(engine.processBatch(travel).map(row=>row.articulationState?.travel?.segmentOrdinal)).to.deep.equal([0,1]);
+    } finally {engine.dispose();}
+  });
   it('preserves unchanged instruments, travel phase and voice identity across unrelated mapping edits', () => {
     let current = graph([instrument('travel', 'MotionCommitted', { articulation: { spacingPixels: 10, sustain: true, lifetimeScope: 'actorJourney' } }), instrument('other', 'TerrainWorkCommitted')]);
     const engine = createCausalMusicEngine({ getGraph: () => current });

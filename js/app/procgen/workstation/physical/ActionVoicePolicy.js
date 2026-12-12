@@ -34,6 +34,7 @@ export function createActionVoiceAdmission({ maxPending = 512 } = {}) {
   const prepare = batch => {
     if (boundary !== `${batch.worldId}:${batch.generation}`) { pending.clear(); boundary = `${batch.worldId}:${batch.generation}`; }
     const facts = []; let failure = null;
+    if (!definitions.length && !pending.size) return freeze({ facts, completeness: { status: 'complete' } });
     for (const fact of batch.facts) {
       if (fact.kind === 'ActorTerminated' || fact.kind === 'ActionExited') for (const [key, record] of pending) if (record.actorId === fact.actorId && (fact.kind === 'ActorTerminated' || record.actionInstanceId === fact.actionInstanceId)) pending.delete(key);
       if (fact.kind === 'ActionEntered') for (const instrument of definitions) {

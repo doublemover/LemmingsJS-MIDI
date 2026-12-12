@@ -60,6 +60,7 @@ export function createEnsembleResolver({ maxDefinitions = 128, maxMemberships = 
     definitions = next; signatures = new Map(next.map(definition => [definition.id, JSON.stringify(definition)]));
   };
   const observe = (batch, routeFor = () => null) => {
+    if (!definitions.length) { views.clear(); return Object.freeze([]); }
     const snapshot = batch.snapshot, valid = snapshot && snapshot.tick === batch.tick && snapshot.generation === batch.generation && batch.completeness?.status === 'complete';
     const actors = valid ? snapshot.actors : [], lookup = new Map(actors.map(actor => [actorKey(batch.worldId, batch.generation, actor.actorId), actor]));
     const proposals = new Map(), owners = new Map(), budget = { remaining: 262144 }; let allocated = 0;

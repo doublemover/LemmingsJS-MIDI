@@ -99,6 +99,7 @@ export function createPickupGateObserver({ maxStates = 16384, maxObservations = 
   const observe = (batch, membership = () => ({ status: 'complete', includes: true }), changed = new Set()) => {
     if (boundary !== `${batch.worldId}:${batch.generation}`) { states.clear(); recent.clear(); boundary = `${batch.worldId}:${batch.generation}`; }
     incomplete = null; const observations = [];
+    if (!plan.byId.size && !states.size) return freeze({ observations, completeness: { status: 'complete' } });
     const actors = new Map((batch.snapshot?.actors || []).map(actor => [actor.actorId, actor]));
     for (const [id, state] of states) if (batch.snapshot && !actors.has(state.actorId)) { if (state.sounding) observations.push({ occupancy: true, gateId: state.gateId, actorId: state.actorId, laneId: state.laneId, transition: 'exit', reason: 'actor-missing', fraction: 0, sourceEventIds: [], observationId: `${batch.batchId}:${id}:missing` }); states.delete(id); }
     // Editing onto an already-present actor establishes silent membership. No

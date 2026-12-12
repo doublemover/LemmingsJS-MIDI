@@ -68,7 +68,9 @@ export function createRhythmicResponses({ maxStates = 16384, maxFacts = 8192, ma
   const expand = (batch, facts, environment) => {
     if (boundary !== `${batch.worldId}:${batch.generation}`) { states.clear(); pending = []; pendingBytes = 0; boundary = `${batch.worldId}:${batch.generation}`; }
     currentTick = batch.tick;
-    failure = null; diagnostics = []; const output = [], actors = new Map((batch.snapshot?.actors || []).map(actor => [actor.actorId, actor]));
+    failure = null; diagnostics = [];
+    if (!configured.length && !pending.length && !states.size) return freeze({ facts: [], completeness: { status: 'complete' } });
+    const output = [], actors = new Map((batch.snapshot?.actors || []).map(actor => [actor.actorId, actor]));
     const emit = fact => { if (output.length >= maxFacts) { failure = 'physical-response-output-capacity'; return; } output.push(freeze(fact)); };
     const groupedWork = new Map(), byKind = new Map();
     for (const instrument of configured) { const kind = instrument.response.type; if (!byKind.has(kind)) byKind.set(kind, []); byKind.get(kind).push(instrument); }
