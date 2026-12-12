@@ -31,7 +31,7 @@ const referencesFor = (graph, junctions) => {
   for (const motif of graph.motifs || []) for (const clause of motif.clauses) if (clause.predicate.crewProjectId) add('crewProject', clause.predicate.crewProjectId);
   for (const rule of [...(graph.feedback?.conductors || []), ...(graph.feedback?.layers || []).flatMap(layer => layer.rules)]) { if (rule.target.kind === 'stable-actor') throw new Error('Fragments never copy a stable live feedback actor.'); if (rule.target.cohortId) add('birthCohort', rule.target.cohortId); for (const phase of rule.command.parameters.gesture?.lanePhase || []) add('lane', phase.laneId); if (rule.command.kind === 'junction-request' && !junctions.some(value => value.id === rule.command.parameters.request.junctionId)) { add('junction', rule.command.parameters.request.junctionId); add('junctionConfiguration', rule.command.parameters.request.configurationId); } }
   for (const layer of graph.feedback?.layers || []) for (const ref of layer.baseReferences) if (ref.kind === 'fragment') add('fragment', ref.id);
-  for (const instrument of graph.instruments) { add('route', instrument.route, false); add('sampleKit', instrument.sampleKitId, false); }
+  for (const instrument of graph.instruments) { for (const lane of instrument.sourceLanes || []) add('lane', lane); add('route', instrument.route, false); add('sampleKit', instrument.sampleKitId, false); }
   for (const region of graph.topologyRegions || []) { add('instrumentBody', region.mapping.bodyId, false); add('macro', region.mapping.dampingMacroId, false); }
   for (const junction of junctions) for (const config of junction.configurations) { add('material', config.materialId); add('materialTag', config.tag); }
   return [...refs.values()].sort((a, b) => keyFor(a.kind, a.id).localeCompare(keyFor(b.kind, b.id)));
@@ -113,7 +113,7 @@ const transformContent = (input, { dx, dy, reflect = false, width = 0, preserveP
     if (group === 'routes') { object.branchId = rename('branch', object.branchId); object.markers = object.markers.map(marker => ({ gateId: rename('pickups', marker.gateId), direction: reflect ? flipDirection(marker.direction) : marker.direction })); for (const segment of object.segments) { segment.id = rename('segment', segment.id); segment.path = segment.path.map(point); segment.dependencies = segment.dependencies.map(dependency => ({ ...dependency, bounds: bound(dependency.bounds), terrainRevision: 0 })); } }
     if (group === 'harmonicFields') { const map = object.coordinateMap; if (map.mode.startsWith('x-')) { map.origin = point({ x: map.origin, y: 0 }).x; if (reflect) { if (map.mode === 'x-degrees') throw new Error('Reflected discrete coordinate tuning requires a separately authored mapping.'); map.centsPerPixel *= -1; } } else if (map.mode.startsWith('y-')) map.origin += dy; }
     if (group === 'topologyRegions') { object.bounds = bound(object.bounds); object.anchors = object.anchors.map(anchor => ({ ...point(anchor), id: rename('anchor', anchor.id) })); object.mapping.bodyId = external('instrumentBody', object.mapping.bodyId); if (object.mapping.dampingMacroId) object.mapping.dampingMacroId = external('macro', object.mapping.dampingMacroId); }
-    if (group === 'instruments') { object.route = external('route', object.route); if (object.sampleKitId) object.sampleKitId = external('sampleKit', object.sampleKitId); if (object.gateX != null) object.gateX = point({ x: object.gateX, y: 0 }).x; if (reflect) object.crossingDirection = flipDirection(object.crossingDirection); if (reflect && object.articulation?.orientation === 'signedX') throw new Error('Signed-X articulation reflection needs a separately authored orientation policy.'); }
+    if (group === 'instruments') { if (object.sourceLanes) object.sourceLanes = object.sourceLanes.map(lane => Number(external('lane', String(lane)))); object.route = external('route', object.route); if (object.sampleKitId) object.sampleKitId = external('sampleKit', object.sampleKitId); if (object.gateX != null) object.gateX = point({ x: object.gateX, y: 0 }).x; if (reflect) object.crossingDirection = flipDirection(object.crossingDirection); if (reflect && object.articulation?.orientation === 'signedX') throw new Error('Signed-X articulation reflection needs a separately authored orientation policy.'); }
   }
   if (graph.feedback) {
     for (const layer of graph.feedback.layers) { layer.id = rename('feedback-layer', layer.id); layer.enabled = false; for (const ref of layer.baseReferences) ref.id = ref.kind === 'route' ? rename('routes', ref.id) : external('fragment', ref.id); }
@@ -138,6 +138,7 @@ export function capturePhysicalScoreFragment(world, { id, revision = 1, source, 
   checkGraphBounds(canonicalGraph, canonicalJunctions, canonicalPorts, b);
   const transformed = transformContent({ graph: canonicalGraph, junctions: canonicalJunctions, ports: canonicalPorts, collision: { spans } }, { dx: -b.x1, dy: -b.y1, preservePortEvidence: true });
   const requiredAssets = (world.terrain?.themes || [{ terrain: world.terrain }]).map(({ terrain }) => terrain?.recipe?.assetSha256 ?? terrain?.sourceDescriptor?.sourceRevision).filter(Boolean);
+  if (world.terrain?.sceneTerrainLayoutHash) requiredAssets.push(world.terrain.sceneTerrainLayoutHash);
   const externalReferences = referencesFor(transformed.graph, transformed.junctions); for (const span of spans) for (const [kind, value] of [['materialTag', span.tag], ['material', span.materialId]]) if (value && !externalReferences.some(ref => ref.kind === kind && ref.id === value)) externalReferences.push({ kind, id: value });
   return validatePhysicalScoreFragment({ version: 1, id, revision, source, bounds: { x1: 0, y1: 0, x2: b.x2 - b.x1, y2: b.y2 - b.y1 }, pixelOrigin: { x: b.x1, y: b.y1 }, requiredAssets: [...new Set(requiredAssets)], collision: { spans: transformed.spans }, ...transformed,
     externalReferences: externalReferences.map(ref => ({ ...ref, policy: 'explicit-binding' })), parameters, allowedInterventions });
@@ -167,6 +168,11 @@ export const createFragmentQualificationCandidate = (fragment, options) => reali
 export function planPhysicalScoreFragment(world, project, fragment, options = {}) {
   const prepared = instantiatePhysicalScoreFragment(fragment, options), issues = [];
   const assets = new Set((world.terrain?.themes || [{ terrain: world.terrain }]).map(({ terrain }) => terrain?.recipe?.assetSha256 ?? terrain?.sourceDescriptor?.sourceRevision));
+  if (world.terrain?.sceneTerrainLayoutHash) assets.add(world.terrain.sceneTerrainLayoutHash);
+  for (const ref of prepared.fragment.externalReferences) if (ref.kind === 'lane') {
+    const lane = prepared.instance.bindings['lane:' + ref.id];
+    if (Number.isInteger(lane) && lane >= world.laneCount) issues.push({ kind: 'lane-unavailable', lane });
+  }
   for (const hash of prepared.fragment.requiredAssets) if (!assets.has(hash)) issues.push({ kind: 'source-asset', hash });
   for (const ref of prepared.unresolved) if (ref.required) issues.push({ kind: 'unresolved-reference', reference: ref });
   if ((project.procgen.fragmentInstances || []).some(instance => instance.id === prepared.instance.id)) issues.push({ kind: 'instance-identity-collision' });
@@ -174,17 +180,35 @@ export function planPhysicalScoreFragment(world, project, fragment, options = {}
   for (const junction of prepared.junctions) if (project.procgen.junctions?.some(value => value.id === junction.id)) issues.push({ kind: 'junction-identity-collision', id: junction.id });
   const terrain = planTerrainCommand({ operation: 'replaceSolid', transactionId: `fragment:${prepared.instance.id}`, generation: world.generation, annotationPolicy: 'replace', spans: prepared.collision.spans }, world);
   if (terrain.status !== 'prepared') issues.push({ kind: 'terrain-conflict', reason: terrain.reason, conflicts: terrain.rejected });
+  const support = new Map();
+  for (const span of prepared.collision.spans) {
+    if (!support.has(span.y)) support.set(span.y, []);
+    support.get(span.y).push(span);
+  }
+  for (const port of prepared.ports) for (const cell of port.support) {
+    const x = port.position.x + cell.dx, y = port.position.y + cell.dy;
+    const authored = support.get(y)?.find(span => x >= span.x1 && x < span.x2);
+    const existing = authored ? null : readTerrainCell(world, x, y);
+    if (!authored && existing.status !== 'complete') issues.push({ kind: 'port-support-unknown', portId: port.id, x, y });
+    else if ((authored ? authored.solid : !!existing.color) !== cell.solid) issues.push({ kind: 'port-support-mismatch', portId: port.id, x, y });
+  }
   if (options.connections != null && (!Array.isArray(options.connections) || options.connections.length > 16)) throw new Error('Fragment connection capacity exceeded.');
   const alignments = (options.connections || []).map(connection => { const port = prepared.ports.find(value => value.id === connection.instancePortId); if (!port) throw new Error('Unknown fragment connection port.'); const result = port.role === 'inlet' ? alignPhysicalPorts(connection.externalPort, port) : alignPhysicalPorts(port, connection.externalPort); if (result.status !== 'compatible-declaration') issues.push({ kind: 'port-incompatible', portId: port.id, reasons: result.reasons }); return { portId: port.id, ...result }; });
   const graph = { ...project.procgen.physicalGraph, revision: project.procgen.physicalGraph.revision + 1, editCommandId: `fragment:${prepared.instance.id}` };
   for (const group of GROUPS) if (prepared.graph[group]?.length) graph[group] = [...(graph[group] || []), ...prepared.graph[group]];
   if (prepared.graph.feedback) graph.feedback = { version: 1, conductors: [...(graph.feedback?.conductors || []), ...prepared.graph.feedback.conductors], layers: [...(graph.feedback?.layers || []), ...prepared.graph.feedback.layers] };
   const merged = validateCausalInstrumentGraph(graph);
-  return freeze({ ...prepared, status: issues.length ? 'blocked' : 'prepared', issues, terrain, mergedGraph: merged, alignments, generation: world.generation, tick: world.tickIndex, projectGraphRevision: project.procgen.physicalGraph.revision, previewHardwareNotes: false });
+  const review = { worldId: world.worldId, generation: world.generation, tick: world.tickIndex, terrainRevision: world.terrainRevision,
+    authoringRevision: world.physicalAuthoring.revision, junctionRevision: world.physicalJunctions.revision,
+    graphRevision: project.procgen.physicalGraph.revision, fragmentSignature: prepared.instance.fragmentSignature,
+    namespace: prepared.instance.id, terrainDigest: terrain.digest ?? null, placementDigest: digestPlan({ instance: prepared.instance, alignments, issues }) };
+  if (options.review && Object.keys(review).some(key => review[key] !== options.review[key]))
+    throw new Error('The reviewed fragment, destination or bindings changed. Preview the placement again.');
+  return freeze({ ...prepared, review, status: issues.length ? 'blocked' : 'prepared', issues, terrain, mergedGraph: merged, alignments, generation: world.generation, tick: world.tickIndex, projectGraphRevision: project.procgen.physicalGraph.revision, previewHardwareNotes: false });
 }
 
 export function fragmentPlacementCommand(world, project, plan, commandId) {
-  if (plan?.status !== 'prepared' || !identity(commandId) || commandId.length > 128 || world._disposed || world.generation !== plan.generation || world.tickIndex !== plan.tick || project.procgen.physicalGraph.revision !== plan.projectGraphRevision || JSON.stringify(world.physicalAuthoring.graph) !== JSON.stringify(project.procgen.physicalGraph)) throw new Error('Fragment placement plan is stale or blocked.');
+  if (plan?.status !== 'prepared' || !identity(commandId) || commandId.length > 128 || world._disposed || world.worldId !== plan.review?.worldId || world.terrainRevision !== plan.review.terrainRevision || world.physicalAuthoring.revision !== plan.review.authoringRevision || world.physicalJunctions.revision !== plan.review.junctionRevision || world.generation !== plan.generation || world.tickIndex !== plan.tick || project.procgen.physicalGraph.revision !== plan.projectGraphRevision || JSON.stringify(world.physicalAuthoring.graph) !== JSON.stringify(project.procgen.physicalGraph)) throw new Error('Fragment placement plan is stale or blocked.');
   const transactionId = plan.terrain.command.transactionId;
   return freeze({ id: commandId, transactionId, kind: 'physical-authoring', origin: 'manual', target: { generation: world.generation }, parameters: { authoring: {
     version: 1, operation: 'fragment-place', transactionId, expectedRevision: world.physicalAuthoring.revision, expectedJunctionRevision: world.physicalJunctions.revision, expectedGraphDigest: digestPlan(world.physicalAuthoring.graph),

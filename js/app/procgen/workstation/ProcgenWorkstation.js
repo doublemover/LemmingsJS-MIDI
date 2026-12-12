@@ -216,7 +216,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
   const historySizes = new WeakMap();
   const physicalHistory = createPhysicalAuthoringHistory({ resourceBudget, maxBytes: Math.max(1048576, Math.min(128 * 1048576, historyBytesLimit)) });
   const simulationCandidates = new Set(); let simulationPreparation = null, simulationCandidateSerial = 0, simulationWorkbench = null, simulationWorkbenchLoading = null, nativeSimulationWorkbench = null, nativeSimulationLoading = null;
-  let physicalAuthoringAbort = null, pendingPhysicalAuthoring = null, physicalAuthoringSerial = 0;
+  let physicalAuthoringAbort = null, fragmentRehearsal = null, pendingPhysicalAuthoring = null, physicalAuthoringSerial = 0;
   const queuedStudyHistory = new WeakMap();
   let historyDropped = 0;
   const historyBytes = value => {
@@ -2543,6 +2543,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     openPhysicalAuthoring() {
       physicalAuthoringView ||= createPhysicalAuthoringView({ document, resourceBudget, displayScheduler: view?.displayScheduler, getWorld: () => runtime()?.world, getProject: () => project, getAnalysis: () => physicalPlayback?.engine.physicalAnalysis(),
         previewTerrain: input => handlers.previewTerrainAuthoring(input), applyTerrain: input => handlers.applyTerrainAuthoring(input), captureFragment: input => handlers.capturePhysicalFragment(input),
+        getProjection: () => renderer()?.presentation?.getSnapshot?.(), rehearseFragment: (id, options) => handlers.rehearsePhysicalFragment(id, options),
         previewFragment: (id, options) => handlers.previewPhysicalFragment(id, options), placeFragment: (id, options) => handlers.placePhysicalFragment(id, options),
         saveFragments: fragments => dispatch({ type: 'procgen/fragments', fragments }), detachFragment: instanceId => dispatch({ type: 'procgen/detachFragment', instanceId }), cancelPending: () => physicalAuthoringAbort?.abort(), discardPhysicalHistory: () => handlers.discardPhysicalHistory(), onStatus: status });
       physicalAuthoringView.open();
@@ -2593,17 +2594,42 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
       const junctions = input.junctions ?? (project.procgen.junctions || []).filter(junction => junction.influence.x1 >= b.x1 && junction.influence.x2 <= b.x2 && junction.influence.y1 >= b.y1 && junction.influence.y2 <= b.y2);
       const fragment = capturePhysicalScoreFragment(world, { ...input, revision: previous ? previous.revision + 1 : 1, source: { revision: `project:${project.procgen.revision}`, projectId: documentId }, junctions,
         graph: input.graph || selectSpatialFragmentGraph(project.procgen.physicalGraph, b) });
-      dispatch({ type: 'procgen/fragments', fragments: [...(project.procgen.fragments || []).filter(value => value.id !== fragment.id), fragment] });
+      if (dispatch({ type: 'procgen/fragments', fragments: [...(project.procgen.fragments || []).filter(value => value.id !== fragment.id), fragment] }) === false) throw new Error('The fragment library could not accept this capture.');
       return { status: 'captured', id: fragment.id, revision: fragment.revision, externalReferences: fragment.externalReferences, geometrySpans: fragment.collision.spans.length, existingInstancesUpdated: false };
     },
     previewPhysicalFragment(id, options) {
       const fragment = project.procgen.fragments?.find(value => value.id === id); if (!fragment) throw new Error('Select a saved fragment.');
       const plan = planPhysicalScoreFragment(runtime().world, project, fragment, options);
-      return { status: plan.status, issues: plan.issues, unresolved: plan.unresolved, counts: plan.terrain.counts, alignments: plan.alignments, instance: plan.instance, previewHardwareNotes: false };
+      const review = { ...plan.review, documentGeneration, projectRevision };
+      if (options.review && (options.review.documentGeneration !== documentGeneration || options.review.projectRevision !== projectRevision))
+        throw new Error('Preview the placement again in the current document.');
+      return { status: plan.status, review, issues: plan.issues, unresolved: plan.unresolved, counts: plan.terrain.counts, alignments: plan.alignments,
+        instance: plan.instance, ports: plan.ports, collision: plan.collision, remapping: plan.remapping, requiredAssets: fragment.requiredAssets,
+        bounds: fragment.bounds, origin: fragment.pixelOrigin, lane: Math.floor(options.y / runtime().world.laneHeight), previewHardwareNotes: false };
+    },
+    async rehearsePhysicalFragment(id, options) {
+      if (disposed || worldBusy || physicalAuthoringAbort || pendingHistory || transport.getState().playing || causalTake || causalTakeStart || causalTakeStop ||
+          !prepareInspectionWorld || !resourceBudget) throw new Error('Pause a loaded physical project and finish other operations before rehearsal.');
+      const source = runtime().world, current = project, controller = new AbortController();
+      const snapshot = handlers.previewPhysicalFragment(id, options);
+      if (snapshot.status !== 'prepared') throw new Error('Resolve placement conflicts before rehearsal.');
+      const plan = planPhysicalScoreFragment(source, current, current.procgen.fragments.find(value => value.id === id), options);
+      physicalAuthoringAbort = controller; const hold = holdBackgroundPersistence();
+      const task = fragmentRehearsal = (async () => {
+        try {
+          await hold.completion; controller.signal.throwIfAborted();
+          const { rehearsePhysicalFragment } = await import('./PhysicalFragmentRehearsal.js');
+          return await rehearsePhysicalFragment({ source, project: current, plan, signal: controller.signal, createWorld: prepareInspectionWorld,
+            resourceBudget, isCurrent: () => !disposed && source === runtime()?.world && current === project && !transport.getState().playing });
+        } finally { hold.release(); if (physicalAuthoringAbort === controller) physicalAuthoringAbort = null; }
+      })();
+      try { return await task; } finally { if (fragmentRehearsal === task) fragmentRehearsal = null; }
     },
     placePhysicalFragment(id, options) {
       const frozenOptions = clone(options);
+      frozenOptions.review = handlers.previewPhysicalFragment(id, frozenOptions).review;
       return applyPausedPhysicalCommand((world, source, commandId) => {
+        if (documentGeneration !== frozenOptions.review.documentGeneration || projectRevision !== frozenOptions.review.projectRevision) throw new Error('Fragment placement belongs to a previous revision.');
         const fragment = source.procgen.fragments?.find(value => value.id === id); if (!fragment) throw new Error('Saved fragment is unavailable.');
         const plan = planPhysicalScoreFragment(world, source, fragment, frozenOptions); if (plan.status !== 'prepared') throw new Error('Fragment placement is blocked: ' + JSON.stringify(plan.issues));
         return fragmentPlacementCommand(world, source, plan, commandId);
@@ -3427,6 +3453,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
       return retirement.retire([
         { name: 'physical-score-request', run: () => physicalScoreAbort?.abort() },
         { name: 'physical-authoring-request', run: () => physicalAuthoringAbort?.abort() },
+        { name: 'fragment-rehearsal', run: () => fragmentRehearsal?.catch(error => { if (error.retirement) throw error; }) },
         { name: 'input-edits', run: () => cancelInputEdits('workstation closed') },
         { name: 'authoritative-simulation-candidates', run: async () => {
           simulationPreparation?.controller.abort(); if (simulationPreparation) await Promise.allSettled([simulationPreparation.completion]);

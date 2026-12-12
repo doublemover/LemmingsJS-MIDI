@@ -50,6 +50,56 @@ describe('immutable physical score fragments', () => {
     const project = { procgen: { physicalGraph: { version: 1, revision: 1, instruments: [] } } }, plan = planPhysicalScoreFragment(world, project, fragment(), placement('placed'));
     expect(plan.status).to.equal('prepared'); expect(plan.previewHardwareNotes).to.equal(false); expect(captureProcgenCheckpoint(world)).to.deep.equal(before); world.dispose();
   });
+  it('checks destination support, source assets, lane declarations and stale placement before admission', () => {
+    const world = new ProcgenLaneWorld({ masks, assists: false, laneCount: 2 });
+    try {
+      const project = { procgen: { physicalGraph: { version: 1, revision: 1, instruments: [] } } };
+      const selected = JSON.parse(JSON.stringify(fragment()));
+      selected.graph.instruments[0].sourceLanes = [0];
+      selected.externalReferences.push({ kind: 'lane', id: '0', policy: 'explicit-binding' });
+      selected.ports[0].support = [{ dx: 0, dy: 1, solid: true }];
+      const options = placement('portable'); options.bindings['lane:0'] = 1;
+      const run = (input = selected, params = options) => planPhysicalScoreFragment(world, project, input, params);
+      const first = run(); expect(first.status).to.equal('prepared');
+      expect(first.graph.instruments[0].sourceLanes).to.deep.equal([1]);
+      expect(run(selected, { ...options, bindings: { ...options.bindings, 'lane:0': 3 } }).issues[0].kind).to.equal('lane-unavailable');
+      expect(run({ ...selected, requiredAssets: ['f'.repeat(64)] }).issues[0].kind).to.equal('source-asset');
+      selected.ports[0].support[0].solid = false;
+      expect(run().issues[0].kind).to.equal('port-support-mismatch');
+      expect(() => run(selected, { ...options, review: first.review })).to.throw('changed');
+      selected.ports[0].support[0].solid = true;
+      world.setGroundAt(102,12);
+      expect(() => run(selected, { ...options, review: first.review })).to.throw('changed');
+      expect(world.interventionState.pending).to.be.empty;
+    } finally { world.dispose(); }
+  });
+  it('uses independent worlds for rehearsal and returns all leases after a canceled world preparation', async () => {
+    const { rehearsePhysicalFragment } = await import('../js/app/procgen/workstation/PhysicalFragmentRehearsal.js');
+    const { createResourceBudget } = await import('../js/app/resources/ResourceBudget.js');
+    const { createProcgenRetirementScope } = await import('../js/app/procgen/ProcgenRetirement.js');
+    const source = new ProcgenLaneWorld({ masks, assists: false });
+    source.configurePhysicalAuthoring({ version: 1, revision: 1, instruments: [] });
+    const project = { procgen: { physicalGraph: source.physicalAuthoring.graph } }, budget = createResourceBudget();
+    const plan = planPhysicalScoreFragment(source, project, fragment(), placement('measure'));
+    const before = captureProcgenCheckpoint(source); let retired = 0;
+    const run = cancel => {
+      const controller = new AbortController();
+      return rehearsePhysicalFragment({ source, project, plan, resourceBudget: budget, signal: controller.signal, horizon: 24,
+        createWorld: async () => {
+          const world = new ProcgenLaneWorld({ masks, assists: false }), scope = createProcgenRetirementScope();
+          if (cancel) controller.abort();
+          return { world, dispose: () => scope.retire([{ name: 'world', run() { retired++; world.dispose(); } }]) };
+        } });
+    };
+    try {
+      const stopped = await run(true).catch(error => error);
+      expect(stopped.name).to.equal('AbortError'); expect(retired).to.equal(1);
+      const result = await run(false);
+      expect(result).to.include({ status: 'unobserved', batches: 24, output: 'none', timingGuaranteed: false });
+      expect(retired).to.equal(2); expect(budget.diagnostics().accountedBytes).to.equal(0);
+      expect(captureProcgenCheckpoint(source)).to.deep.equal(before);
+    } finally { source.dispose(); }
+  });
   it('keeps per-span annotation and collision together in one real terrain transaction', () => {
     const world = new ProcgenLaneWorld({ masks, assists: false });
     const terrain = { operation: 'replaceSolid', annotationPolicy: 'replace', transactionId: 'mixed', generation: world.generation, spans: [{ x1: 100, x2: 104, y: 10, solid: true, tag: 'a', materialId: null }, { x1: 104, x2: 108, y: 10, solid: true, tag: 'b', materialId: null }] };
@@ -62,6 +112,48 @@ describe('immutable physical score fragments', () => {
 });
 
 describe('real shared-action fragment transform fixture', () => {
+  it('captures a real two-wall source, places two disjoint instances and measures both actual crews', async () => {
+    const { LemmingStateType } = await import('../js/lemmings/LemmingStateType.js');
+    const { createCausalMusicEngine } = await import('../js/app/procgen/workstation/CausalMusicEngine.js');
+    const { fragmentPlacementCommand } = await import('../js/app/procgen/workstation/PhysicalScoreFragment.js');
+    const masks = await loadProcgenMasks();
+    const original = new ProcgenLaneWorld({ masks, assists: false }), world = new ProcgenLaneWorld({ masks, assists: false, laneCount: 2 });
+    const graph = { version: 1, revision: 1, pickups: [{ id: 'entry', revision: 1, laneScope: [0], directionPolicy: 'positive',
+      geometry: { kind: 'segment', points: [{ x: 40, y: 62 }, { x: 40, y: 74 }] } }],
+    instruments: [{ id: 'voice', pickupId: 'entry', sourceKind: 'PickupCrossing', sourceLanes: [0], pitchCents: 6200, velocity01: 0.8, route: 'local', role: 'arrival' }] };
+    const engine = createCausalMusicEngine({ getGraph: () => world.physicalAuthoring.graph });
+    try {
+      original.baseGroundAt = (x,y) => y >= 72 || (x === 20 || x === 81) && y >= 56 ? 1 : 0;
+      const capture = capturePhysicalScoreFragment(original, { id: 'circuit', source: { revision: 'fixture:1' }, graph,
+        bounds: { x1: 20, x2: 82, y1: 56, y2: 76 }, ports: [{ id: 'incoming', role: 'inlet', position: { x: 39, y: 72 },
+          direction: 'right', support: [{ dx: 0, dy: 0, solid: true }] }] });
+      const saved = JSON.parse(JSON.stringify(capture)); expect(saved.runtimeState).to.equal('not-captured');
+      const attacks = [];
+      world.configurePhysicalAuthoring({ version: 1, revision: 1, instruments: [] });
+      world.soundEvents.onBatch.on(batch => {
+        for (const intent of engine.processBatch(batch)) if (intent.kind === 'begin') attacks.push({ tick: batch.tick, intent });
+      });
+      for (const lane of [0,1]) {
+        const project = { procgen: { physicalGraph: world.physicalAuthoring.graph, fragmentInstances: world.physicalAuthoring.instances } };
+        const options = { namespace: 'copy' + lane, x: 120, y: 56 + lane * 96, bindings: { 'lane:0': lane, 'route:local': 'local' } };
+        const plan = planPhysicalScoreFragment(world, project, saved, options);
+        expect(plan.status, JSON.stringify(plan.issues)).to.equal('prepared');
+        expect(world.enqueueIntervention(fragmentPlacementCommand(world, project, plan, 'install-' + lane)).status).to.equal('queued');
+        world.step(); expect(world.physicalAuthoring.instances).to.have.length(lane + 1);
+      }
+      for (const actor of world.actors) {
+        Object.assign(actor, { x: 139, y: actor.laneIndex * 96 + 72, lookRight: true }); actor.setAction(world.actions[LemmingStateType.WALKING]);
+      }
+      for (let tick = 0; tick < 361; tick++) world.step();
+      for (const lane of [0,1]) {
+        const events = attacks.filter(item => item.intent.laneId === lane);
+        expect(events.map(item => item.tick)).to.deep.equal([3,123,243,363]);
+        expect(events.every(row => row.intent.actorId === lane && row.intent.mappingId === 'copy' + lane + '/instruments/voice' &&
+          row.intent.observation.gateId === 'copy' + lane + '/pickups/entry')).to.equal(true);
+      }
+      expect(new Set(attacks.map(row => row.intent.voiceId)).size).to.equal(8);
+    } finally { engine.dispose(); original.dispose(); world.dispose(); }
+  });
   it('measures translation/reflection and does not infer doubled-geometry timing', async () => {
     const { replayPhysicalFragmentCircuit } = await import('./support/physical-fragment-circuit.js'), masks = await loadProcgenMasks();
     const original = replayPhysicalFragmentCircuit(masks), moved = replayPhysicalFragmentCircuit(masks, { translation: 100 }), mirrored = replayPhysicalFragmentCircuit(masks, { reflection: true }), scaled = replayPhysicalFragmentCircuit(masks, { scale: 2 });

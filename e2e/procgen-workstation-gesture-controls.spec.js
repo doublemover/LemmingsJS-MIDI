@@ -217,3 +217,53 @@ test('dock unhandled native release outside cleared pending capture retires with
     await recoverCamera(page); await receipt(page, testInfo, 'native-pending-capture-release-outside');
   } finally { await session.detach(); }
 });
+
+test('a translated fragment uses a projected port anchor and refuses stale placement after a physical edit @boundary @workstation-world-undo', async ({ page }) => {
+  test.setTimeout(120000);
+  await page.goto('/procgen.html?e2e=1&recipe=1&seed=42&lanes=1');
+  await page.waitForFunction(() => window.__PROCGEN_STUDIO__ && window.__PROCGEN_LANES__?.world?.terrain);
+  await page.evaluate(() => {
+    const studio = window.__PROCGEN_STUDIO__, api = window.__PROCGEN_LANES__;
+    studio.transport.pause(); api.pause();
+    // Reveal source terrain through normal simulation before inspecting it.
+    for (let i = 0; i < 180; i++) api.world.step(0);
+    api.renderer.render(true); studio.handlers.openPhysicalAuthoring();
+  });
+  const dialog = page.getByRole('dialog', { name: 'Physical terrain and fragment authoring' });
+  const field = name => dialog.getByLabel(name, { exact: true });
+  const action = name => dialog.getByRole('button', { name, exact: true }).click();
+  await field('World X').fill('100'); await field('World Y').fill('4');
+  await field('Width').fill('8'); await field('Height').fill('6'); await action('Inspect region');
+  await field('Additional fragment authoring specifications JSON').fill(JSON.stringify({ ports: [
+    { id: 'start', role: 'inlet', position: { x: 102, y: 7 }, direction: 'right' },
+    { id: 'finish', role: 'outlet', position: { x: 106, y: 7 }, direction: 'right' }
+  ] }));
+  await action('Capture to project library'); await expect(dialog.locator('pre').last()).toContainText('"captured"');
+  await field('Fresh instance namespace').fill('demo');
+  await field('Fragment placement anchor').selectOption('start');
+  await field('World X').fill('128'); await field('World Y').fill('7');
+  const state = () => page.evaluate(() => ({ tick: window.__PROCGEN_LANES__.world.tickIndex,
+    count: window.__PROCGEN_STUDIO__.getProject().procgen.fragmentInstances?.length || 0,
+    history: window.__PROCGEN_STUDIO__.handlers.historyState().undo }));
+  const before = await state(); await action('Preview fragment');
+  await expect(dialog).toContainText('origin 126, 4');
+  await expect(field('Fragment dependencies and port declarations')).toContainText('demo/port/start');
+  const ghost = dialog.locator('canvas').last();
+  await expect(ghost).toBeVisible();
+  expect(await ghost.evaluate(canvas => canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data.some(value => value !== 0))).toBe(true);
+  expect(await state()).toEqual(before);
+  await action('Rehearse 480 physical ticks');
+  await expect(dialog.locator('pre').last()).toContainText('physical-fragment-rehearsal/v1', { timeout: 30000 });
+  const rehearsal = JSON.parse(await dialog.locator('pre').last().textContent());
+  expect(rehearsal).toMatchObject({ output: 'none', timingGuaranteed: false, horizon: 480 });
+  expect(await state()).toEqual(before);
+  await page.evaluate(() => window.__PROCGEN_LANES__.step(1)); const advanced = await state();
+  await action('Place fragment + physical Undo'); await expect(dialog.locator('pre').last()).toContainText('Preview this placement again');
+  expect(await state()).toEqual(advanced);
+  await action('Preview fragment'); await action('Place fragment + physical Undo');
+  await expect.poll(async () => (await state()).count, { timeout: 15000 }).toBe(1);
+  const after = await state(); expect(after.tick).toBe(advanced.tick + 1); expect(after.history).toBe(advanced.history + 1);
+  await action('Close');
+  await page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.undo());
+  expect((await state()).count).toBe(0);
+});
