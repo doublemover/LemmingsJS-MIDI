@@ -35,6 +35,23 @@ export function createQuarryTape({ age01 = 0.35, ...options } = {}) {
       { from: { nodeId: 'send', port: 'audio' }, to: { nodeId: 'preamp', port: 'audio' }, gain01: 1 }, { from: { nodeId: 'preamp', port: 'audio' }, to: { nodeId: 'echo', port: 'audio' }, gain01: 1 }] }).definition;
 }
 
+// Quantize only the send. Feeding the hold back into itself would introduce
+// a level-dependent floor that outlives the declared delay tail.
+export function createQuarryDust({ delaySeconds = 0.14, return01 = 0.16, ...options } = {}) {
+  if (!Number.isFinite(delaySeconds) || delaySeconds < 0.07 || delaySeconds > 0.22 ||
+      !Number.isFinite(return01) || return01 < 0 || return01 > 0.24)
+    throw new RangeError('Dust Echo needs 70–220 ms and a return between 0 and 0.24.');
+  const echo = createQuarryEcho({ ...options, delaySeconds, return01, feedbackLowpassHz: 4600 });
+  const nodes = echo.nodes.map(node => node.id === 'return' ? { ...node, parameters: { ...node.parameters, gainMaximum01: 0.24 } } :
+    node.id === 'echo' ? { ...node, parameters: { ...node.parameters, maxDelaySeconds: 0.22 } } : node);
+  nodes.push({ id: 'dust', kind: 'nonlinear-chain', parameters: { driveDb: 0, outputTrim01: 0.85, inputHighpassHz: 100, outputDcBlockHz: 20,
+    antialiasMode: 'direct', oversample: 1, stages: [{ shape: 'cubic', driveDb: 0, bias: 0 }],
+    coloration: { mode: 'alias-rich-hold', bits: 12, holdRateHz: 16000, cutoffHz: 6200 } } });
+  const edge = (from, to) => ({ from: { nodeId: from, port: 'audio' }, to: { nodeId: to, port: 'audio' }, gain01: 1 });
+  return prepareEffectGraphRevision({ ...echo, id: 'dub-quarry.dust', nodes,
+    edges: [...echo.edges.filter(value => value.to.nodeId !== 'echo'), edge('send', 'dust'), edge('dust', 'echo')] }).definition;
+}
+
 export function createQuarryTapeSpring({ springBlend01 = 0.15, ...options } = {}) {
   if (!Number.isFinite(springBlend01) || springBlend01 < 0 || springBlend01 > 0.3) throw new TypeError('The shared spring blend must remain between zero and 0.3.');
   const tape = createQuarryTape(options), impulse = createOriginalImpulseDescriptor('quarry-hollow-spring'), edge = (from, to, gain01 = 1) => ({ from: { nodeId: from, port: 'audio' }, to: { nodeId: to, port: 'audio' }, gain01 });

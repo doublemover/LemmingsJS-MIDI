@@ -8,6 +8,7 @@ test.setTimeout(120000);
 test.beforeAll(async () => { await buildBrowserRuntime({ rootDir: fileURLToPath(new URL('../', import.meta.url)) }); });
 
 for (const family of [
+  { name: 'Circuit', prepare: 'Prepare Circuit Workshop · component edition', count: 1, body: 'quarry-stone-courtyard' },
   { name: 'Liquid', prepare: 'Prepare liquid tables / drawbars', count: 11, revision: 'spectrum.acid-current@1', body: 'quarry-hollow-spring' },
   { name: 'Forge', prepare: 'Prepare FM Forge', count: 4, revision: 'forge.glass-rivet@7', body: 'quarry-crossed-gallery' }
 ]) test(family.name + ' browsing hands off to a saved real shared SPACE without changing physical causes', async ({ page }) => {
@@ -17,7 +18,8 @@ for (const family of [
   await inspectLane(page, 'Lane'); await page.getByRole('button', { name: 'Sound library…', exact: true }).click();
   const library = page.getByRole('dialog', { name: 'Sound library', exact: true }); await library.getByRole('button', { name: family.prepare, exact: true }).click();
   await expect(library.getByLabel('Saved instrument revision').locator('option')).toHaveCount(family.count, { timeout: 30000 });
-  await library.getByLabel('Saved instrument revision').selectOption(family.revision);
+  if (family.revision) await library.getByLabel('Saved instrument revision').selectOption(family.revision);
+  else await expect(library.getByLabel('Sound library status')).toContainText('16 original body/noise/metal');
   await library.getByRole('button', { name: 'Physical shared SPACE / ROOM…', exact: true }).click();
   const room = page.getByRole('dialog', { name: 'Quarry Echo · physical owner', exact: true }); await expect(room).toBeVisible(); await expect(library).not.toBeVisible();
   await expect(room.getByLabel('Quarry effect recipe')).toHaveValue(family.body); await expect(room.getByLabel('SPACE · shared send', { exact: true })).toHaveValue('0.2');
