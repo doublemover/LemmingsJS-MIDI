@@ -13,7 +13,7 @@ export function createPropertyClient({ routes, ci, peerMuid, now = () => perform
   const pending = new Map(), queue = [], resources = new Map(), cache = new Map(), subscriptions = new Map(), incoming = new Map(), retiredIds = new Set(), cooldown = new Map(), listeners = new Set();
   const mutation = createDeviceMutationOwner({ routes, ci, now });
   let disposed = false, stale = false, closing = false, disposal = null, capabilityRequest = null, capabilities = null, sequence = 0, cacheRevision = 0;
-  const finishing = new Set(), refreshes = new Map(), refreshedAt = new Map(), ownerAbort = new AbortController();
+  const settlingIds = new Set(), finishing = new Set(), refreshes = new Map(), refreshedAt = new Map(), ownerAbort = new AbortController();
   let descriptorRevision = null, preparingWrite = false;
   let subscriptionTail = Promise.resolve(), subscriptionJobs = 0, subscriptionQueueBytes = 0, queuedReceiveBytes = 0;
   let retainedCache = 0, retainedWire = 0, outgoingBytes = 0, latest = null, notifyWindow = now(), notifyCount = 0;
@@ -46,20 +46,30 @@ export function createPropertyClient({ routes, ci, peerMuid, now = () => perform
   const finish = (entry, outcome) => {
     if (pending.get(entry.requestId) !== entry && !queue.includes(entry)) return;
     pending.delete(entry.requestId); const queued = queue.indexOf(entry); if (queued >= 0) queue.splice(queued, 1);
+    settlingIds.add(entry.requestId);
     clearTimeout(entry.timer); entry.controller.abort(); entry.awaitAck?.resolve('cancelled'); entry.awaitAck = null;
     retainedWire -= entry.transfer.state().size; entry.transfer.clear(); outgoingBytes -= entry.body.length;
     queuedReceiveBytes -= entry.receiveBytes; entry.receiveBytes = 0; entry.receives.length = 0;
-    if (outcome.status === 'ok') cooldown.set(entry.requestId, now() + 6000); else retiredIds.add(entry.requestId);
+    if (outcome.status !== 'ok') retiredIds.add(entry.requestId);
     latest = result(outcome.status, outcome.reason, { ...outcome, resource: entry.resource, resId: entry.resId, requestId: entry.requestId,
       connectionEpoch: identity.connectionEpoch, ciEpoch: identity.epoch, scope: entry.scope });
     const outcomeRecord = latest;
-    const fence = (async () => {
+    let settled = outcomeRecord;
+    const fence = Promise.resolve().then(async () => {
       if (routes.client.session === identity.connectionEpoch && routes.isGrantActive(identity.outputGrant)) {
         try { const receipt = await routes.client.cancelExecution(identity.outputGrant, entry.wireExecution); if (receipt.kind !== 'cancelled-execution' || (receipt.cleanupUnconfirmedNotes || receipt.cleanupUnconfirmedControls)) throw new Error('Property control cancellation remains unconfirmed'); }
-        catch (error) { routes.quarantineDeviceState(identity.outputGrant, error.message); entry.resolve(result('incomplete', error.message, { ...outcomeRecord, status: 'incomplete', reason: error.message, receiverState: 'unknown' })); return; }
+        catch (error) { retiredIds.add(entry.requestId); routes.quarantineDeviceState(identity.outputGrant, error.message); settled = result('incomplete', error.message, { ...outcomeRecord, status: 'incomplete', reason: error.message, receiverState: 'unknown' }); return; }
       }
-      entry.resolve(outcomeRecord);
-    })(); finishing.add(fence); fence.finally(() => { finishing.delete(fence); emit(); }).catch(() => {}); emit(); queueMicrotask(pump);
+    }).catch(error => {
+      retiredIds.add(entry.requestId);
+      settled = result('incomplete', error.message, { requestId: entry.requestId, receiverState: 'unknown' });
+    }).finally(() => {
+      if (!retiredIds.has(entry.requestId)) cooldown.set(entry.requestId, now() + 6000);
+      settlingIds.delete(entry.requestId); finishing.delete(fence);
+      if (latest === outcomeRecord) latest = settled;
+      entry.resolve(settled); emit(); queueMicrotask(pump);
+    });
+    finishing.add(fence); emit(); queueMicrotask(pump);
   };
   const terminate = (entry, status, reason) => {
     if (pending.get(entry.requestId) === entry && current()) void sendStatus(entry, 127, 32, 1).catch(() => {});
@@ -102,19 +112,23 @@ export function createPropertyClient({ routes, ci, peerMuid, now = () => perform
   function pump() {
     if (!current() || !capabilities) return;
     const concurrency = Math.min(maximumConcurrent, capabilities.maximumRequests);
-    while (queue.length && pending.size < concurrency) {
-      const entry = queue.shift();
-      if (!entry.isCurrent() || entry.deviceRevision !== deviceRevision()) { queue.unshift(entry); finish(entry, result('cancelled', 'Property selection or device revision changed')); continue; }
+    while (queue.length && pending.size + settlingIds.size < concurrency) {
+      const entry = queue[0];
+      let selected = false;
+      try { selected = entry.isCurrent() && entry.deviceRevision === deviceRevision(); } catch { /* A retired view cannot publish a selection. */ }
+      if (queue[0] !== entry) continue;
+      if (!selected) { finish(entry, result('cancelled', 'Property selection or device revision changed')); continue; }
+      queue.shift();
       pending.set(entry.requestId, entry); entry.started = now(); arm(entry);
       sendEntry(entry).catch(error => { if (pending.get(entry.requestId) === entry) terminate(entry, 'incomplete', error.message); });
     }
   }
   const enqueue = ({ subtype, header, body = new Uint8Array(), resource = header.resource, resId = header.resId ?? null, scope = null, offset = null, limit = null, isCurrent = () => true }) => {
-    if (!current() || !capabilities || queue.length + pending.size >= 32 || outgoingBytes + body.length > 1048576) return Promise.resolve(result('rejected', 'Property request queue is stale or full'));
+    if (!current() || !capabilities || queue.length + pending.size + settlingIds.size >= 32 || outgoingBytes + body.length > 1048576) return Promise.resolve(result('rejected', 'Property request queue is stale or full'));
     let requestId = null;
     for (let count = 0; count < 128; count++) {
       const candidate = sequence++ % 128;
-      if (!retiredIds.has(candidate) && !pending.has(candidate) && !queue.some(entry => entry.requestId === candidate) && (cooldown.get(candidate) || 0) <= now()) { requestId = candidate; break; }
+      if (!retiredIds.has(candidate) && !settlingIds.has(candidate) && !pending.has(candidate) && !queue.some(entry => entry.requestId === candidate) && (cooldown.get(candidate) || 0) <= now()) { requestId = candidate; break; }
     }
     if (requestId == null) return Promise.resolve(result('rejected', 'Property request IDs are quarantined; rediscover the peer before more requests'));
     let resolve; const completion = new Promise(done => { resolve = done; });
@@ -163,9 +177,14 @@ export function createPropertyClient({ routes, ci, peerMuid, now = () => perform
     if (entry.deviceRevision !== deviceRevision() || !entry.isCurrent()) { finish(entry, result('cancelled', 'Property reply belongs to an old device revision')); return; }
     if (header.mutualEncoding != null && header.mutualEncoding !== entry.header.mutualEncoding || header.mediaType != null && header.mediaType !== (entry.header.mediaType || 'application/json')) throw new Error('Property response changed negotiated encoding or media type');
     const decoded = transfer.bytes.length ? await decodePropertyData(transfer.bytes, { encoding: entry.header.mutualEncoding || 'ASCII', mediaType: entry.header.mediaType || 'application/json', signal: entry.controller.signal }) : null;
-    if (!current() || pending.get(entry.requestId) !== entry || entry.deviceRevision !== deviceRevision() || !entry.isCurrent()) return;
+    const selected = () => {
+      if (pending.get(entry.requestId) !== entry) return false;
+      if (current() && entry.deviceRevision === deviceRevision() && entry.isCurrent() && pending.get(entry.requestId) === entry) return true;
+      finish(entry, result('cancelled', 'Property selection changed before publication')); return false;
+    };
+    if (!selected()) return;
     if (entry.flow && entry.subtype === 52) await sendStatus(entry, 125, 17, 0, message.chunkNumber);
-    if (!current() || pending.get(entry.requestId) !== entry || entry.deviceRevision !== deviceRevision()) return;
+    if (!selected()) return;
     if (entry.subtype === 52) {
       if (!decoded) throw new Error('Property GET completed without data');
       if (entry.resource === 'ResourceList') installResources(decoded.value);
@@ -177,7 +196,10 @@ export function createPropertyClient({ routes, ci, peerMuid, now = () => perform
       if (!subscriptionId(header.subscribeId) || subscriptions.has(header.subscribeId) || subscriptions.size >= 16) throw new Error('Invalid, duplicate or excessive subscription ID');
       const subscription = Object.freeze({ subscribeId: header.subscribeId, resource: entry.resource, resId: entry.resId, scope: entry.scope, encoding: entry.header.mutualEncoding, mediaType: entry.header.mediaType || 'application/json', deviceRevision: entry.deviceRevision, state: 'active' });
       subscriptions.set(header.subscribeId, subscription); finish(entry, result('ok', null, { subscription, header }));
-    } else { subscriptions.delete(entry.header.subscribeId); finish(entry, result('ok', null, { header })); }
+    } else { forgetSubscription(entry.header.subscribeId); finish(entry, result('ok', null, { header })); }
+  };
+  const forgetSubscription = id => {
+    subscriptions.delete(id); clearTimeout(refreshes.get(id)); refreshes.delete(id); refreshedAt.delete(id);
   };
   const subscriptionReply = (requestId, status) => {
     const header = propertyJsonBytes({ status }, PROPERTY_LIMITS.headerBytes);
@@ -213,13 +235,14 @@ export function createPropertyClient({ routes, ci, peerMuid, now = () => perform
     incoming.delete(message.requestId); clearTimeout(transfer.timer); retainedWire -= complete.size;
     const header = complete.header, subscription = subscriptions.get(header.subscribeId);
     if (!subscription || subscription.deviceRevision !== deviceRevision() || !['full', 'partial', 'notify', 'end'].includes(header.command)) { await subscriptionReply(message.requestId, 404); return; }
-    if (header.command === 'end') { subscriptions.delete(header.subscribeId); await subscriptionReply(message.requestId, 200); emit(Object.freeze({ kind: 'subscription-ended', subscription, observedHostMs: now() })); return; }
+    if (header.command === 'end') { forgetSubscription(header.subscribeId); await subscriptionReply(message.requestId, 200); emit(Object.freeze({ kind: 'subscription-ended', subscription, observedHostMs: now() })); return; }
     const decoded = complete.bytes.length ? await decodePropertyData(complete.bytes, { encoding: subscription.encoding, mediaType: subscription.mediaType, signal: ownerAbort.signal }) : null;
     if (!current() || subscriptions.get(header.subscribeId) !== subscription || subscription.deviceRevision !== deviceRevision()) return;
     staleResource(subscription.resource, subscription.resId);
     let record = null;
     if (header.command === 'full') { if (!decoded) throw new Error('Full subscription update has no data'); record = save(subscription, header, decoded, 'subscription-full'); }
     await subscriptionReply(message.requestId, 200);
+    if (!current() || closing || subscriptions.get(header.subscribeId) !== subscription || subscription.deviceRevision !== deviceRevision()) return;
     if (header.command === 'partial' || header.command === 'notify') refreshSubscription(subscription);
     emit(Object.freeze({ kind: 'property-subscription-observation', subscription, command: header.command, data: decoded?.value ?? null, record,
       origin: 'device-read-only-not-project-or-setter', observedHostMs: now(), header, partialRequiresRefresh: header.command === 'partial' }));
@@ -266,6 +289,7 @@ export function createPropertyClient({ routes, ci, peerMuid, now = () => perform
       return;
     }
     if (message.subtype === 56) {
+      if (closing) return;
       const bytes = receiveCost(message);
       if (subscriptionJobs >= 64 || subscriptionQueueBytes + queuedReceiveBytes + retainedWire + bytes > 1048576) { invalidate('Property subscription receive capacity'); return; }
       subscriptionJobs++; subscriptionQueueBytes += bytes;
@@ -336,13 +360,14 @@ export function createPropertyClient({ routes, ci, peerMuid, now = () => perform
       resourcesStale: descriptorRevision !== deviceRevision(), resources: Object.freeze([...resources.values()]), subscriptions: Object.freeze([...subscriptions.values()]), preparingWrite, refreshes: refreshes.size, mutation: mutation.state(), latest }),
     subscribeObservations(listener) { if (disposed || listeners.size >= 8 || typeof listener !== 'function') throw new Error('Property observer capacity'); listeners.add(listener); return () => listeners.delete(listener); },
     dispose() {
-      if (disposal) return disposal; closing = true; api.cancel();
-      disposal = (async () => {
+      if (disposal) return disposal; closing = true;
+      disposal = Promise.resolve().then(async () => {
         if (current()) await Promise.allSettled([...subscriptions.keys()].map(id => api.unsubscribe(id)));
-        await Promise.allSettled([...finishing]); disposed = true; ownerAbort.abort(); await subscriptionTail; clearInterval(expiryTimer); capabilityRequest?.finish(result('cancelled', 'Property client retired')); mutation.dispose();
+        await Promise.allSettled([...finishing]); disposed = true; ownerAbort.abort(); await subscriptionTail; clearInterval(expiryTimer); capabilityRequest?.finish(result('cancelled', 'Property client retired')); await mutation.dispose();
         unsubscribeProtocol(); unsubscribeCi(); unsubscribeRoutes(); unsubscribeMutation(); for (const timer of refreshes.values()) clearTimeout(timer); refreshes.clear(); refreshedAt.clear();
         for (const transfer of incoming.values()) { clearTimeout(transfer.timer); transfer.collector.clear(); } incoming.clear(); subscriptions.clear(); resources.clear(); cache.clear(); retainedCache = retainedWire = 0; listeners.clear();
-      })(); return disposal;
+      });
+      api.cancel(); return disposal;
     }
   });
   return api;
