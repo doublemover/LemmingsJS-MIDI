@@ -489,6 +489,13 @@ body.procgen-workstation {
 .studio-morph-reference-controls { display: flex; flex-wrap: wrap; gap: .5rem; min-width: 0; }
 .studio-morph-reference-controls p, .studio-morph-reference-controls output { flex-basis: 100%; }
 
+.studio-patch-morph { grid-column: 1 / -1; min-width: 0; margin-block: .35rem; }
+.studio-patch-morph > select { margin-block: .5rem; width: 100%; }
+.studio-patch-morph summary { cursor: pointer; font-weight: 700; }
+.studio-patch-morph .studio-live-morph-rail { grid-template-columns: minmax(0, 1fr) 5rem; }
+.studio-patch-morph .studio-live-morph-rail > span { grid-row: 1; }
+.studio-patch-morph .studio-live-morph-rail > span + input { grid-column: 1; grid-row: 2; }
+.studio-patch-morph .studio-live-morph-rail > span:last-of-type { text-align: right; }
 .studio-live-morph-rail {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(8rem, 2fr) minmax(0, 1fr) 5rem;

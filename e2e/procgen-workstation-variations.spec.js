@@ -232,3 +232,37 @@ test('twenty candidate auditions share one captured phrase and never write to th
   expect(await snapshot(page)).toEqual(before); expect(await midi()).toEqual(initialOutput);
   await testInfo.attach('twenty-auditions', { body: JSON.stringify({ results, midi: initialOutput, physics: before.physics }), contentType: 'application/json' });
 });
+
+test('authored lane morph previews roll back without history and commit one sound-only edit', { tag: ['@boundary', '@workstation-local-audio'] }, async ({ page }) => {
+  await ready(page, 48000);
+  const before = await snapshot(page);
+  const dock = await inspectLane(page, 'Lane'), morph = dock.locator('.studio-patch-morph');
+  await morph.locator('summary').click();
+  const action = name => morph.getByRole('button', { name, exact: true });
+  const state = () => page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.soundSelectionState());
+  const status = morph.getByLabel('Sound morph status');
+  for (const id of ['wood-glass', 'bubble-acid', 'breath-choir']) {
+    await morph.getByLabel('Authored sound morph').selectOption(id);
+    await action('Midpoint').click();
+    await action('Latch preview').click();
+    await expect(status).toContainText('Preview ·', { timeout: 30000 });
+    expect((await state()).preview).toBe(true);
+    expect(await snapshot(page)).toEqual(before);
+    await action('Recall lane sound').click();
+    await expect.poll(async () => (await state()).pendingOwners).toBe(0);
+    expect(await snapshot(page)).toEqual(before);
+  }
+  await action('Hold preview').focus(); await page.keyboard.down('Space'); await page.keyboard.up('Space');
+  await expect.poll(async () => (await state()).pendingOwners).toBe(0);
+  expect(await snapshot(page)).toEqual(before);
+  await morph.getByLabel('Numeric sound morph position').fill('0.65');
+  await morph.getByLabel('Numeric sound morph position').press('Enter');
+  await action('Latch preview').click(); await expect(action('Commit morph')).toBeEnabled({ timeout: 30000 });
+  await action('Commit morph').click();
+  const lane = await page.evaluate(() => window.__PROCGEN_STUDIO__.getProject().procgen.lanes[0]);
+  expect(lane.patchMorph).toMatchObject({ id: 'breath-choir', position: 0.65 });
+  expect(lane.instrumentControls.macros).toEqual(lane.patchMorph.macros);
+  expect((await snapshot(page)).physics).toBe(before.physics);
+  await page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.undo());
+  await expect.poll(() => snapshot(page)).toEqual(before);
+});

@@ -1,3 +1,4 @@
+import { validatePatchMorph } from '../../../midi/content/PatchMorph.js';
 import { validateMaterialPalette } from '../../../midi/content/MaterialPalette.js';
 import { createOriginalMaterialResponseMap, validateMaterialResponseMap } from '../../../midi/content/MaterialResponseMap.js';
 import { validateGestureCompatibilityReceipt } from '../../../midi/content/GestureCompatibilityReceipt.js';
@@ -98,6 +99,9 @@ const createProcgenLane = (index = 0, overrides = {}, trusted = null) => {
   if (overrides.soundChangePolicy != null && !INSTRUMENT_SWITCH_MODES.includes(overrides.soundChangePolicy)) throw new Error('Unsupported patch transition policy.');
   if (overrides.soundQualityPolicy != null && !['manual', 'adaptive'].includes(overrides.soundQualityPolicy)) throw new Error('Unsupported sound realization policy.');
   if (overrides.soundChangeBoundary != null && !INSTRUMENT_SWITCH_BOUNDARIES.includes(overrides.soundChangeBoundary) || overrides.soundChangeFadeSeconds != null && (!Number.isFinite(overrides.soundChangeFadeSeconds) || overrides.soundChangeFadeSeconds < 0.005 || overrides.soundChangeFadeSeconds > 0.2)) throw new Error('Unsupported patch switch boundary or fade.');
+  const inheritedMorph = trusted && overrides.patchMorph === trusted.patchMorph;
+  const morph = overrides.patchMorph && !(inheritedMorph && overrides.instrumentRef !== trusted.instrumentRef) ?
+    inheritedMorph ? trusted.patchMorph : validatePatchMorph(overrides.patchMorph, instrumentRef) : null;
   const paired = overrides.timbreTuningSet && !(trusted && overrides.timbreTuningSet === trusted.timbreTuningSet && instrumentRef !== trusted.instrumentRef) ? validateTimbreTuningBinding(overrides.timbreTuningSet, instrumentRef) : null;
   if (paired && (typeof overrides.timbreTuningFieldId !== 'string' || !/^[A-Za-z][A-Za-z0-9._:-]{0,127}$/.test(overrides.timbreTuningFieldId))) throw new Error('The paired spectrum needs its exact tuning field identity.');
   const inheritedMaterial = trusted && overrides.materialPalette === trusted.materialPalette;
@@ -121,6 +125,7 @@ const createProcgenLane = (index = 0, overrides = {}, trusted = null) => {
     ...(overrides.percussion == null ? {} : { percussion: trusted && overrides.percussion === trusted.percussion ? trusted.percussion : validatePercussionIntentPolicy(overrides.percussion) }),
     ...(overrides.deviceParameters == null ? {} : { deviceParameters: trusted && overrides.deviceParameters === trusted.deviceParameters ? trusted.deviceParameters : validateDeviceParameterMappings(overrides.deviceParameters) }),
     ...(materialPalette ? { materialPalette } : {}),
+    ...(morph ? { patchMorph: morph } : {}),
     ...(paired ? { timbreTuningSet: paired, timbreTuningFieldId: overrides.timbreTuningFieldId } : {}),
     ...(overrides.gestureCompatibilityReceipt && !(trusted && overrides.gestureCompatibilityReceipt === trusted.gestureCompatibilityReceipt && instrumentRef !== trusted.instrumentRef) ? { gestureCompatibilityReceipt: validateGestureCompatibilityReceipt(overrides.gestureCompatibilityReceipt, instrumentRef) } : {}),
     instrumentRef, ...(overrides.devicePatch == null ? {} : { devicePatch: trusted && overrides.devicePatch === trusted.devicePatch ? trusted.devicePatch : validateDevicePatchIntent(overrides.devicePatch) }),

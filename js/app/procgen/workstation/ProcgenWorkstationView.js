@@ -1,4 +1,5 @@
 import { createScoreRibbon } from './PhysicalScoreRibbon.js';
+import { createPatchMorphView } from '../../midi-ui/PatchMorphView.js';
 import { createPhysicalMusicComposeView } from './PhysicalMusicComposeView.js';
 import { createPhysicalCounterfactualView } from './PhysicalCounterfactualView.js';
 import { createTimbreTuningBenchView } from './TimbreTuningBenchView.js';
@@ -73,7 +74,7 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
     const recentCurve = recentDraftCurve?.deref(), entry = [...curveEditors.values()].find(value => value.control === recentCurve && (value.control.inspect().dirty || value.control.inspect().conflict));
     if (!entry) return false; state.laneId = entry.laneId; state.tab = 'Automation'; dock.open(); render(); return entry.control.focusDraft(); };
   let parameterScope = null, parameterSeen = null, viewRevision = 0, curveDocumentIdentity = getDocumentIdentity();
-  let midiRouteView = null, midiRouteState = null, mixDocumentIdentity = null, variationsView = null, composeView = null, counterfactualView = null, timbreTuningView = null;
+  let midiRouteView = null, midiRouteState = null, mixDocumentIdentity = null, patchMorphView = null, variationsView = null, composeView = null, counterfactualView = null, timbreTuningView = null;
   const pointerArbiter = getPointerGestureArbiter(document), nameDialog = createProjectNameDialog({ document, window });
   const retirement = createProcgenRetirementScope(), displayScheduler = createInstrumentDisplayScheduler({ document, window, resourceBudget });
   const on = (element, event, handler, options) => { element.addEventListener(event, handler, options); listeners.push(() => element.removeEventListener(event, handler, options)); };
@@ -719,6 +720,7 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
     if (disposed) return;
     const composeFocus = (state.tab === 'Compose' && composeView?.element.contains(document.activeElement) || state.tab === 'Compare' && counterfactualView?.element.contains(document.activeElement) || state.tab === 'Spectrum' && timbreTuningView?.element.contains(document.activeElement)) ? document.activeElement : null;
     const harmonyFocus = state.tab === 'Harmony' && harmonyView?.element.contains(document.activeElement) ? document.activeElement : null;
+    if (state.tab !== 'Lane' || !dock.visible()) patchMorphView?.cancel();
     if (state.tab !== 'Harmony' || !dock.visible()) handlers.closeHarmony?.();
     if (!dock.visible()) { viewRevision++; parameterScope = JSON.stringify([getDocumentIdentity(), state.laneId, state.tab, state.slot, state.tab === 'Step' || state.tab === 'Chord' ? state.step : null]); return; }
     const nextFields = node('div'), nextTabs = node('div'); macroControls.clear(); parameterSeen = new Set(); viewRevision++;
@@ -826,6 +828,12 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
         labeled('Lock selected actor identity', lockControl, nextFields);
         nextFields.append(node('p', actorLock?.reason || 'Select a visible actor to lock its identity for this sound.', 'studio-hint'));
         nextFields.append(button('Clear actor locks for this sound', () => handlers.clearActorTimbreLocks?.(lane.id), 'One reversible edit; does not change world state or existing voices'));
+      }
+      if (handlers.previewPatchMorph) {
+        patchMorphView ||= createPatchMorphView({ document, window, preview: handlers.previewPatchMorph });
+        patchMorphView.update(lane, getDocumentIdentity());
+        patchMorphView.element.__ownedControl = true;
+        nextFields.append(patchMorphView.element.isConnected ? controlTree.retain(patchMorphView.element) : patchMorphView.element);
       }
       nextFields.append(button('Sound library…', () => handlers.openSoundLibrary?.(), 'Import, audition, install and explicitly apply a saved instrument'));
       nextFields.append(button('Shape foundry…', () => handlers.openShapeFoundry?.(), 'Prepare an original solid body, prelisten a selected strike site and apply its ordinary saved instrument'));
@@ -2042,6 +2050,7 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
     midi(text) { state.lastMidi = text; midiSurface.invalidate(); },
     dispose() {
       audioSettings.dispose(); midiRouteView?.dispose(); midiRouteView = null;
+      patchMorphView?.dispose(); patchMorphView = null;
       variationsView?.dispose(); variationsView = null;
       if (stageActive) setStageMode(false);
       if (retirement.getReceipt()) return retirement.getReceipt(); disposed = true; retireMotion();

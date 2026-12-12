@@ -404,7 +404,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
       owner: physicalPlayback, documentGeneration, worldGeneration: runtime()?.world?.generation, selectedLaneId: selected().id,
       lane: procgenLane(project.procgen.lanes, laneId || selected().id), reason: 'Finish the current world/history/take operation before selecting sound.' }),
     prepare: (laneId, reference, options) => physicalPlayback.prepareLaneInstrument(laneId, reference, options),
-    publish: (laneId, reference, patch) => dispatch({ type: 'procgen/lane', laneId, patch: { ...patch, instrumentRef: reference, instrumentControls: { macros: {} } } }),
+    publish: (laneId, reference, patch) => dispatch({ type: 'procgen/lane', laneId, patch: { ...patch, instrumentRef: reference, instrumentControls: patch.instrumentControls || { macros: {} } } }),
     onState: event => { if (event.state === 'preview') status('Previewing incoming physical events. Release restores the prior sound; held voices keep their onset renderer.');
     else if (event.state === 'committed') status('Sound committed as one musical edit. The physical world and hardware mapping are unchanged.');
     else if (event.reason) status(event.reason); }
@@ -3164,6 +3164,13 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
       } catch (error) { status('The quality request was saved; its current renderer remains active. ' + error.message); throw error; }
     },
     canvasToolAuthorityChanged() { legacy.refreshCanvasToolAuthority?.(); },
+    previewPatchMorph(laneId, id, position, signal) {
+      const lane = selected();
+      if (lane.id !== laneId || !resourceBudget || !window.fetch || lane.materialPalette || lane.timbreTuningSet)
+        throw new Error('Select a single local lane without a material palette or paired tuning.');
+      nativeSoundSelection ||= createNativeSoundSelection({ fetch: window.fetch.bind(window), jobs: backgroundJobs, resourceBudget, ...(getInstrumentCatalog ? { getCatalog: getInstrumentCatalog } : {}) });
+      return soundTransactions.select(ownerSignal => nativeSoundSelection.prepareMorph(id, position, { signal: ownerSignal }), { laneId, signal, hold: true });
+    },
     selectNativeSound(laneId, patchId) {
       if (!resourceBudget || !window.fetch) return Promise.reject(new Error('Native sound source ownership is unavailable. Keep the previous sound.'));
       nativeSoundSelection ||= createNativeSoundSelection({ fetch: window.fetch.bind(window), jobs: backgroundJobs, resourceBudget, ...(getInstrumentCatalog ? { getCatalog: getInstrumentCatalog } : {}) });

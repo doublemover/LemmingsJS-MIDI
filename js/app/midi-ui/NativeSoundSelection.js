@@ -1,3 +1,4 @@
+import { PATCH_MORPHS, resolvePatchMorph } from '../../midi/content/PatchMorph.js';
 import { nativeSoundCollection } from '../procgen/workstation/NativeSoundCollections.js';
 import { getNativeInstrumentCatalog } from './NativeInstrumentSchema.js';
 import { prepareSoundContentPack } from '../../midi/content/SoundContentPack.js';
@@ -55,7 +56,23 @@ export function createNativeSoundSelection({ fetch: fetchSource, jobs = backgrou
       return Object.freeze({ reference, definition: reference.definition, ...(includePrepared ? { prepared } : {}), selectionSource: Object.freeze({ collectionId: source.id, sourceHash, rights: 'unchanged-local-recipe-no-redistribution-grant' }), release: retire });
     } catch (error) { const receipt = retire(); await receipt.completion; if (receipt.outcome !== 'complete') error.retirement = receipt; throw error; }
   };
-  return Object.freeze({ prepare, diagnostics: () => Object.freeze({ pending: operations.size, unknownRetirement: unknown, disposed }),
+  const prepareMorph = async (id, position, { signal } = {}) => {
+    const pair = PATCH_MORPHS.find(row => row.id === id);
+    if (!pair) throw failure('Choose an authored morph.');
+    const owner = await prepare(pair.endpoints[0], { signal, includePrepared: true });
+    try {
+      signal?.throwIfAborted();
+      const patch = owner.prepared.patches.find(entry => entry.definition?.id === pair.endpoints[1]);
+      if (patch?.state !== 'definition-admitted' || patch.dependencies.length)
+        throw failure('The second morph endpoint is unavailable. The lane is unchanged.');
+      const target = validateSoundContentReference({ schema: 'lemmings-sound-reference/v1', packHash: owner.prepared.contentHash,
+        patchId: patch.definition.id, revision: patch.definition.revision, definitionHash: patch.definitionHash,
+        engineRequirement: patch.engineRequirement, assetHashes: [], definition: patch.archivedDefinition });
+      const resolved = resolvePatchMorph(id, position, [owner.reference, target]);
+      return Object.freeze({ ...resolved, release: owner.release });
+    } catch (error) { await owner.release().completion; throw error; }
+  };
+  return Object.freeze({ prepare, prepareMorph, diagnostics: () => Object.freeze({ pending: operations.size, unknownRetirement: unknown, disposed }),
     dispose() { if (retirement.getReceipt()) return retirement.getReceipt(); disposed = true; for (const operation of operations) { operation.controller.abort(failure('Native sound selection retired.')); if (operation.ready) operation.release(); }
       return retirement.retire([...operations].map((operation, index) => ({ name: 'selection-' + index, run: () => operation.finished }))); }
   });

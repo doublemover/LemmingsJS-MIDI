@@ -1,3 +1,4 @@
+import { validatePatchMorph } from '../../midi/content/PatchMorph.js';
 import { validateGestureCompatibilityReceipt } from '../../midi/content/GestureCompatibilityReceipt.js';
 import { validateSoundContentReference } from '../../midi/content/SoundContentReference.js';
 import { createOwnedResourceReservation } from '../resources/OwnedResourceReservation.js';
@@ -5,7 +6,7 @@ import { createProcgenRetirementScope } from '../procgen/ProcgenRetirement.js';
 
 const failure = (code, message) => Object.assign(new Error(message), { name: 'SoundTransactionError', code });
 const fingerprint = lane => JSON.stringify([lane?.family, lane?.role, lane?.patch, lane?.instrumentRef?.packHash,
-  lane?.instrumentRef?.definitionHash, lane?.instrumentControls, lane?.soundChangePolicy, lane?.soundChangeBoundary, lane?.soundChangeFadeSeconds, lane?.gestureCompatibilityReceipt]);
+  lane?.instrumentRef?.definitionHash, lane?.patchMorph, lane?.instrumentControls, lane?.soundChangePolicy, lane?.soundChangeBoundary, lane?.soundChangeFadeSeconds, lane?.gestureCompatibilityReceipt]);
 let nextOwner = 0;
 
 export function createLaneSoundTransaction({ getSource, prepare, publish, resourceBudget = null, onState = () => {} } = {}) {
@@ -44,20 +45,25 @@ export function createLaneSoundTransaction({ getSource, prepare, publish, resour
   };
   const commit = operation => {
     try { check(operation); } catch (error) { cancelOperation(operation, error.message); throw error; }
-    publishing = true; let acceptAttempted = false;
+    publishing = true; let acceptAttempted = false, publicationStarted = false;
+    const selectedMatches = () => {
+      const lane = getSource(operation.laneId).lane, selected = lane?.instrumentRef, morph = operation.patch.patchMorph;
+      return selected?.packHash === operation.reference.packHash && selected?.definitionHash === operation.reference.definitionHash &&
+        (!morph || lane.patchMorph?.id === morph.id && lane.patchMorph.position === morph.position &&
+          Object.entries(morph.macros).every(([key, value]) => lane.instrumentControls?.macros?.[key] === value));
+    };
     try {
       operation.prepared.validateCommit?.();
       operation.prepared.schedulePublication?.();
       check(operation);
+      publicationStarted = true;
       const result = publish(operation.laneId, operation.reference, operation.patch);
       if (result === false) throw failure('sound-publication-rejected', 'The sound edit was not admitted.');
-      const selected = getSource(operation.laneId).lane?.instrumentRef;
-      if (selected?.packHash !== operation.reference.packHash || selected?.definitionHash !== operation.reference.definitionHash)
+      if (!selectedMatches())
         throw failure('sound-publication-rejected', 'The committed sound label differs from the prepared renderer.');
       acceptAttempted = true; operation.prepared.accept(); report('committed', operation); return operation.reference;
     } catch (error) {
-      const selected = getSource(operation.laneId).lane?.instrumentRef;
-      if (!acceptAttempted && selected?.packHash === operation.reference.packHash && selected?.definitionHash === operation.reference.definitionHash) {
+      if (publicationStarted && !acceptAttempted && selectedMatches()) {
         operation.prepared.accept(); report('committed-presentation-fault', operation, error.message); return operation.reference;
       }
       throw error;
@@ -87,19 +93,23 @@ export function createLaneSoundTransaction({ getSource, prepare, publish, resour
     report('preparing', operation);
     try {
       check(operation); if (typeof candidate === 'function') { operation.sourceCandidate = await candidate(operation.controller.signal); check(operation); operation.reference = validateSoundContentReference({ ...operation.sourceCandidate.reference, definition: operation.sourceCandidate.definition || operation.sourceCandidate.reference?.definition }); }
+      if (operation.sourceCandidate?.morph) {
+        const patchMorph = validatePatchMorph(operation.sourceCandidate.morph, operation.reference);
+        operation.patch = Object.freeze({ ...patch, patchMorph, instrumentControls: Object.freeze({ macros: patchMorph.macros }) });
+      }
       if (patch.gestureCompatibilityReceipt) validateGestureCompatibilityReceipt(patch.gestureCompatibilityReceipt, operation.reference);
       operation.prepared = await prepare(laneId, operation.reference, { signal: operation.controller.signal, retainPrevious: true, switchLane: source.lane }); operation.preparing = false; check(operation);
       operation.prepared.commit(); preview = operation;
       if (!hold) return commit(operation);
       report('preview', operation);
-      return Object.freeze({ reference: operation.reference, commit: () => commit(operation), cancel: () => cancelOperation(operation), isCurrent: () => current(operation) });
+      return Object.freeze({ reference: operation.reference, morph: operation.patch.patchMorph, commit: () => commit(operation), cancel: () => cancelOperation(operation), isCurrent: () => current(operation) });
     } catch (error) { operation.preparing = false; operation.preparationFailure = error.retirement; finish(operation); report('rejected', operation, error.message); throw error; }
   };
   return Object.freeze({ select,
     lanes(lanes) {
       if (!preview) return lanes;
       if (!publishing && !current(preview)) { cancelOperation(preview, 'The sound preview source changed.'); return lanes; }
-      return lanes.map(lane => lane.id === preview.laneId ? { ...lane, ...preview.patch, instrumentRef: preview.reference, instrumentPatchId: preview.reference.patchId, instrumentControls: { macros: {} } } : lane);
+      return lanes.map(lane => lane.id === preview.laneId ? { ...lane, ...preview.patch, instrumentRef: preview.reference, instrumentPatchId: preview.reference.patchId, instrumentControls: preview.patch.instrumentControls || { macros: {} } } : lane);
     },
     reconcile() { if (!publishing && active && !current(active)) cancelOperation(active, 'The sound preview source changed.'); },
     cancel: reason => cancelOperation(active, reason),
