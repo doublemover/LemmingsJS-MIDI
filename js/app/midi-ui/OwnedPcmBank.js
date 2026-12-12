@@ -90,7 +90,7 @@ function createBank(descriptor, initialData, resource, { resources, owner, gener
     state: () => Object.freeze({ retained: data !== null, discarded, readers: readers.size, retirement: retirement.getReceipt()?.outcome || null }),
     async copyForProcessor({ signal, isCurrent = () => true, maxCopyMs = 15000 } = {}) {
       if (discarded || !data || readers.size >= 2 || typeof isCurrent !== 'function' || !integer(maxCopyMs, 1, 60000)) throw fail('PCM bank copy is unavailable.');
-      const controller = new AbortController(), cancel = () => controller.abort(signal.reason), started = now(); let previousTime = started;
+      const controller = new AbortController(), started = now(); let previousTime = started;
       if (!Number.isFinite(started)) throw fail('PCM processor copy clock is unavailable.');
       const check = () => {
         signal?.throwIfAborted(); controller.signal.throwIfAborted();
@@ -99,9 +99,11 @@ function createBank(descriptor, initialData, resource, { resources, owner, gener
       };
       check(); const copyResource = resources.reserve({ kind: 'pcm-processor-input', owner, generation, bytes: descriptor.bytes, estimateBytes: 2048, consumerOwned: true });
       const record = { controller, ready: false }, close = createProcgenRetirementScope(); let payload = null;
-      readers.add(record); signal?.addEventListener('abort', cancel, { once: true });
+      // Both signals are checked at each copy boundary and on payload access.
+      // Only bank retirement uses the private controller.
+      readers.add(record);
       const release = () => close.retire([{ name: 'processor-input', run: () => {
-        releaseKnown(copyResource); payload = null; readers.delete(record); signal?.removeEventListener('abort', cancel); settle();
+        releaseKnown(copyResource); payload = null; readers.delete(record); settle();
       } }]);
       try {
         const copied = new ArrayBuffer(descriptor.bytes), inputs = [], outputs = [];

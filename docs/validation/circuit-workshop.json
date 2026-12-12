@@ -1,0 +1,2265 @@
+{
+  "schema": "circuit-workshop-qualification/v1",
+  "agent": "rook",
+  "scope": "Prepared kit through owned causal renderer at 48 kHz. Synthetic authored notes. Instrument artifact inventory hash only. No live or listening qualification.",
+  "applicationBuildId": "f0e0400efca059f1d78b94dabcbcf1cf53716fe4b21254569ca03aeae66e8dcc",
+  "engineHash": "ff5cd604b174d2e276b4dbaf6cb2ad8719e609e9e940b75c67706def6007f648",
+  "kits": [
+    {
+      "variant": "clean",
+      "kitHash": "8e3826d6e375060fb7165ebdd03c8293d29f22704bb63139494717c472548be4",
+      "contentHash": "d96671ec1618c77267dcce544cfba33223a9d081172965ae683c900cfbe3e4f9",
+      "exact": 16,
+      "approximations": 112,
+      "voices": [
+        {
+          "id": "deep-kick",
+          "note": 36,
+          "assetHash": "0b550bb83556d2167b38f9d1740f0e2115597ad6114a28378d1c04d1a2d45167",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.0015071165980771184,
+              "rms": 0.00014792098948051692,
+              "spectralCentroidHz": 93.35813058409597,
+              "decay60Seconds": 0.44,
+              "pcmHash": "4d46e048747b0ea74551639859b4f4671f16995acc33e235e75e9ab8fb7f4a52"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.004020285326987505,
+              "rms": 0.00039445867083659367,
+              "spectralCentroidHz": 93.3638671629191,
+              "decay60Seconds": 0.44,
+              "pcmHash": "6f64a98b41e0ebcc01784e4d98ce1843d0e7d21424e6dd139e48c3ad305ffa59"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.006911709439009428,
+              "rms": 0.0006779792779476992,
+              "spectralCentroidHz": 93.36904018126435,
+              "decay60Seconds": 0.44,
+              "pcmHash": "54ab127b182c02ad28d4b847cbed83bdf51601678c0793ea9783da20b6494987"
+            }
+          ]
+        },
+        {
+          "id": "short-kick",
+          "note": 35,
+          "assetHash": "600df21c0f8c90d5f194fd191dae65309fc6f30f46c40d0666ffc9253695dde1",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.0013812864199280739,
+              "rms": 0.00009773800327489349,
+              "spectralCentroidHz": 77.9666973741106,
+              "decay60Seconds": 0.19,
+              "pcmHash": "585f043b9749ec4f129362711311f0582146996bf54bde454dde25afd52c979e"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.0036834750790148973,
+              "rms": 0.00026063634257986087,
+              "spectralCentroidHz": 77.97623601557217,
+              "decay60Seconds": 0.19,
+              "pcmHash": "19f395bba7b687c0ba8586e02e26b07b33d53d729e77fd2843d678d2de71c541"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.006331032142043114,
+              "rms": 0.00044797085436000566,
+              "spectralCentroidHz": 77.98499570385198,
+              "decay60Seconds": 0.19,
+              "pcmHash": "adf8dbfcd91771ef74edce54dd481e69e544774866aa890257ebf4b717de01f2"
+            }
+          ]
+        },
+        {
+          "id": "snare",
+          "note": 38,
+          "assetHash": "aa6f052dd11ec6ed6745747e73992ff922be1ccf2b70367f2217887b44d8c84c",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.0008154147071763873,
+              "rms": 0.000030225728908473825,
+              "spectralCentroidHz": 552.6253662403168,
+              "decay60Seconds": 0.18,
+              "pcmHash": "2d4f1ed186db0ab217ac03db788a6c5cc71a561c233e83ef43edcb370e3e53c5"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.0021883950103074312,
+              "rms": 0.0000807686444662066,
+              "spectralCentroidHz": 586.1060469240389,
+              "decay60Seconds": 0.18,
+              "pcmHash": "414c0e5363041a592b35cf061974af0341c1c6d2bd4c6936b7471e4232d102fe"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.003781261621043086,
+              "rms": 0.0001390759144626717,
+              "spectralCentroidHz": 616.8814446996092,
+              "decay60Seconds": 0.18,
+              "pcmHash": "2d6f4a4cf9a3e6e49c8c428969a51b25caec807761c52979441902ea9b16716b"
+            }
+          ]
+        },
+        {
+          "id": "short-snare",
+          "note": 40,
+          "assetHash": "34ac6c1b66aa947476a5a1d98ae7adc8e9b07fcca57f924e5868966c142bffeb",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.0008900436805561185,
+              "rms": 0.000027047632991978536,
+              "spectralCentroidHz": 618.8659027490273,
+              "decay60Seconds": 0.14,
+              "pcmHash": "da55e049037e4dabf37c7e8241b86e8975bd47f687f5b596e6bcbf2828f0b430"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.002386887092143297,
+              "rms": 0.00007228178457777655,
+              "spectralCentroidHz": 653.7722055566859,
+              "decay60Seconds": 0.14,
+              "pcmHash": "1e1ab50ee544c720480bac3f0b90a3dfe473f2a456893bc59d481546f88939a9"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.004122765269130468,
+              "rms": 0.00012446938184133475,
+              "spectralCentroidHz": 685.839116357748,
+              "decay60Seconds": 0.14,
+              "pcmHash": "526687bb94737ff1cab74dbeeeec687cad50a1dd99d3a60d12177f0fdfd7b70e"
+            }
+          ]
+        },
+        {
+          "id": "rim",
+          "note": 37,
+          "assetHash": "37fba77058506627972861524faf423956bbb4d05f348ca69408518499483fe7",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.0008044274291023612,
+              "rms": 0.00002325312801384025,
+              "spectralCentroidHz": 1093.1716726333607,
+              "decay60Seconds": 0.04,
+              "pcmHash": "cd2214a8969d467991626b8d9ac33be357d218671cc6a1634bc79204d6d34482"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.0021534094121307135,
+              "rms": 0.00006208530602437922,
+              "spectralCentroidHz": 1094.4514632996554,
+              "decay60Seconds": 0.04,
+              "pcmHash": "3fcd481015ada4d6f03753b8c437a00b125cce8927caa317ba0fe3e2474a2447"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.0037121600471436977,
+              "rms": 0.00010680777651858471,
+              "spectralCentroidHz": 1095.5315157851192,
+              "decay60Seconds": 0.04,
+              "pcmHash": "fed31bc14f82731ae1b1fae20983c14392c4bf3b2eec31deae068c8cdf516021"
+            }
+          ]
+        },
+        {
+          "id": "clap",
+          "note": 39,
+          "assetHash": "830bca953b796eca7dd45c23ebfd76b707d06cef8925a99d638157e895151dde",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.000318903912557289,
+              "rms": 0.000011132903703630865,
+              "spectralCentroidHz": 6697.281637835429,
+              "decay60Seconds": 0.09,
+              "pcmHash": "d6dcab87f26d68eff75b956a9a8c9352dc901a20f52f2a27e1986874521fc08b"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.0008747458923608065,
+              "rms": 0.00003066349020446835,
+              "spectralCentroidHz": 6912.981136248738,
+              "decay60Seconds": 0.09,
+              "pcmHash": "4d71f83f32e1a01ec1efa8ad97df02535fca1f961731768cf6e7433aef4f4b78"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.0015345911961048841,
+              "rms": 0.00005416336077136944,
+              "spectralCentroidHz": 7101.6692784908055,
+              "decay60Seconds": 0.09,
+              "pcmHash": "f948b245a0294ef2ed53af52a49c11af43b1e21cce41a79edf095b029f6880d6"
+            }
+          ]
+        },
+        {
+          "id": "tom-41",
+          "note": 41,
+          "assetHash": "99012e3abad4654150ce4306e6048e120ba2e4c9f0586aa131c4090c082d4947",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.0015143603086471558,
+              "rms": 0.00015323759734826772,
+              "spectralCentroidHz": 81.87856600528079,
+              "decay60Seconds": 0.56,
+              "pcmHash": "e9c1879e563630b863a9218787cbfbec6c0607a9d8461aff55efe01b0cd15a54"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.004038312006741762,
+              "rms": 0.0004086363152614903,
+              "spectralCentroidHz": 81.87926394146406,
+              "decay60Seconds": 0.56,
+              "pcmHash": "cf82f04d0dffc696d6533215356b820e5cdc0ebbcc4f98fb433c9244b123168a"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.006940927356481552,
+              "rms": 0.0007023471176283328,
+              "spectralCentroidHz": 81.87977462705396,
+              "decay60Seconds": 0.56,
+              "pcmHash": "fe8354af416e5e5dec6971f752395f2c9cdbb2661895953293fb15c32b7d35e0"
+            }
+          ]
+        },
+        {
+          "id": "tom-43",
+          "note": 43,
+          "assetHash": "ab0b9c52d8d760dd020b1e7bd7ebae48e79e0915ba0aa22e33adc08b381ae03d",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.001515645650215447,
+              "rms": 0.00014533817998300589,
+              "spectralCentroidHz": 92.81072015875709,
+              "decay60Seconds": 0.5,
+              "pcmHash": "a7b69320ee246fb049cafdd4a5518468e16355826d18b2fd6e4cf8540a2589d0"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.004041784442961216,
+              "rms": 0.00038757176935434886,
+              "spectralCentroidHz": 92.81175600867998,
+              "decay60Seconds": 0.5,
+              "pcmHash": "20f2ac4e42e6969aaf54d011f13b61529bff6e1d28be5a62902008e8d38ec096"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.006946893408894539,
+              "rms": 0.0006661431479110128,
+              "spectralCentroidHz": 92.81252295630115,
+              "decay60Seconds": 0.5,
+              "pcmHash": "01e9c7bf4fcad08b1a0ec88dab442ac4e2d935a0b8ab1434da81f84a0b4de114"
+            }
+          ]
+        },
+        {
+          "id": "tom-45",
+          "note": 45,
+          "assetHash": "0b40da9d77c9ba35f19050786e43b4641beea8a3b251be9e70dbf626118f6c7f",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.0015215061139315367,
+              "rms": 0.00013696015146079816,
+              "spectralCentroidHz": 114.42284725439795,
+              "decay60Seconds": 0.44,
+              "pcmHash": "a71458d4507e50e1ac267054f86a64f270bce67935a9e7d6787469137451061c"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.004057417158037424,
+              "rms": 0.0003652317295927428,
+              "spectralCentroidHz": 114.42461003164466,
+              "decay60Seconds": 0.44,
+              "pcmHash": "0fdde370498efe755271b7386ff453d6643401c623bc5ff7d80d5f8dbe174f13"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.006973830051720142,
+              "rms": 0.0006277479404661995,
+              "spectralCentroidHz": 114.42592736080773,
+              "decay60Seconds": 0.44,
+              "pcmHash": "b2d6c4649c91326b39cc65a40757e9902a240d62684e5164a35421818eec6a6c"
+            }
+          ]
+        },
+        {
+          "id": "tom-47",
+          "note": 47,
+          "assetHash": "b71b2d0bc125ec47700969c19b40288830330a818448fa4f70aeb1debd422230",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.0015242209192365408,
+              "rms": 0.00012572822380554723,
+              "spectralCentroidHz": 141.91386015584382,
+              "decay60Seconds": 0.37,
+              "pcmHash": "d47558e7bdecfd8ee2a01cf40ec7f3c0cef7fb1e69faf33b4297bc1affee0e9a"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.00406469264999032,
+              "rms": 0.00033528177769119117,
+              "spectralCentroidHz": 141.9166690692334,
+              "decay60Seconds": 0.37,
+              "pcmHash": "6ed0ab6be45fa478dc2725a9f46d5dbf668f22e4e15d68cc6a35dcd831b3ce76"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.006986308377236128,
+              "rms": 0.0005762738116444388,
+              "spectralCentroidHz": 141.91877189602894,
+              "decay60Seconds": 0.37,
+              "pcmHash": "41129686d3c82aee2ebb953e86c78c6fbd23b22b71edcd3096d35912e4e834d6"
+            }
+          ]
+        },
+        {
+          "id": "tom-48",
+          "note": 48,
+          "assetHash": "974e672c0d56ff91829ff97823cd5173db6f529e15d77e18f0fb51017bedff27",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.0015245390823110938,
+              "rms": 0.00011337348490370499,
+              "spectralCentroidHz": 175.15677018029757,
+              "decay60Seconds": 0.3,
+              "pcmHash": "9507d2fd00d36acdf4ef8096cd803314018623117a7c5a3b17bb67bbb86b3d55"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.004065521061420441,
+              "rms": 0.00030233820414014465,
+              "spectralCentroidHz": 175.16112870504512,
+              "decay60Seconds": 0.3,
+              "pcmHash": "729313973757082c1ff875e4901c4c63829f5d9146df51d36b2280c76398439d"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.006987704895436764,
+              "rms": 0.0005196550853598584,
+              "spectralCentroidHz": 175.16439185045192,
+              "decay60Seconds": 0.3,
+              "pcmHash": "a337b6a5d75b27b15bcc0fa7e10d84494c5c734e9937f2ee5d0ea8a2c051d497"
+            }
+          ]
+        },
+        {
+          "id": "tom-50",
+          "note": 50,
+          "assetHash": "a0b494c79f812ca21304c404676892bfc4ad653f705d25991c6692f9d3eb15de",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.0015246118418872356,
+              "rms": 0.00010236839463427183,
+              "spectralCentroidHz": 214.21367377593717,
+              "decay60Seconds": 0.25,
+              "pcmHash": "d3f9182fbb500c1e52c5f1180cab9beb48629fbedca77077ea96a6669d5ac2cc"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.0040659005753695965,
+              "rms": 0.0002729943962337298,
+              "spectralCentroidHz": 214.22026564222784,
+              "decay60Seconds": 0.25,
+              "pcmHash": "fc6505b461492006a3c0ab5212a6444686fb51f4e19afd0c458617e6d29c577e"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.00698858080431819,
+              "rms": 0.0004692243460099955,
+              "spectralCentroidHz": 214.22520468441584,
+              "decay60Seconds": 0.25,
+              "pcmHash": "b18cf8741c64992722c4b8513e66018a4c3d3981a782e32613bc093cbc1814af"
+            }
+          ]
+        },
+        {
+          "id": "closed-hat",
+          "note": 42,
+          "assetHash": "9d93ae3e5fef933ee2df336016f1a23ed484b5ca6b69ff88e859abbb31c382bc",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.000053785355703439564,
+              "rms": 0.0000012368120066052248,
+              "spectralCentroidHz": 8177.248571506697,
+              "decay60Seconds": 0.06,
+              "pcmHash": "389a27c6ef97288570f0e613aa8baaab4bc6854b2b08f96aa5008a9564787b49"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.00014758420002181083,
+              "rms": 0.0000034385496713388713,
+              "spectralCentroidHz": 8382.90471672338,
+              "decay60Seconds": 0.06,
+              "pcmHash": "475e1ed6a0110a5721a299efc1c3890fe66f843603d2f869d3fb8d8591ca1339"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.0002588461502455175,
+              "rms": 0.000006121088210106491,
+              "spectralCentroidHz": 8562.442077717224,
+              "decay60Seconds": 0.06,
+              "pcmHash": "88efe2c3232f431629bbb455b9f2ecff8b426c819ea670efa0ccc0ae6447627c"
+            }
+          ]
+        },
+        {
+          "id": "pedal-hat",
+          "note": 44,
+          "assetHash": "55ede28f92b87ded0b75452293b449a2e8a3388f87e9a7882fde7ad46441a036",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.000048287867684848607,
+              "rms": 0.000001012147102109918,
+              "spectralCentroidHz": 8038.637394785805,
+              "decay60Seconds": 0.04,
+              "pcmHash": "588ce18f1318e76d7dbc0efb5ec8f0a11e1b007021307542bb3c4e4cb0f338fb"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.00013411010149866343,
+              "rms": 0.000002812640767860054,
+              "spectralCentroidHz": 8234.511588916628,
+              "decay60Seconds": 0.04,
+              "pcmHash": "1f2f71c445f240d06536b2400c636f0a3eaf63b46e06b3fd0308324ab662b874"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.00023762357886880636,
+              "rms": 0.00000500461179919691,
+              "spectralCentroidHz": 8404.396560292382,
+              "decay60Seconds": 0.04,
+              "pcmHash": "834359b5cc15d6a8e93ef89f8e1f4dae46f2c9e00806ed129b0a27d618ada173"
+            }
+          ]
+        },
+        {
+          "id": "open-hat",
+          "note": 46,
+          "assetHash": "c49484423ee000a015719f75f9e6c67849fc88359af904595198799422c0095d",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.00006857135304016992,
+              "rms": 0.000004267745672384852,
+              "spectralCentroidHz": 7930.580629597908,
+              "decay60Seconds": 0.4,
+              "pcmHash": "54527f22a54202c9f4f5d4c329ef12303406c85754e1b1caf96e139f41f89716"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.0001890988351078704,
+              "rms": 0.00001182620257294985,
+              "spectralCentroidHz": 8145.715764063217,
+              "decay60Seconds": 0.4,
+              "pcmHash": "883c84834a59cb96d46090afd584e3cee181116eeb6e91d61259c4d5f87feb12"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.0003333603963255882,
+              "rms": 0.00002099459197347888,
+              "spectralCentroidHz": 8333.856222230675,
+              "decay60Seconds": 0.4,
+              "pcmHash": "9c474a1e4fbcfc0312c57f3b9321f68277d729bab5fd51a8e09d0b30f22e3ef3"
+            }
+          ]
+        },
+        {
+          "id": "crash",
+          "note": 49,
+          "assetHash": "be50468370eb6d60ce6207f573d9e97919ade9981a7e8d19663d49411a9d6e42",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.0000792356877354905,
+              "rms": 0.00000595353500421169,
+              "spectralCentroidHz": 7744.231351059743,
+              "decay60Seconds": 0.75,
+              "pcmHash": "1595e00b5f37dd98b4473ba8ab0180a7965e2a2ec81b895475dbc4dc2bbe3204"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.00021605259098578244,
+              "rms": 0.000016505734808539274,
+              "spectralCentroidHz": 7967.5009298024615,
+              "decay60Seconds": 0.75,
+              "pcmHash": "f008460e8fbf450ae0eeee4389a0d9b935774ceb08ea8e70a32b8a819ec4e0f4"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.0003775784280151129,
+              "rms": 0.000029318895124529467,
+              "spectralCentroidHz": 8162.538103635144,
+              "decay60Seconds": 0.75,
+              "pcmHash": "7c2adf99805ce74914b0c645074a7329c4a337b666ef63b0ef9e8071617961c2"
+            }
+          ]
+        }
+      ],
+      "chokes": [
+        {
+          "independent": false,
+          "spacingMs": 0,
+          "cutFrames": [
+            2400
+          ],
+          "render": {
+            "velocity": 100,
+            "peak": 0.00023447643616236746,
+            "rms": 0.000005527506609522513,
+            "spectralCentroidHz": 8527.722158870116,
+            "decay60Seconds": 0.06,
+            "pcmHash": "2d1b598b080abb74861dcda2e8786b05400d02a16bc36631d2312b88aa9e8147"
+          }
+        },
+        {
+          "independent": false,
+          "spacingMs": 25,
+          "cutFrames": [
+            3600
+          ],
+          "render": {
+            "velocity": 100,
+            "peak": 0.00030165875796228647,
+            "rms": 0.00001561475922911512,
+            "spectralCentroidHz": 8303.606489339656,
+            "decay60Seconds": 0.08,
+            "pcmHash": "34cea7f1158e4f1c0520bbea0ff22fef1d5b994190c806b2e20ee75540477938"
+          }
+        },
+        {
+          "independent": true,
+          "spacingMs": 0,
+          "cutFrames": [],
+          "render": {
+            "velocity": 100,
+            "peak": 0.0004011487471871078,
+            "rms": 0.000020106918033200695,
+            "spectralCentroidHz": 8156.488029353379,
+            "decay60Seconds": 0.39,
+            "pcmHash": "d1e08cdf90af1cc3ea97b4f2288bde1af5f5df1a1c9d87ea6ee972d566f36682"
+          }
+        },
+        {
+          "independent": true,
+          "spacingMs": 25,
+          "cutFrames": [],
+          "render": {
+            "velocity": 100,
+            "peak": 0.0003042006283067167,
+            "rms": 0.00001981111317801833,
+            "spectralCentroidHz": 8294.559243115214,
+            "decay60Seconds": 0.4,
+            "pcmHash": "52abe081fa19cf5566af5ca5eab3150fcc65561d2eb12b16a90c6042dfd80cae"
+          }
+        }
+      ],
+      "overload32": "The patch logical-gate limit cannot admit every captured sample onset."
+    },
+    {
+      "variant": "dusty",
+      "kitHash": "8b9316bae0144858895b26906cddc8973761d1783a3dcda613615a7cf517919f",
+      "contentHash": "ed16c27e65cba848bf87d29f3ca10fe2f5a1334b7809ee8d13bd01f857408d4b",
+      "exact": 16,
+      "approximations": 112,
+      "voices": [
+        {
+          "id": "deep-kick",
+          "note": 36,
+          "assetHash": "8191e0375351b5407c2918b80652eb52c7b9ff5ee88acbba206f397504d58707",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.0014611337101086974,
+              "rms": 0.00013125757218968427,
+              "spectralCentroidHz": 94.17943088107486,
+              "decay60Seconds": 0.36,
+              "pcmHash": "e8490b3e14bd61258ade67f649a6998a86d2354a2ac03c0631667125075dbdf5"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.0038965230342000723,
+              "rms": 0.0003500226408682989,
+              "spectralCentroidHz": 94.18079645042292,
+              "decay60Seconds": 0.36,
+              "pcmHash": "f26c25d3fd742616d1a798d5faae8efa417b6274d800a636e39b960cca3aa39b"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.006697404198348522,
+              "rms": 0.0006016045216526308,
+              "spectralCentroidHz": 94.18192375494152,
+              "decay60Seconds": 0.36,
+              "pcmHash": "b21f3812492bd17df52b3a0cadac91d101d44501fb60edf89ed4999cbb67d635"
+            }
+          ]
+        },
+        {
+          "id": "short-kick",
+          "note": 35,
+          "assetHash": "9eb7b9b4f50c52c459741b2082d640d81cebd22afd4c3f29241d14205c624b64",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.0013105974067002535,
+              "rms": 0.00008661893918718824,
+              "spectralCentroidHz": 76.04016805387381,
+              "decay60Seconds": 0.16,
+              "pcmHash": "65d01e3ac3118fec30667add17b19e6da6907b075ac709c484d80b67e4106b55"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.0034949397668242455,
+              "rms": 0.00023098526267490975,
+              "spectralCentroidHz": 76.04304297522503,
+              "decay60Seconds": 0.16,
+              "pcmHash": "0ba74fb6c8046609d472abb363a2360952d75323b48d0ebef68c33ab7f9af691"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.006006940267980099,
+              "rms": 0.00039700773444766214,
+              "spectralCentroidHz": 76.04552880279644,
+              "decay60Seconds": 0.16,
+              "pcmHash": "f5f5b3eeb78647dd22417ac58d5ea62fa6355f4eff7b9ae0a0806719be7bc711"
+            }
+          ]
+        },
+        {
+          "id": "snare",
+          "note": 38,
+          "assetHash": "3b453c8f1c595d5df79a228e728431453ef6e8ac6c82070544d07f6b29704aa1",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.0007405815995298326,
+              "rms": 0.000026451326755262057,
+              "spectralCentroidHz": 310.0181398584416,
+              "decay60Seconds": 0.15,
+              "pcmHash": "f9ce9cb20fac04b8ab42e68c716d9dadd66f4f36becd7f199e4d1c0553692d8a"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.001978140091523528,
+              "rms": 0.00007058111431908212,
+              "spectralCentroidHz": 318.7870398056814,
+              "decay60Seconds": 0.15,
+              "pcmHash": "cb04ca63502e6c959e00b30ba255167ad6a0ca68061d1b9af41f438df8ef312a"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.0034038119483739138,
+              "rms": 0.00012137646592485235,
+              "spectralCentroidHz": 326.6784054787389,
+              "decay60Seconds": 0.15,
+              "pcmHash": "a615b206f8753543913e71ac17d6a5436a7a64e0bd494a2f0c686545f77a86b8"
+            }
+          ]
+        },
+        {
+          "id": "short-snare",
+          "note": 40,
+          "assetHash": "b072dcb04e87b26bf4ce2999e31fbb68fdcff00cde4eec656b8c8210638f5ce9",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.0007880248012952507,
+              "rms": 0.000023660858075934773,
+              "spectralCentroidHz": 359.44132070173623,
+              "decay60Seconds": 0.12,
+              "pcmHash": "1f7e006cf362f73472ccd70ce3d4c08861a561928c55056d3dee21757b2af908"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.002109465654939413,
+              "rms": 0.00006313895750650796,
+              "spectralCentroidHz": 368.80944362983433,
+              "decay60Seconds": 0.12,
+              "pcmHash": "c2e7ec1b09eca60bba2886425905286c9d4312402171c9c1482675c4af9d848e"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.0036374395713210106,
+              "rms": 0.00010858320947747236,
+              "spectralCentroidHz": 377.1978610561344,
+              "decay60Seconds": 0.12,
+              "pcmHash": "70c06149cd15a5027a8b584d07ceb155c3b5c4c0e098dfb5e69be4890e5a8023"
+            }
+          ]
+        },
+        {
+          "id": "rim",
+          "note": 37,
+          "assetHash": "f5f7f7b87242c92229cfac5dbd317770faecd515566e6bbdb938c9930acc48d1",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.0007237334502860904,
+              "rms": 0.000020439910557266077,
+              "spectralCentroidHz": 1047.6117609058977,
+              "decay60Seconds": 0.04,
+              "pcmHash": "409a4d7a39617c4a42112222edfbc2fe918689c8af24c5e3dedb34172a4c709d"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.0019332690862938762,
+              "rms": 0.00005456804209789521,
+              "spectralCentroidHz": 1048.3483075690106,
+              "decay60Seconds": 0.04,
+              "pcmHash": "17d7bb6d4930246a21af1d948444e3995f7dd190052b7aaf26ad6ad0cfb64b43"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.003327009966596961,
+              "rms": 0.00009386741371160423,
+              "spectralCentroidHz": 1048.9214034244123,
+              "decay60Seconds": 0.04,
+              "pcmHash": "cd4c31b1008d56e71f49d5bbfdd992a6d8782da903883d093b1c8cdf8c664a07"
+            }
+          ]
+        },
+        {
+          "id": "clap",
+          "note": 39,
+          "assetHash": "a05b7a2aa4738cda180f75b812f4e9bc1b494a78ae626448d4638a19a9c73e96",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.0002071624476229772,
+              "rms": 0.000006798848190426487,
+              "spectralCentroidHz": 5137.523729575483,
+              "decay60Seconds": 0.07,
+              "pcmHash": "1fe406c1e06b3ea36f22586c69648e92e1b9b9ea3036e9da730570476b529058"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.0005565800820477307,
+              "rms": 0.00001854711627824079,
+              "spectralCentroidHz": 5299.368929630172,
+              "decay60Seconds": 0.07,
+              "pcmHash": "12de7c3d80864e1f95e6545abfe91b74b8f117a5b910d09b61b3aec06a6bc030"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.0009620955097489059,
+              "rms": 0.00003248784506110744,
+              "spectralCentroidHz": 5441.531050185875,
+              "decay60Seconds": 0.07,
+              "pcmHash": "20d9542a1e7efe7ce59d437f0319ab53104b16d0760e789e1a7c0a90e47d7623"
+            }
+          ]
+        },
+        {
+          "id": "tom-41",
+          "note": 41,
+          "assetHash": "c5ce2a7d0ccfd5ac829a5a1cbcd415625f6fc2a1ca68b512aee29e0ffe03b639",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.001467249821871519,
+              "rms": 0.00013604634737911133,
+              "spectralCentroidHz": 79.59379257336398,
+              "decay60Seconds": 0.45,
+              "pcmHash": "254e7086f69cc4e5a66e0c9721d305623286ea1d829e718b3e9e7939354b5b15"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.003912712447345257,
+              "rms": 0.00036279256913575704,
+              "spectralCentroidHz": 79.59443115583387,
+              "decay60Seconds": 0.45,
+              "pcmHash": "1f9deb7700ad4f7a4cd381fb4031863b1405c44cec2be753f05946c14ac250b4"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.006725032348185778,
+              "rms": 0.00062355265553532,
+              "spectralCentroidHz": 79.594891079679,
+              "decay60Seconds": 0.45,
+              "pcmHash": "6a02d5e6862486530b707059978694b1bb6176f40798251c83abbc4602a6ef0d"
+            }
+          ]
+        },
+        {
+          "id": "tom-43",
+          "note": 43,
+          "assetHash": "b2271afe1e8acd9ec59b2e389a90ff164130b1dc5ec63a05ee8d99507f95ecf0",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.0014688094379380345,
+              "rms": 0.00012902293722659325,
+              "spectralCentroidHz": 90.06372123217876,
+              "decay60Seconds": 0.41,
+              "pcmHash": "ad38424c089b601b6e315c44cf04ddbfe715d6791a7ddd50b725f88a46d3d4b0"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.003916850313544273,
+              "rms": 0.0003440639589274588,
+              "spectralCentroidHz": 90.06476846652542,
+              "decay60Seconds": 0.41,
+              "pcmHash": "965ca68f4bb447c7e589e18208330a881a7301f4ed934b6111dba9564edc7f76"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.006732110865414143,
+              "rms": 0.0005913634684931032,
+              "spectralCentroidHz": 90.06554103351586,
+              "decay60Seconds": 0.41,
+              "pcmHash": "3b62c3b656e25c6efe444d9a560a3241be785a641ee7139d991ab68ebd4be0a5"
+            }
+          ]
+        },
+        {
+          "id": "tom-45",
+          "note": 45,
+          "assetHash": "69714c1a013f10236508a49ee7b9a33a8d835b72a114616b75d9bd06255a0d3b",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.0014758716570213437,
+              "rms": 0.00012156263858810786,
+              "spectralCentroidHz": 111.09850420402417,
+              "decay60Seconds": 0.36,
+              "pcmHash": "309dda774efaf25685b6f1c1e23f6de34f730c761ddc2b62d7bdf21d7ed5e368"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.003935757093131542,
+              "rms": 0.00032417099436056425,
+              "spectralCentroidHz": 111.10030816494847,
+              "decay60Seconds": 0.36,
+              "pcmHash": "f26faa4f65999270afac1af27e30a9aa5c86a0a7abe2e176a4df2faa2cf3170f"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.006764705292880535,
+              "rms": 0.0005571739149334095,
+              "spectralCentroidHz": 111.10165374261868,
+              "decay60Seconds": 0.36,
+              "pcmHash": "97a1815062fd57daf2e44a2580abf2aea52d4195fe2825cb307935f6619fa723"
+            }
+          ]
+        },
+        {
+          "id": "tom-47",
+          "note": 47,
+          "assetHash": "8600be6819dcd0cacd5c64e72db904b5642316577b5938b1c3f3cde8a16a81cd",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.0014789693523198366,
+              "rms": 0.00011157808384999667,
+              "spectralCentroidHz": 137.82970386385924,
+              "decay60Seconds": 0.31,
+              "pcmHash": "8fa6538b4c3a0fcd10cf101250b2374b713e9b16fdfa5d2966231458c2f48e99"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.003944084048271179,
+              "rms": 0.00029754709882868547,
+              "spectralCentroidHz": 137.8326042788834,
+              "decay60Seconds": 0.31,
+              "pcmHash": "fe132671d1aafd603f68ebe1c98805747c97d6c6893f4e0a08f3c96426ebba09"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.006779100280255079,
+              "rms": 0.0005114161023826257,
+              "spectralCentroidHz": 137.83477420197784,
+              "decay60Seconds": 0.31,
+              "pcmHash": "a954eb9b30dfaf3afd8b26837864b22a555a6ae0b2cfd1cc69a4a22e838f84b3"
+            }
+          ]
+        },
+        {
+          "id": "tom-48",
+          "note": 48,
+          "assetHash": "192906c870a911ed4314323fe99c6c0b2d8e2b58c4246a2f2c8a3f51af81ae7b",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.0014792712172493339,
+              "rms": 0.0001005994195892679,
+              "spectralCentroidHz": 170.1998342417058,
+              "decay60Seconds": 0.25,
+              "pcmHash": "ac8633742cc54653a035c80c04dbacd1ebc48bf8573ac86b74f945b8bf1c254c"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.003944844007492065,
+              "rms": 0.00026827271470271857,
+              "spectralCentroidHz": 170.20435652829062,
+              "decay60Seconds": 0.25,
+              "pcmHash": "9c61e793f03293b0e7bf527a3a1f0d2c0703163ea6347c447018f368f7aa3f25"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.00678033335134387,
+              "rms": 0.00046110335856373527,
+              "spectralCentroidHz": 170.20774263640354,
+              "decay60Seconds": 0.25,
+              "pcmHash": "2dbee7646030db7f6fcd0ab547e1f56560d54bcd34426cfb6ee1a1687daa4baf"
+            }
+          ]
+        },
+        {
+          "id": "tom-50",
+          "note": 50,
+          "assetHash": "2d34990b4fec18082ec9f738a8fc936dadfb3c5782c9fd135ad6f50805ceb354",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.001478978549130261,
+              "rms": 0.00009081531318792738,
+              "spectralCentroidHz": 208.22989290827115,
+              "decay60Seconds": 0.2,
+              "pcmHash": "f689c4c8d0ae81d12cb8363da6088c86f4f146271e45144c5dd5577cfc8c55ac"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.003944140858948231,
+              "rms": 0.00024218442568910218,
+              "spectralCentroidHz": 208.2368003275645,
+              "decay60Seconds": 0.2,
+              "pcmHash": "ab59459649b36778e8c7a461593f669e48072786b2e1f5846b39c0f06d221440"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.006779205519706011,
+              "rms": 0.0004162674874407624,
+              "spectralCentroidHz": 208.2419795131379,
+              "decay60Seconds": 0.2,
+              "pcmHash": "ea8ba6359bbbeab5be2e95b9f476929b0f422536f4d2033c5c4afb4def7f7289"
+            }
+          ]
+        },
+        {
+          "id": "closed-hat",
+          "note": 42,
+          "assetHash": "ae7736e548c2ba9cdd9e44513e275346806fadea6907bc71bbc76c825303c067",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.00003441683293203823,
+              "rms": 6.754678908273773e-7,
+              "spectralCentroidHz": 6347.966604793269,
+              "decay60Seconds": null,
+              "pcmHash": "2129389623eea71a069c70c96d98c10caca08497e17b676a1e2912718ffeec58"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.00009568582754582167,
+              "rms": 0.0000018573125689935487,
+              "spectralCentroidHz": 6524.454394612559,
+              "decay60Seconds": 0.05,
+              "pcmHash": "31aea12cc2b96f5aca0b4f84f5ec0de1fa51c980165345068d4eb282fe52789e"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.00016983362729661167,
+              "rms": 0.0000032748707773850243,
+              "spectralCentroidHz": 6678.21619684887,
+              "decay60Seconds": 0.05,
+              "pcmHash": "12f8922a678a3b0d0ba472217cf29a63fd6abb287768ceaf826e0a8b298454a3"
+            }
+          ]
+        },
+        {
+          "id": "pedal-hat",
+          "note": 44,
+          "assetHash": "139e7890a868b6c7df06ab62320e09b134ab305d80eecbd2b2ae55ae428d47b7",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.000027194641006644815,
+              "rms": 5.594993032193501e-7,
+              "spectralCentroidHz": 6212.012998269333,
+              "decay60Seconds": null,
+              "pcmHash": "f9213d268752bc5f5d240c98698f38124cf00aa1fa3cf028bae72b7bf8f67050"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.00007494041346944869,
+              "rms": 0.0000015373918998580794,
+              "spectralCentroidHz": 6392.223276576604,
+              "decay60Seconds": 0.03,
+              "pcmHash": "8b72d5e5cb03645ad33b01d079aeef65d411d35cece86ef98d8b9a33db55bf53"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.00013324109022505581,
+              "rms": 0.0000027094067313848136,
+              "spectralCentroidHz": 6548.930321654664,
+              "decay60Seconds": 0.03,
+              "pcmHash": "19533692dd15ec309f015825b0457b7505277a482cc5b5537210a4eee271455c"
+            }
+          ]
+        },
+        {
+          "id": "open-hat",
+          "note": 46,
+          "assetHash": "88cdc8da926c0d01340aced7aa7d66e23fc5fd1560c1598c86ec17ba9951b154",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.000041698534914758056,
+              "rms": 0.0000023820998944938438,
+              "spectralCentroidHz": 5978.412717048877,
+              "decay60Seconds": 0.32,
+              "pcmHash": "71a3ed35694d49ef4c25b61ddbc337511bae5897c23b1a4276ca9585ea4f063f"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.00011320001067360863,
+              "rms": 0.000006531013194495288,
+              "spectralCentroidHz": 6162.261368684407,
+              "decay60Seconds": 0.32,
+              "pcmHash": "cae628d1273aff7e347be80fde1f6711207dec18876d0272894be13546ec4dfa"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.00019696509116329253,
+              "rms": 0.000011487814849099874,
+              "spectralCentroidHz": 6323.363807083534,
+              "decay60Seconds": 0.32,
+              "pcmHash": "4c1b6f0b92413683a407acf0c2af44fcf65a263938ceb2a1ea654bf27ffa2e68"
+            }
+          ]
+        },
+        {
+          "id": "crash",
+          "note": 49,
+          "assetHash": "dfad51dbf8cc2b8f8d4aa79008a69170a681f8a0da63238364124aa8ad5c255f",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.0000543453024874907,
+              "rms": 0.000003409087852392507,
+              "spectralCentroidHz": 5651.46147248424,
+              "decay60Seconds": 0.6,
+              "pcmHash": "33c95da9c2027fc2f6516b28688b23d5fade65eeeb3e664c0b3412c99bdeea49"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.00014991476200520992,
+              "rms": 0.000009332952786109944,
+              "spectralCentroidHz": 5831.670984532824,
+              "decay60Seconds": 0.6,
+              "pcmHash": "d863c9eb440c90595958a3340cfc28f1b5ceabf16197a1ee810d5e4ebd398fe8"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.00026437986525706947,
+              "rms": 0.000016398398263619838,
+              "spectralCentroidHz": 5989.754973377517,
+              "decay60Seconds": 0.6,
+              "pcmHash": "2d43dacbd0201e9b434717d46663ec679380b791b42744464b9be41914ad3f4d"
+            }
+          ]
+        }
+      ],
+      "chokes": [
+        {
+          "independent": false,
+          "spacingMs": 0,
+          "cutFrames": [
+            2400
+          ],
+          "render": {
+            "velocity": 100,
+            "peak": 0.00015348414308391511,
+            "rms": 0.00000296273762569818,
+            "spectralCentroidHz": 6648.507892212842,
+            "decay60Seconds": 0.05,
+            "pcmHash": "50a3c296c97e81991008d456a5b8ab696119e7e9b30f99ee602ac2d070e84812"
+          }
+        },
+        {
+          "independent": false,
+          "spacingMs": 25,
+          "cutFrames": [
+            3600
+          ],
+          "render": {
+            "velocity": 100,
+            "peak": 0.00017867950373329222,
+            "rms": 0.000009082488478783426,
+            "spectralCentroidHz": 6303.865334531636,
+            "decay60Seconds": 0.07,
+            "pcmHash": "03ad4f5c3ee69431e4608706d7c502afc264abc2b0f926318e619c3822b39ff9"
+          }
+        },
+        {
+          "independent": true,
+          "spacingMs": 0,
+          "cutFrames": [],
+          "render": {
+            "velocity": 100,
+            "peak": 0.0002811183512676507,
+            "rms": 0.00001123171197272139,
+            "spectralCentroidHz": 6058.7165547748455,
+            "decay60Seconds": 0.32,
+            "pcmHash": "b673a9389e11ee6f86eaee3aaa5c88b6eac4b54c4b31b73b76806b661e938e98"
+          }
+        },
+        {
+          "independent": true,
+          "spacingMs": 25,
+          "cutFrames": [],
+          "render": {
+            "velocity": 100,
+            "peak": 0.00020622910233214498,
+            "rms": 0.00001098804067587737,
+            "spectralCentroidHz": 6288.391863567546,
+            "decay60Seconds": 0.32,
+            "pcmHash": "712a8e04b494f4c24c1a410c18504bd92c5f07a34573663ea4a58927ee0a5014"
+          }
+        }
+      ],
+      "overload32": "The patch logical-gate limit cannot admit every captured sample onset."
+    },
+    {
+      "variant": "small-room-print",
+      "kitHash": "bd557073c696f183c67e71e2e886ad8b693183b83cac3c8db46425b6c3c531c0",
+      "contentHash": "bd87f4e3c50620e105d81342d7f07c99a9ea4f4d19c0ff3e74d9a231d6941f75",
+      "exact": 16,
+      "approximations": 112,
+      "voices": [
+        {
+          "id": "deep-kick",
+          "note": 36,
+          "assetHash": "bbef7eadbfa912d1a8278b91cc2b9e411a503272f5225fc1b27ef3b27f4a46aa",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.0015065798070281744,
+              "rms": 0.00014709139130574875,
+              "spectralCentroidHz": 94.06655651068527,
+              "decay60Seconds": 0.47,
+              "pcmHash": "0eb0f65bb7d150e89ff54495e1268f00a02b185897b6c6b960181b495fa2a1f1"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.004018357489258051,
+              "rms": 0.0003922464583809716,
+              "spectralCentroidHz": 94.0715764393566,
+              "decay60Seconds": 0.47,
+              "pcmHash": "2f4574796efaef3899bef34abbf092eba7aa706e0d2908f9bea74e0aae6ef9d3"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.006908386014401913,
+              "rms": 0.0006741771005623806,
+              "spectralCentroidHz": 94.0760937131538,
+              "decay60Seconds": 0.47,
+              "pcmHash": "c45fd53b134f4c5f6eb8dad558d3678eca2414ac9e13fdf374199b52c12e5497"
+            }
+          ]
+        },
+        {
+          "id": "short-kick",
+          "note": 35,
+          "assetHash": "5fae5cceb47c638bab499311aae51fbff6f4815abfc74157afa19a3b55b4adc0",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.001381124253384769,
+              "rms": 0.00009788746257807485,
+              "spectralCentroidHz": 78.76963350348954,
+              "decay60Seconds": 0.22,
+              "pcmHash": "8fec0e4b437c7f30ea639c2b6d13173ac6dd41c3ee079980021563705c0ede01"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.0036830424796789885,
+              "rms": 0.00026103491797892274,
+              "spectralCentroidHz": 78.77834933578825,
+              "decay60Seconds": 0.22,
+              "pcmHash": "7ac3056fd652ce9bd39416ae725c3620c210439f38d21cbc84b7318888208472"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.006330288015305996,
+              "rms": 0.0004486559263370916,
+              "spectralCentroidHz": 78.78631031653046,
+              "decay60Seconds": 0.22,
+              "pcmHash": "309a119eaa4b6fcc2938fa04acfc3e67dc370ece83fe9d4ca71044e3e1e9e6e8"
+            }
+          ]
+        },
+        {
+          "id": "snare",
+          "note": 38,
+          "assetHash": "243f27a7c772ac68b0acf8c839b54efddc3021afa9e78a0c97cf6cfa948ff322",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.0008110833587124944,
+              "rms": 0.00003074305107228034,
+              "spectralCentroidHz": 521.6636313836652,
+              "decay60Seconds": 0.21,
+              "pcmHash": "d4b075b4b83c0b72a04cfa7d6086e7ef81e8920977a97564432c535c1dcfc621"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.0021766487043350935,
+              "rms": 0.00008213296413951966,
+              "spectralCentroidHz": 551.5134324043288,
+              "decay60Seconds": 0.21,
+              "pcmHash": "3cf20908cf02e26c30cba3302bcfe96c24acca7f75c1faaf0cf5c59d833756ee"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.003760924329981208,
+              "rms": 0.00014139676877613136,
+              "spectralCentroidHz": 578.8855209178687,
+              "decay60Seconds": 0.21,
+              "pcmHash": "c6af95551eb8ba639d1e3d2db28c88cbf654ccc750eda45192b861e0eadfc3ec"
+            }
+          ]
+        },
+        {
+          "id": "short-snare",
+          "note": 40,
+          "assetHash": "40fa0b2e738a4d2a1831863dee5de2091f2ce0a5ed7f7153531079c7a817f562",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.0008858144865371287,
+              "rms": 0.000027209528611689597,
+              "spectralCentroidHz": 591.9182008258274,
+              "decay60Seconds": 0.17,
+              "pcmHash": "18730aaf89b6524ef5e67509b630a38736b0194b17e6274a7720614d10118449"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.002375071169808507,
+              "rms": 0.0000727014687461462,
+              "spectralCentroidHz": 623.5477923122876,
+              "decay60Seconds": 0.17,
+              "pcmHash": "6a06b466a0ace842bc36454134ce74ff5858dec086621e625f2e14056b829f38"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.0041015720926225185,
+              "rms": 0.00012517149957359043,
+              "spectralCentroidHz": 652.5222568688703,
+              "decay60Seconds": 0.17,
+              "pcmHash": "f16d7abc518af8b59df13037a704a0f9a17f87d83b94da20357e3dbb7c26b3d8"
+            }
+          ]
+        },
+        {
+          "id": "rim",
+          "note": 37,
+          "assetHash": "352b9f838077b46ae0f97ff775b38048db816afc687f63bcf2c0cceca193afd0",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.0008016969077289104,
+              "rms": 0.000023194449966361658,
+              "spectralCentroidHz": 1091.9775985960766,
+              "decay60Seconds": 0.08,
+              "pcmHash": "1a377e24633d54b65c30f8aeaacbdf7cafda04daaa7cbc0922890a1414ee4f30"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.0021462831646203995,
+              "rms": 0.00006192830523341756,
+              "spectralCentroidHz": 1093.193281147027,
+              "decay60Seconds": 0.08,
+              "pcmHash": "284595e6fd80b10d47f069ec182c7d1abfcb37be0512422378b5a38bae3ec20a"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.0037001201417297125,
+              "rms": 0.00010653720324386885,
+              "spectralCentroidHz": 1094.2110029256064,
+              "decay60Seconds": 0.08,
+              "pcmHash": "d2bd26cd189481e48be6cda358aa2d8c02438597ba691c6fd7356ab798a4040c"
+            }
+          ]
+        },
+        {
+          "id": "clap",
+          "note": 39,
+          "assetHash": "205c5c6ba333685639a420de2c539ad23b9e9ff874ae85ed5b5233e39bda9294",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.0003093587001785636,
+              "rms": 0.000010880460729309283,
+              "spectralCentroidHz": 6548.52546657747,
+              "decay60Seconds": 0.09,
+              "pcmHash": "4893e228cee31c8f16891a177c20c4d933b2965dd1e75a0360031e8a10e50a3c"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.0008484034915454686,
+              "rms": 0.000029940501758596123,
+              "spectralCentroidHz": 6757.989414253812,
+              "decay60Seconds": 0.09,
+              "pcmHash": "c79d1fcfb5a131f2bc612f7cabf49ce9243ad67e69053a936e1da74fba88f610"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.0014882342657074332,
+              "rms": 0.000052842635793518656,
+              "spectralCentroidHz": 6941.232934142701,
+              "decay60Seconds": 0.09,
+              "pcmHash": "34cbc4d708b31cfc9b79b07d72cee7d82c9b1ae85482fd11904fa8ea2c78c831"
+            }
+          ]
+        },
+        {
+          "id": "tom-41",
+          "note": 41,
+          "assetHash": "d2a68097f2e8042ce34f23bf4267e892b6b0a8f23dec6f7a80d26a2445180fdd",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.0015138568123802543,
+              "rms": 0.0001537663623296598,
+              "spectralCentroidHz": 82.27842710222349,
+              "decay60Seconds": 0.58,
+              "pcmHash": "691acf8d7c27cbc660b20382503bb8587cd1a9794dd7d7c82242f2fa4ba5fcac"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.004036968108266592,
+              "rms": 0.00041004636010042746,
+              "spectralCentroidHz": 82.2791276384411,
+              "decay60Seconds": 0.58,
+              "pcmHash": "6fe350c28c1c70b7329e31b83529e87a9404dec8693d3606a51629ea73f5a4fe"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.006938553880900145,
+              "rms": 0.0007047706383627486,
+              "spectralCentroidHz": 82.2796409442975,
+              "decay60Seconds": 0.58,
+              "pcmHash": "2b886efd4473cc280afebf81195f5b1394b271071bdfb9935d2eef85f32114a1"
+            }
+          ]
+        },
+        {
+          "id": "tom-43",
+          "note": 43,
+          "assetHash": "9134517bc71abbc113fff86754e00c30e678a61223eb1375b4be0e52bacae515",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.001515208394266665,
+              "rms": 0.0001519110409079267,
+              "spectralCentroidHz": 92.89558692270326,
+              "decay60Seconds": 0.53,
+              "pcmHash": "f157fc77b1c4444c75f5dd091b38c566cef50433f7af88918e47be967dee82ec"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.004040624480694532,
+              "rms": 0.0004050995354150035,
+              "spectralCentroidHz": 92.8966083070276,
+              "decay60Seconds": 0.53,
+              "pcmHash": "161928ad09b52b34e843b32dbbae0eb804916b3472cff82a3bf3bd2e74938d63"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.006944907829165459,
+              "rms": 0.0006962691700651626,
+              "spectralCentroidHz": 92.8973669376298,
+              "decay60Seconds": 0.53,
+              "pcmHash": "7f6d910943063f17c29ca0cb406c7036fedfffee58dfb606edd73a97b5f3579f"
+            }
+          ]
+        },
+        {
+          "id": "tom-45",
+          "note": 45,
+          "assetHash": "875324b47d0356667b965b70af395d8fe3ef7a83fefce390508fe7553bd486c5",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.001521111698821187,
+              "rms": 0.00014467054671010585,
+              "spectralCentroidHz": 113.8016974857536,
+              "decay60Seconds": 0.47,
+              "pcmHash": "729b37b909e6b0fea451b3fca872f5debaabbb7076b2ad1c775fe93ef09abab0"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.004056327044963837,
+              "rms": 0.00038579294883181263,
+              "spectralCentroidHz": 113.8032896149867,
+              "decay60Seconds": 0.47,
+              "pcmHash": "2bfe5153f0205bc3491468a7ecace8cdaa16ec3ca2508ae5bd4da257477fa2fb"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.0069719101302325726,
+              "rms": 0.0006630877451365764,
+              "spectralCentroidHz": 113.80447425882464,
+              "decay60Seconds": 0.47,
+              "pcmHash": "470673faaffbefea9e29c23914f4c75ab92bb6a85be70b3f29b0e77bc1fea9a9"
+            }
+          ]
+        },
+        {
+          "id": "tom-47",
+          "note": 47,
+          "assetHash": "ebff4ce21af14e1e5af7568f670788ad47bfc6fd51b7db48987cd6407ef7318c",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.0015238927444443107,
+              "rms": 0.00011655423926627225,
+              "spectralCentroidHz": 142.30677311672758,
+              "decay60Seconds": 0.4,
+              "pcmHash": "9129eadee352c54d63b026fe25c6e615d1ff268271d8f7baad2d660adaced723"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.004063821863383055,
+              "rms": 0.00031081746509661044,
+              "spectralCentroidHz": 142.30979736360646,
+              "decay60Seconds": 0.4,
+              "pcmHash": "78c117d3b04bd8a0e1a86e75469bab939c7fb5308c6aa910d1364d60573fb363"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.006984816398471594,
+              "rms": 0.0005342253276459238,
+              "spectralCentroidHz": 142.31206427229347,
+              "decay60Seconds": 0.4,
+              "pcmHash": "4978844230800fdfffd20c97f8b961b009210724a84d4cc525b936c211e4df5a"
+            }
+          ]
+        },
+        {
+          "id": "tom-48",
+          "note": 48,
+          "assetHash": "9d34e72771474f664b60a1cc35ff5e754b710d9b87dd51dc3c333683c4a32b0d",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.0015242324443534017,
+              "rms": 0.00011908693783800373,
+              "spectralCentroidHz": 175.47568684514326,
+              "decay60Seconds": 0.33,
+              "pcmHash": "f945d30d7a78eee696176e5623f8982069152a49694399feded40effe64e2aec"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.0040647126734256744,
+              "rms": 0.00031757446649140333,
+              "spectralCentroidHz": 175.479929131091,
+              "decay60Seconds": 0.33,
+              "pcmHash": "0fbe222fc60ac1339408ff88f8b09dcba151200abd5e6e4d0bce64a4e39c3c91"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.006986311171203852,
+              "rms": 0.0005458429038812733,
+              "spectralCentroidHz": 175.48310836360068,
+              "decay60Seconds": 0.33,
+              "pcmHash": "0a794ee253906a3b5ab65ecc9c103f58cdff1c5f75059121f8c447b83a219873"
+            }
+          ]
+        },
+        {
+          "id": "tom-50",
+          "note": 50,
+          "assetHash": "b14c29378e7895756894d73bfcf45cec83a191371055c1375869cfca14622986",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.0015243507223203778,
+              "rms": 0.00010504539093102652,
+              "spectralCentroidHz": 213.59968658201603,
+              "decay60Seconds": 0.28,
+              "pcmHash": "ffc152b5514179b3e886d25e79bfc91fffd5acb37e6c1496dc01320ec60c09ae"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.004065224900841713,
+              "rms": 0.00028013324886536344,
+              "spectralCentroidHz": 213.60619244912215,
+              "decay60Seconds": 0.28,
+              "pcmHash": "3ad808905029a26768df23590b05bf96c49c9d231131df26f4112622abea99f8"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.0069874487817287445,
+              "rms": 0.0004814944973816533,
+              "spectralCentroidHz": 213.61106375518403,
+              "decay60Seconds": 0.28,
+              "pcmHash": "c967b0a6f2e51f8230401c3dcd815ce38419ce93acc9a268c3c24305acde578a"
+            }
+          ]
+        },
+        {
+          "id": "closed-hat",
+          "note": 42,
+          "assetHash": "49b68274132e99f8c6a82320ad1e92a3bc2bbc3da4da7d7cc2713bcc6c426721",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.00005257088560028933,
+              "rms": 0.0000012026305924422217,
+              "spectralCentroidHz": 7992.632155441747,
+              "decay60Seconds": 0.05,
+              "pcmHash": "e047d3e22674d0b943829207768af4a732d6ccdf9d7fefd3d712aef3bd3512f3"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.00014452966570388526,
+              "rms": 0.0000033397949889686345,
+              "spectralCentroidHz": 8196.154126861798,
+              "decay60Seconds": 0.05,
+              "pcmHash": "fdd55b3b51b8f959cdeb6349d58b41b71d3b9b985b15eb4321eec088d81786fd"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.0002539401757530868,
+              "rms": 0.000005939518955417245,
+              "spectralCentroidHz": 8373.794257281714,
+              "decay60Seconds": 0.05,
+              "pcmHash": "da7090cbe9812f5b3598bd93a1b322400c2edb9c31e4b4c4075e19f86421ee73"
+            }
+          ]
+        },
+        {
+          "id": "pedal-hat",
+          "note": 44,
+          "assetHash": "908dfb4f50d1cc17597ef1420543d161c0da6f1eea70178bb5d85b181884baf7",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.000046686040150234476,
+              "rms": 9.85913329069374e-7,
+              "spectralCentroidHz": 7870.630911648799,
+              "decay60Seconds": 0.04,
+              "pcmHash": "0fcddbc1bdac212f71ab8dcd0841e80acc696311bd940913ca503286cf80c549"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.00012993258133064955,
+              "rms": 0.000002737004914103335,
+              "spectralCentroidHz": 8064.983642465059,
+              "decay60Seconds": 0.04,
+              "pcmHash": "f96c197abd90859427d258a9f20a812e21a048dd1a76cfc21602cecdf217aec8"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.00023065644199959934,
+              "rms": 0.000004865821298574844,
+              "spectralCentroidHz": 8233.529906720905,
+              "decay60Seconds": 0.04,
+              "pcmHash": "f9abcaa25182ab9fac7221ded4f087c6e6e0f179c71eb6a33007941ab3e9134d"
+            }
+          ]
+        },
+        {
+          "id": "open-hat",
+          "note": 46,
+          "assetHash": "e7abd9fcb9f9bb81197c0d5857cb6c3eb7f68b3b609e3dcf2244ae9250297d53",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.00006723251863149926,
+              "rms": 0.000004166507195843458,
+              "spectralCentroidHz": 7737.86595826871,
+              "decay60Seconds": 0.4,
+              "pcmHash": "b9b6c4978b7ce1790c3dc54353966e591df81248b9c749e20c9e0e7d35289e77"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.00018557781004346907,
+              "rms": 0.000011533784049420936,
+              "spectralCentroidHz": 7949.053624859462,
+              "decay60Seconds": 0.4,
+              "pcmHash": "49a2dcb0019dbfac2951f6438dc3e3d7f3fa7f6ddb5f955af598a7e50f6c9314"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.00032742178882472217,
+              "rms": 0.000020456766671772626,
+              "spectralCentroidHz": 8133.78429829559,
+              "decay60Seconds": 0.4,
+              "pcmHash": "1964b736c6471f52c3beff29a5a37b164a1ff211e4ea6c3cf8d6d6d89e9e2812"
+            }
+          ]
+        },
+        {
+          "id": "crash",
+          "note": 49,
+          "assetHash": "76189f4b2c0548dfe9ed8344d53d05bcd4fe158065e681a9ba3494b56f1310e1",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.0000764524593250826,
+              "rms": 0.000005798984838287578,
+              "spectralCentroidHz": 7556.22018542944,
+              "decay60Seconds": 0.77,
+              "pcmHash": "42dc4efaac087fc40fb2dab7b96c2ac6ca56a503459de9f7608100a930c5c6c3"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.00020860416407231241,
+              "rms": 0.000016057353830793673,
+              "spectralCentroidHz": 7776.179498866832,
+              "decay60Seconds": 0.77,
+              "pcmHash": "fd43fc463d259a7d66f3fe5e03fc69390a9fc0ce4005b2bb6bfe1dddf65062cb"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.00036437564995139837,
+              "rms": 0.000028491400608500263,
+              "spectralCentroidHz": 7968.359874917267,
+              "decay60Seconds": 0.77,
+              "pcmHash": "0993e48e6f5ec536f572d1fa52e2315eb8315a7a0aa1163c464a2820010c2a66"
+            }
+          ]
+        }
+      ],
+      "chokes": [
+        {
+          "independent": false,
+          "spacingMs": 0,
+          "cutFrames": [
+            2400
+          ],
+          "render": {
+            "velocity": 100,
+            "peak": 0.0002299514162587002,
+            "rms": 0.000005364551457004738,
+            "spectralCentroidHz": 8339.443655726009,
+            "decay60Seconds": 0.05,
+            "pcmHash": "1e4b3ba445b4daa227ad1250d714d7a65c9ff741b70e4ff876094bed538eb8f1"
+          }
+        },
+        {
+          "independent": false,
+          "spacingMs": 25,
+          "cutFrames": [
+            3600
+          ],
+          "render": {
+            "velocity": 100,
+            "peak": 0.0002962375001516193,
+            "rms": 0.000015195538541651447,
+            "spectralCentroidHz": 8103.545473854618,
+            "decay60Seconds": 0.07,
+            "pcmHash": "0e894d74e572018bd6ebcca8a43154659183926a3a2dbeb880c4adbb380c7dbd"
+          }
+        },
+        {
+          "independent": true,
+          "spacingMs": 0,
+          "cutFrames": [],
+          "render": {
+            "velocity": 100,
+            "peak": 0.0003747860318981111,
+            "rms": 0.000019595696600512443,
+            "spectralCentroidHz": 7956.749521935165,
+            "decay60Seconds": 0.39,
+            "pcmHash": "f5bc6b5086b39473eddd0f172295f540dc25a028021ccf02514af8d571150972"
+          }
+        },
+        {
+          "independent": true,
+          "spacingMs": 25,
+          "cutFrames": [],
+          "render": {
+            "velocity": 100,
+            "peak": 0.0003026202321052551,
+            "rms": 0.000019313098748851394,
+            "spectralCentroidHz": 8091.764558328501,
+            "decay60Seconds": 0.4,
+            "pcmHash": "ad6489fa6ac0029961296f5fde626eddf82756823535861e5543024281e95ca2"
+          }
+        }
+      ],
+      "overload32": "The patch logical-gate limit cannot admit every captured sample onset."
+    },
+    {
+      "variant": "industrial",
+      "kitHash": "059991d3f5e511c571f5408900bb5737e4072a05a82f28042f30defe728d357d",
+      "contentHash": "f818da833ccbbb648049678e903191c2d6064c833d18cf29a54f60871c190741",
+      "exact": 16,
+      "approximations": 112,
+      "voices": [
+        {
+          "id": "deep-kick",
+          "note": 36,
+          "assetHash": "38eaa0190709d7322d6f65d1bff71cbdb7906bc596d4767531fbee1872f876f1",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.0015804244903847575,
+              "rms": 0.00016133942895578922,
+              "spectralCentroidHz": 96.92387090426728,
+              "decay60Seconds": 0.49,
+              "pcmHash": "358c1daae6c2ad5bb7a545442585b002243eccb178b3e7c4bc387f753bff3157"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.004215434659272432,
+              "rms": 0.00043024161964743974,
+              "spectralCentroidHz": 96.93030273497031,
+              "decay60Seconds": 0.49,
+              "pcmHash": "e5648e99503d6edec4224bce8b7c3e2cb70a26705d5e822c493a1a6526814cdb"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.0072466530837118626,
+              "rms": 0.0007394817865229747,
+              "spectralCentroidHz": 96.93608317213301,
+              "decay60Seconds": 0.49,
+              "pcmHash": "59f6f6cee563995554a16e997e5ea696dba1bf504554e3be95118a62b3c8548d"
+            }
+          ]
+        },
+        {
+          "id": "short-kick",
+          "note": 35,
+          "assetHash": "1ca7c86df8d8159c01409ab18ce9e408ddf27356d38ef745a17874360a3518fb",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.0014629752840846777,
+              "rms": 0.00010665379228845974,
+              "spectralCentroidHz": 82.63165276253928,
+              "decay60Seconds": 0.21,
+              "pcmHash": "6a62e65b543d1193a4ede79470d6ba48a5c62214ad080c5e531d95086050bbf6"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.0039012825582176447,
+              "rms": 0.0002844120865898735,
+              "spectralCentroidHz": 82.64194706471702,
+              "decay60Seconds": 0.21,
+              "pcmHash": "015559a94302523c4ec44c21770002afa956da64677be0f6ab390a99b9c33371"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.006705346517264843,
+              "rms": 0.0004888358074752611,
+              "spectralCentroidHz": 82.65141514778252,
+              "decay60Seconds": 0.21,
+              "pcmHash": "f3bdfac96dfe3eda29c6e0470070f4bfee0142f00deb7074cb6e4d708f59f0e7"
+            }
+          ]
+        },
+        {
+          "id": "snare",
+          "note": 38,
+          "assetHash": "0099e2b3dcae34bffb34b13e4b7f54aaf8887d18e6c01769c9a8f8d1516523d9",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.0008626764756627381,
+              "rms": 0.000033091494589996575,
+              "spectralCentroidHz": 608.8160796645772,
+              "decay60Seconds": 0.2,
+              "pcmHash": "476deb8c6360fcf690e3fce420dd6f362d0d3d5e58f41b970a0f233bf0b6e9eb"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.0023155477829277515,
+              "rms": 0.00008845190973181452,
+              "spectralCentroidHz": 646.4459640325532,
+              "decay60Seconds": 0.2,
+              "pcmHash": "f8a76c9a4e60336510f56e912b320234bef49dba32525edd2402aeb6cbd2466c"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.0040013850666582584,
+              "rms": 0.00015234479294242204,
+              "spectralCentroidHz": 681.0439660091604,
+              "decay60Seconds": 0.2,
+              "pcmHash": "95eaa47a1037b85a9d1719ed3fa7ff15c914c24892f98e148605564a90fe570a"
+            }
+          ]
+        },
+        {
+          "id": "short-snare",
+          "note": 40,
+          "assetHash": "40e8b85b5eaa175550ebe8903d8fe8a43670b04ac390b9259a0e8e106ef764a5",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.0009330909233540297,
+              "rms": 0.000029556967980037664,
+              "spectralCentroidHz": 679.583337434046,
+              "decay60Seconds": 0.16,
+              "pcmHash": "7dee5152493aed0a99568d35ad3f9d54b23832553c263f4b2e554e9a4baa9363"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.002502814866602421,
+              "rms": 0.00007901152121970281,
+              "spectralCentroidHz": 718.7893318325541,
+              "decay60Seconds": 0.16,
+              "pcmHash": "229623b8dc4de3a442d4a671e2389c975fe4db4e18f7366ee59a8abe2b0de507"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.004323805216699839,
+              "rms": 0.00013609450140610852,
+              "spectralCentroidHz": 754.8205094005124,
+              "decay60Seconds": 0.16,
+              "pcmHash": "b61bd35a596dbd2806a8d8b6f1661b68f6930d348665d2ddc63d70018d5608d7"
+            }
+          ]
+        },
+        {
+          "id": "rim",
+          "note": 37,
+          "assetHash": "7165cb73a1817c305dcff14855b2e191b8a03590c83f7178f49ae77f4c409665",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.0007949065184220672,
+              "rms": 0.000024612365890463145,
+              "spectralCentroidHz": 1159.7589865582077,
+              "decay60Seconds": 0.04,
+              "pcmHash": "d9ba689c0fc516ae1c2a6df26ad4561e622be1442b95a7ff17a0542105abaf59"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.0021244771778583527,
+              "rms": 0.00006572443016959397,
+              "spectralCentroidHz": 1161.2847784921,
+              "decay60Seconds": 0.04,
+              "pcmHash": "ed989d9f32f83e750b8c226097bc9db427957ed3e64c4a12bf68519c64878889"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.0036578294821083546,
+              "rms": 0.00011308122959330984,
+              "spectralCentroidHz": 1162.577349489261,
+              "decay60Seconds": 0.04,
+              "pcmHash": "bfb4d7464d870656cb596bff53faa4c21d312fcfc4c6fcc10cb90d659c8e153c"
+            }
+          ]
+        },
+        {
+          "id": "clap",
+          "note": 39,
+          "assetHash": "eaf847e53c8c6daafba849b3af5e20a2a6565aaf8e216bf16eb48dda188044e6",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.00035381261841394007,
+              "rms": 0.000012438537649396948,
+              "spectralCentroidHz": 6743.873351463885,
+              "decay60Seconds": 0.1,
+              "pcmHash": "9294f1dffa3fb74dcb528f397b2097b2493b600240d17277497bce039edbdbad"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.0009700881782919168,
+              "rms": 0.00003426921034998511,
+              "spectralCentroidHz": 6961.294954372396,
+              "decay60Seconds": 0.1,
+              "pcmHash": "40c1fca813d76e3a9f09df88d8b8f82e28a67516140214ed6b21e30424269e6d"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.001701174071058631,
+              "rms": 0.00006054754400553006,
+              "spectralCentroidHz": 7151.472453848823,
+              "decay60Seconds": 0.1,
+              "pcmHash": "c19670c903a8a896d9d51652c5e84b5eec7546a1980e52d30c447d99f8fc826e"
+            }
+          ]
+        },
+        {
+          "id": "tom-41",
+          "note": 41,
+          "assetHash": "500d2510574a53f84c256b9f11172ded97741dbbf9424f3ddd88b0d23a6b4521",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.0015849596820771694,
+              "rms": 0.00016710335338019096,
+              "spectralCentroidHz": 87.02243551410191,
+              "decay60Seconds": 0.61,
+              "pcmHash": "0c1525cb0802e926daf0cd671db4aec8dbc9d352bee2eb4c3f02747d2e21996c"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.004226606339216232,
+              "rms": 0.00044561225147756226,
+              "spectralCentroidHz": 87.02325767062774,
+              "decay60Seconds": 0.61,
+              "pcmHash": "83d6e0065df92e9976a6eae4a9f8dc07884750263e87622ebfca7ffab67f4b86"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.007264536339789629,
+              "rms": 0.0007659002507323729,
+              "spectralCentroidHz": 87.02386706459143,
+              "decay60Seconds": 0.61,
+              "pcmHash": "6e2b867c8f24092c7ca285f80eb73a69dfc48231f0e915c3bfb7c551dfe222e1"
+            }
+          ]
+        },
+        {
+          "id": "tom-43",
+          "note": 43,
+          "assetHash": "5e768e107794a2ee68075946d419ef1669abc0a3d3f2963e75c6f80e75906513",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.0015861050924286246,
+              "rms": 0.0001584949873019526,
+              "spectralCentroidHz": 98.43367869720551,
+              "decay60Seconds": 0.55,
+              "pcmHash": "9097328627ff63eabae6f4d87102411baf6ea86f39abe21d837ed25b173e0ed3"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.004229637794196606,
+              "rms": 0.00042265729525910563,
+              "spectralCentroidHz": 98.43479289775506,
+              "decay60Seconds": 0.55,
+              "pcmHash": "bd58c394daa8bec86aa819dc483b315c66bee6c5ada773bae418b3948e4bae5b"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.007269743829965591,
+              "rms": 0.0007264472902866568,
+              "spectralCentroidHz": 98.43562033696645,
+              "decay60Seconds": 0.55,
+              "pcmHash": "9c7dbdeba14c63b8cb65b16d7dbe9ac634bcfd08dac0916981023c32519d74f1"
+            }
+          ]
+        },
+        {
+          "id": "tom-45",
+          "note": 45,
+          "assetHash": "c3081b1d8377057922248967d6f7f3a6366d310f5c352588cdaa6125a61453b0",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.00159138860180974,
+              "rms": 0.00014936842547925636,
+              "spectralCentroidHz": 121.37280054204759,
+              "decay60Seconds": 0.49,
+              "pcmHash": "a1f7a7310e31a0e3f73b81184e2a61e8d0448924d689e4070d27cd4d91306988"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.004243774339556694,
+              "rms": 0.0003983214583439514,
+              "spectralCentroidHz": 121.3746550579651,
+              "decay60Seconds": 0.49,
+              "pcmHash": "4d2f153d0c49d899f5bb44c3ac4607499771190ca2f55d836ad62eadd44b2c79"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.007294067181646824,
+              "rms": 0.0006846221768760187,
+              "spectralCentroidHz": 121.37604234466622,
+              "decay60Seconds": 0.49,
+              "pcmHash": "2fda0c8dbb9dd9d90d9f6bae752cbc2ffa6b1ad42b4c7c2ff9f4acaa7b24b08c"
+            }
+          ]
+        },
+        {
+          "id": "tom-47",
+          "note": 47,
+          "assetHash": "1eafdbd883529b8707cae4b23f44dcc3268002f8696ac61a1053061324984612",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.00159369595348835,
+              "rms": 0.0001371213979429347,
+              "spectralCentroidHz": 150.44744179280661,
+              "decay60Seconds": 0.41,
+              "pcmHash": "398ea4d8aae36c3d68ca02f2c0957e72828f595232932c5b52a68b79becff29b"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.004250021651387215,
+              "rms": 0.0003656649632959827,
+              "spectralCentroidHz": 150.45035329324423,
+              "decay60Seconds": 0.41,
+              "pcmHash": "31b0072aa1aa7304f5d95384753e7ce92832c34e0fc0856407bf352e80e18809"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.007304923143237829,
+              "rms": 0.0006284966724974882,
+              "spectralCentroidHz": 150.45253237212088,
+              "decay60Seconds": 0.41,
+              "pcmHash": "4dfe5cdbf249bfa1eeafeb5f92f5f46c03588561acd8893d31f8e34413ac005a"
+            }
+          ]
+        },
+        {
+          "id": "tom-48",
+          "note": 48,
+          "assetHash": "1adc0ff5bcbae2be186f65febaf3e8da7f618623533cd6eaded1d4270d55c9c1",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.0015939902514219284,
+              "rms": 0.00012364463969529504,
+              "spectralCentroidHz": 185.6017622170977,
+              "decay60Seconds": 0.33,
+              "pcmHash": "322ffbf4d9baa9023278d46f7b6221fdee06a5a5de937c3930e017267891c99c"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.004250743426382542,
+              "rms": 0.0003297298343781593,
+              "spectralCentroidHz": 185.60630422024207,
+              "decay60Seconds": 0.33,
+              "pcmHash": "2552de3596063d6f723916b406bf03c2998edbb7b2e9938b7a03286dc825d9b4"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.00730605935677886,
+              "rms": 0.0005667368377203121,
+              "spectralCentroidHz": 185.6097047409766,
+              "decay60Seconds": 0.33,
+              "pcmHash": "59086693165bf4d0a1e22dc37e9ec00391327f9e0e12227550179bc31d21863a"
+            }
+          ]
+        },
+        {
+          "id": "tom-50",
+          "note": 50,
+          "assetHash": "8cc57cfe43dd48e02afa90afee7dd27f5476fda7583b15d1b9c1f07b89512ac1",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.0015941300662234426,
+              "rms": 0.0001116387871620898,
+              "spectralCentroidHz": 226.89820949345594,
+              "decay60Seconds": 0.27,
+              "pcmHash": "6449c4d262e3d99278938bae5834089ee8b53c320864623777e4053a81c52591"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.0042512016370892525,
+              "rms": 0.0002977179616528122,
+              "spectralCentroidHz": 226.90502746910786,
+              "decay60Seconds": 0.27,
+              "pcmHash": "d6d4398780afe3c337fe79a923e3223f3068dd02bab7854a0b83412837c86d5e"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.007306953426450491,
+              "rms": 0.0005117211690363472,
+              "spectralCentroidHz": 226.91013399300473,
+              "decay60Seconds": 0.27,
+              "pcmHash": "f4cab26dfb2984d94cda56c3e475a1595f230b69a7ab1ff746f999d7e5ce965b"
+            }
+          ]
+        },
+        {
+          "id": "closed-hat",
+          "note": 42,
+          "assetHash": "2ce3fbf46d6205f47a4bdc0697eb3ba6ac815939bad64b2b0af43ae6e22d68f9",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.00007145720883272588,
+              "rms": 0.0000015324674587831271,
+              "spectralCentroidHz": 7946.476440678234,
+              "decay60Seconds": 0.06,
+              "pcmHash": "1fec56b2a842c4169a72cf75f12945f654588306e3bcc7fd7c062253b5d9c2f1"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.0001960630324902013,
+              "rms": 0.000004253751030392588,
+              "spectralCentroidHz": 8154.079672960413,
+              "decay60Seconds": 0.06,
+              "pcmHash": "4cd9d5c1c8deaec1039901e9a02ea789dec153f8c03ede87f30e624a6b46fbd9"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.0003438545682001859,
+              "rms": 0.000007562204096297598,
+              "spectralCentroidHz": 8336.5267351712,
+              "decay60Seconds": 0.06,
+              "pcmHash": "12a979896fe16966c21ad0cc92a848ddecea845e3be7e2379aabf986e1e2a61e"
+            }
+          ]
+        },
+        {
+          "id": "pedal-hat",
+          "note": 44,
+          "assetHash": "e506addecdff71905810f2e3893bb81801753686efdc789eb0dbae0306938499",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.00006014760583639145,
+              "rms": 0.0000012721969397636913,
+              "spectralCentroidHz": 7650.384520466382,
+              "decay60Seconds": 0.04,
+              "pcmHash": "f908f93566e1a7628deede315fc7334b658c23f6ab33a638c13f506676270a01"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.0001672416547080502,
+              "rms": 0.000003526178630415704,
+              "spectralCentroidHz": 7855.75099884735,
+              "decay60Seconds": 0.04,
+              "pcmHash": "24634752b6bf10a58664cf9fc8d297f57b03376de4ac89dfe732c63a62b9d592"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.0002975731622427702,
+              "rms": 0.000006261133186853902,
+              "spectralCentroidHz": 8035.5561386475165,
+              "decay60Seconds": 0.04,
+              "pcmHash": "08c314ed60e9142d6f6b26197679a926f79b63a6097e4dc98b8af904688143d6"
+            }
+          ]
+        },
+        {
+          "id": "open-hat",
+          "note": 46,
+          "assetHash": "8cc6b731bca72c92e88a4c44881365f18595c8740217a99b225ca9d0d9a2eb96",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.00007707233453402296,
+              "rms": 0.0000049997944642982736,
+              "spectralCentroidHz": 7999.516981385009,
+              "decay60Seconds": 0.44,
+              "pcmHash": "93a1d8543b5f82013a5cc139c5ed3a3d74b2b1abefe39684b352202f317a3846"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.00021393154747784138,
+              "rms": 0.000013861341304798907,
+              "spectralCentroidHz": 8212.52941076945,
+              "decay60Seconds": 0.44,
+              "pcmHash": "e7e84163de8c7c603cc93055d79d38dc24c877e663c28b58f0c5db88167cb39b"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.00038324101478792727,
+              "rms": 0.00002461719521038956,
+              "spectralCentroidHz": 8399.098889551324,
+              "decay60Seconds": 0.44,
+              "pcmHash": "b3733024d1227b9fd82b98a069e103eafbcf4196ba4d5314053fd9a1ea173df5"
+            }
+          ]
+        },
+        {
+          "id": "crash",
+          "note": 49,
+          "assetHash": "3adeab0a7f3b7fb74c0392c57f192679e711c7d6763b7954ae35969d421a565f",
+          "levels": [
+            {
+              "velocity": 24,
+              "peak": 0.00009216494072461501,
+              "rms": 0.000007008882566678882,
+              "spectralCentroidHz": 7729.343085081473,
+              "decay60Seconds": 0.81,
+              "pcmHash": "521c94e75363b069b30c15114920977a4789e6f3ec5aba4636f1808053c435d2"
+            },
+            {
+              "velocity": 64,
+              "peak": 0.0002537196269258857,
+              "rms": 0.00001943124211841055,
+              "spectralCentroidHz": 7952.476071676331,
+              "decay60Seconds": 0.81,
+              "pcmHash": "0d8587031877c467610158c216c9f031b66ebfbd0725fbef94ece1def63b9418"
+            },
+            {
+              "velocity": 110,
+              "peak": 0.0004463862278498709,
+              "rms": 0.00003451505461275546,
+              "spectralCentroidHz": 8147.359199117097,
+              "decay60Seconds": 0.81,
+              "pcmHash": "6716941fe61fb21b2155780c2c7741738c058c0e856fdae989cf0fa2e30ba3d4"
+            }
+          ]
+        }
+      ],
+      "chokes": [
+        {
+          "independent": false,
+          "spacingMs": 0,
+          "cutFrames": [
+            2400
+          ],
+          "render": {
+            "velocity": 100,
+            "peak": 0.0003114841238129884,
+            "rms": 0.00000683059234395567,
+            "spectralCentroidHz": 8301.164291240457,
+            "decay60Seconds": 0.06,
+            "pcmHash": "429cc2afbb3fcf60e5407ec934963d1cb90d23b2bea29ca908e2fe898eb2ab84"
+          }
+        },
+        {
+          "independent": false,
+          "spacingMs": 25,
+          "cutFrames": [
+            3600
+          ],
+          "render": {
+            "velocity": 100,
+            "peak": 0.0003456339181866497,
+            "rms": 0.000017914107387656024,
+            "spectralCentroidHz": 8369.029698030665,
+            "decay60Seconds": 0.09,
+            "pcmHash": "460a061a968508d6bedda359e80a0a3302aac3a5a78bcfca65a76c7b07c58663"
+          }
+        },
+        {
+          "independent": true,
+          "spacingMs": 0,
+          "cutFrames": [],
+          "render": {
+            "velocity": 100,
+            "peak": 0.0005686137592419982,
+            "rms": 0.000023819741915727415,
+            "spectralCentroidHz": 8168.6546970506915,
+            "decay60Seconds": 0.42,
+            "pcmHash": "aa88d29625b2f2e2b1719f057dc8e8a4ed0b946d1cb3500fc2c0bb5b020ac0dc"
+          }
+        },
+        {
+          "independent": true,
+          "spacingMs": 25,
+          "cutFrames": [],
+          "render": {
+            "velocity": 100,
+            "peak": 0.00041901704389601946,
+            "rms": 0.00002329361556169492,
+            "spectralCentroidHz": 8363.82636194394,
+            "decay60Seconds": 0.44,
+            "pcmHash": "aaaf652ba5b5203f1a5977e9449c635577e6cfede202b27aab6a30480313c0ce"
+          }
+        }
+      ],
+      "overload32": "The patch logical-gate limit cannot admit every captured sample onset."
+    }
+  ]
+}

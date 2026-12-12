@@ -12,6 +12,18 @@ const source = (hash, { frames = 8, channels = 1 } = {}) => {
 const denied = async (promise, code) => { let failure; try { await promise; } catch (error) { failure = error; } expect(failure).to.be.instanceOf(Error); if (code) expect(failure.code).to.equal(code); };
 
 describe('aggregate attack/loop/release PCM ownership', () => {
+  it('retains one cancellation owner across sixteen drum assets and rejects payload access after abort', async () => {
+    const resources = createAudioResourceLeases(), controller = new AbortController();
+    const inputs = Array.from('0123456789abcdef', hash => source(hash));
+    const set = await prepareOwnedPcmSet(inputs.map(input => input.pin), { resources, owner: 'kit' });
+    const copy = await set.copyForProcessor({ signal: controller.signal });
+    expect(copy.payload.banks).to.have.length(16);
+    controller.abort(new Error('Changed kit'));
+    expect(() => copy.payload).to.throw('Changed kit');
+    await copy.release().completion; await set.discard().completion;
+    expect(resources.diagnostics().reservations).to.equal(0);
+    await resources.dispose().completion;
+  });
   it('deduplicates exact assets, pins stable indices and keeps every stereo bank private through all readers', async () => {
     const a = source('a'), b = source('b', { channels: 2 }), resources = createAudioResourceLeases(), set = await prepareOwnedPcmSet([b.pin, a.pin, a.pin], { resources, owner: 'set-fixture' });
     expect(set.descriptor.assetHashes).to.deep.equal(['a'.repeat(64), 'b'.repeat(64)]); expect(set.descriptor.bytes).to.equal(96); expect(a.state).to.deep.equal({ retains: 1, releases: 1 }); expect(b.state).to.deep.equal({ retains: 1, releases: 1 });
