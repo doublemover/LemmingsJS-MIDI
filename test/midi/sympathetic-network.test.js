@@ -27,6 +27,17 @@ describe('owned sparse sympathetic body networks', () => {
     const foreign = new SympatheticNetworkKernel({ parameters: foreignParameters }), before = foreign.state.slice(); expect(() => foreign.restoreFrom(bytes)).to.throw(); expect(foreign.state).to.deep.equal(before);
     const other = new SympatheticNetworkKernel({ sampleRate: 96000, parameters }); expect(() => other.restoreFrom(bytes)).to.throw();
   });
+  it('quarantines a fault on either plane before publishing the other stereo channel', () => {
+    for (const channel of [0,1]) {
+      const kernel = new SympatheticNetworkKernel({ parameters: parametersFor('metal-constellation') });
+      kernel.sample(1,-1,1,0);
+      kernel.state[kernel.profile.modeCount * 2 * channel] = NaN;
+      kernel.sample(0,0,1,0);
+      expect(kernel.faults).to.equal(1); expect(kernel.muted).to.equal(true);
+      expect(kernel.leftSample).to.equal(0); expect(kernel.rightSample).to.equal(0);
+      expect(energy(kernel)).to.equal(0);
+    }
+  });
   it('rejects excess degree, arbitrary edge gain and duplicate coupling before preparation', () => {
     const parameters = JSON.parse(JSON.stringify(parametersFor('metal-constellation'))); parameters.edges.push({ ...parameters.edges[0] }); expect(() => prepareSympatheticNetworkProfile(parameters)).to.throw();
     parameters.edges.pop(); parameters.edges[0].amount = 2; expect(() => prepareSympatheticNetworkProfile(parameters)).to.throw();

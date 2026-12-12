@@ -60,24 +60,50 @@ export class SympatheticNetworkKernel {
     this.updatePickups();
     for (let index = 0; index < this.profile.lossMasks.length; index++) this.lossMasks[index] += (this.lossMasks[index + 4] - this.lossMasks[index]) * this.smoothing;
     if (this.profile.lossMasks.length) for (let index = 0; index < count; index++) { let extraLoss = 0; for (let mask = 0; mask < this.profile.lossMasks.length; mask++) if (!this.profile.lossMasks[mask].operator) extraLoss = Math.max(extraLoss, this.lossDepths[mask * count + index] * this.lossMasks[mask]); this.lossFactors[index] = 1 - extraLoss; }
-    for (let channel = 0; channel < 2; channel++) {
-      const base = channel * count * 2, input = channel ? right : left; let energy = 0, output = 0;
-      for (let index = 0; index < count; index++) {
-        const at = base + index * 2, c = index * 6, real = this.state[at], imaginary = this.state[at + 1], radius = (this.coefficients[c + 2] + (this.coefficients[c + 3] - this.coefficients[c + 2]) * this.damp) * (this.profile.lossMasks.length ? this.lossFactors[index] : 1);
-        const drive = bodyInputs ? bodyInputs[this.profile.modes[index].bodyIndex * 2 + channel] : input;
-        const a = (real * this.coefficients[c] - imaginary * this.coefficients[c + 1]) * radius + drive * this.coefficients[c + 4], b = (real * this.coefficients[c + 1] + imaginary * this.coefficients[c]) * radius;
-        this.state[at] = Math.abs(a) < 1e-24 ? 0 : a; this.state[at + 1] = Math.abs(b) < 1e-24 ? 0 : b;
-      }
-      for (let index = 0; index < this.profile.edges.length; index++) {
-        const from = base + this.edgeIndices[index * 2] * 2, to = base + this.edgeIndices[index * 2 + 1] * 2;
-        const c = 1 + this.edgeCoefficients[index * 2] * this.couple, s = this.edgeCoefficients[index * 2 + 1] * this.couple;
-        for (let component = 0; component < 2; component++) { const a = this.state[from + component], b = this.state[to + component]; this.state[from + component] = c * a - s * b; this.state[to + component] = s * a + c * b; }
-      }
-      this.applyPointLoss(base, count);
-      for (let index = 0; index < count; index++) { const at = base + index * 2, a = this.state[at], b = this.state[at + 1]; energy += a * a + b * b; output += a * (this.profile.pickupGrid ? this.pickupWeights[channel * count + index] : this.coefficients[index * 6 + 5]); }
-      if (!Number.isFinite(energy) || energy > 1024.0001 || !Number.isFinite(output) || Math.abs(output) > 32.000001) { this.faults++; this.panic(); return; }
-      if (channel) this.rightSample = output; else this.leftSample = output;
+    // The channels share pole radii and edge rotations, but never state.
+    // Visit each pole and edge once in the original order for both planes.
+    const { state, coefficients, edgeIndices, edgeCoefficients, pickupWeights } = this;
+    const rightBase = count * 2, masked = this.profile.lossMasks.length !== 0;
+    for (let index = 0; index < count; index++) {
+      const at = index * 2, other = at + rightBase, c = index * 6;
+      const radius = (coefficients[c + 2] + (coefficients[c + 3] - coefficients[c + 2]) * this.damp) * (masked ? this.lossFactors[index] : 1);
+      const body = bodyInputs ? this.profile.modes[index].bodyIndex * 2 : 0;
+      const cosine = coefficients[c], sine = coefficients[c + 1], excitation = coefficients[c + 4];
+      const a = (state[at] * cosine - state[at + 1] * sine) * radius + (bodyInputs ? bodyInputs[body] : left) * excitation;
+      const b = (state[at] * sine + state[at + 1] * cosine) * radius;
+      const x = (state[other] * cosine - state[other + 1] * sine) * radius + (bodyInputs ? bodyInputs[body + 1] : right) * excitation;
+      const y = (state[other] * sine + state[other + 1] * cosine) * radius;
+      state[at] = Math.abs(a) < 1e-24 ? 0 : a;
+      state[at + 1] = Math.abs(b) < 1e-24 ? 0 : b;
+      state[other] = Math.abs(x) < 1e-24 ? 0 : x;
+      state[other + 1] = Math.abs(y) < 1e-24 ? 0 : y;
     }
+    for (let offset = 0; offset < edgeIndices.length; offset += 2) {
+      const from = edgeIndices[offset] * 2, to = edgeIndices[offset + 1] * 2;
+      const c = 1 + edgeCoefficients[offset] * this.couple, s = edgeCoefficients[offset + 1] * this.couple;
+      const otherFrom = from + rightBase, otherTo = to + rightBase;
+      const a = state[from], b = state[to], x = state[otherFrom], y = state[otherTo];
+      const ai = state[from + 1], bi = state[to + 1], xi = state[otherFrom + 1], yi = state[otherTo + 1];
+      state[from] = c * a - s * b; state[to] = s * a + c * b;
+      state[otherFrom] = c * x - s * y; state[otherTo] = s * x + c * y;
+      state[from + 1] = c * ai - s * bi; state[to + 1] = s * ai + c * bi;
+      state[otherFrom + 1] = c * xi - s * yi; state[otherTo + 1] = s * xi + c * yi;
+    }
+    if (masked) { this.applyPointLoss(0, count); this.applyPointLoss(rightBase, count); }
+    let powerL = 0, powerR = 0, outL = 0, outR = 0;
+    const movable = this.profile.pickupGrid;
+    for (let index = 0; index < count; index++) {
+      const at = index * 2, other = at + rightBase;
+      const a = state[at], b = state[at + 1], x = state[other], y = state[other + 1];
+      powerL += a * a + b * b; powerR += x * x + y * y;
+      const gain = coefficients[index * 6 + 5];
+      outL += a * (movable ? pickupWeights[index] : gain);
+      outR += x * (movable ? pickupWeights[count + index] : gain);
+    }
+    if (!(powerL <= 1024.0001 && powerR <= 1024.0001 && Math.abs(outL) <= 32.000001 && Math.abs(outR) <= 32.000001)) {
+      this.faults++; this.panic(); return;
+    }
+    this.leftSample = outL; this.rightSample = outR;
   }
   snapshotInto(bytes) { return this.stateTransfer.write(bytes); }
   restoreFrom(bytes) { return this.stateTransfer.restore(bytes); }
