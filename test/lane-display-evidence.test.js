@@ -13,6 +13,18 @@ const snapshot = (store, options = {}) => createLaneDisplaySnapshot({ lane, evid
 const fixture = options => { const store = createLaneDisplayEvidence(options); store.setLanes([lane.id]); return store; };
 
 describe('bounded live lane display evidence', () => {
+  it('reports the admitted articulation and planned releases without copying runtime kit scope', () => {
+    const store = fixture(), value = input();
+    value.receipts[0].selectedSource = { schema: 'lemmings-owned-sample-selection/v1', articulationId: 'closed-hat',
+      mapId: 'circuit.1', zoneId: 'hat', chokeGroup: 'hats', scheduledChokes: 1, chokeScope: 'temporary-runtime-identity' };
+    try {
+      store.observe(value);
+      const result = snapshot(store, { page: 'output' });
+      expect(result.bottom).to.include('closed-hat').and.include('choke group hats').and.include('1 prior release');
+      expect(result.detail).to.include('circuit.1 / hat').and.not.include('temporary-runtime-identity');
+      expect(result.detail).not.to.include('release applied');
+    } finally { store.dispose(); }
+  });
   it('tombstones an individual source actor in a shared intent without retiring its other source or voice owner', () => {
     const store = fixture(), value = input(); value.batch.facts.push({ ...value.batch.facts[0], eventId: 'fact-2', actorId: 9 }); value.intents[0].actorId = null; value.intents[0].sourceEventIds = ['fact-1', 'fact-2'];
     try { store.observe(value); store.observe(input({ batch: { ...value.batch, batchId: 'terminal', tick: 11, facts: [{ eventId: 'terminal', kind: 'ActorTerminated', actorId: 7 }] }, intents: [], receipts: [] }));

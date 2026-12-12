@@ -7,9 +7,16 @@ const id = value => typeof value === 'string' && value.length > 0 && value.lengt
 const label = value => typeof value === 'string' ? value.slice(0, 160) : null;
 const integer = value => Number.isSafeInteger(value) && value >= 0 ? value : null;
 const freeze = Object.freeze;
+const sampleEvidence = source => {
+  if (!['lemmings-owned-sample-selection/v1', 'lemmings-native-sample-selection/v1'].includes(source?.schema) ||
+      !id(source.articulationId) || !id(source.mapId) || !id(source.zoneId)) return null;
+  return freeze({ articulation: label(source.articulationId), map: label(source.mapId), zone: label(source.zoneId),
+    fallback: source.neutralFallback === true, group: label(source.chokeGroup), scheduled: integer(source.scheduledChokes) });
+};
 const copyReceipt = receipt => freeze({ intentId: id(receipt.intentId), batchId: id(receipt.batchId), generation: integer(receipt.generation),
   sinkId: id(receipt.sinkId), executionEpoch: id(receipt.executionEpoch), status: label(receipt.status), stage: label(receipt.stage), reason: label(receipt.reason || receipt.terminal?.reason),
   targetFrame: integer(receipt.targetFrame), targetTimeDomain: label(receipt.targetTimeDomain), outputId: id(receipt.outputId), terminalState: label(receipt.terminal?.state), outputRequested: receipt.outputRequested !== false,
+  ...(receipt.status === 'accepted' && receipt.selectedSource ? { sample: sampleEvidence(receipt.selectedSource) } : {}),
   appliedFrame: integer(receipt.appliedFrame), applicationEvidence: label(receipt.applicationEvidence), sampleRate: integer(receipt.sampleRate), bodyInstanceId: id(receipt.bodyInstanceId),
   graphDefinitionHash: id(receipt.graphDefinitionHash), nodeId: id(receipt.nodeId), owner: id(receipt.owner), ownerGeneration: integer(receipt.ownerGeneration), ownerRouteRevision: integer(receipt.ownerRouteRevision) });
 const factPoint = fact => {

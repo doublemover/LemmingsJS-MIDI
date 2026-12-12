@@ -96,7 +96,9 @@ describe('owned sample host preparation and command ownership (deferred integrat
   });
   it('chokes the original kit with a forced all-layer fade while retaining the next logical onset', async () => {
     const f = setup(bank); f.patch.patch.voicePolicy.maxVoices = 2; await f.backend.prepare(f.patch, f.assets); f.backend.renewExecutionLease(1, 'live', 48000);
-    expect(f.backend.begin(f.intent('a'), 0).status).to.equal('accepted'); expect(f.backend.begin(f.intent('b'), 512).status).to.equal('accepted');
+    const first = f.backend.begin(f.intent('a'), 0), second = f.backend.begin(f.intent('b'), 512);
+    expect(first).to.include({ status: 'accepted', scheduledChokes: 0 });
+    expect(second).to.include({ status: 'accepted', scheduledChokes: 1 });
     await turn(); f.nodes[0].render(900); await turn(); expect([...f.preview._voices].map(voice => voice.voiceId)).to.deep.equal(['b']);
     expect(f.nodes[0].processor.kernel.source.inspect().voices[0].childActive).to.equal(false);
     await f.close(); expect(f.resources.diagnostics().reservations).to.equal(0); await f.resources.dispose().completion;

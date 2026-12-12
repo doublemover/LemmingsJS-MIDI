@@ -34,6 +34,8 @@ export function retainSampleSelectionReceipt(outcome) {
     return freezeData({ schema: owned ? 'lemmings-owned-sample-selection/v1' : 'lemmings-native-sample-selection/v1', assetHash: region.assetHash, onsetFrame: region.onsetFrame, endFrame: region.endFrame,
       rootCents: region.rootCents, rateRatio: outcome.rateRatio, selectionSeed: region.selectionSeed, mapId: selection.mapId, mapRevision: selection.mapRevision,
       zoneId: selection.zoneId, articulationId: selection.articulationId, requestedArticulationId: selection.requestedArticulationId, neutralFallback: selection.neutralFallback,
+      ...(id(region.chokeGroup) ? { chokeGroup: region.chokeGroup,
+        ...(owned && integer(outcome.scheduledChokes, 0, 128) ? { scheduledChokes: outcome.scheduledChokes } : {}) } : {}),
       roundRobinGroup: selection.roundRobinGroup, alternateIndex: selection.alternateIndex, alternates: selection.alternates, velocityMin01: selection.velocityMin01,
       velocityMax01: selection.velocityMax01, identityScope: selection.identityScope, algorithmVersion: SAMPLE_SELECTION_ALGORITHM,
       ...(owned ? { playbackMode: region.playbackMode, readDerivative: outcome.readDerivative, ...(region.pitchTracking ? { pitchTracking: region.pitchTracking } : {}) } : {}),

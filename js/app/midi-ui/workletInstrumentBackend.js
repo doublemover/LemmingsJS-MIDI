@@ -654,7 +654,7 @@ export function createWorkletInstrumentBackend(preview, owner = null, { leadSeco
       markFault('sample-choke-control-failed'); return reject('sample-choke-control-failed', intent.voiceId);
     }
     if (circularTravel) return Object.freeze({ ...result, sourceSeed: seedResolution.receipt, [source.travelReceiptKey]: circularTravel.receipt, performance, articulation: resolveOwnedArticulationPolicy({ engineId, parameters, seedLayers: patch.samplePatch?.seedLayers }) });
-    if (sampleSelection) return Object.freeze({ ...result, region: sampleSelection.region, rateRatio: sampleSelection.rateRatio, readDerivative: sampleSelection.readDerivative, sourceRenderer: 'owned-sample', ...(traversal ? { sampleTraversal: traversal.receipt } : {}), sourceBank: pcmDescriptor, articulation: sampleSelection.articulation });
+    if (sampleSelection) return Object.freeze({ ...result, region: sampleSelection.region, scheduledChokes: chokeVictims.length, rateRatio: sampleSelection.rateRatio, readDerivative: sampleSelection.readDerivative, sourceRenderer: 'owned-sample', ...(traversal ? { sampleTraversal: traversal.receipt } : {}), sourceBank: pcmDescriptor, articulation: sampleSelection.articulation });
     return isExtended ? Object.freeze({ ...result, sourceSeed: seedResolution.receipt, performance, articulation: resolveOwnedArticulationPolicy({ engineId, parameters, seedLayers: patch.samplePatch?.seedLayers }), ...(pcmDescriptor ? { sourceBank: pcmDescriptor } : {}), ...(seedLayerMotion ? { seedLayerContact: seedLayerMotion.receipt } : {}) }) : result;
   };
   const update = (voiceId, expression, targetFrame, executionEpoch = 'live', rampSeconds = smoothingSeconds, authored = false) => {
