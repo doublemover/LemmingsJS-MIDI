@@ -39,12 +39,13 @@ export function createCausalSpatialPlayback({ getGraph, world, session, getSourc
       if (ready && map !== rawMap) configureMap(map);
       mapper.observe(source); const owner = ready ? session.acousticMapState() : null;
       if (owner?.mapHash && mapHash !== owner.mapHash) { mapHash = owner.mapHash; report(envelope({ kind: 'map', status: 'prepared', mapHash, definition: activeMap })); }
-      const facts = new Map();
-      for (const fact of source.facts) facts.set(fact.eventId, fact);
+      if (!intents.some(intent => intent.kind === 'begin')) return intents;
+      let facts;
       const instruments = new Map(getGraph().instruments.map(instrument => [instrument.id, instrument])); const capacity = Math.max(0, mapper.maximumVoices() - getSources().length); let onsets = 0;
       return intents.map(intent => {
         const attachment = instruments.get(intent.mappingId)?.spatialAttachment; if (intent.kind !== 'begin' || !attachment) return intent;
         if (!ready || onsets++ >= capacity) { report(envelope({ kind: 'onset', status: 'rejected', intentId: intent.intentId, voiceId: intent.voiceId, reason: !ready ? 'acoustic-map-not-prepared' : 'spatial-onset-capacity' })); return { ...intent, spatialUnavailable: !ready ? 'acoustic-map-not-prepared' : 'spatial-onset-capacity' }; }
+        facts ||= new Map(source.facts.map(fact => [fact.eventId, fact]));
         const fact = intent.sourceEventIds.map(id => facts.get(id)).find(Boolean), observation = mapper.state({ mapHash, voiceId: intent.voiceId, actorId: intent.actorId, attachment, sourcePosition: spatialSourcePoint(fact, intent, getGraph()) });
         if (observation.status !== 'complete') { report(envelope({ kind: 'onset', status: 'rejected', intentId: intent.intentId, voiceId: intent.voiceId, reason: observation.reason })); return { ...intent, spatialUnavailable: observation.reason }; }
         let acousticMaterialState = null;
