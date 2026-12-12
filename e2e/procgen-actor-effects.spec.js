@@ -1,3 +1,5 @@
+import { PNG } from 'pngjs';
+import { desktopMotionArea, fieldAreaLimit } from './helpers/desktopMotionArea.js';
 import { DESKTOP_VIEWPORTS } from './helpers/desktopViewports.js';
 import { inspectLane } from './helpers/workstationDock.js';
 import { expect, test } from '@playwright/test';
@@ -139,4 +141,87 @@ for (const deviceScaleFactor of [1, 2]) test.describe(`actor effect presentation
     await page.evaluate(() => window.__PROCGEN_LANES__.renderer.motionPolicy.configure({ paused: true }));
     await testInfo.attach('actor-effects-receipt.json', { body: JSON.stringify({ browser: browser.version(), deviceScaleFactor, before, receipt, reduced, gray }, null, 2), contentType: 'application/json' });
   });
+});
+
+test('combined actor motion remains localized across desktop fullscreen transitions', { tag: '@boundary' }, async ({ page }, testInfo) => {
+  test.setTimeout(120000);
+  await page.setViewportSize(DESKTOP_VIEWPORTS[0]);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/procgen.html?e2e=1&seed=42&lanes=8');
+  await page.waitForFunction(() => window.__PROCGEN_LANES__?.renderer?.getDisplayState().state === 'ready' && window.__PROCGEN_STUDIO__?.getWorldInspector?.());
+  const before = await page.evaluate(() => {
+    const api = window.__PROCGEN_LANES__, renderer = api.renderer;
+    api.pause(); window.__PROCGEN_STUDIO__.transport.pause(); renderer.follow = false;
+    window.motionWorld = api.world;
+    window.motionState = () => ({ tick: api.world.tickIndex, generation: api.world.generation,
+      terrain: api.world.terrainRevision, physical: api.world.soundEvents._causalSequence,
+      actors: api.world.actors.map(actor => [actor.id, actor.x, actor.y, actor.getClickDistance(actor.x, actor.y - 5)]) });
+    renderer.render(false);
+    for (let tick = 0; tick < 512 && renderer.presentation.getSnapshot().entities.filter(entity => entity.kind === 'actor').length < 4; tick++) {
+      api.step();
+    }
+    renderer.render(false);
+    return window.motionState();
+  });
+  const report = { scope: 'Full 1920x1080 CSS screens with production layout and synthetic simultaneous actor modulation. No temporal, acoustic or all-scene certification.',
+    fieldAreaLimit, frames: [] };
+  for (const fullscreen of [false, true]) {
+    if (fullscreen) {
+      await page.locator('.studio-transport-overflow summary').click();
+      await page.getByRole('button', { name: 'Expand fullscreen', exact: true }).click();
+      await page.waitForFunction(() => document.fullscreenElement?.id === 'procgenPresentationRoot' &&
+        document.getElementById('procgenStudioStage').dataset.presentation !== 'preparing');
+    }
+    await page.mouse.move(1, 1);
+    let previous;
+    for (let i = 0; i < 7; i++) {
+      const result = await page.evaluate(({ i, fullscreen }) => {
+        const { renderer, world } = window.__PROCGEN_LANES__, manager = renderer.actorEffects;
+        if (world !== window.motionWorld) throw new Error('World changed');
+        const owner = 'synthetic-screen#1', identity = { worldId: world.worldId, generation: world.generation,
+          executionEpoch: fullscreen ? 'fullscreen' : 'window', contextEpoch: 1, graphRevision: 1, routeRevision: 1 };
+        const bindings = [['x', 'pitch-modulation'], ['y', 'y-modulation'], ['scale', 'amplitude-envelope'],
+          ['inner', 'drive-amount'], ['outer', 'filter-amount'], ['trail', 'delay-tap-envelope']];
+        renderer.motionPolicy.configure({ paused: false });
+        if (!i) {
+          manager.setEpoch({ ...identity, owner }); manager.setProfile({ version: 1, enabled: true, intensity: 1, smoothingMs: 0,
+            holdMs: 250, decayMs: 1000, bindings: bindings.map(([channel, quantity]) => ({ channel, quantity, effectId: 'screen' })) });
+          renderer.render(false);
+        }
+        const actors = renderer.presentation.getSnapshot().entities.filter(entity => entity.kind === 'actor');
+        const now = performance.now(), frame = Math.round(now * 48);
+        let accepted = 0;
+        for (const { actorId } of actors) {
+          const actor = renderer.actorVisibility.renderActor(actorId);
+          const quantities = bindings.map(([, name], index) => ({
+            name, value: index < 2 ? (i % 2 ? 1 : -1) : i % 2, unit: index < 2 ? 'normalized-signed' : 'normalized',
+            evidenceClass: 'measured', tapId: 'screen-fixture', sourcePosition: { x: actor.x - 5, y: actor.y }
+          }));
+          if (manager.ingestAudioDisplaySample({ ...identity, owner, scope: 'actorVoice', actorId, voiceId: 'v' + actorId, onsetId: 'o' + actorId,
+            nodeId: 'screen', sequence: i + 1, appliedFrame: frame, windowStartFrame: frame - 128, windowEndFrame: frame, validUntilFrame: frame + 48000,
+            routeState: { muted: false }, processingState: { bypassed: false, tail: true }, coverage: 'complete', quantities },
+          { ...identity, audioFrame: frame, sampleRate: 48000, presentationMs: now, uncertaintyMs: 1 })) accepted++;
+        }
+        const passes = renderer.actorEffectPass.drawPasses;
+        renderer.render(true);
+        return { accepted, visible: actors.length, draws: renderer.actorEffectPass.drawPasses - passes };
+      }, { i, fullscreen });
+      expect(result.accepted, JSON.stringify({ i, fullscreen, ...result })).toBeGreaterThan(1); expect(result.accepted).toBe(result.visible);
+      expect(result.draws).toBeGreaterThan(0);
+      const bytes = await page.screenshot({ scale: 'css' }), current = PNG.sync.read(bytes);
+      if (previous) report.frames.push({ fullscreen, i, ...result, ...desktopMotionArea(previous, current) });
+      if (i === 1) await testInfo.attach(fullscreen ? 'fullscreen.png' : 'window.png', { body: bytes, contentType: 'image/png' });
+      previous = current;
+    }
+  }
+  await page.evaluate(() => document.exitFullscreen());
+  expect(await page.evaluate(() => window.motionState())).toEqual(before);
+  await testInfo.attach('screen-motion.json', { body: JSON.stringify(report), contentType: 'application/json' });
+  expect(report.frames.every(frame => frame.general > 0 && frame.maximum <= fieldAreaLimit)).toBe(true);
+  // An off-center red rectangle must fail even if the global area is small.
+  const frame = { width: 800, height: 500, data: Buffer.alloc(800 * 500 * 4) };
+  const changed = { ...frame, data: Buffer.from(frame.data) };
+  for (let y = 306; y < 456; y++) for (let x = 619; x < 769; x++) changed.data[(y * frame.width + x) * 4] = 255;
+  expect(desktopMotionArea(frame, changed)).toEqual({ maximum: 22500, general: 22500, changed: 22500 });
+  expect(22500).toBeGreaterThan(fieldAreaLimit);
 });
