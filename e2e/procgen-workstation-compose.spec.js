@@ -1,16 +1,17 @@
 import { test, expect } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 import { buildBrowserRuntime } from '../scripts/BrowserRuntimeBuild.js';
+import { pauseWorkstationWhenReady } from './helpers/workstationReady.js';
 import { inspectLane } from './helpers/workstationDock.js';
 
 test.use({ permissions: [], viewport: { width: 1920, height: 1080 } });
 test.setTimeout(240000);
 test.beforeAll(async () => { await buildBrowserRuntime({ rootDir: fileURLToPath(new URL('../', import.meta.url)) }); });
 const compose = page => page.getByRole('region', { name: 'Physical musical composition', exact: true });
-test('desktop Compose searches an authored finite crew, keeps selection private and queues one reversible command transaction', { tag: ['@boundary', '@workstation-physical-music'] }, async ({ page }, info) => {
+async function loadTwoWalls(page) {
   await page.addInitScript(() => { window.composeMidiRequests = 0; window.navigator.requestMIDIAccess = async () => { window.composeMidiRequests++; throw new Error('Composition must not request MIDI.'); }; });
   await page.goto('/dist/browser/procgen.html?e2e=1&recipe=1&seed=42&lanes=2');
-  await page.waitForFunction(() => window.__PROCGEN_STUDIO__ && window.__PROCGEN_LANES__?.world?.terrain);
+  await pauseWorkstationWhenReady(page, { retryLoading: true });
   await page.evaluate(() => { window.__PROCGEN_STUDIO__.transport.pause(); window.__PROCGEN_LANES__.pause(); });
   await inspectLane(page, 'Compose');
   await compose(page).getByRole('button', { name: 'Prepare two-wall starter for review', exact: true }).click();
@@ -26,6 +27,9 @@ test('desktop Compose searches an authored finite crew, keeps selection private 
     for (let tick = 0; tick < 32; tick++) runtime.world.step(0);
     studio.transport.pause(); runtime.pause(); window.composeSource = { actors: [...runtime.world.actors], world: runtime.world, project: studio.getProject(), tick: runtime.world.tickIndex, history: studio.handlers.historyState() };
   });
+}
+test('desktop Compose searches an authored finite crew, keeps selection private and queues one reversible command transaction', { tag: ['@boundary', '@workstation-physical-music'] }, async ({ page }, info) => {
+  await loadTwoWalls(page);
   await inspectLane(page, 'Compose'); await compose(page).getByRole('button', { name: 'Use120/160 goal · three wall samples', exact: true }).click();
   const draft = compose(page).getByRole('textbox', { name: 'Complete physical music goal JSON', exact: true }); const originalDraft = await draft.inputValue();
   await compose(page).getByRole('button', { name: 'Sample musical sensitivity', exact: true }).click();
@@ -62,4 +66,76 @@ test('desktop Compose searches an authored finite crew, keeps selection private 
   await expect.poll(() => page.evaluate(() => window.__PROCGEN_LANES__.world.tickIndex), { timeout: 90000 }).toBe(await page.evaluate(() => window.composeSource.tick));
   await expect(apply).toBeDisabled(); expect(await draft.inputValue()).toBe(originalDraft);
   await info.attach('actual-physical-composition', { body: JSON.stringify({ evidence, applied }), contentType: 'application/json' });
+});
+
+test('Compare keeps forecasts, captured frames and private audio tied to a single reviewed branch', { tag: ['@boundary', '@workstation-physical-music'] }, async ({ page }, info) => {
+  await loadTwoWalls(page);
+  await inspectLane(page, 'Compare');
+  const view = page.getByRole('region', { name: 'Compare actual physical futures' });
+  const button = name => view.getByRole('button', { name, exact: true });
+  const apply = button('Apply reviewed B commands · one Undo step'), evaluate = button('Evaluate original A and proposed B');
+  const cursor = view.getByLabel('Read-only comparison cursor in physical ticks'), forecast = view.locator('.studio-branch-forecast');
+  const unchanged = () => page.evaluate(() => {
+    const studio = window.__PROCGEN_STUDIO__, world = window.__PROCGEN_LANES__.world, source = window.composeSource;
+    return world === source.world && source.project === studio.getProject() && source.tick === world.tickIndex && !world.interventionState.pending.length &&
+      source.actors.every((actor, index) => actor === world.actors[index]) && studio.handlers.historyState().undo === source.history.undo && !window.composeMidiRequests;
+  });
+  await evaluate.focus(); await evaluate.press('Enter');
+  await expect.poll(() => page.evaluate(() => {
+    const state = window.__PROCGEN_STUDIO__.handlers.physicalMusicStudyState();
+    return state?.busy ? null : state?.error || (state?.study ? { status: state.study.status, reasons: state.study.rows.map(row => row.reason || null) } : null);
+  }), { timeout: 90000 }).toBeTruthy();
+  const diagnostic = () => page.evaluate(() => {
+    const studio = window.__PROCGEN_STUDIO__, state = studio.handlers.physicalMusicStudyState();
+    return { branches: state?.comparison?.branches.map(row => ({ id: row.id, reason: row.reason, failures: row.projectionFailures })), memory: studio.getResourceDiagnostics(), owners: studio.inspectResourceOwners()?.owners.slice(0, 14).map(row => [row.owner, Math.ceil(row.accountedBytes / 1048576)]) };
+  });
+  const budget = await diagnostic();
+  await info.attach('branch-admission', { body: JSON.stringify(budget), contentType: 'application/json' });
+  expect(await view.getByRole('status').textContent(), JSON.stringify(budget.branches)).toContain('compared-fresh');
+  await expect(view).toContainText('voice0: A 120, B 122, Δ 2');
+  await expect(view).toContainText('voice1: A 160, B 160, Δ 0');
+  await expect(forecast).toHaveAttribute('data-confidence', 'estimated'); await expect(forecast).toContainText('0–480 ticks');
+  await expect(forecast).toHaveAttribute('title', /Conversion to live transport time is unavailable/);
+  expect(await forecast.locator('i').count()).toBeGreaterThan(2);
+  await cursor.focus(); await cursor.press('End'); await expect(view).toContainText('actual A 480 · actual B 480');
+  await view.getByLabel('Captured frame presentation').selectOption('side');
+  await view.getByLabel('Comparison time alignment').selectOption('phrase-aligned');
+  await cursor.press('Home'); await expect(view).toContainText('source times and audition remain fixed-origin');
+  await view.getByLabel('Captured frame presentation').selectOption('overlay');
+  await expect(view.getByRole('img', { name: /original A and proposed B collision/ })).toBeVisible();
+  const branch = view.getByLabel('Private reference audition branch'), prepare = button('Prepare chosen A/B reference · silent');
+  await page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.openPrelistenMonitor());
+  const monitor = page.getByRole('region', { name: 'PRELISTEN monitor', exact: true });
+  await monitor.getByRole('button', { name: 'Enable prelisten audio', exact: true }).click();
+  await monitor.getByRole('button', { name: 'Rehearsal on live output', exact: true }).click();
+  await expect(monitor.getByLabel('Prelisten route')).toContainText('ready');
+  await branch.selectOption('A'); await expect(apply).toBeDisabled();
+  await prepare.click();
+  const audio = () => page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.physicalMusicAuditionState());
+  const run = button('Run prepared reference audition');
+  await expect.poll(async () => (await audio())?.busy === false || !!(await view.getByRole('status').textContent())?.includes('bytes'), { timeout: 30000 }).toBe(true);
+  await expect(run, JSON.stringify([budget.owners, await view.getByRole('status').textContent()])).toBeEnabled();
+  const original = await audio();
+  expect(original.candidateId).toMatch(/:reference$/); expect(original.manifest.peak).toBeGreaterThan(0);
+  expect(original.manifest.begins).toBeGreaterThan(1);
+  await run.click(); await expect.poll(async () => (await audio())?.phase).toBe('running');
+  await branch.selectOption('B'); await expect.poll(audio).toBeNull(); await expect(run).toBeDisabled();
+  await prepare.click(); await expect(run).toBeEnabled({ timeout: 30000 });
+  const proposed = await audio(); expect(proposed.manifest.pcmHash).not.toBe(original.manifest.pcmHash);
+  expect(proposed.manifest.traceHash).not.toBe(original.manifest.traceHash);
+  await branch.selectOption('A'); await branch.selectOption('B'); await expect.poll(audio).toBeNull();
+  expect(await unchanged()).toBe(true); await expect(apply).toBeEnabled();
+  await info.attach('branch-forecast', { body: JSON.stringify({ marks: await forecast.locator('i').evaluateAll(nodes => nodes.map(node => node.title)), scope: await forecast.getAttribute('title') }), contentType: 'application/json' });
+  await apply.click();
+  await expect.poll(() => page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.physicalMusicStudyState()?.applied), { timeout: 90000 }).toBe(true);
+  await expect(forecast).toHaveAttribute('data-confidence', 'unavailable'); await expect(forecast.locator('i')).toHaveCount(0);
+  expect(await page.evaluate(() => {
+    const world = window.__PROCGEN_LANES__.world, source = window.composeSource;
+    return world.interventionState.pending.length > 0 && source.actors.every((actor, index) => actor === world.actors[index]) &&
+      window.__PROCGEN_STUDIO__.handlers.historyState().undo === source.history.undo + 1;
+  })).toBe(true);
+  await page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.undo());
+  await expect.poll(() => page.evaluate(() => window.__PROCGEN_LANES__.world.actors.map(actor => actor.id)), { timeout: 90000 }).toEqual(await page.evaluate(() => window.composeSource.actors.map(actor => actor.id)));
+  await expect(apply).toBeDisabled();
+  expect(await page.evaluate(() => window.composeMidiRequests)).toBe(0);
 });

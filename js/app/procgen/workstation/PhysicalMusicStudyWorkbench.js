@@ -1,11 +1,14 @@
 import { createOwnedResourceReservation } from '../../resources/OwnedResourceReservation.js';
 import { canonicalDataText, freezeData } from '../../../core/CanonicalData.js';
-import { validatePhysicalMusicGoal, enumeratePhysicalMusicCandidates } from './PhysicalMusicGoal.js';
+import { compactPhysicalComparison, validatePhysicalMusicGoal, enumeratePhysicalMusicCandidates } from './PhysicalMusicGoal.js';
 import { getActiveExecutionIdentity } from '../../../runtime/ActiveExecutionIdentity.js';
 import { createProcgenRetirementScope } from '../ProcgenRetirement.js';
 
 export const PHYSICAL_MUSIC_STUDY_PEAK_BYTES = 220 * 1048576;
-export const physicalMusicStudyPeakBytes = (goal, mode = 'search') => mode !== 'comparison' && enumeratePhysicalMusicCandidates(goal).candidates.length <= 7 ? PHYSICAL_MUSIC_STUDY_PEAK_BYTES : 352 * 1048576;
+export function physicalMusicStudyPeakBytes(goal, mode) {
+  if (compactPhysicalComparison(goal, mode)) return 216 * 1048576;
+  return mode !== 'comparison' && enumeratePhysicalMusicCandidates(goal).candidates.length <= 7 ? PHYSICAL_MUSIC_STUDY_PEAK_BYTES : 352 * 1048576;
+}
 
 export function createPhysicalMusicStudyWorkbench({ jobs, resourceBudget, captureSource, getSourceIdentity, applyContinuation, onChange = () => {} } = {}) {
   if (!jobs?.compute || typeof captureSource !== 'function' || typeof getSourceIdentity !== 'function' || typeof applyContinuation !== 'function') throw new TypeError('Composition requires the owned background service and reversible physical publication.');
@@ -59,6 +62,12 @@ export function createPhysicalMusicStudyWorkbench({ jobs, resourceBudget, captur
         candidates: (study?.rows || []).map(row => ({ id: row.id, values: row.values, edits: row.edits, patchHash: row.patchHash || null, status: row.status, reason: row.reason || null, completed: row.completed ?? false,
           metrics: row.metrics || null, traceHash: row.traceHash || null, continuationHash: row.continuationHash || null, verification: row.verification || null,
           safetyFailures: row.trace?.safetyFailures || [], rejectedInputs: row.trace?.rejectedInputs || [], discontinuities: row.trace?.discontinuities || [], actualOnsetCount: row.trace?.onsets.length ?? null })) };
+    },
+    auditionSource() {
+      if (!state().canAudition) throw new Error('Choose a verified physical candidate from this paused source.');
+      const candidate = auditionCandidate();
+      return { cue: candidate.cue, performance: candidate.auditionContinuation.performance, traceHash: candidate.verification.traceHash,
+        name: candidate === study.reference ? 'A original' : study.mode === 'comparison' ? 'B proposed' : 'Selected physical candidate' };
     },
     auditionContinuation() {
       if (!state().canAudition) throw new Error('Choose an independently verified original/proposed candidate from the unchanged source before preparing its private audition.');

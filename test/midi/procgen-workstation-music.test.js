@@ -27,14 +27,16 @@ describe('Procgen workstation musical domain', function() {
     expect(() => run.edit({ type: 'procgen/worldTheme', laneId: 'lane-1' })).to.throw('explicit');
     expect(sanitizeMidiProject(JSON.parse(JSON.stringify(run.project))).procgen.lanes[0]).to.include({ worldThemeId: 'snow', family: 'fire', externalProgram: 77, channel: 3 });
   });
-  it('reanchors a queued launch to the accepted meter without changing the current phrase origin', () => {
+  for (const [beats, unit] of [[7, 8], [5, 4], [3, 8], [4, 4]]) it('reanchors a queued launch at the displayed boundary for ' + beats + '/' + unit, () => {
+    const length = beats * 4 / unit;
     const run = setup({ lanes: [{}] }); run.beat(0.25);
     run.edit({ type: 'procgen/launch', laneId: 'lane-1', slot: 1 }); run.beat(0.5);
     expect(run.engine.snapshot().lanes['lane-1'].launchBeat).to.equal(4);
-    run.edit({ type: 'transport.set', transport: { timeSignature: { beats: 7, unit: 8 } } }); run.beat(0.75);
+    run.edit({ type: 'transport.set', transport: { timeSignature: { beats, unit } } }); run.beat(0.75);
     expect(run.engine.getLanePosition('lane-1').origin).to.equal(0);
-    expect(run.engine.snapshot().lanes['lane-1'].launchBeat).to.equal(3.5);
-    run.beat(3.5); expect(run.engine.getLanePosition('lane-1')).to.include({ slot: 1, origin: 3.5 });
+    expect(run.engine.snapshot().lanes['lane-1'].launchBeat).to.equal(length);
+    run.beat(length - 0.0001); expect(run.launches).to.be.empty;
+    run.beat(length); expect(run.engine.getLanePosition('lane-1')).to.include({ slot: 1, origin: length });
   });
   it('shares untouched lanes, patterns and steps for canonical single-cell edits', () => {
     const project = sanitizeMidiProject(createProcgenWorkstationProject(createMidiProject(),

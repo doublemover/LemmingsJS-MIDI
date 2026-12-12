@@ -1514,11 +1514,11 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     }).finally(() => { timbreTuningBenchLoading = null; });
     return timbreTuningBenchLoading;
   };
-  let physicalMusicStudyWorkbench = null, physicalMusicAuditionCandidateId = null, feedbackSourceReference = null, feedbackSourceRevision = 0;
+  let physicalMusicStudyWorkbench = null, physicalAudition = null, feedbackSourceReference = null, feedbackSourceRevision = 0;
   const simulationExecutionPolicy = () => procgenSimulationExecutionPolicy({ schema: 'lemmings-simulation-execution-policy/v1', physicalFeedbackMode: physicalFeedback?.isArmed() ? 'preserve-live' : 'disabled' });
   const physicalMusicSourceIdentity = () => { const world = runtime()?.world, clock = transport.getState();
     if (world?.physicalFeedback !== feedbackSourceReference) { if (!Number.isSafeInteger(++feedbackSourceRevision)) throw new Error('Feedback source identity exhausted.'); feedbackSourceReference = world?.physicalFeedback; }
-    return JSON.stringify([documentGeneration, projectRevision, editRevision, world?.worldId, world?.generation, world?.tickIndex, clock.playing, clock.bpm, clock.nominalSpeed, feedbackSourceRevision, physicalFeedback?.isArmed() === true, world?.interventionState.sequence, world?.interventionState.pending.length, macroGestures.revision()]); };
+    return JSON.stringify([documentGeneration, projectRevision, editRevision, world?.worldId, world?.generation, world?.tickIndex, world?.terrainRevision, world?.sourceEditRevision, clock.playing, clock.bpm, clock.nominalSpeed, clock.clockSource, clock.clockStatus, clock.speedMode, clock.linked, feedbackSourceRevision, physicalFeedback?.isArmed() === true, world?.interventionState.sequence, world?.interventionState.pending.length, macroGestures.revision()]); };
   const getPhysicalMusicStudyWorkbench = () => physicalMusicStudyWorkbench ||= createPhysicalMusicStudyWorkbench({ jobs: backgroundJobs, resourceBudget, getSourceIdentity: physicalMusicSourceIdentity,
     onChange: () => view?.render(),
     captureSource: async ({ signal }) => {
@@ -1606,13 +1606,55 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     }).finally(() => { simulationWorkbenchLoading = null; });
     return simulationWorkbenchLoading;
   };
-  const startSimulationWorkbench = async ({ nativeOutput = false, ownedAudio = false, physicalMusicCandidate = false } = {}) => {
+  const auditionCurrent = owner => {
+    const selected = physicalMusicStudyWorkbench?.state();
+    return !disposed && owner === physicalAudition && !owner.closing && selected?.canAudition &&
+      selected.study === owner.study && selected.selectedId === owner.id;
+  };
+  const closePhysicalAudition = async () => {
+    const owner = physicalAudition; if (!owner) return;
+    if (!owner.closing) {
+      owner.controller.abort();
+      owner.closing = Promise.resolve().then(async () => {
+        const cue = await owner.preparation.catch(() => null);
+        await cue?.close();
+        if (owner === physicalAudition) physicalAudition = null;
+        if (!disposed) view?.renderInspector();
+      });
+    }
+    return owner.closing;
+  };
+  const stopPhysicalAudition = () => { if (physicalAudition) void closePhysicalAudition().catch(error => status(error.message)); };
+  const preparePhysicalAudition = async () => {
+    const selected = physicalMusicStudyWorkbench?.state(), worker = simulationWorkbench?.state();
+    if (physicalAudition || worker?.active || worker?.busy || worker?.checkpointHeld || !selected?.canAudition)
+      throw new Error('Close the current audition and select a verified candidate first.');
+    const source = physicalMusicStudyWorkbench.auditionSource();
+    const owner = physicalAudition = { id: selected.selectedId, study: selected.study, controller: new AbortController(), closing: null, cue: null, preparation: null };
+    owner.preparation = import('./PhysicalStudyCue.js').then(module => module.preparePhysicalStudyCue(source, {
+      audio: legacy.local.audio, resourceBudget, signal: owner.controller.signal, isCurrent: () => auditionCurrent(owner),
+      onState: state => {
+        if (owner !== physicalAudition || disposed) return;
+        if (!state.active && state.phase === 'stopped') stopPhysicalAudition();
+        view?.renderInspector();
+      }
+    }));
+    view?.renderInspector();
+    try {
+      owner.cue = await owner.preparation;
+      if (!auditionCurrent(owner)) throw new Error('Candidate selection changed during preparation.');
+      return owner.cue.manifest;
+    } catch (error) {
+      if (physicalAudition === owner) await closePhysicalAudition();
+      throw error;
+    } finally { if (!disposed) view?.renderInspector(); }
+  };
+  const startSimulationWorkbench = async ({ nativeOutput = false, ownedAudio = false } = {}) => {
     if (disposed || worldBusy || pendingHistory || physicalAuthoringAbort || causalTake || causalTakeStart || causalTakeStop || transport.getState().playing || macroGestures.diagnostics().active || soundTransactions.diagnostics().active || ownedCausalArm && !['complete', 'discarded', 'failed'].includes(ownedCausalArm.state().phase)) throw new Error('Pause the live project and finish recording, retained sound, world operations and performer gestures before preparing an isolated worker candidate.');
-    if (!physicalMusicCandidate) physicalMusicAuditionCandidateId = null;
-    const continuation = physicalMusicCandidate ? getPhysicalMusicStudyWorkbench().auditionContinuation() : null;
+    if (physicalAudition) throw new Error('Close the current branch audition first.');
     const sourceIdentity = physicalMusicSourceIdentity(), owner = await getSimulationWorkbench();
     if (disposed || physicalMusicSourceIdentity() !== sourceIdentity) throw new Error('The paused physical source changed before private candidate preparation.');
-    const result = await owner.start({ nativeOutput, ownedAudio, ...(continuation ? { continuation } : {}), viewport: { firstLane: Math.max(0, project.procgen.lanes.findIndex(lane => lane.id === state.laneId)) } });
+    const result = await owner.start({ nativeOutput, ownedAudio, viewport: { firstLane: Math.max(0, project.procgen.lanes.findIndex(lane => lane.id === state.laneId)) } });
     status(ownedAudio ? 'Owned reference sine prepared paused: eight voices with precise pitch, pressure, pan and lane mix. Run explicitly; Pause parks the physical checkpoint and closes this private audio context. Selected patch macros, samples and creative racks are unavailable in this output profile.' : nativeOutput ? 'Native worker performance prepared paused. Run explicitly to start its independent output; Pause parks a physical checkpoint and retires its device generation.' : 'Worker candidate prepared paused with output and recording off. The live world remains frozen until you close the candidate.'); return result;
   };
   const applyReviewedPhysicalInputs = async (receipt, reviewed) => {
@@ -2479,18 +2521,43 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
       sceneBrowser.open({ sceneId: reference.id }); const result = await sceneLoader.prepare();
       status('Two-wall starter prepared for review. Apply it explicitly in Scenes, then Run until both ordinary entrants have landed, Pause and return to Compose.'); return result;
     },
-    preparePhysicalMusicAudition: async () => { const id = physicalMusicStudyWorkbench?.state().selectedId, result = await startSimulationWorkbench({ ownedAudio: true, physicalMusicCandidate: true }); physicalMusicAuditionCandidateId = id; view?.renderInspector(); return result; },
-    physicalMusicAuditionState: () => physicalMusicAuditionCandidateId ? { ...simulationWorkbench?.state(), candidateId: physicalMusicAuditionCandidateId } : null,
+    preparePhysicalMusicAudition: preparePhysicalAudition,
+    physicalMusicAuditionState: () => {
+      const owner = physicalAudition; if (!owner) return null;
+      const player = owner.cue?.state();
+      return { active: !!owner.cue, candidateId: owner.id, current: auditionCurrent(owner), manifest: owner.cue?.manifest,
+        phase: owner.closing ? 'closing' : !player ? 'rendering' : player.playing ? 'running' : player.active ? player.phase : 'paused',
+        busy: !!owner.closing || !player || player.active && !player.playing };
+    },
+    runPhysicalMusicAudition: () => {
+      const owner = physicalAudition;
+      if (!owner?.cue || !auditionCurrent(owner)) throw new Error('Prepare the current verified candidate first.');
+      return owner.cue.play();
+    },
+    stopPhysicalMusicAudition: closePhysicalAudition,
     physicalMusicStudyState: () => physicalMusicStudyWorkbench?.state() || null,
-    startPhysicalMusicStudy: input => getPhysicalMusicStudyWorkbench().start(input),
+    startPhysicalMusicStudy: input => {
+      if (physicalAudition) throw new Error('Close the current branch audition first.');
+      return getPhysicalMusicStudyWorkbench().start(input);
+    },
     startPhysicalCounterfactual: async request => { const identity = physicalMusicSourceIdentity(), { compilePhysicalCounterfactualRequest } = await import('./PhysicalCounterfactual.js');
-      if (disposed || physicalMusicSourceIdentity() !== identity) throw new Error('The source changed while preparing its physical comparison.');
+      if (disposed || physicalAudition || physicalMusicSourceIdentity() !== identity) throw new Error('Close private audio and keep the comparison source unchanged.');
       const compiled = compilePhysicalCounterfactualRequest(request); return getPhysicalMusicStudyWorkbench().start({ ...compiled, mode: 'comparison' });
     },
     cancelPhysicalMusicStudy: () => physicalMusicStudyWorkbench?.cancel(),
-    selectPhysicalMusicCandidate: id => getPhysicalMusicStudyWorkbench().select(id),
-    applyPhysicalMusicCandidate: async () => { if (physicalMusicAuditionCandidateId) await simulationWorkbench?.close(); physicalMusicAuditionCandidateId = null; return getPhysicalMusicStudyWorkbench().apply(); },
-    discardPhysicalMusicStudy: async () => { if (physicalMusicAuditionCandidateId) await simulationWorkbench?.close(); physicalMusicAuditionCandidateId = null; return physicalMusicStudyWorkbench?.discard(); },
+    selectPhysicalMusicCandidate: id => {
+      const result = getPhysicalMusicStudyWorkbench().select(id);
+      if (physicalAudition && !auditionCurrent(physicalAudition)) void closePhysicalAudition().catch(error => status(error.message));
+      return result;
+    },
+    applyPhysicalMusicCandidate: async () => {
+      const before = physicalMusicStudyWorkbench?.state();
+      if (physicalAudition) await closePhysicalAudition();
+      const after = physicalMusicStudyWorkbench?.state();
+      if (!before?.canApply || after?.study !== before.study || after?.selectedId !== before.selectedId) throw new Error('Review the current selection again before Apply.');
+      return getPhysicalMusicStudyWorkbench().apply();
+    },
+    discardPhysicalMusicStudy: async () => { if (physicalAudition) await closePhysicalAudition(); return physicalMusicStudyWorkbench?.discard(); },
     exportPhysicalMusicStudyReport: async () => {
       const owner = getPhysicalMusicStudyWorkbench(), source = owner.state(), report = owner.report(); let computed = null;
       try { computed = await backgroundJobs.compute({ kind: 'encode-canonical-json', ownerId: 'physical-music-study-export', ownerEpoch: documentGeneration,
@@ -2949,7 +3016,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     }),
     stageExit: safe(async () => { const result = await stageSession?.exit(); legacy.refreshShortcutHints?.(); return result; }), stageGo: safe(() => stageSession?.go()),
     stagePlay: () => play(), stagePause() { transport.pause(); },
-    panicOutput() { if (simulationWorkbench?.state().output !== undefined && simulationWorkbench.state().output !== 'off') void simulationWorkbench.close({ urgent: true }).then(() => status('Independent worker execution and output closure confirmed.'), error => status('Independent worker Panic: ' + error.message)); else if (nativeSimulationWorkbench) { const receipt = nativeSimulationWorkbench.dispose(); receipt.completion.then(() => { if (receipt.outcome !== 'complete') status('Native worker device cleanup remains unconfirmed.'); }); } midiConnectSerial++; soundSeedLab?.suspend(); shapeFoundry?.suspend(); physicalFeedback?.disarm(); ports.panic(); physicalPlayback?.stop(); physicalPlayback?.setEffectBypass?.('panic'); status('Owned output Panic requested; native device closure is reported separately.'); },
+    panicOutput() { stopPhysicalAudition(); if (simulationWorkbench?.state().output !== undefined && simulationWorkbench.state().output !== 'off') void simulationWorkbench.close({ urgent: true }).then(() => status('Independent worker execution and output closure confirmed.'), error => status('Independent worker Panic: ' + error.message)); else if (nativeSimulationWorkbench) { const receipt = nativeSimulationWorkbench.dispose(); receipt.completion.then(() => { if (receipt.outcome !== 'complete') status('Native worker device cleanup remains unconfirmed.'); }); } midiConnectSerial++; soundSeedLab?.suspend(); shapeFoundry?.suspend(); physicalFeedback?.disarm(); ports.panic(); physicalPlayback?.stop(); physicalPlayback?.setEffectBypass?.('panic'); status('Owned output Panic requested; native device closure is reported separately.'); },
     scenes: safe(openPerformanceScenes),
     transport(patch) { configureTransport(patch); if (patch.gameSpeed != null) legacy.setSpeed(patch.gameSpeed, { owned: true }); editRevision++; storageStatus(); persist(); if (!transport.getState().playing) scheduleRecovery(); },
     addLane: safe(async () => { if (!await rebuild({ projectNext: reduceMidiProject(project, { type: 'procgen/addLane' }) })) return false; state.laneId = project.procgen.lanes.at(-1).id; view.render(); return true; }),
@@ -3345,6 +3412,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     toolGate.cancel();
     physicalAuthoringAbort?.abort(); physicalAuthoringView?.suspend(); acousticFieldEditor?.suspend(); physicalMappingsView?.suspend(); quarryEchoView?.suspend(); crossExcitationView?.suspend(); travelColorationView?.suspend(); spectralFreezeView?.suspend(); sympatheticMapView?.suspend(); rectangularMembraneView?.suspend(); physicalJunctionView?.suspend();
     soundSeedLab?.suspend(); shapeFoundry?.suspend();
+    stopPhysicalAudition();
     void masterCapture?.suspend();
     causalAudioRender?.suspend();
     causalWorkbenchSourceSerial++;
@@ -3425,6 +3493,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
       dirty: editRevision !== savedRevision, savedAt: lastSavedAt }),
     getOperationState: () => currentOperation ? Object.freeze({ kind: currentOperation.kind, generation: currentOperation.generation, aborted: currentOperation.signal.aborted }) : null,
     getResourceDiagnostics: () => resourceBudget?.diagnostics() || null,
+    inspectResourceOwners: () => resourceBudget?.inspectOwners?.() || null,
     getRecoveryState: () => Object.freeze({ snapshot: Object.freeze({ ...recoverySnapshotStats }), state: recoveryState, pendingRevision: editRevision, durableRevision: durableRecoveryRevision,
       durableTick: durableRecoveryTick, durableGeneration: durableRecoveryGeneration, error: recoveryError, retirement: recoveryRetirement, lastCommit: lastRecoveryCommit, journal: getProcgenRecoveryJournal(runtime()?.world)?.stats() || null, storage: storage.getState?.().recoveryPages || null }),
     getStartupPlan: () => ({ ...startupPlan, project: clone(startupPlan.project) }), getLaneAssignments: () => project.procgen.lanes.map(lane => lane.worldThemeId),
@@ -3464,6 +3533,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
         { name: 'storage-readers', run: () => storageReaders.retire([
           { name: 'causal-take', run: async () => { if (causalTake || causalTakeStart || causalTakeStop) await stopCausalTake({ reason: 'workstation-disposed' }); await discardOwnedCausalArm({ restoreSemantic: false }); } },
           { name: 'causal-workbench', run: () => causalWorkbench?.dispose() },
+          { name: 'physical-branch-prelisten', run: closePhysicalAudition },
           { name: 'physical-music-composition', run: () => physicalMusicStudyWorkbench?.dispose() },
           { name: 'spectrum-tuning-bench', run: async () => { await timbreTuningBenchLoading?.catch(() => {}); const receipt = timbreTuningBench?.dispose(); await receipt?.completion; if (receipt?.outcome && receipt.outcome !== 'complete') throw new Error('The spectrum/tuning bench retains unresolved resources.'); } },
           { name: 'simulation-workbench', run: async () => { const receipt = simulationWorkbench?.dispose(); await receipt?.completion; if (receipt && receipt.outcome !== 'complete') throw new Error('The simulation output generation is still owned.'); await nativeSimulationLoading?.catch(() => {}); return nativeSimulationWorkbench?.dispose(); } },

@@ -1,3 +1,4 @@
+import { renderPhysicalStudyCue } from '../js/app/procgen/workstation/PhysicalStudyCue.js';
 import { physicalMusicStudyPeakBytes } from '../js/app/procgen/workstation/PhysicalMusicStudyWorkbench.js';
 import { expect } from 'chai';
 import { validatePhysicalJunction } from '../js/app/procgen/PhysicalJunctions.js';
@@ -150,6 +151,15 @@ describe('real physical musical-goal composition', function() {
       expect(await hashProcgenContinuationCheckpoint(captureProcgenCheckpoint(fixture.world))).to.equal(before); expect(fixture.world.interventionState.pending).to.have.length(0);
     } finally { await fixture.dispose(); }
   });
+  it('keeps new descendants branch-local and labels truncated correspondence even when numeric IDs coincide', () => {
+    const event = (actorId, tick) => ({ identity: 'travel', eventId: 'e-' + actorId + '-' + tick, actorId, tick, position: { x: tick }, kind: 'Travel', sourceEventIds: [] });
+    const branch = (reference, shift) => ({ reference, id: reference ? 'a' : 'b', trace: { causeObservations: [event(1, 1), event(1, 2 + shift), event(2, 3)] } });
+    const result = summarizePhysicalCounterfactual({ schema: 'lemmings-physical-music-study/v1', mode: 'comparison', goal: { id: 'two', revision: 1 },
+      rows: [branch(true, 0), branch(false, 1)], constraints: { actorIds: [1] } }, { maximumPairs: 1 });
+    expect(result.correspondence.causes).to.include({ matchedCount: 2, addedCount: 1, missingCount: 1, omittedMatchedRecords: 1, completeRecordList: false });
+    expect(result.correspondence.causes.added[0]).to.include({ branch: 'B', actorId: 2 });
+    expect(result.emptyDifference).to.equal(false);
+  });
   it('reports real two-tick drift from a one-pixel proposal and preserves the other actor', async () => {
     const fixture = await setup(), goal = mutable(createPhysicalMusicStarterGoal());
     goal.targetOnsets = []; goal.periodGoals = []; goal.periodRatios = []; goal.observationOnly = true;
@@ -157,8 +167,18 @@ describe('real physical musical-goal composition', function() {
     try {
       const result = await runWorkbenchProfileStudy({ ...fixture.input, mode: 'comparison', goal }, { createWorld: fixture.createWorld, executionIdentity });
       const comparison = summarizePhysicalCounterfactual(result);
-      expect(result.status).to.equal('compared-fresh');
+      expect(result.status, JSON.stringify(result.rows.map(row => [row.status, row.reason]))).to.equal('compared-fresh');
+      expect(result.work.peakAccountedBytes).to.be.at.most(216 * 1048576);
+      expect(result.work.retainedResultBytes).to.be.at.most(1048576);
       expect(result.rows.every(row => row.verification?.matched)).to.equal(true);
+      const render = (candidate, options) => renderPhysicalStudyCue({ cue: candidate.cue, performance: candidate.auditionContinuation.performance, traceHash: candidate.verification.traceHash }, options);
+      const first = await render(result.reference), second = await render(result.selected);
+      expect(first.manifest.horizon).to.equal(480 * 960); expect(first.manifest.pcmHash).not.to.equal(second.manifest.pcmHash);
+      expect(first.manifest.peak).to.be.greaterThan(0); expect(second.manifest.peak).to.be.greaterThan(0);
+      expect(second.manifest.begins).to.equal(result.rows[1].trace.onsets.length);
+      const abort = new AbortController();
+      const refused = await render(result.selected, { signal: abort.signal, yieldControl: () => abort.abort() }).catch(error => error);
+      expect(refused.name).to.equal('AbortError');
       const periods = comparison.observedPeriods.groups;
       expect(periods.find(row => row.mappingId === 'voice0').deltaMeanTicks).to.equal(2);
       expect(periods.find(row => row.mappingId === 'voice1').deltaMeanTicks).to.equal(0);

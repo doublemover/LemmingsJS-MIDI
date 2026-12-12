@@ -11,6 +11,11 @@ const selector = value => {
 };
 const matches = (onset, selection) => Object.entries(selection).every(([key, value]) => onset[key] === value);
 const weights = Object.freeze({ missed: 4, extra: 2, timing: 1, period: 1, edits: .01 });
+// Two short, finite branches need one simulation realm at a time and at most
+// sixteen collision frames each. The worker enforces the smaller report bound.
+export const compactPhysicalComparison = (goal, mode) => mode === 'comparison' && goal.horizon <= 512 &&
+  goal.crewConstraints.maximumActors <= 2 && goal.allowedEdits.length <= 1;
+
 export function validatePhysicalMusicGoal(raw) {
   const goal = JSON.parse(canonicalDataText(raw, { maxBytes: 262144, maxNodes: 32768 }).text);
   if (!keys(goal, ['schema', 'id', 'revision', 'observationOnly', 'timeDomain', 'referenceTimeline', 'targetOnsets', 'periodGoals', 'periodRatios', 'requiredCauseKinds', 'forbiddenCauses', 'allowedEdits', 'crewConstraints', 'skillInventory', 'horizon', 'objectiveWeights', 'musicalInvariants', 'budgets']) ||

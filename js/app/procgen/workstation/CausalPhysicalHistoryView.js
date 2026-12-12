@@ -1,7 +1,7 @@
 import { createOwnedResourceReservation } from '../../resources/OwnedResourceReservation.js';
 let serial = 0;
-export function createCausalPhysicalHistoryView({ document, resourceBudget = null, label = 'Paused historical collision overview' } = {}) {
-  const reservation = createOwnedResourceReservation({ budget: resourceBudget, owner: 'physical-history-view:' + (++serial), kind: 'paused-history-canvas-and-accessible-summary', category: 'checkpoint', bytes: 8 * 1048576 });
+export function createCausalPhysicalHistoryView({ document, resourceBudget = null, compact = false, label = 'Paused historical collision overview' } = {}) {
+  const reservation = createOwnedResourceReservation({ budget: resourceBudget, owner: 'physical-history-view:' + (++serial), kind: 'paused-history-canvas-and-accessible-summary', category: 'checkpoint', bytes: (compact ? 1 : 8) * 1048576 });
   const element = document.createElement('figure'), canvas = document.createElement('canvas'), caption = document.createElement('figcaption'), actors = document.createElement('ol');
   element.className = 'studio-physical-history-preview'; canvas.setAttribute('role', 'img'); canvas.setAttribute('aria-label', label + ' with terrain and actor positions'); canvas.style.width = '100%'; canvas.style.height = 'auto'; canvas.style.imageRendering = 'pixelated';
   actors.setAttribute('aria-label', 'Actors at this captured physical boundary'); element.append(canvas, caption, actors);
@@ -11,6 +11,8 @@ export function createCausalPhysicalHistoryView({ document, resourceBudget = nul
   const render = projection => {
     if (disposed) throw new Error('The physical history view retired.');
     if (!projection) { element.hidden = true; key = null; actors.replaceChildren(); return; }
+    if (compact && (projection.viewport.pixelWidth > 128 || projection.viewport.pixelHeight > 128 || projection.actors.length > 64))
+      throw new RangeError('This compact comparison accepts up to 128 × 128 samples and 64 visible actors.');
     const view = projection.viewport, nextKey = [projection.presentationKey || '', projection.schema, projection.paused, projection.worldId, projection.generation, projection.tick, projection.terrainRevision, view.x, view.y, view.width, view.height, view.pixelWidth, view.pixelHeight].join(':');
     element.hidden = false; if (nextKey === key) return;
     if (!image || image.width !== view.pixelWidth || image.height !== view.pixelHeight) { canvas.width = view.pixelWidth; canvas.height = view.pixelHeight; image = context.createImageData(canvas.width, canvas.height); }

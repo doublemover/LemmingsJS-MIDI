@@ -1097,7 +1097,7 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
       composeView ||= createPhysicalMusicComposeView({ document, readSource: () => handlers.physicalMusicSource?.(), readState: () => handlers.physicalMusicStudyState?.(),
         start: input => handlers.startPhysicalMusicStudy?.(input), cancel: () => handlers.cancelPhysicalMusicStudy?.(), select: id => handlers.selectPhysicalMusicCandidate?.(id),
         apply: () => handlers.applyPhysicalMusicCandidate?.(), prepareStarter: () => handlers.preparePhysicalMusicStarter?.(), prepareAudition: () => handlers.preparePhysicalMusicAudition?.(),
-        readAudition: () => handlers.physicalMusicAuditionState?.(), runAudition: () => handlers.resumeSimulationWorkbench?.(), stopAudition: () => handlers.closeSimulationWorkbench?.(), exportReport: () => handlers.exportPhysicalMusicStudyReport?.(), onDraftChange: () => { draftRevision++; }, onStatus: message => setStatus(message) });
+        readAudition: () => handlers.physicalMusicAuditionState?.(), runAudition: () => handlers.runPhysicalMusicAudition?.(), stopAudition: () => handlers.stopPhysicalMusicAudition?.(), exportReport: () => handlers.exportPhysicalMusicStudyReport?.(), onDraftChange: () => { draftRevision++; }, onStatus: message => setStatus(message) });
       nextFields.append(composeView.element); composeView.render();
     } else if (state.tab === 'Spectrum') {
       timbreTuningView ||= createTimbreTuningBenchView({ document, readSource: () => handlers.timbreTuningSource?.(), readState: () => handlers.timbreTuningBenchState?.(),
@@ -1109,7 +1109,7 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
       counterfactualView ||= createPhysicalCounterfactualView({ document, resourceBudget, readSource: () => handlers.physicalMusicSource?.(), readState: () => handlers.physicalMusicStudyState?.(),
         start: request => handlers.startPhysicalCounterfactual?.(request), cancel: () => handlers.cancelPhysicalMusicStudy?.(), select: id => handlers.selectPhysicalMusicCandidate?.(id),
         apply: () => handlers.applyPhysicalMusicCandidate?.(), discard: () => handlers.discardPhysicalMusicStudy?.(), prepareAudition: () => handlers.preparePhysicalMusicAudition?.(),
-        readAudition: () => handlers.physicalMusicAuditionState?.(), runAudition: () => handlers.resumeSimulationWorkbench?.(), stopAudition: () => handlers.closeSimulationWorkbench?.(),
+        readAudition: () => handlers.physicalMusicAuditionState?.(), runAudition: () => handlers.runPhysicalMusicAudition?.(), stopAudition: () => handlers.stopPhysicalMusicAudition?.(),
         exportReport: () => handlers.exportPhysicalMusicStudyReport?.(), onDraftChange: () => { draftRevision++; }, onStatus: message => setStatus(message) });
       nextFields.append(counterfactualView.element); counterfactualView.render();
     } else if (state.tab === 'Harmony') {

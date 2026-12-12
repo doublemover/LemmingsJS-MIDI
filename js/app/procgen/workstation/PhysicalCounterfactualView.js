@@ -1,3 +1,4 @@
+import { studyHorizonAxis, formatAxisDescriptor, projectAxisValue } from './AxisDescriptor.js';
 import { createOwnedResourceReservation } from '../../resources/OwnedResourceReservation.js';
 import { createCausalPhysicalHistoryView } from './CausalPhysicalHistoryView.js';
 import { decodePhysicalCounterfactualFrame } from './PhysicalCounterfactualFrame.js';
@@ -35,14 +36,24 @@ export function createPhysicalCounterfactualView({ document, resourceBudget, rea
       budgets: { logicalTicks: ticks * 2, maximumOnsets: 2048, maximumFacts: 65536 }, comparisonPolicy: { alignment: 'fixed-origin', maximumPairs: 2048 } };
     compilePhysicalCounterfactualRequest(request); return request;
   };
-  const stage = () => { const request = makeRequest(); if (!jsonMode.checked) json.value = JSON.stringify(request, null, 2); dirty = false; return start(request); };
+  const stage = async () => {
+    const request = makeRequest(); if (!jsonMode.checked) json.value = JSON.stringify(request, null, 2);
+    dirty = false;
+    try { return await start(request); }
+    catch (error) { dirty = true; render(); throw error; }
+  };
   const compare = button('Evaluate original A and proposed B', stage), stop = button('Cancel comparison · keep draft', cancel),
     applyButton = button('Apply reviewed B commands · one Undo step', () => { if (dirty) throw new Error('Evaluate the changed proposal before Apply.'); return apply(); }),
     discardButton = button('Discard comparison · stop private audio', async () => { await discard(); render(); }),
     exportButton = button('Export actual comparison report', exportReport);
   controls.append(compare, stop, applyButton, discardButton, exportButton);
-  for (const input of editor.querySelectorAll('input,select')) input.addEventListener('input', () => { dirty = true; applyButton.disabled = true; onDraftChange(); });
-  json.addEventListener('input', () => { jsonMode.checked = true; dirty = true; applyButton.disabled = true; onDraftChange(); });
+  const invalidateDraft = () => {
+    dirty = true; applyButton.disabled = prepare.disabled = run.disabled = true;
+    if (readAudition()) void stopAudition();
+    onDraftChange(); render();
+  };
+  for (const input of editor.querySelectorAll('input,select')) input.addEventListener('input', invalidateDraft);
+  json.addEventListener('input', () => { jsonMode.checked = true; invalidateDraft(); });
   const presentation = choice(review, 'Captured frame presentation', [['overlay', 'A/B overlay · common viewport'], ['side', 'A/B side by side · identical scale']]),
     alignment = choice(review, 'Comparison time alignment', [['fixed-origin', 'Fixed source origin'], ['phrase-aligned', 'Phrase alignment · view offset only']]),
     cursor = field(review, 'Read-only comparison cursor in physical ticks', 0, 'range'), cursorLabel = node('p'), differenceLabel = node('p'), differences = node('ol'), metrics = node('div');
@@ -52,15 +63,16 @@ export function createPhysicalCounterfactualView({ document, resourceBudget, rea
       const state = readState(), comparison = state?.comparison, chosen = comparison?.branches.find(item => item.id === branch.value);
       if (!comparison || dirty || state.stale || !chosen) throw new Error('Evaluate this unchanged proposal before audition.');
       const audio = readAudition(); if (audio?.active || audio?.busy || audio?.checkpointHeld) await stopAudition();
+      if (disposed || dirty || readState()?.comparison !== comparison || branch.value !== chosen.id) return;
       select(chosen.candidateId); return prepareAudition();
     }), run = button('Run prepared reference audition', runAudition), close = button('Close reference audition', stopAudition);
   review.append(prepare, run, close);
   const overlay = node('figure'), canvas = node('canvas'), caption = node('figcaption'), actorLabels = node('ol'), side = node('div'); side.className = 'studio-counterfactual-side';
   canvas.width = canvas.height = 128; canvas.setAttribute('role', 'img'); canvas.setAttribute('aria-label', 'Actual original A and proposed B collision and actor overlay'); canvas.style.width = '100%'; canvas.style.maxWidth = '640px'; canvas.style.imageRendering = 'pixelated'; overlay.append(canvas, caption, actorLabels); snapshots.append(overlay, side);
   let context, aView, bView;
-  try { context = canvas.getContext('2d'); if (!context) throw new Error('The physical comparison canvas is unavailable.'); aView = createCausalPhysicalHistoryView({ document, resourceBudget, label: 'A original actual captured frame' }); bView = createCausalPhysicalHistoryView({ document, resourceBudget, label: 'B proposed actual captured frame' }); side.append(aView.element, bView.element); }
+  try { context = canvas.getContext('2d'); if (!context) throw new Error('The physical comparison canvas is unavailable.'); aView = createCausalPhysicalHistoryView({ document, resourceBudget, compact: true, label: 'A original actual captured frame' }); bView = createCausalPhysicalHistoryView({ document, resourceBudget, compact: true, label: 'B proposed actual captured frame' }); side.append(aView.element, bView.element); }
   catch (error) { aView?.dispose(); bView?.dispose(); storage.release(); throw error; }
-  const frameAt = (frames, tick) => frames.findLast(frame => frame.relativeTick <= tick) || frames[0] || null;
+  const frameAt = (frames, tick) => tick < 0 || tick > (frames.at(-1)?.relativeTick ?? -1) ? null : frames.findLast(frame => frame.relativeTick <= tick) || null;
   const renderFrames = result => {
     const tick = Number(cursor.value), shift = alignment.value === 'phrase-aligned' ? result.phraseAlignment.shiftBTicks : 0,
       frames = result.branches.map((item, index) => frameAt(item.frames, tick - (index ? shift : 0))),
@@ -87,20 +99,57 @@ export function createPhysicalCounterfactualView({ document, resourceBudget, rea
     canvas.setAttribute('aria-description', caption.textContent);
   };
   branch.addEventListener('change', () => { const candidate = readState()?.comparison?.branches.find(item => item.id === branch.value); if (candidate) select(candidate.candidateId); });
-  let retainedDifferences = [];
+  let retainedDifferences = [], forecastKey = null;
+  const forecast = node('figure'), forecastTitle = node('figcaption'), marks = node('div');
+  forecast.className = 'studio-axis-ruler studio-branch-forecast'; forecast.tabIndex = 0;
+  forecast.append(forecastTitle, marks);
+  const renderForecast = (state, result) => {
+    const outdated = dirty || state.stale || state.applied;
+    const shift = alignment.value === 'phrase-aligned' ? result.phraseAlignment.shiftBTicks : 0;
+    const key = [result.comparisonId, result.operationEpoch, outdated, shift].join(':');
+    if (forecastKey === key) return;
+    forecastKey = key; marks.replaceChildren();
+    const axis = studyHorizonAxis(state.study, outdated), label = formatAxisDescriptor(axis);
+    forecast.dataset.axisDomain = axis.domain; forecast.dataset.confidence = axis.confidence;
+    forecast.title = label.details; forecast.setAttribute('aria-label', label.details);
+    forecastTitle.textContent = outdated ? 'Forecast expired. Reevaluate the changed source or proposal.' : label.compact + ' · simulated A/B onsets · dashed marks';
+    if (outdated) return;
+    for (const branch of result.branches) {
+      const row = state.study.rows.find(item => item.id === branch.candidateId), onsets = row?.trace?.onsets || [];
+      const track = node('div', branch.id); track.className = 'studio-forecast-track';
+      const bins = new Map();
+      for (const onset of onsets) {
+        const point = projectAxisValue(axis, onset.timeTicks + (branch.id === 'B' ? shift : 0));
+        if (point.status !== 'known' || point.outside) continue;
+        const bin = Math.round(point.fraction * 128), previous = bins.get(bin);
+        if (previous) { previous.count++; continue; }
+        bins.set(bin, { count: 1, tick: onset.timeTicks, fraction: point.fraction });
+      }
+      for (const { tick, count, fraction } of bins.values()) {
+        const mark = node('i'); mark.style.left = (100 * fraction) + '%'; mark.dataset.tick = String(tick);
+        mark.title = branch.id + ' · first onset at physical tick ' + tick + ' · ' + count + ' in this column';
+        track.append(mark);
+      }
+      track.setAttribute('aria-label', branch.label + ' · ' + onsets.length + ' simulated onsets · ' + (branch.completed ? 'complete horizon' : 'incomplete horizon'));
+      marks.append(track);
+    }
+  };
   const moveDifference = delta => { if (!retainedDifferences.length) return; selectedDifference = (selectedDifference + delta + retainedDifferences.length) % retainedDifferences.length; const item = retainedDifferences[selectedDifference]; cursor.value = String(Math.max(0, Math.min(Number(cursor.max), Math.min(item.aTick, item.bTick)))); render(); };
-  review.append(button('Previous retained difference', () => moveDifference(-1)), button('Next retained difference', () => moveDifference(1)), cursorLabel, differenceLabel, snapshots, differences, metrics);
+  review.append(forecast, button('Previous retained difference', () => moveDifference(-1)), button('Next retained difference', () => moveDifference(1)), cursorLabel, differenceLabel, snapshots, differences, metrics);
   for (const input of [cursor, presentation, alignment]) input.addEventListener('input', () => render());
   function render() {
     if (disposed) return; const live = readSource(), owner = readState(), state = owner?.study?.mode === 'comparison' ? owner : null, result = state?.comparison, audio = readAudition();
     source.textContent = live ? 'Live source tick ' + live.tick + ' · generation ' + live.generation + ' · ' + live.actorIds.length + ' actors. Compare needs assistance off and a finite ordinary crew.' : 'Open a physical score.';
-    compare.disabled = !live || !!owner?.busy || !!audio?.active || !!audio?.checkpointHeld; stop.disabled = !owner?.busy; applyButton.disabled = !state?.canApply || dirty; discardButton.disabled = !state && !owner?.busy; exportButton.disabled = !result;
-    prepare.disabled = !result || dirty || state.stale || state.applied || !!owner?.busy || !!audio?.busy; run.disabled = !audio?.active || !!audio?.busy || audio.phase !== 'paused'; close.disabled = !audio?.active && !audio?.checkpointHeld && !audio?.busy;
-    if (owner?.progress) message.textContent = owner.progress.phase + ' · ' + (owner.progress.completed ?? 0) + '/' + (owner.progress.total ?? '?');
-    else if (state?.error) message.textContent = state.error;
+    compare.disabled = !live || !!owner?.busy || !!audio?.busy || !!audio?.active || !!audio?.checkpointHeld; stop.disabled = !owner?.busy; applyButton.disabled = !state?.canApply || dirty; discardButton.disabled = !state && !owner?.busy; exportButton.disabled = !result;
+    prepare.disabled = !state?.canAudition || dirty || !!audio?.busy || !!audio?.active; run.disabled = dirty || !audio?.current || audio.candidateId !== state?.selectedId || !audio.active || !!audio?.busy || audio.phase !== 'paused'; close.disabled = !audio?.active && !audio?.checkpointHeld && !audio?.busy;
+    if (owner?.progress) message.textContent = owner.progress.phase + ' · ' + (owner.progress.completedUnits ?? 0) + '/' + (owner.progress.totalUnits ?? '?');
+    else if (owner?.error) message.textContent = owner.error;
+    else if (dirty && result) message.textContent = 'Proposal changed. Evaluate again before applying or auditioning.';
+    else if (result?.branches.some(row => row.reason)) message.textContent = result.branches.filter(row => row.reason).map(row => row.label + ' · ' + row.reason).join(' / ');
     else if (state) message.textContent = state.study.status + (state.stale ? ' · source changed; retained comparison is read-only' : state.applied ? ' · reviewed commands queued paused with Undo' : ' · live source unchanged; no audio prepared automatically');
     review.hidden = !result;
-    if (!result) { evidence.textContent = state?.partial ? JSON.stringify(state.partial, null, 2) : ''; return; }
+    if (!result) { forecastKey = null; resultId = null; frameKey = null; retainedDifferences = []; marks.replaceChildren(); evidence.textContent = owner?.partial ? JSON.stringify(owner.partial, null, 2) : ''; return; }
+    renderForecast(state, result);
     if (resultId !== result.comparisonId) {
       resultId = result.comparisonId; branch.value = result.branches.find(item => item.candidateId === state.selectedId)?.id || 'B'; frameKey = null; cursor.value = '0'; cursor.max = String(state.study.goal.horizon); selectedDifference = -1;
       retainedDifferences = result.correspondence.causes.matches.filter(match => match.deltaTicks || JSON.stringify(match.a.position) !== JSON.stringify(match.b.position)).sort((a, b) => Math.min(a.aTick, a.bTick) - Math.min(b.aTick, b.bTick));
@@ -108,11 +157,12 @@ export function createPhysicalCounterfactualView({ document, resourceBudget, rea
       metrics.replaceChildren(node('h3', 'Observed onset periods · actual intervals in ticks'), ...result.observedPeriods.groups.map(group => node('p', 'Actor ' + group.actorId + ' · ' + group.mappingId + ': A ' + (group.a.meanTicks ?? 'unobserved') + ', B ' + (group.b?.meanTicks ?? 'unmatched') + ', Δ ' + (group.deltaMeanTicks ?? 'unknown') + '. A observations ' + group.a.observations + ', B ' + (group.b?.observations ?? 0) + '.')));
     }
     differenceLabel.textContent = (result.emptyDifference ? 'No difference in the complete retained causal trace. ' : '') + 'Typed cause correspondence: ' + result.correspondence.causes.matchedCount + ' matched, ' + result.correspondence.causes.missingCount + ' A-only, ' + result.correspondence.causes.addedCount + ' B-only. ' + result.firstDifferenceCoverage + '. Showing up to64 changed pairs; cursor navigation covers all retained pairs. Initial actors correspond by source identity; future IDs stay branch-qualified.';
-    renderFrames(result);
+    snapshots.hidden = dirty;
+    if (!dirty) renderFrames(result);
     evidence.textContent = JSON.stringify({ comparisonId: result.comparisonId, source: result.base, branches: result.branches.map(({ frames, ...rest }) => ({ ...rest, actualFrameCount: frames.length })), firstDownstreamDifference: result.firstDownstreamDifference,
       firstMusicalDifference: result.firstMusicalDifference, unmatchedOnsets: { aOnly: result.correspondence.onsets.missing, bOnly: result.correspondence.onsets.added }, displacement: result.displacement,
       displacementScope: 'Accumulated declared motion endpoint displacement; separate from observed onset period and not an inferred curved path length.', observedPeriodScope: result.observedPeriods.scope, work: result.work, coverage: result.coverage, audio }, null, 2);
   }
-  element.append(node('h2', 'Compare physical futures'), source, node('p', 'Evaluate unchanged A and one concrete B from the same paused source. Captured frames, actual causes and onset intervals share a read-only cursor. Apply queues reviewed commands in the live world; preview actors are never copied. Qualification covers only the declared horizon.'), editor, advanced, controls, message, review, evidence);
+  element.append(node('h2', 'Compare physical futures'), source, node('p', 'Evaluate unchanged A and one concrete B from the same paused source. Captured frames, actual causes and onset intervals share a read-only cursor. Apply queues reviewed commands in the live world; preview actors are never copied. Choose a PRELISTEN route before Run. Reference sine playback uses verified events for up to 16 seconds including release.'), editor, advanced, controls, message, review, evidence);
   return Object.freeze({ element, render, hasDraft: () => dirty, dispose() { if (disposed) return false; disposed = true; aView.dispose(); bView.dispose(); image = null; canvas.width = canvas.height = 0; element.remove(); return storage.release(); } });
 }

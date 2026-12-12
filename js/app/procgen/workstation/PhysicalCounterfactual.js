@@ -20,7 +20,7 @@ export function compilePhysicalCounterfactualRequest(raw) {
 export function summarizePhysicalCounterfactual(study, rawPolicy = {}) {
   if (study?.schema !== 'lemmings-physical-music-study/v1' || study.mode !== 'comparison') throw new Error('Compare actual isolated physical branches from one admitted source.');
   const policy = physicalCounterfactualPolicy(rawPolicy), a = study.rows.find(row => row.reference), b = study.rows.find(row => !row.reference), inherited = new Set(study.constraints?.actorIds || []);
-  const branches = [a, b].map((row, index) => ({ id: index ? 'B' : 'A', label: index ? 'B proposed' : 'A original', candidateId: row?.id || null, status: row?.status || 'untested', completed: row?.completed || false,
+  const branches = [a, b].map((row, index) => ({ id: index ? 'B' : 'A', label: index ? 'B proposed' : 'A original', candidateId: row?.id || null, status: row?.status || 'untested', reason: row?.reason || null, completed: row?.completed || false,
     traceHash: row?.traceHash || null, patchHash: row?.patchHash || null, safetyFailures: row?.trace?.safetyFailures || [], rejectedInputs: row?.trace?.rejectedInputs || [], frames: row?.trace?.frames || [], projectionFailures: row?.trace?.projectionFailures || [] }));
   const pair = (left, right, signature, time, source) => {
     const records = [left, right].map((events, branch) => { const counts = new Map(); return events.map(event => { const actor = event.actorId, root = inherited.has(actor) ? ['initial-actor', actor] : ['unmatched-branch', branch, actor], base = text([root, signature(event)]), ordinal = counts.get(base) || 0; counts.set(base, ordinal + 1); return { key: base + ':' + ordinal, event }; }); }),

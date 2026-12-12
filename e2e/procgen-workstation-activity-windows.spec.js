@@ -1,3 +1,4 @@
+import { pauseWorkstationWhenReady } from './helpers/workstationReady.js';
 import { expect, test } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 import { buildBrowserRuntime } from '../scripts/BrowserRuntimeBuild.js';
@@ -11,7 +12,8 @@ const openDesktop = async page => {
   });
   await page.goto('/dist/browser/procgen.html?e2e=1&workstation=1&seed=42&lanes=2');
   await page.waitForURL(/\/dist\/browser\/[a-f0-9]{64}\/procgen\.html\?/, { timeout: 90000 });
-  await page.waitForFunction(() => window.__PROCGEN_STUDIO__ && window.__PROCGEN_LANES__?.world?.terrain, null, { timeout: 90000 });
+  const startup = await pauseWorkstationWhenReady(page, { timeout: 90000, retryLoading: true });
+  if (startup.retried) await test.info().attach('module-loading-retry', { body: JSON.stringify(startup), contentType: 'application/json' });
 };
 test('actual activity gaps do not age during sixty wall seconds of desktop paints and native take reopening refuses edited history', { tag: ['@boundary', '@workstation-physical-music'] }, async ({ page }, testInfo) => {
   test.setTimeout(240000); await openDesktop(page);

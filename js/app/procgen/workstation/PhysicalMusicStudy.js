@@ -1,3 +1,4 @@
+import { hasActiveTimeTransform } from '../../../midi/content/TimeTransform.js';
 import { physicalCounterfactualPolicy } from './PhysicalCounterfactual.js';
 import { encodePhysicalCounterfactualFrame } from './PhysicalCounterfactualFrame.js';
 import { canonicalDataText, hashDataText, freezeData } from '../../../core/CanonicalData.js';
@@ -14,7 +15,7 @@ import { readTerrainCell } from '../TerrainAuthoringAdapter.js';
 import { createBranchPrefixCache, createBranchPrefixSource } from './BranchPrefixCache.js';
 import { buildPhysicalMusicStudyInputs } from './PhysicalMusicStudyCommands.js';
 import { summarizePhysicalMusicStudyMetrics } from './PhysicalMusicStudyMetrics.js';
-import { validatePhysicalMusicGoal, enumeratePhysicalMusicCandidates, evaluatePhysicalMusicGoal, evaluatePhysicalMusicInvariants } from './PhysicalMusicGoal.js';
+import { compactPhysicalComparison, validatePhysicalMusicGoal, enumeratePhysicalMusicCandidates, evaluatePhysicalMusicGoal, evaluatePhysicalMusicInvariants } from './PhysicalMusicGoal.js';
 
 const MiB = 1048576, encoded = value => canonicalDataText(value, { maxBytes: 8 * MiB, maxNodes: 524288 }).text;
 const fail = (code, message) => { throw Object.assign(new Error(message), { code }); };
@@ -77,7 +78,7 @@ export async function runPhysicalMusicStudy(input, { signal, current = () => tru
   if (mode === 'search' && goal.observationOnly || mode === 'comparison' && (!goal.observationOnly || goal.budgets.maximumCandidates < 2 || goal.allowedEdits.some(edit => edit.values.length !== 1))) fail('physical-study-contract', 'Comparison observes one concrete proposal; inverse search requires an actual requested metric.');
   const domain = mode === 'comparison' ? { ...enumerated, candidates: [{ id: goal.id + ':reference', values: {}, edits: [], reference: true }, ...enumerated.candidates], totalCombinations: 2, completeDomainEnumerated: true, order: 'original-A-then-concrete-proposed-B' } : enumerated,
     comparisonPolicy = mode === 'comparison' ? physicalCounterfactualPolicy(input.comparisonPolicy || {}) : null;
-  const rowLimits = { maxBytes: mode === 'comparison' ? 2 * MiB : 262144, maxNodes: mode === 'comparison' ? 131072 : 32768 };
+  const rowLimits = compactPhysicalComparison(goal, mode) ? { maxBytes: 512 * 1024, maxNodes: 65536 } : { maxBytes: mode === 'comparison' ? 2 * MiB : 262144, maxNodes: mode === 'comparison' ? 131072 : 32768 };
   // Charge the complete bounded report domain, not the largest64-row workspace
   // for every small search. Source/trace/planned-command scratch stays separate.
   const reportBytes = Math.min(4 * MiB, domain.candidates.length * rowLimits.maxBytes),
@@ -98,7 +99,29 @@ export async function runPhysicalMusicStudy(input, { signal, current = () => tru
   const initialHeld = (source.engine.active || []).map(voice => JSON.stringify([start.worldId, voice.generation, voice.voiceId]));
   const run = async (candidate, { fresh = false, allUpfront = false } = {}) => {
     let realm = null, world = null, reader = null, trace = emptyTrace(initialHeld), held = new Set(initialHeld), consumed = 0, appliedInitial = null, auditionInitial = null, inputs = null, editCost = 0, patchHash = null;
+    // Only retain events from a fresh independent verification. The bounded
+    // cue is optional and never participates in ranking or comparison hashes.
+    const cueEvents = [];
+    let cueBytes = 0, playbackMs = 0, cueReason = initialHeld.length ? 'The branch begins with held voices.' : null;
     const packet = async value => {
+      if (fresh && !cueReason) {
+        // Simulation time always advances by 60 ms. The committed playback
+        // duration reflects the actual speed at this particular boundary.
+        playbackMs += value.batch.tickDurationMs;
+        for (const intent of value.intents) {
+          if (cueEvents.length >= 2048 || hasActiveTimeTransform(intent.timeTransformPolicy) || intent.percussionHit || intent.pianoPerformance || intent.orchestralArticulation || intent.preparedBodyStrike || intent.route !== 'local') {
+            cueReason = 'This branch exceeds the local reference sine event or articulation profile.'; break;
+          }
+          const event = { kind: intent.kind, voiceId: intent.voiceId, generation: intent.generation, laneId: intent.laneId,
+            playbackMs, sourceTickDurationMs: intent.scoreTime.sourceTickDurationMs,
+            subTick: intent.scoreTime.subTick ?? 0, pitchCents: intent.pitch.cents, referenceHz: intent.pitch.referenceHz ?? 440,
+            velocity01: intent.velocity01, expression: intent.expression, terminationReason: intent.terminationReason,
+            gateTicks: intent.responseGateTicks ?? null, releaseSeconds: intent.voiceTransition?.seconds ?? .04 };
+          cueBytes += JSON.stringify(event).length * 2;
+          if (cueBytes > 524288) { cueReason = 'The verified audio event inventory exceeds 512 KiB.'; break; }
+          cueEvents.push(event);
+        }
+      }
       const batch = value.batch, analysis = realm.physicalAnalysis(), derived = analysis?.batchId === batch.batchId ? analysis.facts || [] : [];
       if (batch.completeness?.status !== 'complete' || analysis?.completeness.status === 'censored') addUnique(trace.censoredObservations, 'incomplete-physical-or-derived-observation');
       trace.factCount += batch.facts.length + derived.length;
@@ -232,6 +255,7 @@ export async function runPhysicalMusicStudy(input, { signal, current = () => tru
         physicalContinuationHash = await hashProcgenContinuationCheckpoint(continuation.world), continuationHash = await hashDataText(encoded({ physicalContinuationHash, engine: continuation.engine, timeline: continuation.timeline, replay: continuation.replay, executionPolicy: continuation.executionPolicy }));
       return { id: candidate.id, reference: candidate.reference === true, values: candidate.values, edits: candidate.edits, patchHash, baseContinuationHash: sourceIdentity.baseContinuationHash, mappingRevision: source.authoring.graph.revision, constraintRevision: goal.revision,
         status: completed && !pendingControls.length && !trace.censoredObservations.length && !trace.safetyFailures.length && !trace.rejectedInputs.length ? 'sample-safe' : trace.safetyFailures.length || trace.rejectedInputs.length ? 'sample-failed' : 'unknown', completed,
+        ...(fresh ? { cue: { playbackMs, events: cueReason ? [] : cueEvents, reason: cueReason } } : {}),
         metrics, trace, traceHash, physicalContinuationHash, continuationHash, throughTick: world.tickIndex, appliedInitial, auditionInitial, inputs };
     } finally { reader?.release(); await retire(realm?.host); }
   };
@@ -285,13 +309,13 @@ export async function runPhysicalMusicStudy(input, { signal, current = () => tru
         check(); work.verificationMs += Math.max(0, now() - verifyStarted);
         const matches = verified.status === 'sample-safe' && verified.completed && verified.traceHash === finalist.traceHash && verified.continuationHash === finalist.continuationHash;
         finalist.verification = { mode: 'independent-fresh-world-no-prefix-cache;all-inputs-admitted-upfront', matched: matches, traceHash: verified.traceHash, continuationHash: verified.continuationHash, computedTicks: verified.throughTick - start.tickIndex };
-        if (matches) { selected = { candidateId: finalist.id, applyContinuation: verified.appliedInitial, auditionContinuation: verified.auditionInitial, reviewedInputs: verified.inputs, verification: finalist.verification, requestedMetricsMet: verified.metrics.requestedMetricsMet }; break; }
+        if (matches) { selected = { candidateId: finalist.id, cue: verified.cue, applyContinuation: verified.appliedInitial, auditionContinuation: verified.auditionInitial, reviewedInputs: verified.inputs, verification: finalist.verification, requestedMetricsMet: verified.metrics.requestedMetricsMet }; break; }
       }
     }
     if (mode === 'comparison') { const original = rows.find(row => row.reference);
       if (original?.completed && !original.trace.censoredObservations.length) { const verifyStarted = now(), verified = await run(domain.candidates.find(candidate => candidate.reference), { fresh: true, allUpfront: true }); work.verificationMs += Math.max(0, now() - verifyStarted);
         original.verification = { mode: 'independent-fresh-original-world-no-prefix-cache', matched: verified.traceHash === original.traceHash && verified.continuationHash === original.continuationHash, traceHash: verified.traceHash, continuationHash: verified.continuationHash, computedTicks: verified.throughTick - start.tickIndex };
-        if (original.verification.matched) reference = { candidateId: original.id, auditionContinuation: verified.auditionInitial, verification: original.verification };
+        if (original.verification.matched) reference = { candidateId: original.id, cue: verified.cue, auditionContinuation: verified.auditionInitial, verification: original.verification };
       }
     }
     check();

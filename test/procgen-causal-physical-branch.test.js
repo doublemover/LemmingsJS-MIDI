@@ -205,6 +205,34 @@ describe('replay-qualified physical branch orchestration', function() {
     expect(rows.records.at(-1).tick).to.equal(8); reperformance.dispose();
   });
 
+  for (const phase of ['paused', 'yield', 'committed']) it('fences commands and ticks after journal loss while ' + phase, async () => {
+    const { open, control, reperformance } = await fixture();
+    let branch;
+    const failWrite = async () => {
+      control.blocked = true;
+      await branch.flush().catch(() => {});
+      expect(branch.status().recording.failure).not.to.equal(null);
+    };
+    ({ branch } = await open({ maxAdvanceTicks: 4, yieldEveryTicks: 1, yieldControl: failWrite }));
+    if (phase === 'yield') {
+      const error = await branch.advance({ ticks: 4 }).catch(error => error);
+      expect(error.code).to.equal('branch-capture-failed');
+    } else {
+      if (phase === 'committed') await branch.advance();
+      else branch.setTempo(105);
+      await failWrite();
+    }
+    const before = branch.status(); expect(before.tick).to.equal(phase === 'paused' ? 6 : 7);
+    for (const send of [() => branch.setTempo(140), () => branch.setSpeed(4), () => branch.setMapping(graph(3)),
+      () => branch.enqueueIntervention({ id: 'rejected:builder', kind: 'assign-worker', origin: 'manual', target: { generation: 1, actorId: 1 }, parameters: { workerKind: 'builders' } })])
+      expect(send).to.throw('writable paused boundary');
+    expect((await branch.advance().catch(error => error)).code).to.equal('branch-state');
+    expect(branch.status().recording.admittedSequence).to.equal(before.recording.admittedSequence);
+    expect(branch.status().tick).to.equal(before.tick);
+    await branch.stop(); control.blocked = false;
+    await branch.dispose({ discardPendingReason: 'injected-journal-loss' }); reperformance.dispose();
+  });
+
   it('retains undurable branch ownership until an explicit discard and reopens only the verified prefix', async () => {
     const { open, reperformance, control, budget, journal } = await fixture(), { branch } = await open();
     await branch.flush(); control.blocked = true;

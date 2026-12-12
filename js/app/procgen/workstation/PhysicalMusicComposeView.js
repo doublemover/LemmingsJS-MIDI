@@ -1,6 +1,8 @@
 import { createPhysicalMusicStarterGoal } from './PhysicalMusicStarter.js';
 import { validatePhysicalMusicGoal } from './PhysicalMusicGoal.js';
 
+import { formatAxisDescriptor, studyHorizonAxis, createAxisDescriptor } from './AxisDescriptor.js';
+
 export function createPhysicalMusicComposeView({ document, readSource, readState, start, cancel, select, apply, prepareStarter = () => {}, prepareAudition = () => {}, readAudition = () => null, runAudition = () => {}, stopAudition = () => {}, exportReport = () => {}, onDraftChange = () => {}, onStatus = () => {} } = {}) {
   const node = (tag, text) => { const value = document.createElement(tag); if (text != null) value.textContent = text; return value; }, element = node('section');
   element.__ownedControl = true; element.className = 'studio-compose'; element.setAttribute('aria-label', 'Physical musical composition');
@@ -34,7 +36,9 @@ export function createPhysicalMusicComposeView({ document, readSource, readState
   const json = node('textarea'); json.rows = 18; json.setAttribute('aria-label', 'Complete physical music goal JSON'); json.style.width = '100%'; advanced.append(json);
   const editor = choice(drafts, 'Goal editor', [['fields', 'Numeric fields and handles'], ['json', 'Complete goal JSON']]);
   let edits = [], protectedRegions = [], goal = null, draftDirty = false, jsonDirty = false, jsonAuthority = false, disposed = false;
-  const markDraft = () => { draftDirty = true; applyButton.disabled = true; audition.disabled = true;
+  const markDraft = () => { draftDirty = true; applyButton.disabled = true; audition.disabled = true; run.disabled = true;
+    ghost.replaceChildren();
+    if (readAudition()) void stopAudition();
     if (readState()?.study) message.textContent = 'Goal changed. Results describe the previous draft. Run the study again for the new goal.';
     onDraftChange(); };
   const setEditor = mode => { jsonAuthority = mode === 'json'; editor.value = mode; basic.disabled = handles.disabled = inventory.disabled = jsonAuthority; json.disabled = !jsonAuthority; };
@@ -95,13 +99,15 @@ export function createPhysicalMusicComposeView({ document, readSource, readState
       mark('line', { x1: 10, x2: x, y1: y, y2: y, stroke: 'currentColor' }, 'GOAL interval ' + period.period + ' ' + study.goal.timeDomain + ' · phase unspecified');
       for (const cx of [10, x]) mark('circle', { cx, cy: y, r: 5, fill: 'none', stroke: 'currentColor', 'stroke-width': 2 }, 'Requested interval endpoint; phase unspecified');
     }
-    for (const [index, onset] of (row.trace?.onsets || []).entries()) mark('circle', { cx: 10 + onset.timeTicks / study.goal.horizon * 540, cy: 95 + (onset.laneId % 3) * 12, r: 3, fill: extras.has(index) ? '#e07272' : 'currentColor' }, (extras.has(index) ? 'EXTRA RESULT tick ' : 'RESULT tick ') + onset.timeTicks + ' · ' + onset.mappingId + ' · actor ' + onset.actorId);
+    for (const [index, onset] of (row.trace?.onsets || []).entries()) mark('circle', { stroke: 'currentColor', 'stroke-dasharray': '3 2', cx: 10 + onset.timeTicks / study.goal.horizon * 540, cy: 95 + (onset.laneId % 3) * 12, r: 3, fill: extras.has(index) ? '#e07272' : 'currentColor' }, (extras.has(index) ? 'EXTRA RESULT tick ' : 'RESULT tick ') + onset.timeTicks + ' · ' + onset.mappingId + ' · actor ' + onset.actorId);
     return svg;
   };
   const spatialGhost = (current, row) => {
     const edits = row.edits.filter(edit => edit.kind === 'right-wall-x'); if (!edits.length) return null;
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('viewBox', '0 0 560 160'); svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', 'Selected proposed wall collision rectangles; the live world is unchanged'); svg.style.width = '100%';
     const low = Math.min(...edits.map(edit => edit.bounds.x1)) - 4, high = Math.max(...edits.map(edit => edit.bounds.x2)) + 4;
+    const axis = createAxisDescriptor({ domain: 'world-distance', origin: low, extent: high - low, authorityId: 'Proposed wall bounds', confidence: 'estimated' });
+    svg.setAttribute('data-axis-domain', axis.domain); svg.setAttribute('aria-description', formatAxisDescriptor(axis).details);
     for (const [index, edit] of edits.slice(0, 8).entries()) {
       const y = 10 + index * 18, x = 10 + (edit.value - low) / (high - low) * 540, rectangle = document.createElementNS(svg.namespaceURI, 'rect');
       for (const [key, value] of Object.entries({ x, y, width: Math.max(0, (edit.bounds.x2 - edit.value) / (high - low) * 540), height: 12, fill: 'currentColor', opacity: '.25', stroke: 'currentColor', 'stroke-dasharray': '4 3' })) rectangle.setAttribute(key, String(value));
@@ -116,8 +122,8 @@ export function createPhysicalMusicComposeView({ document, readSource, readState
     sourceLabel.textContent = current ? `Source tick ${current.tick}, generation ${current.generation}; ${current.actorIds.length} actors. Assistance ${current.assists ? 'on' : 'off'}; future births ${current.finiteCrew ? 'paused/exhausted' : 'active'}. Search needs a finite ordinary crew with assistance off. Sensitivity preserves adaptive policies.` : 'Open and pause a physical project.';
     exportStudy.disabled = !state?.study && !state?.partial;
     const audio = readAudition(); audition.disabled = !state?.canAudition || draftDirty || !!audio?.active || !!audio?.busy || !!audio?.checkpointHeld;
-    run.disabled = !audio?.active || !!audio?.busy || audio.phase !== 'paused'; stopAudio.disabled = !audio?.active && !audio?.checkpointHeld && !audio?.busy;
-    search.disabled = sensitivity.disabled = !current || !!ownedState?.busy || !!audio?.active || !!audio?.checkpointHeld; stop.disabled = !state?.busy; applyButton.disabled = !state?.canApply || draftDirty;
+    run.disabled = draftDirty || !audio?.current || audio.candidateId !== state?.selectedId || !audio.active || !!audio?.busy || audio.phase !== 'paused'; stopAudio.disabled = !audio?.active && !audio?.checkpointHeld && !audio?.busy;
+    search.disabled = sensitivity.disabled = !current || !!ownedState?.busy || !!audio?.busy || !!audio?.active || !!audio?.checkpointHeld; stop.disabled = !state?.busy; applyButton.disabled = !state?.canApply || draftDirty;
     if (state?.progress) message.textContent = state.progress.phase + ' · ' + (state.progress.completedUnits ?? 0) + '/' + (state.progress.totalUnits ?? '?');
     else if (state?.error) message.textContent = state.error;
     else if (state?.study && draftDirty) message.textContent = 'Goal changed. Results describe the previous draft. Run the study again for the new goal.';
@@ -130,7 +136,11 @@ export function createPhysicalMusicComposeView({ document, readSource, readState
     candidatePicker.disabled = state.busy;
     if (!results.contains(candidatePicker)) results.append(candidatePicker.parentElement || candidatePicker);
     const row = state.selected; if (row) {
-      ghost.append(node('h3', 'GOAL ◯ · RESULT ●'), plot(state.study, row), node('h3', 'Selected candidate ghost · proposed changes'));
+      const axis = studyHorizonAxis(state.study, draftDirty || state.stale || state.applied), label = formatAxisDescriptor(axis);
+      const ruler = node('p', label.compact + (axis.confidence === 'estimated' ? ' · simulated forecast' : ' · previous result'));
+      ruler.tabIndex = 0; ruler.dataset.axisDomain = axis.domain; ruler.className = 'studio-axis-ruler'; ruler.title = label.details; ruler.setAttribute('aria-label', label.details);
+      ghost.append(ruler);
+      if (axis.confidence === 'estimated') ghost.append(node('h3', 'GOAL ◯ · RESULT ●'), plot(state.study, row), node('h3', 'Selected candidate ghost · proposed changes'));
       const metrics = row.metrics;
       const outcome = row.verification?.matched ? metrics?.requestedMetricsMet ? 'Verified match' : 'Replayed with unmet goals' : 'Unverified';
       ghost.append(node('p', outcome + ' · ' + row.edits.length + (row.edits.length === 1 ? ' edit · ' : ' edits · ') + (row.trace?.safetyFailures?.length ?? 'unknown') + ' safety failures'));
@@ -167,8 +177,8 @@ export function createPhysicalMusicComposeView({ document, readSource, readState
       }
       if (row.reason) ghost.append(node('p', row.reason));
       const changes = node('ul'); for (const edit of row.edits) changes.append(node('li', edit.id + ': ' + edit.kind + ' → ' + edit.value + (edit.bounds ? ` inside [${edit.bounds.x1},${edit.bounds.x2}) × [${edit.bounds.y1},${edit.bounds.y2})` : ''))); ghost.append(changes);
-      const proposed = spatialGhost(current, row); if (proposed) ghost.append(proposed);
-      ghost.append(node('p', 'Reference audition replays the frozen physical candidate through the existing independent owned sine output. Prepare is silent; Run is explicit. It uses the reference realization, not the selected patch/rack. Close stops audio and returns to the untouched live source. Qualification covers only the declared study horizon.'));
+      const proposed = axis.confidence === 'estimated' && spatialGhost(current, row); if (proposed) ghost.append(proposed);
+      ghost.append(node('p', 'Prepare renders the verified voice events silently through the reference sine. Choose a PRELISTEN route before Run. The clip covers at most 16 seconds with eight voices and excludes patch and rack processing. Close stops private audio.'));
       report.textContent = JSON.stringify({ source: state.study.base, sourceContinuationHash: state.study.sourceIdentity?.baseContinuationHash, patchHash: row.patchHash, mappingRevision: row.mappingRevision, constraintRevision: row.constraintRevision, audition: audio, status: row.status, reason: row.reason, metrics: row.metrics, safety: row.trace?.safetyFailures, rejectedInputs: row.trace?.rejectedInputs,
         freshVerification: row.verification || null, work: state.study.work, sensitivity: state.sensitivity ? { domain: state.sensitivity.domain, edges: state.sensitivity.edges } : null }, null, 2);
     } else report.textContent = JSON.stringify({ status: state.study.status, reason: state.study.reason, coverage: state.study.coverage, work: state.study.work }, null, 2);

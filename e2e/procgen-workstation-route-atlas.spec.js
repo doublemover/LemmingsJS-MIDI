@@ -1,3 +1,4 @@
+import { pauseWorkstationWhenReady } from './helpers/workstationReady.js';
 import { test, expect } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 import { buildBrowserRuntime } from '../scripts/BrowserRuntimeBuild.js';
@@ -12,7 +13,8 @@ test('actual U routes crossing branches marker edits and native mid-loop take re
   });
   await page.goto('/dist/browser/procgen.html?e2e=1&workstation=1&seed=42&lanes=2');
   await page.waitForURL(/\/dist\/browser\/[a-f0-9]{64}\/procgen\.html\?/, { timeout: 90000 });
-  await page.waitForFunction(() => window.__PROCGEN_STUDIO__ && window.__PROCGEN_LANES__?.world?.terrain, null, { timeout: 90000 });
+  const startup = await pauseWorkstationWhenReady(page, { timeout: 90000, retryLoading: true });
+  if (startup.retried) await testInfo.attach('module-loading-retry', { body: JSON.stringify(startup), contentType: 'application/json' });
   const receipt = await page.evaluate(async () => {
     const studio = window.__PROCGEN_STUDIO__, live = window.__PROCGEN_LANES__; studio.transport.pause(); live.pause();
     const activeWorld = live.world, tick = activeWorld.tickIndex, project = JSON.stringify(studio.getProject()), root = new URL('./', location.href), sourceRoot = new URL('js/app/procgen/', root);

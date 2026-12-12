@@ -1,5 +1,6 @@
 const domains = Object.freeze({
   'world-distance': Object.freeze({ unit: 'px', label: 'World distance' }),
+  'physical-tick': Object.freeze({ unit: 'ticks', label: 'Physical horizon' }),
   'simulation-time': Object.freeze({ unit: 'ms', label: 'Source time' }),
   'musical-beat': Object.freeze({ unit: 'quarters', label: 'Musical position' }),
   'event-ordinal': Object.freeze({ unit: 'events', label: 'Event order' })
@@ -84,9 +85,18 @@ export function axisTickMarks(axis, count = 5) {
   if (!Number.isSafeInteger(count) || count < 2 || count > 12) throw new RangeError('Invalid axis tick bound.');
   if (axis.confidence === 'unavailable') return Object.freeze([]);
   const values = [];
-  if (axis.domain === 'event-ordinal') {
+  if (axis.domain === 'event-ordinal' || axis.domain === 'physical-tick') {
     const step = Math.max(1, Math.ceil(axis.extent / (count - 1))), first = Math.ceil(axis.origin / step) * step;
     for (let index = 0; index < count; index++) { const value = first + index * step; if (value > axis.origin + axis.extent) break; values.push(value); }
   } else for (let index = 0; index < count; index++) values.push(index === count - 1 ? axis.origin + axis.extent : axis.origin + index * axis.extent / (count - 1));
   return Object.freeze(values.map(value => Object.freeze({ value, fraction: (value - axis.origin) / axis.extent, label: shortNumber(value) + ' ' + axis.unit })));
+}
+
+export function studyHorizonAxis(study, outdated = false) {
+  const verified = study.status === 'compared-fresh' || study.status === 'qualified';
+  return createAxisDescriptor({ domain: 'physical-tick', origin: 0, extent: study.goal.horizon, generation: study.base.generation,
+    revision: String(study.operationEpoch), authorityId: 'Detached simulation from tick ' + study.base.tick,
+    confidence: outdated ? 'unavailable' : 'estimated', paused: true,
+    reason: outdated ? 'The source or proposed changes have changed. Reevaluate before using this forecast.'
+      : (verified ? 'Independent replay verified the selected branch.' : 'Only retained samples are known.') + ' Conversion to live transport time is unavailable.' });
 }

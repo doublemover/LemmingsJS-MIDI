@@ -1,9 +1,18 @@
 import { expect } from 'chai';
-import { createAxisDescriptor, axisBindingKey, projectAxisValue, convertAxisValue, formatAxisDescriptor, capturedScoreAxis, axisTickMarks, describeCapturedCoordinateSample } from '../js/app/procgen/workstation/AxisDescriptor.js';
+import { studyHorizonAxis, createAxisDescriptor, axisBindingKey, projectAxisValue, convertAxisValue, formatAxisDescriptor, capturedScoreAxis, axisTickMarks, describeCapturedCoordinateSample } from '../js/app/procgen/workstation/AxisDescriptor.js';
 const axis = extra => createAxisDescriptor({ domain: 'world-distance', origin: 128, extent: 480, authorityId: 'world:1', generation: 1, confidence: 'authoritative', ...extra });
 const glyph = (value, epoch = null) => ({ axis: { status: 'known', value, epoch } });
 
 describe('explicit display axes and captured history', () => {
+  it('marks simulated horizons as estimates and retires them independently of recorded scores', () => {
+    const study = { base: { tick: 112, generation: 4 }, status: 'compared-fresh', goal: { horizon: 480 }, operationEpoch: 7 };
+    const current = studyHorizonAxis(study), retired = studyHorizonAxis(study, true);
+    expect(current).to.include({ domain: 'physical-tick', confidence: 'estimated', unit: 'ticks', revision: '7' });
+    expect(projectAxisValue(current, 120).fraction).to.equal(0.25);
+    expect(convertAxisValue(120, current, axis({ domain: 'musical-beat' })).status).to.equal('unavailable');
+    expect(axisTickMarks(retired)).to.deep.equal([]); expect(projectAxisValue(retired, 120).status).to.equal('unavailable');
+    expect(axisTickMarks(current).map(mark => mark.value)).to.deep.equal([0, 120, 240, 360, 480]);
+  });
   for (const [domain, unit] of [['world-distance', 'px'], ['simulation-time', 'ms'], ['musical-beat', 'quarters'], ['event-ordinal', 'events']]) it('names ' + domain + ' in its own units', () => {
     const value = axis({ domain }); expect(value.unit).to.equal(unit); expect(Object.isFrozen(value)).to.equal(true); expect(formatAxisDescriptor(value).compact).to.include(unit);
   });
