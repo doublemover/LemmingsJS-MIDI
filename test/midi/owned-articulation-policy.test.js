@@ -13,6 +13,23 @@ describe('shared owned articulation and large lane preparation', () => {
     expect((await owner.synchronize([{ id: 'lane-1', instrumentRef: { ...candidates[0].reference, definition: candidates[0].definition } }]))[0].code).to.equal('preparation-canceled');
     expect(blocked).to.deep.equal(['instrument-preparing', 'preparation-canceled']); await owner.dispose().completion;
   });
+  it('retains the interrupted renderer for resume while keeping the paused load status intact', async () => {
+    const { candidates } = await nativeSoundCandidates(), reports = [];
+    const lane = { id: 'lane-1', instrumentRef: Object.freeze({ ...candidates[0].reference, definition: candidates[0].definition }) };
+    let enabled = false, attempts = 0;
+    const owner = createLaneInstrumentPreparation({ session: { createInstrumentBackend() {}, getState: () => ({ enabled }) },
+      routed: { canAssign: () => true, retain: () => null, assign() {}, block() {} },
+      getCatalog: async () => { attempts++; throw Object.assign(new Error('Stopped'), { code: 'preparation-canceled' }); },
+      onState: event => reports.push(event.state) });
+    try {
+      await owner.synchronize([lane]);
+      expect(reports).to.deep.equal(['preparing', 'interrupted']);
+      expect(owner.diagnostics().failures).to.deep.equal([{ laneId: lane.id, code: 'preparation-canceled' }]);
+      enabled = true;
+      await owner.resumeInterrupted(() => [lane], () => true);
+      expect(attempts).to.equal(2); expect(reports.at(-1)).to.equal('unavailable');
+    } finally { await owner.dispose().completion; }
+  });
   it('does not let a canceled same-hash source block or report over its replacement', async () => {
     const { candidates } = await nativeSoundCandidates(), reference = { ...candidates[0].reference, definition: candidates[0].definition }, blocked = [], reports = []; let resolve, entered, catalogs = 0;
     const gate = new Promise(done => { resolve = done; }), started = new Promise(done => { entered = done; });

@@ -91,7 +91,8 @@ export function createLaneInstrumentPreparation({ session, routed, getCatalog = 
           operation.backend = await session.createSampleInstrumentBackend({ gateMode: 'owned', publicationMuted: gated });
         } else operation.backend = ['worklet-sine', 'worklet-pluck', 'worklet-choir', 'worklet-spectrum', 'worklet-granular', 'worklet-sample', 'worklet-seed-layers', 'worklet-texture', 'worklet-friction', 'worklet-wind', 'worklet-warp'].includes(resolution.patch.engineId) ? await session.createWorkletInstrumentBackend({ engineId: resolution.patch.engineId, publicationMuted: gated }) : session.createInstrumentBackend({ gateMode: 'owned', engineId: resolution.patch.engineId, publicationMuted: gated }); check();
       } else operation.backend = operation.pin.backend;
-      const ready = await operation.backend.prepare(resolution, operation.material?.assets || []); check(); if (ready?.status !== 'ready') throw failure(ready?.reason || 'preparation-rejected', 'Lane renderer rejected the pinned patch.');
+      const ready = await operation.backend.prepare(resolution, operation.material?.assets || []); check(); if (ready?.status !== 'ready') throw failure(ready?.reason || 'preparation-rejected',
+        ready?.reason === 'source-sample-rate-unavailable' ? 'This lane instrument needs a 44.1, 48 or 96 kHz audio context.' : 'Lane renderer rejected the pinned patch.');
       if (operation.material) {
         const materialRetirement = operation.material.release(); await materialRetirement.completion; check();
         if (materialRetirement.outcome !== 'complete') throw Object.assign(failure('retirement-unknown', 'Lane material retirement is unknown.'), { retirement: materialRetirement });
@@ -125,7 +126,15 @@ export function createLaneInstrumentPreparation({ session, routed, getCatalog = 
         if (!Object.isExtensible(error)) error = Object.assign(new Error(String(error?.message || error), { cause: error }), { code: failureCode(error) });
         error.retirement = receipt;
       } }
-      if (publish && !disposed) report(laneId, 'unavailable', failureCode(error)); throw error;
+      if (publish && !disposed && !signal.aborted && !laneRequests.has(laneId)) {
+        const code = failureCode(error);
+        // Pausing a session during an asynchronous module import is a
+        // recoverable interruption. Keep the retry record while paused.
+        const interrupted = (code === 'preparation-canceled' || code === 'preparation-cancelled') &&
+          session.getState?.().enabled === false;
+        report(laneId, interrupted ? 'interrupted' : 'unavailable', code);
+      }
+      throw error;
     }
   };
   const realizations = createSoundRealizationAdmission({ resourceBudget, maxLanes, qualifyAutomatic: qualifyAutomaticRealization, onReceipt: onRealizationReceipt,

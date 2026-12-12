@@ -131,7 +131,15 @@ describe('installed crossing scores and the existing world candidate adapter', f
     const library = await createInstalledPerformanceSceneCatalog({ getCatalog }); return { library, getCatalog };
   };
   it('ships exact-build four/eight-lane physical scores with distinct per-corridor gates and inspectable unavailable source mode', async () => {
-    const f = await installed(), page = f.library.registry.page(); expect(page.rows).to.have.length(12); const crossings = page.rows.filter(row => row.id.startsWith('crossing-corridors.')); expect(crossings).to.have.length(2); expect(page.rows.filter(row => row.id.startsWith('digging-ocarina.'))).to.have.length(3);
+    const f = await installed(), page = f.library.registry.page();
+    expect(page.rows.map(row => row.id)).to.have.members([
+      'physical-composition.two-walls', 'crossing-corridors.4', 'crossing-corridors.8',
+      'crowd-kiln.independent', 'crowd-kiln.shared',
+      'digging-ocarina.clay-chamber', 'digging-ocarina.crumbled-chimes', 'digging-ocarina.throat-duet',
+      'three-hands.felt-bridge', 'three-hands.skin-8', 'three-hands.skin-16',
+      'resonance-terrarium.metal-constellation', 'resonance-terrarium.string-trellis', 'resonance-terrarium.undertone-basin'
+    ]);
+    const crossings = page.rows.filter(row => row.id.startsWith('crossing-corridors.'));
     for (const row of crossings) {
       const value = f.library.registry.resolve(row), proof = await checkPerformanceSceneRequirements(value, { resolveDependency: f.library.resolveDependency }); expect(proof.status).to.equal('ready');
       expect(value.causalMappings.instruments.map(instrument => instrument.sourceLanes)).to.deep.equal(Array.from({ length: value.cost.lanes }, (_, index) => [index]));

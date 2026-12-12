@@ -39,6 +39,20 @@ const deferred = () => {
   return { promise, resolve, reject };
 };
 
+describe('asynchronous lane backend selection', () => {
+  for (const engineId of ['worklet-sine', 'worklet-warp', 'native-sample']) it('classifies a stopped import for retry on ' + engineId, async () => {
+    const preview = createBrowserNotePreview();
+    const session = preview.createSession('interrupted-source');
+    try {
+      const pending = engineId === 'native-sample' ? session.createSampleInstrumentBackend({}) :
+        session.createWorkletInstrumentBackend({ engineId });
+      session.stop();
+      const error = await pending.catch(failure => failure);
+      expect(error.code).to.equal('preparation-canceled');
+    } finally { await session.dispose()?.completion; await preview.dispose(); }
+  });
+});
+
 describe('separate cue workload and graph admission', () => {
   it('exposes only existing shared-mix and owner-effect latency without creating a context to inspect it', async () => {
     let created = 0; const preview = new BrowserNotePreview({ createAudioContext: () => { created++; return new FakeContext(); } }), session = preview.createSession('latency-readout');

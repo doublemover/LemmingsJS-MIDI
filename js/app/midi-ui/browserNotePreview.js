@@ -420,16 +420,16 @@ class BrowserNotePreview {
       createWorkletInstrumentBackend: async options => {
         const generation = session.generation;
         if (options?.engineId === 'worklet-warp') { const { createBufferedWarpInstrumentBackend } = await import('./BufferedWarpInstrumentBackend.js');
-          if (session.disposed || this._disposed || generation !== session.generation) throw new Error('Audio backend selection was cancelled.');
+          if (session.disposed || this._disposed || generation !== session.generation) throw Object.assign(new Error('Audio backend selection was cancelled.'), { code: 'preparation-canceled' });
           return this._registerInstrumentBackend(createBufferedWarpInstrumentBackend(this, id, options), id); }
         const { createWorkletInstrumentBackend } = await import('./workletInstrumentBackend.js');
-        if (session.disposed || this._disposed || generation !== session.generation) throw new Error('Audio backend selection was cancelled.');
+        if (session.disposed || this._disposed || generation !== session.generation) throw Object.assign(new Error('Audio backend selection was cancelled.'), { code: 'preparation-canceled' });
         return this._registerInstrumentBackend(createWorkletInstrumentBackend(this, id, options), id);
       },
       createSampleInstrumentBackend: async options => {
         const generation = session.generation;
         const { createSampleInstrumentBackend } = await import('./sampleInstrumentBackend.js');
-        if (session.disposed || this._disposed || generation !== session.generation) throw new Error('Audio backend selection was cancelled.');
+        if (session.disposed || this._disposed || generation !== session.generation) throw Object.assign(new Error('Audio backend selection was cancelled.'), { code: 'preparation-canceled' });
         return this._registerInstrumentBackend(createSampleInstrumentBackend(this, id, options), id);
       },
       preparePcmCue: async options => {

@@ -47,7 +47,9 @@ test('live musical edits undo and survive save/load, reroll and same-seed replay
   await ready(page, { patterns: true });
   await useWorkstationControl(page, page.getByLabel('Global key', { exact: true }), {}, 'selectOption', '9');
   await selectNativePatternInstrument(page);
+  await page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.configureAudioRuntime({ preferredSampleRate: 48000 }));
   await page.locator('#procgenListen').click();
+  await expect.poll(() => page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.audioRuntimeState().observation.actualSampleRate)).toBe(48000);
   await page.evaluate(() => { window.soundSelectionWorld = window.__PROCGEN_LANES__.world; });
   await page.getByLabel('Sound collection', { exact: true }).selectOption('bubble');
   await expect(page.locator('.studio-status')).toContainText('Sound committed', { timeout: 30000 });
