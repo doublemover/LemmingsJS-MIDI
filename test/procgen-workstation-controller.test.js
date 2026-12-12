@@ -862,6 +862,39 @@ describe('ProcGen workstation orchestration', () => {
     expect(budget.diagnostics().accountedBytes).to.equal(0);
   });
 
+  for (const operation of ['save', 'export', 'new', 'load']) {
+    it('joins the active recovery observer before ' + operation + ' after history restoration', async () => {
+      const budget = createResourceBudget();
+      let release, entered = false, recovering;
+      const gate = new Promise(resolve => { release = resolve; });
+      const f = await setupRecovery({ resourceBudget: budget, physicalOnly: true,
+        workstationFactory: options => createProcgenWorkstation({ ...options, continuationScheduler: () => ({
+          async pause() {
+            if (f.studio.getPhysicalDiagnostics()?.resources.activeOperation) { entered = true; await gate; }
+          }, finish() {}
+        }) }) });
+      try {
+        f.studio.bindRuntime(); f.studio.transport.pause();
+        const initial = f.studio.capture();
+        recovering = f.studio.recover();
+        await waitForController(() => entered);
+        f.window.emit('pagehide', { persisted: true }); f.window.emit('pageshow', { persisted: true });
+        const pending = operation === 'load' ? f.studio.loadSession(initial) : operation === 'export'
+          ? f.physicalOwner.prepareShareExport(f.physicalOwner.getShareExportDescriptor()) : f.studio.handlers[operation]();
+        await new Promise(resolve => setImmediate(resolve));
+        expect(f.runtime.world.seed).to.equal(initial.world.seed);
+        release();
+        expect(await recovering).to.equal(false);
+        const result = await pending;
+        if (operation === 'export') expect(result, f.statuses.at(-1)).to.have.property('artifactId');
+        else expect(result, f.statuses.at(-1)).to.equal(true);
+        expect(f.studio.getPhysicalDiagnostics().resources.activeOperation).to.equal(false);
+        expect(f.studio.transport.getState().playing).to.equal(false);
+        expect(f.studio.getOperationState()).to.equal(null);
+      } finally { release(); await recovering; await f.studio.dispose().completion; }
+      expect(budget.diagnostics().accountedBytes).to.equal(0);
+    });
+  }
   it('joins an active recovery observer copy before finalizing a complete causal take', async () => {
     const masks = await loadProcgenMasks(), memory = createMemoryCausalStore(), budget = createResourceBudget();
     const storage = { ...memory.storage, close() {} }, f = setup({ workstationFactory: interleavedRecovery, storageOverride: storage, resourceBudget: budget, physicalOnly: true,

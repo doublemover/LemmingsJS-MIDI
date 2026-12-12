@@ -487,14 +487,15 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     if (recoveryTimer != null) { window.clearTimeout?.(recoveryTimer); recoveryTimer = null; }
     recoveryAbort?.abort();
     const preferences = preferenceWriter?.suspend();
-    return Object.freeze({ completion: Promise.allSettled([recoveryCompletion, preferences?.completion]).then(results => {
-      const failures = results.flatMap(result => result.status === 'rejected' ? [result.reason] : result.value ? [result.value] : []);
-      if (failures.length) throw failures.length === 1 ? failures[0] : new AggregateError(failures, 'Background persistence retirement is unresolved.');
-    }), release() {
-      if (!persistenceReadHolds.delete(token)) return;
-      preferences?.release();
-      if (!disposed && !persistenceReadHolds.size && ['pending', 'deferred'].includes(recoveryState)) scheduleRecovery();
-    } });
+    return Object.freeze({ waiting: recoveryPending || !!preferences || !!recoveryOwnershipFailure,
+      completion: Promise.allSettled([recoveryCompletion, preferences?.completion]).then(results => {
+        const failures = results.flatMap(result => result.status === 'rejected' ? [result.reason] : result.value ? [result.value] : []);
+        if (failures.length) throw failures.length === 1 ? failures[0] : new AggregateError(failures, 'Background persistence retirement is unresolved.');
+      }), release() {
+        if (!persistenceReadHolds.delete(token)) return;
+        preferences?.release();
+        if (!disposed && !persistenceReadHolds.size && ['pending', 'deferred'].includes(recoveryState)) scheduleRecovery();
+      } });
   };
   const syncProject = (next, { history = true, historyGroup = null, historyCost = null, render = true, renderAction = null, fromLegacy = false, restoringWorld = false, worldPreparation = false } = {}) => {
     if (simulationWorkbench?.state().output !== undefined && simulationWorkbench.state().output !== 'off' && simulationWorkbench.state().active) throw new Error('Park or close the independent worker performance before changing its physical project.');
@@ -1984,21 +1985,34 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
       publishExportState();
     }
   };
-  const archiveExportTasks = new Set();
+  const archiveExportTasks = new Set(), exportDigests = new Set();
+  let exportDigestRetirementFailed = false;
+  const trackExportDigest = artifact => {
+    const pending = artifact.digest();
+    exportDigests.add(pending);
+    const settled = () => {
+      exportDigests.delete(pending);
+      if (artifact.metadata().budgetState === 'failed-or-unknown') exportDigestRetirementFailed = true;
+      if (!disposed && (preparedExport === artifact || preparedManifest === artifact)) {
+        try { publishExportState(); } catch { /* Optional presentation cannot change digest ownership. */ }
+      }
+    };
+    pending.then(settled, settled);
+    return artifact;
+  };
   const exportPreparationState = () => archiveExportPreparation && !archiveExportPreparation.controller.signal.aborted ? Object.freeze({ kind: 'causal-take', phase: 'verifying sources', completedUnits: 0, totalUnits: null }) : midiExportPreparation && !midiExportPreparation.controller.signal.aborted ? Object.freeze({ kind: 'midi', phase: midiExportPreparation.phase,
     completedUnits: midiExportPreparation.completedUnits, totalUnits: midiExportPreparation.totalUnits }) : null;
   const publishExportState = () => { if (!disposed) view?.exportState?.(preparedExport?.metadata() || null, lastDelivery, exportPreparationState(), preparedManifest?.metadata() || null); };
   const prepareDownload = ({ bytes, filename, type, sourceRef, formatVersion, lossRef = null, manifestBytes = null }) => {
     if (disposed) throw new Error('The export owner is retired.');
-    const artifact = prepareExportArtifact({ bytes, immutableSourceRef: sourceRef, formatVersion,
-      mediaType: type, suggestedFilename: filename, coverageLossReportRef: lossRef, budgetAdapter: resourceBudget });
+    const artifact = trackExportDigest(prepareExportArtifact({ bytes, immutableSourceRef: sourceRef, formatVersion,
+      mediaType: type, suggestedFilename: filename, coverageLossReportRef: lossRef, budgetAdapter: resourceBudget }));
     let manifest = null;
-    try { if (manifestBytes) manifest = prepareExportArtifact({ bytes: manifestBytes, immutableSourceRef: sourceRef, formatVersion: 'procgen-original-ump-sidecar/v1',
-      mediaType: 'application/json', suggestedFilename: filename + '.json', budgetAdapter: resourceBudget }); }
+    try { if (manifestBytes) manifest = trackExportDigest(prepareExportArtifact({ bytes: manifestBytes, immutableSourceRef: sourceRef, formatVersion: 'procgen-original-ump-sidecar/v1',
+      mediaType: 'application/json', suggestedFilename: filename + '.json', budgetAdapter: resourceBudget })); }
     catch (error) { artifact.discard(); throw error; }
     ++exportPreparationRevision;
     exportPicker = null; preparedExport?.discard(); preparedManifest?.discard(); preparedExport = artifact; preparedManifest = manifest; lastDelivery = null; publishExportState();
-    artifact.digest().then(() => { if (preparedExport === artifact && !disposed) publishExportState(); });
     return artifact;
   };
   /** @param {{signal?: AbortSignal, expected?: {takeId: string, revision: number, hash: string}}} options */
@@ -2048,9 +2062,9 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     const request = ++exportPreparationRevision, cancel = () => lease.controller.abort(signal.reason);
     signal?.addEventListener('abort', cancel, { once: true });
     let computed = null, sourceTick = null, sourceGeneration = null, preparedResult = false, preparationFailure = null;
-    const preferenceHold = preferenceWriter?.suspend();
+    const persistenceHold = holdBackgroundPersistence();
     try {
-      if (preferenceHold) await preferenceHold.completion; lease.signal.throwIfAborted();
+      if (persistenceHold.waiting) await persistenceHold.completion; lease.signal.throwIfAborted();
       computed = await backgroundJobs.compute({ kind: 'encode-json', ownerId: 'procgen-export', ownerEpoch: generation,
         sourceRevision: `${generation}:${revision}`, inputBytes: 0, estimatedPeakBytes: 128 * 1048576 + project.procgen.lanes.length * 131072,
         signal: lease.signal, budgetAdapter: resourceBudget, isCurrent: () => ownsOperation(lease) && documentGeneration === generation && editRevision === revision && request === exportPreparationRevision,
@@ -2066,7 +2080,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
       else if (!deliver) status('Project checkpoint ready. Choose Save file or Retry file to request delivery.');
       return artifact.metadata();
     } catch (error) { preparationFailure = error; if (!ownsOperation(lease) || request !== exportPreparationRevision || generation !== documentGeneration) return null; throw error; }
-    finally { try { computed?.release(); } finally { signal?.removeEventListener('abort', cancel); finishOperation(lease, preparedResult ? 'prepared' : lease.signal.aborted || generation !== documentGeneration || revision !== editRevision ? 'canceled' : 'failed', preparationFailure); preferenceHold?.release(); } }
+    finally { try { computed?.release(); } finally { signal?.removeEventListener('abort', cancel); finishOperation(lease, preparedResult ? 'prepared' : lease.signal.aborted || generation !== documentGeneration || revision !== editRevision ? 'canceled' : 'failed', preparationFailure); persistenceHold.release(); } }
   };
   /** @param {import('./ProcgenBoundaryContracts.js').MidiExportRequest} options */
   const prepareMidiExport = async ({ format = 'midi1', outputRouteId, outputRouteIndex, sourceLayer, placement = 'retained-absolute-beat', tempoSource = 'captured-transport' } = {}) => {
@@ -2338,7 +2352,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     const previousRuntime = runtime();
     let loaded = false;
     const prepared = { ...session, project: validatedProject, camera: session.camera || null, ui: session.ui || {} };
-    const preferenceHold = preferenceWriter?.suspend();
+    const preferenceHold = recoveryPending ? holdBackgroundPersistence() : preferenceWriter?.suspend();
     try {
       if (preferenceHold) await preferenceHold.completion; lease.signal.throwIfAborted();
       beforeRestart();
@@ -2384,7 +2398,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     const ownTransportStop = action => {
       const current = mayResume(); action(); if (current) resumeStopGeneration = transportStopGeneration;
     };
-    const preferenceHold = preferenceWriter?.suspend();
+    const preferenceHold = recoveryPending ? holdBackgroundPersistence() : preferenceWriter?.suspend();
     try {
       if (preferenceHold) await preferenceHold.completion; lease.signal.throwIfAborted();
       ownTransportStop(() => beforeRestart());
@@ -3335,20 +3349,26 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
       pendingSaveGenerations.add(documentGeneration);
       if (savePresentationSerial === Number.MAX_SAFE_INTEGER) { pendingSaveGenerations.delete(documentGeneration); throw new Error('Save operation identity capacity is exhausted.'); }
       const saveOperation = { id: 'save:' + documentGeneration + ':' + (++savePresentationSerial), kind: 'save', source: operationBoundary(), documentGeneration, phase: 'naming', outcome: 'canceled', captured: null, accepted: null, errorCode: null }; saveOperations.set(documentGeneration, saveOperation);
-      const wasPlaying = transport.getState().playing; beforeRestart();
+      const wasPlaying = transport.getState().playing;
       const saveDocumentGeneration = documentGeneration, saveOperationSerial = operationSerial, saveOperationLease = currentOperation;
       let resumeStopGeneration = transportStopGeneration;
-      let preferenceHold = null;
+      let persistenceHold = null;
       try {
+        beforeRestart(); resumeStopGeneration = transportStopGeneration;
         const promptName = asCopy || rename || !documentId;
         const name = promptName ? await view.requestProjectName({ value: savedName, isCurrent: () => !disposed && documentGeneration === saveDocumentGeneration && operationSerial === saveOperationSerial, title: asCopy ? 'Save project copy' : rename ? 'Rename project' : 'Project name' }) : savedName;
         if (name == null || disposed || documentGeneration !== saveDocumentGeneration || operationSerial !== saveOperationSerial) return false;
         if (!name.trim()) { status('Enter a project name to save.'); return false; }
         saveOperation.phase = 'quiescing'; view?.refreshOperational?.();
-        preferenceHold = preferenceWriter?.suspend(); if (preferenceHold) await preferenceHold.completion;
+        // Aborting recovery does not synchronously release the observer copy.
+        // Join it before the synchronous snapshot and unblock recovery as soon
+        // as this save owns its data, even if the durable write is slow.
+        persistenceHold = holdBackgroundPersistence();
+        if (persistenceHold.waiting) await persistenceHold.completion;
         if (disposed || documentGeneration !== saveDocumentGeneration || operationSerial !== saveOperationSerial) return false;
         const resumeWasCurrent = transportStopGeneration === resumeStopGeneration;
         const session = capture(name, { resume: false }), revision = editRevision, lessonSnapshot = physicalLessonView?.isObserving() ? clone(lessonContext(session.project)) : null;
+        persistenceHold.release(); persistenceHold = null;
         if (resumeWasCurrent) resumeStopGeneration = transportStopGeneration;
         const id = asCopy || !documentId ? createProcgenDocumentId(window.crypto) : documentId;
         const expectedRevision = asCopy || !documentId ? 0 : documentRevision;
@@ -3370,7 +3390,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
         storageStatus(error); throw error;
       } finally {
         publishOperationReceipt(saveOperation, saveOperation.outcome, saveOperation.accepted, saveOperation.errorCode, saveOperation.captured);
-        preferenceHold?.release();
+        persistenceHold?.release();
         pendingSaveGenerations.delete(saveDocumentGeneration); saveOperations.delete(saveDocumentGeneration); if (!disposed) view?.refreshOperational?.();
         if (!disposed && wasPlaying && documentGeneration === saveDocumentGeneration && operationSerial === saveOperationSerial && !saveOperationLease?.signal.aborted &&
             transportStopGeneration === resumeStopGeneration && !transport.getState().playing) play();
@@ -3834,6 +3854,12 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
         { name: 'persist-timer', run: () => { if (pendingPersist != null) window.clearTimeout?.(pendingPersist); } },
         { name: 'physical-control-owner', run: () => releasePhysicalControls?.() },
         { name: 'prepared-export', run: () => { archiveExportPreparation?.controller.abort(); midiExportPreparation?.controller.abort(); activeExportAbort?.abort(); try { preparedExport?.discard(); } finally { preparedManifest?.discard(); } } },
+        { name: 'export-digests', run: async () => {
+          // Replaced artifacts can still own native Blob reads. Discard stops
+          // new readers but the reservation retires after the digest settles.
+          await Promise.all([...exportDigests]);
+          if (exportDigestRetirementFailed) throw new Error('An export digest reservation failed to retire.');
+        } },
         { name: 'router-hook', run: () => unhookRouter?.() },
         { name: 'world-hook', run: () => unhookWorld?.() },
         { name: 'macro-gestures', run: () => macroGestures.dispose() },
