@@ -154,6 +154,50 @@ describe('source-bound bounded variation session', () => {
     const pressure = await fixture({ maxRetainedBytes: 65536, generate: async options => { for (let slot = 0; slot < 4; slot++) options.onCandidate(candidate(slot, '', 'x'.repeat(40000))); return { counts: { compiled: 4, rejected: 0 } }; } });
     await pressure.session.generate({}); expect(pressure.session.snapshot().rows.every(row => row.code === 'capacity')).to.equal(true); expect(pressure.session.snapshot().retainedBytes).to.equal(0); await pressure.session.dispose();
   });
+  it('cancels twenty delayed selections, retaining only the latest receipt and status', async () => {
+    const gates = Array.from({ length: 20 }, () => deferred()), releases = [], signals = [];
+    const f = await fixture({ compare: async ({ signal }) => {
+      const index = signals.push(signal) - 1;
+      await gates[index].promise;
+      return { admission: { index }, release() { releases.push(index); } };
+    } });
+    await f.session.generate({});
+    const slots = f.session.snapshot().rows, pending = [];
+    for (let index = 0; index < 20; index++) {
+      const old = index - 3;
+      if (old >= 0) { gates[old].resolve(); await pending[old]; }
+      const operation = f.session.compare(slots[index % 4].id);
+      pending.push(index === 19 ? operation : rejects(() => operation, 'changed-source'));
+      await new Promise(resolve => setImmediate(resolve));
+      expect(signals).to.have.length(index + 1);
+    }
+    expect(signals.filter(signal => !signal.aborted)).to.have.length(1);
+    gates[19].resolve(); await pending[19];
+    gates[18].resolve(); gates[17].resolve(); await Promise.all(pending);
+    const state = f.session.snapshot();
+    expect(state.lastOutcome.code).to.equal('compare-complete');
+    expect(state.comparison.id).to.equal(slots[3].id); expect(state.comparing).to.equal(false);
+    expect(releases).to.have.length(19);
+    await f.session.dispose(); expect(new Set(releases).size).to.equal(20);
+  });
+  it('lets Stop abort a comparison before its renderer settles and joins the delayed release', async () => {
+    const gate = deferred(), started = deferred(); let signal, stopped = false;
+    const f = await fixture({ compare: async request => {
+      signal = request.signal; started.resolve();
+      await new Promise(resolve => signal.addEventListener('abort', resolve, { once: true }));
+      return { admission: {}, release: () => gate.promise };
+    } });
+    await f.session.generate({});
+    const id = f.session.snapshot().rows[0].id;
+    const pending = rejects(() => f.session.compare(id), 'changed-source');
+    await started.promise; expect(f.session.snapshot().comparing).to.equal(true);
+    const stop = f.session.stop().then(() => { stopped = true; });
+    expect(signal.aborted).to.equal(true); await new Promise(resolve => setImmediate(resolve));
+    expect(stopped).to.equal(false);
+    gate.resolve(); await Promise.all([stop, pending]);
+    expect(f.session.snapshot()).to.include({ comparing: false, comparison: null, retiring: 0 });
+    await f.session.dispose();
+  });
   it('retires stale comparison completion once without stealing a newer cue', async () => {
     const gate = deferred(), started = deferred(); let releases = 0;
     const f = await fixture({ compare: async ({ candidate: value }) => { if (value.slot === 0) { started.resolve(); await gate.promise; } return { admission: {}, release: () => { releases++; } }; } });

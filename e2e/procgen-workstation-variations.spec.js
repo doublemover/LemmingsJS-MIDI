@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 import { buildBrowserRuntime } from '../scripts/BrowserRuntimeBuild.js';
+import { installWebMidiStub } from './helpers/webmidiStub.js';
 import { inspectLane } from './helpers/workstationDock.js';
 
 test.use({ permissions: [] });
@@ -85,8 +86,7 @@ test('four authored slots retain an exact pin through a second batch and reopen 
   await page.context().setOffline(false);
 });
 
-test('real captured physical phrase renders matched A/B through PRELISTEN and applies one kept revision with sound-only Undo', { tag: ['@boundary', '@workstation-local-audio'] }, async ({ page }, testInfo) => {
-  await ready(page);
+async function prepareComparisonTake(page) {
   await page.evaluate(() => { const studio = window.__PROCGEN_STUDIO__; studio.dispatch({ type: 'procgen/physicalGraph', graph: { version: 1,
     revision: studio.getProject().procgen.physicalGraph.revision + 1, instruments: [{ id: 'variation-crossing', sourceKind: 'MotionCommitted', gateX: 40,
       crossingDirection: 'positive', pitchCents: 6012.34567, velocity01: 0.8, role: 'crossing', route: 'local' }] } }); });
@@ -97,6 +97,12 @@ test('real captured physical phrase renders matched A/B through PRELISTEN and ap
   await expect.poll(() => page.evaluate(() => { const state = window.__PROCGEN_STUDIO__.handlers.causalTakeState(); return !!state.last?.takeId && !state.stopping; })).toBe(true);
   const dock = await inspectLane(page, 'Variations'), tray = dock.getByRole('region', { name: 'Authored sound variations' });
   await tray.getByRole('button', { name: 'PRELISTEN route…', exact: true }).click(); await page.getByRole('button', { name: 'Rehearsal on live output', exact: true }).click();
+  return tray;
+}
+
+test('real captured physical phrase renders matched A/B through PRELISTEN and applies one kept revision with sound-only Undo', { tag: ['@boundary', '@workstation-local-audio'] }, async ({ page }, testInfo) => {
+  await ready(page);
+  const tray = await prepareComparisonTake(page);
   const before = await snapshot(page);
   await tray.getByRole('button', { name: 'Generate four', exact: true }).click(); await expect(tray.getByLabel('Variation status', { exact: true })).toContainText('4 compiled', { timeout: 45000 });
   const row = tray.locator('.studio-variation-row').first(); await row.getByRole('button', { name: /^Keep / }).click(); await expect(row.locator('output')).toContainText('kept', { timeout: 30000 });
@@ -173,4 +179,56 @@ test('a standalone Circuit snare opens its own three-source variation parent wit
   expect(state.rows.every(row => row.state === 'compiled')).toBe(true);
   expect((await snapshot(page)).physics).toBe(before.physics);
   await testInfo.attach('circuit-voice-neighborhood', { contentType: 'application/json', body: JSON.stringify({ applied, state }) });
+});
+
+test('twenty candidate auditions share one captured phrase and never write to the live world or MIDI', { tag: ['@boundary', '@workstation-local-audio'] }, async ({ page }, testInfo) => {
+  test.setTimeout(300000);
+  await installWebMidiStub(page, { trackOutput: true });
+  await ready(page, 48000);
+  const tray = await prepareComparisonTake(page), before = await snapshot(page);
+  const midi = () => page.evaluate(() => window.__WEBMIDI_STUB__.metrics());
+  const initialOutput = await midi(), results = [];
+  await tray.locator('summary').click();
+  const seed = tray.getByLabel('Variation seed', { exact: true });
+  const state = () => page.evaluate(() => window.__PROCGEN_STUDIO__.getVariationState());
+  const stop = tray.getByRole('button', { name: 'Stop comparison', exact: true });
+  for (let batch = 0; batch < 5; batch++) {
+    await seed.fill(String(41 + batch));
+    const previous = (await state()).session.generation;
+    await tray.getByRole('button', { name: 'Generate four', exact: true }).click();
+    await expect.poll(async () => {
+      const session = (await state()).session;
+      return session.generation > previous && !session.generating && session.rows.filter(row => row.state === 'compiled').length;
+    }, { timeout: 45000 }).toBe(4);
+    const choices = tray.locator('.studio-variation-row');
+    if (batch === 0) {
+      await choices.first().getByRole('button', { name: /^Compare / }).click();
+      await stop.click();
+      await expect.poll(async () => {
+        const current = await state();
+        return !current.comparison && !current.session.comparing && !current.session.retiring && current.session.rows.every(row => !row.busy);
+      }).toBe(true);
+    }
+    for (let slot = 0; slot < 4; slot++) {
+      const hash = (await state()).session.rows[slot].reference.definitionHash;
+      await choices.nth(slot).getByRole('button', { name: /^Compare / }).click();
+      await expect.poll(async () => {
+        const current = await state();
+        return !current.session.comparing && current.comparison?.candidateHash;
+      }, { timeout: 30000 }).toBe(hash);
+      const { comparison, unresolvedRetirement } = await state();
+      expect(unresolvedRetirement).toBe(0);
+      expect(comparison.levels.sourceRms[0] * comparison.levels.levels[0]).toBeCloseTo(comparison.levels.sourceRms[1] * comparison.levels.levels[1], 12);
+      results.push(comparison);
+    }
+    expect(await snapshot(page)).toEqual(before);
+    expect(await midi()).toEqual(initialOutput);
+  }
+  await stop.click();
+  await expect.poll(async () => (await state()).comparison).toBeNull();
+  expect(new Set(results.map(row => row.candidateHash)).size).toBe(20);
+  expect(new Set(results.map(row => row.sourceCanonicalHash)).size).toBe(1);
+  expect(new Set(results.map(row => row.takeId + '/' + row.takeRevision)).size).toBe(1);
+  expect(await snapshot(page)).toEqual(before); expect(await midi()).toEqual(initialOutput);
+  await testInfo.attach('twenty-auditions', { body: JSON.stringify({ results, midi: initialOutput, physics: before.physics }), contentType: 'application/json' });
 });

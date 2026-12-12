@@ -85,7 +85,15 @@ export function createPatchVariationOwner({ window, audio, resourceBudget, getSo
         kind: 'same-take-patch-comparison', revision: String((side === 'parent' ? record.source : record.sound).reference.revision), sourceRef: file.manifest.pcmHash } });
     check(record.signal, currentChoice); playing = side; publish(); return result;
   };
-  const compare = async ({ candidate: sound, source, signal, isCurrent }) => {
+  // These two renderers each have a single production slot. Superseded
+  // operations must finish releasing their pair before a replacement starts.
+  let comparisonTail = Promise.resolve();
+  const compare = request => {
+    const operation = comparisonTail.then(() => prepareComparison(request));
+    comparisonTail = operation.then(() => {}, () => {});
+    return operation;
+  };
+  const prepareComparison = async ({ candidate: sound, source, signal, isCurrent }) => {
     check(signal, isCurrent);
     if (!source.take || source.take.unavailable) throw failure('reference-coverage-unavailable', source.take?.unavailable || 'Select a finalized captured physical take.');
     const record = { sound, source, signal, isCurrent, parent: null, candidate: null, files: null, levels: null, scope: createProcgenRetirementScope() };

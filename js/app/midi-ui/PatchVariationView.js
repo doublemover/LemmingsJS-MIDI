@@ -115,12 +115,12 @@ export function createPatchVariationView({ document, window, owner } = {}) {
     for (let index = 0; index < rows.length; index++) { const view = rowFor(rows[index]); if (list.children[index] !== view.item) list.insertBefore(view.item, list.children[index] || null); }
     prepare.disabled = state.phase === 'preparing-parent' || !!state.unresolvedRetirement;
     generate.disabled = state.phase === 'preparing-parent' || state.session.generating || !!state.unresolvedRetirement;
-    cancel.disabled = !state.session.generating; a.disabled = b.disabled = !state.session.comparison; stop.disabled = !state.session.comparison;
+    cancel.disabled = !state.session.generating; a.disabled = b.disabled = !state.session.comparison; stop.disabled = !state.session.comparison && !state.session.comparing;
     for (const control of controls) control.setState({ value: control.descriptor.id === 'variation.amount' ? amount01 : coordinates[control.descriptor.id.slice(10)], isReadOnly: !state.sourceCurrent, isPending: state.phase === 'preparing-parent' });
     const selectedRow = rows.find(row => row.id === selected);
     renderEditor(selectedRow, state);
     provenance.textContent = selectedRow ? JSON.stringify({ reference: selectedRow.reference, provenance: selectedRow.provenance, revisionEdit: selectedRow.fork, outcome: { state: selectedRow.state, reason: selectedRow.reason } }, null, 2) : 'Select a numbered candidate to inspect its exact revision, source and clamp/constraint receipt.';
-    const message = state.error || state.session.lastOutcome?.message;
+    const message = state.error || (state.session.comparing ? 'Preparing the selected comparison…' : state.session.lastOutcome?.message);
     if (message && message !== lastMessage) { status.textContent = message; lastMessage = message; }
     outcomes.textContent = state.take ? 'Reference take ' + state.take.takeId + ' · revision ' + state.take.revision + ' · ' + (state.take.unavailable || 'same first ' + Math.min(8, state.take.seconds) + ' source-clock seconds; selected lane') : 'No saved reference take selected. Generation and exact Keep remain available; Compare reports the missing take.';
   }

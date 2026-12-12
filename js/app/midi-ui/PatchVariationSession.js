@@ -41,6 +41,7 @@ export function createPatchVariationSession({ getSourceIdentity, generate = gene
       locked: !!entry.candidate.provenance?.locks?.macros?.includes(macro.id) || (macro.targets || []).some(target => entry.candidate.provenance?.locks?.parameters?.includes(target.parameter)) })) } );
   const snapshot = () => freezeData({ generation, parent: binding ? { identity: binding.identity, name: binding.reference.definition.name,
     revision: binding.reference.revision, packHash: binding.reference.packHash, definitionHash: binding.reference.definitionHash } : null,
+  comparing: [...actions].some(action => action.kind === 'compare' && action.token === actionSerial),
   rows: rows.map(describe), pins: [...pins.values()].map(describe), generating: !!pending, retiring, retainedBytes, maxRetainedBytes,
   comparison: comparison ? { id: comparison.entry.id, candidateId: comparison.entry.candidate.id, name: comparison.entry.candidate.name, revision: comparison.entry.candidate.reference?.revision } : null,
   unknownRetirement, unresolvedLeases: unresolved.size, lastOutcome, disposed });
@@ -65,7 +66,12 @@ export function createPatchVariationSession({ getSourceIdentity, generate = gene
     actionSerial++;
     const previous = comparison; comparison = null;
     retiring++;
-    try { await retireOwned(previous?.entry, previous?.lease); }
+    const outstanding = [...actions].filter(action => action.kind === 'compare');
+    try {
+      for (const action of outstanding) action.controller.abort(fail('changed-source', 'Comparison stopped.'));
+      await Promise.allSettled(outstanding.map(action => action.finished));
+      await retireOwned(previous?.entry, previous?.lease);
+    }
     catch (error) { unknownRetirement = true; report('unknown-retirement', error.message); throw error; }
     finally { retiring--; collect(); publish(); }
   };
@@ -137,13 +143,18 @@ export function createPatchVariationSession({ getSourceIdentity, generate = gene
     if (kind === 'edit' && pending) throw fail('generation-busy', 'Finish or cancel generation before creating an exact revision.');
     entry.busy = true;
     const controller = new AbortController(), token = kind === 'compare' ? ++actionSerial : actionSerial, source = binding, editGeneration = generation;
-    const operation = { controller, finished: null }; actions.add(operation);
+    const operation = { controller, kind, token, finished: null }; actions.add(operation);
     const alive = () => current(entry.key) && !controller.signal.aborted && (kind !== 'compare' || token === actionSerial) && (kind !== 'edit' || editGeneration === generation);
     runRegistered(operation, async () => {
       let lease = null;
       try {
         if (!alive()) throw fail('changed-source', 'The variation action was superseded.');
-        if (kind === 'compare') { const previous = comparison; comparison = null; await retireOwned(previous?.entry, previous?.lease); }
+        if (kind === 'compare') {
+          const previous = comparison; comparison = null;
+          for (const action of [...actions]) if (action.kind === 'compare' && action.token < token)
+            action.controller.abort(fail('changed-source', 'A newer candidate was selected.'));
+          await retireOwned(previous?.entry, previous?.lease);
+        }
         if (!alive()) throw fail('changed-source', 'The variation action was superseded.');
         const result = await callback({ candidate: entry.candidate, source, signal: controller.signal, isCurrent: alive,
           kept: entry.kept || null, admission: entry.admission || null, changes });
@@ -171,7 +182,8 @@ export function createPatchVariationSession({ getSourceIdentity, generate = gene
       } catch (error) {
         try { await retireOwned(entry, lease); } catch (retirementError) { report('unknown-retirement', retirementError.message); throw retirementError; }
         if (error.code === 'unknown-retirement') unknownRetirement = true;
-        report(error.code || kind + '-failed', error.message); throw error;
+        if (kind !== 'compare' || token === actionSerial || unknownRetirement) report(error.code || kind + '-failed', error.message);
+        throw error;
       } finally { entry.busy = false; actions.delete(operation); collect(); publish(); }
     });
     publish(); return operation.finished;
