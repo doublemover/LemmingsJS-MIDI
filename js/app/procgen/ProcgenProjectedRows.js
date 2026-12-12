@@ -14,6 +14,7 @@ class ProcgenProjectedRows {
       view.image = null; view.tileRevisions = new Map(); view.actorDots = new Map(); view.objectDots = new Map(); view.objectPlacements = [];
       view.presentedActorBounds = new Map(); view.presentationEntities = []; view.presentation = r.presentation; view.actorEffects = r.actorEffects;
       view.actorEffectPass = new ProcgenActorEffectPass(view); view.actorEffectPass.outlines = r.actorEffectPass.outlines;
+      view.actorEffectPass.canvasRect = () => r.actorEffectPass.canvasRect();
       view._effectActor = view._presentationActor = null; view.lastTerrainKey = view.lastGeometryKey = view.lastPlacementKey = view.lastObjectKey = view.lastSceneryKey = '';
       view.terrainCacheHits = view.terrainRebuilds = 0; return view;
     } catch (error) { for (const canvas of created) r.resources.release(canvas); throw error; }
@@ -47,6 +48,7 @@ class ProcgenProjectedRows {
     r.context.imageSmoothingEnabled = false; r.context.fillStyle = '#101927'; r.context.fillRect(0, 0, r.canvas.width, r.canvas.height);
     r.effectVisibleActors.clear(); r.effectTelemetryActors.clear(); r.presentedActorBounds.clear(); r.renderedActors = 0; this.entities.length = 0;
     r.workstationRows = []; layout.scale = r.scale; layout.rowSourceY = []; const entities = new Map(), lease = r.actorVisibility.acquireSnapshot();
+    r.actorEffectPass.beginFrame();
     try {
       for (let row = 0; row < layout.count; row++) {
         const lane = indices[row]; let view = this.views[row]; if (!view) { view = this.createView(); this.views.push(view); }
@@ -76,7 +78,7 @@ class ProcgenProjectedRows {
         if (r.presentation.entitiesDemanded) for (const entity of view._worldInspectionEntities()) if (!entities.has(entity.id)) entities.set(entity.id, entity);
         for (const [actor, bounds] of view.presentedActorBounds) r.presentedActorBounds.set(actor, bounds);
       }
-    } finally { lease?.release(); }
+    } finally { r.actorEffectPass.endFrame(); lease?.release(); }
     this.entities.push(...entities.values()); r.onWorkstationFrame?.();
     if (r.presentation.demanded) r.presentation.publish(r.presentation.entitiesDemanded ? this.entities : [], snapshot => { if (r.presentation.entitiesDemanded) r._drawWorldInspection(snapshot); });
     r.lastFrameKey = key; r.lastAppearance = appearance; r.lastSprites = world.sprites; r.lastDecorationLayer = r.decorationLayer; r.lastFrameMs = (r.window.performance?.now?.() ?? start) - start; return true;

@@ -3,9 +3,16 @@ import { readProcgenCanvasRect } from './ProcgenPresentationSnapshot.js';
 // Draws only an action sprite. Cached shared pixels and status/countdown art are untouched.
 class ProcgenActorEffectPass {
   constructor(renderer) { this.renderer = renderer; this.outlines = new WeakMap(); this.maskPixels = 0; this.skippedMasks = 0; this.drawPasses = 0; this.failures = 0; }
+  beginFrame() { this.frameRect = undefined; this.inFrame = true; }
+  endFrame() { this.frameRect = undefined; this.inFrame = false; }
+  canvasRect() {
+    if (!this.inFrame) return readProcgenCanvasRect(this.renderer.canvas, this.renderer.window);
+    if (this.frameRect === undefined) this.frameRect = readProcgenCanvasRect(this.renderer.canvas, this.renderer.window);
+    return this.frameRect;
+  }
   paddingFor(actor, bounds) {
     if (!this.renderer.actorEffects.mailboxes.has(actor.id)) return 0;
-    const rect = readProcgenCanvasRect(this.renderer.canvas, this.renderer.window), css = rect?.width / this.renderer.viewWidth;
+    const rect = this.canvasRect(), css = rect?.width / this.renderer.viewWidth;
     return (css > 0 ? 3 / css : 4) + Math.max(bounds?.width || 16, bounds?.height || 16) * 0.08 + 2;
   }
   _outline(frame, outer) {
@@ -30,7 +37,7 @@ class ProcgenActorEffectPass {
     finally { resources.release(pixelKey); }
   }
   draw(frame, bitmap, actor, x, y, now) {
-    const renderer = this.renderer, rect = readProcgenCanvasRect(renderer.canvas, renderer.window);
+    const renderer = this.renderer, rect = this.canvasRect();
     if (!rect) return false;
     const step = renderer.rasterStep, cssX = rect.width / renderer.viewWidth;
     const logicalHeight = renderer.canvas.height / (renderer.presentationDpr || 1), cssY = renderer.workstationLayout ? renderer.scale * rect.height / logicalHeight : (rect.height - (renderer.overviewBandHeight || 0) * rect.height / logicalHeight) / renderer.viewHeight;
@@ -56,7 +63,7 @@ class ProcgenActorEffectPass {
     }
     return true;
   }
-  reset() { this.outlines = new WeakMap(); }
+  reset() { this.endFrame(); this.outlines = new WeakMap(); }
   dispose() { this.reset(); this.renderer = null; }
 }
 export { ProcgenActorEffectPass };

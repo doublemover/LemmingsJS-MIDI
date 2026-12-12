@@ -14,7 +14,7 @@ const iterations = Math.max(20, Math.min(1000, Number(args.iterations) || 160));
 const distribution = values => { values.sort((a, b) => a - b); return Object.fromEntries([['p50', .5], ['p95', .95], ['p99', .99]].map(([name, percentile]) => [name, values[Math.min(values.length - 1, Math.floor(values.length * percentile))]])); };
 const main = await fs.readFile(new URL('../lemmings_ohNo/MAIN.DAT', import.meta.url)), container = new FileContainer(new BinaryReader(main));
 const terrain = await loadProcgenTerrain(), masks = await loadProcgenMasks(), sprites = new LemmingsSprite(container.getPart(0), terrain.pieces[0].image.palette);
-const sourceFiles = ['scripts/bench-procgen-actor-effects.mjs', 'js/app/procgen/ProcgenLaneRenderer.js', 'js/app/procgen/ProcgenActorEffectDisplay.js', 'js/app/procgen/ActorEffectVisualProfile.js', 'js/app/procgen/ProcgenActorEffectPass.js', 'js/lemmings/Lemming.js'];
+const sourceFiles = ['scripts/bench-procgen-actor-effects.mjs', 'js/app/procgen/ProcgenLaneRenderer.js', 'js/app/procgen/ProcgenProjectedRows.js', 'js/app/resources/InstrumentMotionPolicy.js', 'js/app/procgen/ProcgenActorEffectDisplay.js', 'js/app/procgen/ActorEffectVisualProfile.js', 'js/app/procgen/ProcgenActorEffectPass.js', 'js/lemmings/Lemming.js'];
 const receipt = { metadata: { name: args.name || 'unnamed', date: new Date().toISOString(), node: process.version, platform: process.platform, cpu: os.cpus()[0]?.model, commit: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
   sourceHashes: Object.fromEntries(await Promise.all(sourceFiles.map(async file => [file, createHash('sha256').update(await fs.readFile(file)).digest('hex')]))), sourceArtSha256: createHash('sha256').update(main).digest('hex'),
   scope: 'Production renderer, real source Lemming art and analytic physical terrain, supplied synthetic effect samples, mocked canvas submissions. Not DSP, browser GPU, acoustics, heap-retention or a universal release gate.',
@@ -42,14 +42,19 @@ for (const laneCount of [8, 64, 1024]) for (const mode of ['off','normal','delay
     appliedAudioFrame: Math.round(now * 48), window: { firstFrame: Math.round(now * 48), lastFrame: Math.round(now * 48) }, tapId: quantity === 'delay-tap-envelope' ? `tap${Math.floor(iteration / 15) % 3}` : null, sourcePosition: { x: actor.x - 4, y: actor.y }
   }, { executionEpoch: 'fixture', audioFrame: Math.round(now * 48), presentationMs: now, sampleRate: 48000 }); };
   if (enabled) feed(0); renderer.render(); const terrainRebuilds = renderer.terrainRebuilds;
-  const times = [], admissions = []; let omittedFrames = 0; const allocationBefore = renderer.resources.allocations;
+  const times = [], admissions = [], bursts = [], startup = []; let omittedFrames = 0; const allocationBefore = renderer.resources.allocations;
+  for (let warmup = 0; warmup < 48; warmup++) {
+    now += 16; const start = performance.now(); if (enabled && warmup % 3 === 0) feed(warmup);
+    renderer.render(false); startup.push(performance.now()-start);
+  }
   for (let iteration = 0; iteration < iterations; iteration++) {
-    now += 16; const startedAdmission = performance.now(); if (enabled && iteration % 3 === 0) feed(iteration); admissions.push(performance.now() - startedAdmission);
+    now += 16; const startedAdmission = performance.now(); if (enabled && iteration % 3 === 0) feed(iteration); const admissionMs = performance.now() - startedAdmission;
+    admissions.push(admissionMs); if (enabled && iteration % 3 === 0) bursts.push(admissionMs);
     if (mode === 'delayed' && iteration % 16 >= 4 && iteration % 16 < 12) { omittedFrames++; continue; }
     const started = performance.now(); renderer.render(false); times.push(performance.now() - started); if (renderer.lifecycleState !== 'ready') throw new Error(renderer.displayError);
   }
   const after = physicalHash(); if (before !== after) throw new Error('Visual fixture changed physical state.');
-  receipt.rows.push({ totalLanes: laneCount, visibleLanes: 8, visibleActors: visible.length, enabled, mode, omittedFrames, submittedFrames: times.length, iterations, frameMs: distribution(times), admissionMs: distribution(admissions), terrainRebuilds: renderer.terrainRebuilds - terrainRebuilds,
+  receipt.rows.push({ totalLanes: laneCount, visibleLanes: 8, visibleActors: visible.length, enabled, mode, omittedFrames, submittedFrames: times.length, iterations, startupCombinedMs: distribution(startup), startupFrames: startup.length, admissionBurstMs: bursts.length ? distribution(bursts) : null, frameMs: distribution(times), admissionMs: distribution(admissions), terrainRebuilds: renderer.terrainRebuilds - terrainRebuilds,
     imageAllocations: renderer.resources.allocations - allocationBefore, effectDrawPasses: renderer.actorEffectPass.drawPasses, effects: renderer.actorEffects.getDiagnostics(), backing: renderer.resources.getStats(), physicalHash: after });
   renderer.dispose(); world.dispose();
 }

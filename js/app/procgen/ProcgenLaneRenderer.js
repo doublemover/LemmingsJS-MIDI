@@ -509,6 +509,7 @@ class ProcgenLaneRenderer {
     this.effectVisibleActors.clear(); this.effectTelemetryActors.clear(); this.renderedActors = 0; this.actorDots.clear(); this.presentedActorBounds.clear();
     const effectPadding = this.actorEffects.mailboxes.size ? 64 : 0;
     const actorLease = this.actorVisibility.acquireSnapshot();
+    this.actorEffectPass.beginFrame();
     try {
       for (const actor of this.actorVisibility.query(this.originY - effectPadding, this.viewHeight + effectPadding * 2, false)) {
         if (actor.failureReason || actor.removed) continue;
@@ -519,7 +520,7 @@ class ProcgenLaneRenderer {
         this._presentationActor = this.presentation.entitiesDemanded ? actor : null;
         try { actor.render(this); this.renderedActors++; } finally { this._presentationActor = null; }
       }
-    } finally { actorLease?.release(); }
+    } finally { this.actorEffectPass.endFrame(); actorLease?.release(); }
     this._flushDots(this.actorDots);
     this.world.characterParticles?.render(this);
     this.context.imageSmoothingEnabled = false;

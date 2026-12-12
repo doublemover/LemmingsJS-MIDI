@@ -81,7 +81,12 @@ describe('actor effect evidence and profiles', () => {
     expect(display.ingestAudioDisplaySample(value, clock)).to.equal(false);
     for (const patch of [{ owner: 'game#43' }, { scope: 'bus' }, { executionEpoch: 'old' }, { worldId: 'old-world' }, { validUntilFrame: 1 }]) expect(display.ingestAudioDisplaySample({ ...value, ...patch }, clock)).to.equal(false);
     expect(display.ingestAudioDisplaySample({ ...value, sequence: 2 }, { ...clock, uncertaintyMs: 100 })).to.equal(false);
-    expect(display.evaluate(2, 201).x).to.equal(0); display.dispose();
+    expect(display.evaluate(2, 201).x).to.equal(0);
+    const delayed = { ...clock, outputLatencyMs: 120 };
+    expect(display.ingestAudioDisplaySample({ ...value, sequence: 2, windowEndFrame: 53000 }, delayed)).to.equal(false);
+    expect(display.ingestAudioDisplaySample({ ...value, sequence: 2 }, delayed)).to.equal(true);
+    expect(display.evaluate(2, 260).x).to.equal(3);
+    expect(display.evaluate(2, 321).x).to.equal(0); display.dispose();
   });
   it('preserves unknown output mute and window-peak detector evidence without claiming audible motion', () => {
     const display = managerFixture(); display.setProfile({ version: 1, enabled: true, intensity: 1, smoothingMs: 0, bindings: [{ effectId: 'fx1', quantity: 'amplitude-envelope', channel: 'scale' }] });
@@ -155,6 +160,31 @@ describe('actor effect evidence and profiles', () => {
     display.dispose();
   });
 
+  it('resolves tied taps by identity in either order and drops superseded positions', () => {
+    for (const order of [['a','b'],['b','a']]) {
+      const display = managerFixture();
+      display.setProfile({ ...createActorEffectVisualPreset('dub-wake','fx1'), intensity:1 });
+      const tap = tapId => sample({ quantity:'delay-tap-envelope', units:'normalized', tapId, sourcePosition:{ x:1,y:2 } });
+      for (const id of order) expect(display.ingest(tap(id),correlation)).to.equal(true);
+      expect(display.evaluate(2,100).sources[0].tapId).to.equal('a');
+      expect(display.ingest({ ...tap('a'),sourcePosition:null },correlation)).to.equal(true);
+      expect(display.evaluate(2,100).trails.map(row=>row.tapId)).to.deep.equal(['b']);
+      expect(display.ingest(tap({}),correlation)).to.equal(false);
+      display.dispose();
+    }
+  });
+  it('reads CSS geometry once per drawn frame and refreshes it after resize', () => {
+    const f = drawFixture(), pass = f.renderer.actorEffectPass;
+    let reads=0, width=400;
+    f.renderer.canvas.getBoundingClientRect=()=>{ reads++; return {left:0,top:0,width,height:200}; };
+    f.renderer.actorEffects.ingest(sample(),correlation);
+    for (const size of [400,800]) {
+      width=size; pass.beginFrame();
+      for (let i=0;i<128;i++) { pass.paddingFor(f.actor,f.body); f.actor.render(f.renderer); }
+      expect(pass.canvasRect().width).to.equal(size); pass.endFrame();
+    }
+    expect(reads).to.equal(2); expect(pass.failures).to.equal(0); f.dispose();
+  });
   it('retains only evidenced tap positions and clears only the removed actor', () => {
     const display = managerFixture(); display.setProfile({ ...createActorEffectVisualPreset('dub-wake', 'fx1'), intensity: 1, smoothingMs: 0 });
     for (let tap = 0; tap < 6; tap++) display.ingest(sample({ quantity: 'delay-tap-envelope', units: 'normalized', tapId: `tap${tap}`, sourcePosition: { x: tap * 10, y: 40 }, window: { firstFrame: 48000, lastFrame: 48000 + tap * 480 } }), correlation);

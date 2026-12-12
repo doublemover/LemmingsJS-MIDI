@@ -6,7 +6,9 @@ const EMPTY = Object.freeze({ state: 'unknown', x: 0, y: 0, scale: 1, inner: 0, 
 const string = value => typeof value === 'string' && value.length > 0 && value.length <= 160;
 const natural = value => Number.isSafeInteger(value) && value >= 0;
 const epochId = value => natural(value) || string(value);
-const keyFor = sample => JSON.stringify([sample.effectId, sample.quantity, sample.voiceId, sample.onsetId, sample.tapId ?? null]);
+const part = value => value.length + ':' + value;
+const keyFor = source => part(source.effectId) + part(source.quantity) + part(source.voiceId) + part(source.onsetId) + (source.tapId || '');
+const offsetMs = correlation => Math.max(0, Math.min(2000, Number(correlation.outputLatencyMs) || 0));
 
 const qualifies = (binding, source) => binding.channel === 'scale' ? ['measured', 'admitted-onset'].includes(source.evidenceClass) && (['amplitude-envelope', 'onset-envelope'].includes(source.quantity) && source.units === 'normalized' && source.value >= 0 && source.value <= 1 || ['rms', 'peak'].includes(source.quantity) && source.units === 'linear-amplitude' && source.value >= 0) :
   ['x', 'y'].includes(binding.channel) ? ['measured', 'kernel-state'].includes(source.evidenceClass) && source.units === 'normalized-signed' : binding.channel === 'trail' ? source.evidenceClass === 'measured' && source.units === 'normalized' && source.tapId && source.sourcePosition : source.quantity === 'wet-tail-envelope' ? source.evidenceClass === 'measured' && source.units === 'normalized' : true;
@@ -81,8 +83,8 @@ class ProcgenActorEffectDisplay {
         !string(sample.nodeId) || !Array.isArray(sample.quantities) || sample.quantities.length > MAX_SOURCES || !Number.isFinite(correlation?.uncertaintyMs) || correlation.uncertaintyMs < 0 || correlation.uncertaintyMs > 50) {
       if (sample?.scope === 'bus' || sample?.scope === 'output') this.aggregateSamples++; this.rejected++; return false;
     }
-    const validUntilMs = correlation.presentationMs + (sample.validUntilFrame - correlation.audioFrame) / correlation.sampleRate * 1000;
-    if (!natural(sample.appliedFrame) || sample.validUntilFrame < sample.appliedFrame || !Number.isFinite(validUntilMs)) { this.rejected++; return false; }
+    const validUntilMs = correlation.presentationMs + (sample.validUntilFrame - correlation.audioFrame) / correlation.sampleRate * 1000 + offsetMs(correlation);
+    if (!natural(sample.appliedFrame) || sample.validUntilFrame < sample.appliedFrame || sample.validUntilFrame < (sample.windowEndFrame ?? sample.appliedFrame) || !Number.isFinite(validUntilMs)) { this.rejected++; return false; }
     let accepted = false;
     for (const quantity of sample.quantities) {
       if (!quantity || typeof quantity !== 'object') { this.rejected++; continue; }
@@ -99,7 +101,7 @@ class ProcgenActorEffectDisplay {
     if (this.retired || !this.visible) return false;
     const epoch = this.epoch;
     if (!epoch || !sample || sample.version !== 1 || !['worldId', 'generation', 'executionEpoch', 'graphRevision', 'routeRevision'].every(key => sample[key] === epoch[key]) ||
-        !string(sample.effectId) || !natural(sample.effectRevision) || !string(sample.units) || !string(sample.quantity) || !Number.isFinite(sample.value) ||
+        sample.tapId != null && !string(sample.tapId) || !string(sample.effectId) || !natural(sample.effectRevision) || !string(sample.units) || !string(sample.quantity) || !Number.isFinite(sample.value) ||
         !['measured', 'kernel-state', 'applied-parameter', 'admitted-onset', 'configured-parameter'].includes(sample.evidenceClass) || !['complete', 'partial', 'unknown'].includes(sample.coverage)) { this.rejected++; return false; }
     if (sample.owner?.kind === 'bus') { this.aggregateSamples++; this.skipped++; return false; }
     if (sample.owner?.kind !== 'actor' || !natural(sample.actorId) || sample.owner.actorId !== sample.actorId || !string(sample.voiceId) || !string(sample.onsetId)) { this.rejected++; return false; }
@@ -107,7 +109,7 @@ class ProcgenActorEffectDisplay {
     if (!configured && (!correlation || correlation.executionEpoch !== epoch.executionEpoch || !natural(correlation.audioFrame) || !Number.isFinite(correlation.presentationMs) ||
         !Number.isFinite(correlation.sampleRate) || correlation.sampleRate <= 0 || !natural(sample.appliedAudioFrame) || !natural(sample.window?.firstFrame) || !natural(sample.window?.lastFrame) ||
         sample.window.lastFrame < sample.window.firstFrame || sample.appliedAudioFrame > sample.window.lastFrame || sample.window.lastFrame - sample.window.firstFrame > correlation.sampleRate * 2 || Math.abs(sample.window.lastFrame - correlation.audioFrame) > correlation.sampleRate * 2)) { this.rejected++; return false; }
-    const presentationMs = configured ? Number(sample.presentationMs) : correlation.presentationMs + (sample.window.lastFrame - correlation.audioFrame) / correlation.sampleRate * 1000 + Math.max(0, Math.min(2000, Number(correlation.outputLatencyMs) || 0));
+    const presentationMs = configured ? Number(sample.presentationMs) : correlation.presentationMs + (sample.window.lastFrame - correlation.audioFrame) / correlation.sampleRate * 1000 + offsetMs(correlation);
     if (!Number.isFinite(presentationMs) || !configured && (presentationMs > correlation.presentationMs + 250 || presentationMs < correlation.presentationMs - 2000)) { this.rejected++; return false; }
     const receipt = Object.freeze({ effectId: sample.effectId, effectRevision: sample.effectRevision, quantity: sample.quantity, value: sample.value, units: sample.units,
       evidenceClass: sample.evidenceClass, coverage: sample.coverage, presentationMs, patchId: string(sample.patchId) ? sample.patchId : null, sequence: natural(sample.sequence) ? sample.sequence : null, validUntilMs: Number.isFinite(sample.validUntilMs) ? sample.validUntilMs : Infinity, actorId: sample.actorId, voiceId: sample.voiceId, onsetId: sample.onsetId,
@@ -121,7 +123,7 @@ class ProcgenActorEffectDisplay {
       try { this.budget?.retain(box.reservation, MAILBOX_BYTES, 'presentation'); } catch { this.skipped++; return false; }
       this.mailboxes.set(sample.actorId, box);
     }
-    const key = keyFor(sample), previous = box.sources.get(key);
+    const key = keyFor(receipt), previous = box.sources.get(key);
     if (previous && (receipt.presentationMs < previous.presentationMs || receipt.effectRevision < previous.effectRevision || receipt.sequence != null && previous.sequence != null && receipt.sequence <= previous.sequence)) { this.skipped++; return false; }
     if (!previous && box.sources.size >= MAX_SOURCES) {
       const profile = this.getProfile(sample.actorId);
@@ -133,9 +135,12 @@ class ProcgenActorEffectDisplay {
       if (box.sources.size >= MAX_SOURCES) { this.skipped++; return false; }
     }
     box.patchId = receipt.patchId; box.sources.set(key, receipt); box.resultMs = null;
-    if (sample.quantity === 'delay-tap-envelope' && receipt.tapId && receipt.sourcePosition) {
+    if (sample.quantity === 'delay-tap-envelope' && receipt.tapId) {
       const existing = box.trails.findIndex(tap => tap.tapId === receipt.tapId && tap.effectId === receipt.effectId && tap.voiceId === receipt.voiceId && tap.onsetId === receipt.onsetId);
-      if (existing >= 0) box.trails[existing] = receipt; else box.trails.push(receipt); if (box.trails.length > MAX_TRAILS) box.trails.shift();
+      if (!receipt.sourcePosition) {
+        if (existing >= 0) box.trails.splice(existing,1);
+      } else if (existing >= 0) box.trails[existing] = receipt;
+      else { box.trails.push(receipt); if (box.trails.length > MAX_TRAILS) box.trails.shift(); }
     }
     this._changed(); return true;
   }
@@ -151,8 +156,7 @@ class ProcgenActorEffectDisplay {
       box.policyStatic = true; box.result = EMPTY; box.resultMs = null; return EMPTY;
     }
     reducedMotion ||= this.motionPolicy?.matches === true;
-    const resultKey = `${now}:${this.revision}:${reducedMotion}:${dense}:${patchId}`;
-    if (box.resultMs === resultKey) return box.result;
+    if (box.resultMs === now && box.profile === profile && box.reduced === reducedMotion && box.dense === dense) return box.result;
     const still = reducedMotion || dense;
     if (box.policyStatic && !reducedMotion) {
       for (const channel of TARGET_CHANNELS) box.smooth[channel] = box.result[channel];
@@ -174,7 +178,7 @@ class ProcgenActorEffectDisplay {
         if (source && (priority < rank || priority === rank && (Math.abs(candidate.value) < Math.abs(source.value) ||
             Math.abs(candidate.value) === Math.abs(source.value) && (candidate.presentationMs < source.presentationMs ||
             candidate.presentationMs === source.presentationMs && (candidate.voiceId > source.voiceId ||
-            candidate.voiceId === source.voiceId && candidate.onsetId >= source.onsetId))))) continue;
+            candidate.voiceId === source.voiceId && (candidate.onsetId > source.onsetId || candidate.onsetId === source.onsetId && (candidate.tapId ?? '') >= (source.tapId ?? ''))))))) continue;
         source = candidate; rank = priority; strength = fade; blocked = unavailable; qualified = supported;
       }
       if (!source) continue;
@@ -194,7 +198,13 @@ class ProcgenActorEffectDisplay {
         if (alpha > 0 && now >= tap.presentationMs - 50) trails.push(Object.freeze({ x: tap.sourcePosition.x, y: tap.sourcePosition.y, alpha, tapId: tap.tapId }));
       }
     }
-    if (this.motionPolicy) {
+    if (this.motionPolicy && !profile.smoothingMs) {
+      if (box.motionKeys) {
+        for (const key of box.motionKeys) this.motionPolicy.release(key);
+        box.motionKeys = null;
+      }
+      for (const channel of TARGET_CHANNELS) box.smooth[channel] = target[channel];
+    } else if (this.motionPolicy) {
       box.motionKeys ||= TARGET_CHANNELS.map(() => ({}));
       box.motionOptions ||= { from: 0, durationMs: 0, timestamp: 0 }; box.motionOptions.durationMs = profile.smoothingMs; box.motionOptions.timestamp = now;
       for (let index = 0; index < TARGET_CHANNELS.length; index++) {
@@ -205,7 +215,7 @@ class ProcgenActorEffectDisplay {
       const delta = box.smoothMs == null ? Infinity : Math.max(0, Math.min(50, now - box.smoothMs)), alpha = profile.smoothingMs ? 1 - Math.exp(-delta / profile.smoothingMs) : 1;
       for (const channel of TARGET_CHANNELS) box.smooth[channel] += (target[channel] - box.smooth[channel]) * alpha;
     }
-    box.smoothMs = Math.max(box.smoothMs ?? now, now); box.resultMs = resultKey;
+    box.smoothMs = Math.max(box.smoothMs ?? now, now); box.resultMs = now; box.profile = profile; box.reduced = reducedMotion; box.dense = dense;
     const staticSignal = target.x !== 0 || target.y !== 0 || target.scale !== 1 || trails.length > 0;
     box.result = Object.freeze({ state, x: still ? 0 : Math.max(-3, Math.min(3, box.smooth.x)), y: still ? 0 : Math.max(-3, Math.min(3, box.smooth.y)), scale: still ? 1 : Math.max(0.96, Math.min(1.08, box.smooth.scale)),
       inner: still ? target.inner > 0 || staticSignal ? 0.5 : 0 : Math.max(0, Math.min(1, box.smooth.inner)), outer: still ? target.outer > 0 ? 0.5 : 0 : Math.max(0, Math.min(1, box.smooth.outer)),
