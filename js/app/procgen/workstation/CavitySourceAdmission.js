@@ -64,7 +64,7 @@ export function createCavitySourceAdmission({ backend, getBody, getContext, reso
     },
     retireExecution(execution) { cancel(execution, 'cavity-execution-retired'); return backend.retireExecution?.(execution); },
     cancelGeneration(generation, execution) { cancel(execution, 'cavity-generation-cancelled'); return backend.cancelGeneration?.(generation, execution); },
-    cancelGenerationWithReceipt(generation, execution) { cancel(execution, 'cavity-generation-cancelled'); return backend.cancelGenerationWithReceipt ? backend.cancelGenerationWithReceipt(generation, execution) : backend.cancelGeneration?.(generation, execution); },
+    cancelGenerationWithReceipt(generation, execution, transport = null) { cancel(execution, 'cavity-generation-cancelled'); return backend.cancelGenerationWithReceipt ? backend.cancelGenerationWithReceipt(generation, execution, transport) : backend.cancelGeneration?.(generation, execution); },
     cavityDiagnostics: () => Object.freeze({ pending: pending.size, retainedSources: retained.size, producers: producers.size, admitted, rejected, highWaterBytes, maximumSources: 64, maximumWallDelayMs: 50, retirementError: retirementError?.message || null, targetPolicy: 'original-frame-only;no-retiming-or-catch-up' }),
     disposeCavityBuffer() { if (retirement.getReceipt()) return retirement.getReceipt(); disposed = true; try { cancel(null, 'cavity-source-owner-retired'); } catch {} return retirement.retire([{ name: 'cavity-source-producers', run: async () => { await Promise.allSettled([...producers]); if (retirementError) throw retirementError; storage.release(); } }]); }
   });

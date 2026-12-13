@@ -221,3 +221,38 @@ test('a native kit sample can finish before the captured gate closes without a d
   expect(receipt.commands).toMatchObject({ capturedBegins: 1, capturedEnds: 1, scheduledNativeCalls: 2 });
   expect(receipt.audible).toBe(true); expect(receipt.silentTail).toBe(true);
 });
+
+test('transport Stop decays a native voice in five milliseconds while Pause retains the authored tail @boundary', async ({ page }, info) => {
+  await page.goto('/README.md');
+  const results = await page.evaluate(async () => {
+    const { releaseNativeVoice } = await import('/js/app/midi-ui/NativeVoiceLifetime.js');
+    const rows = [];
+    for (const rate of [44100, 48000, 96000]) for (const mode of ['stopped', 'paused']) {
+      const context = new globalThis.OfflineAudioContext(1, rate, rate);
+      const oscillator = context.createConstantSource(), gain = context.createGain();
+      oscillator.connect(gain); gain.connect(context.destination); gain.gain.setValueAtTime(0.8, 0);
+      oscillator.start();
+      const voice = { oscillator, gain, attack: 0, decay: 0, sustain: 1, peak: 0.8, release: 0.25, released: false,
+        start: 0, startMs: 0, end: 1, releaseAt: 0.75 };
+      const frame = Math.round(rate * 0.2);
+      releaseNativeVoice.call({ _voices: new Set([voice]), _observe() {}, _emitPlayback() {} }, voice, frame / rate, true, 'transport-' + mode);
+      const data = (await context.startRendering()).getChannelData(0);
+      let maximumStep = 0, last = 0, maximumAfter = 0;
+      for (let i = frame; i < data.length; i++) {
+        maximumStep = Math.max(maximumStep, Math.abs(data[i] - data[i - 1]));
+        if (data[i] !== 0) last = i;
+        if (i > Math.ceil(rate * voice.end)) maximumAfter = Math.max(maximumAfter, Math.abs(data[i]));
+      }
+      rows.push({ rate, mode, last, maximumStep, maximumAfter, frame });
+      oscillator.disconnect(); gain.disconnect();
+    }
+    return rows;
+  });
+  await info.attach('transport-release', { body: JSON.stringify(results), contentType: 'application/json' });
+  for (const row of results) {
+    const frames = row.rate * (row.mode === 'paused' ? 0.25 : 0.005);
+    expect(Math.abs(row.last - row.frame - frames)).toBeLessThanOrEqual(2);
+    expect(row.maximumAfter).toEqual(0);
+    expect(row.maximumStep).toBeLessThan(1 / frames + 0.000002);
+  }
+});

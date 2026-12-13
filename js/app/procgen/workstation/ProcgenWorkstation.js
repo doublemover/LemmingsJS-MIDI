@@ -640,7 +640,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
       if (reason === 'owned-audio-cut') { ports?.flush(); return; }
       engine?.flush();
       ports?.flush(); router()?.scheduler?.allNotesOff?.();
-      if (reason !== 'owned-audio-cut') physicalPlayback?.stop();
+      physicalPlayback?.stop(reason);
       if (['seek', 'stopped', 'midi-start', 'restored'].includes(reason)) { engine?.reset(); pendingResume = false; }
       else pendingResume = (engine?.getState().beat ?? -1) >= 0;
     },
@@ -3299,7 +3299,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
       soundSeedLab?.suspend(); shapeFoundry?.suspend(); physicalFeedback?.disarm();
       if (preservePosition) transport.pause(); else transport.stop();
       pendingResume = false;
-      status(preservePosition ? 'Transport paused and output flushed.' : 'Transport stopped and output flushed.');
+      status(preservePosition ? 'Transport paused. Owned notes released and effect tails may continue.' : 'Transport stopped. Owned output release requested.');
       return transport.getState();
     },
     stage: safe(async () => {

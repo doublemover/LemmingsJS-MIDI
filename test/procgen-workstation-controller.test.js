@@ -693,7 +693,7 @@ describe('ProcGen workstation orchestration', () => {
     const stopped = f.studio.handlers.stopOutput();
     expect(stopped).to.include({ playing: false, beat: 0, reason: 'stopped' });
     expect(f.runtime.world).to.equal(world);
-    expect(f.statuses.at(-1)).to.include('output flushed');
+    expect(f.statuses.at(-1)).to.include('Owned output release requested');
     await f.studio.dispose().completion;
   });
   it('retries the same prepared MIDI bytes after an anchor request fails', async () => {

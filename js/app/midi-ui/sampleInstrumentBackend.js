@@ -483,7 +483,7 @@ export function createSampleInstrumentBackend(preview, owner = null, { resolveRe
     return trace({ status: 'accepted', stage: 'scheduled', voiceId, targetFrame, executionEpoch, endFrame: Math.ceil(voice.end * preview._context.sampleRate),
       repair: time < preview._context.currentTime ? 'late-release' : null });
   };
-  const cancelGenerationWithReceipt = (generation, executionEpoch = 'live') => {
+  const cancelGenerationWithReceipt = (generation, executionEpoch = 'live', transport = null) => {
     if (!integer(generation, 0, Number.MAX_SAFE_INTEGER) || !text(executionEpoch)) return reject('invalid-generation');
     const key = generationKey(generation, executionEpoch), frontierFrame = preview._context ? Math.ceil(preview._context.currentTime * preview._context.sampleRate) : null;
     if (!isManagedExecutionEpoch(executionEpoch) && !cancelled.has(key)) { if (cancelled.size < 1024) cancelled.add(key); else cancellationHistoryFull = true; }
@@ -492,7 +492,9 @@ export function createSampleInstrumentBackend(preview, owner = null, { resolveRe
     const retirement = createProcgenRetirementScope().retire(selected.map(voice => ({ name: 'voice-' + voice.id, run: () => {
       const beforeOnset = voice.start > (preview._context?.currentTime ?? 0);
       try {
-        const result = preview._destroyVoice(voice, beforeOnset ? 'generation-cancel-before-onset' : 'generation-cancel');
+        const result = !beforeOnset && (transport === 'paused' || transport === 'stopped')
+          ? releaseVoice(voice, preview._context.currentTime, true, 'transport-' + transport)
+          : preview._destroyVoice(voice, beforeOnset ? 'generation-cancel-before-onset' : 'generation-cancel');
         outcomes.push(trace({ status: result?.outcome === 'partial' ? 'rejected' : 'accepted', stage: 'scheduled-cancellation-requested', voiceId: voice.playback.voiceId,
           generation, executionEpoch, beforeOnset, frontierFrame, appliedFrame: null, renderedStatus: 'unknown', acousticReceipt: false }));
         return result;

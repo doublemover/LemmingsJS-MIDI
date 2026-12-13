@@ -15,8 +15,11 @@ export function nativeRenderVoiceCount(voices = this._voices) {
 export function releaseNativeVoice(voice, time, force = false, reason = 'note-off') {
   if (voice.requestRelease) { voice.requestRelease(time, force, reason); return; }
   if (!this._voices.has(voice) || (!force && voice.released && time >= voice.releaseAt)) return;
-  const releaseAt = Math.max(voice.start, Math.min(time, voice.end - voice.release));
-  const end = Math.min(voice.end, releaseAt + voice.release);
+  const transport = reason === 'transport-stopped' || reason === 'transport-paused';
+  if (transport && time >= voice.end) return;
+  const releaseAt = Math.max(voice.start, transport ? time : Math.min(time, voice.end - voice.release));
+  const duration = reason === 'transport-stopped' ? 0.005 : transport ? Math.max(0.005, voice.release) : voice.release;
+  const end = Math.min(voice.end, releaseAt + duration);
   const param = voice.gain.gain;
   const attackLevel = truncateNativeEnvelope(voice, releaseAt);
   voice.releaseLevel = attackLevel;

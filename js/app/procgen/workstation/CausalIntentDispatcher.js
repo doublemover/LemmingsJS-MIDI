@@ -48,12 +48,12 @@ const createCausalIntentDispatcher = ({ sinks = [], toTargetFrame, executionEpoc
     if (Object.values(identity).some(field => field != null && !(typeof field === 'string' && field.length > 0 && field.length <= 512 || Number.isSafeInteger(field) && field >= 0))) throw new Error('Invalid causal sink identity.');
     return identity;
   };
-  const retireCurrent = (sink, current, cancel = false) => {
+  const retireCurrent = (sink, current, cancel = false, transport = null) => {
     current.closed = true;
     current.retirementScope ||= createProcgenRetirementScope();
     return current.retirementScope.retire([
       ...(cancel ? [{ name: sink.id + '-cancel', run: () => {
-        const result = sink.backend.cancelGenerationWithReceipt ? sink.backend.cancelGenerationWithReceipt(current.generation, current.execution) :
+        const result = sink.backend.cancelGenerationWithReceipt ? sink.backend.cancelGenerationWithReceipt(current.generation, current.execution, sink.id === 'physical-browser-audio' ? transport : null) :
           sink.backend.cancelGeneration?.(current.generation, current.execution);
         return result?.retirement?.schema === 'lemmings-retirement/v1' ? result.retirement : result;
       } }] : []),
@@ -166,14 +166,14 @@ const createCausalIntentDispatcher = ({ sinks = [], toTargetFrame, executionEpoc
     }
     return Object.freeze(receipts);
   };
-  const cancelGeneration = (generation, epoch = executionEpoch()) => {
+  const cancelGeneration = (generation, epoch = executionEpoch(), transport = null) => {
     if (sourceGeneration === generation) { timingOwner.reset(); timingLease?.release(); timingLease = null; }
     admissions.sweep('generation-cancelled', receipt => receipt.generation === generation && receipt.executionEpoch === epoch);
     const actions = [];
     for (const sink of sinks) {
       const current = executions.get(sink.id);
       if (current?.epoch === epoch && current.generation === generation) {
-        actions.push({ name: sink.id, run: () => retireCurrent(sink, current, true) });
+        actions.push({ name: sink.id, run: () => retireCurrent(sink, current, true, transport) });
       } else if (typeof sink.backend.registerExecution !== 'function') actions.push({ name: sink.id + '-cancel', run: () => sink.backend.cancelGeneration?.(generation, String(epoch)) });
     }
     return createProcgenRetirementScope().retire(actions);

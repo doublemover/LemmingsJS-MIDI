@@ -295,7 +295,7 @@ class BrowserNotePreview {
       const state = this.getState(); let activeVoices = 0, pendingNotes = 0;
       for (const voice of this._voices) if (voice.owner === id) activeVoices++;
       for (const entry of this._preparedPreviews) if (entry.owner === id && entry.player.state().phase === 'preparing') pendingNotes += entry.noteCount;
-      return { ...state, preparedPreview: session.preparedPreview || null, owner: label, ownerId: id, sharedMix: true, activeVoices, pendingNotes, enabled: session.enabled && state.enabled && !this._retirementFaults.has(id),
+      return { ...state, preparedPreview: session.preparedPreview || null, owner: label, ownerId: id, ownerGeneration: session.generation, sharedMix: true, activeVoices, pendingNotes, enabled: session.enabled && state.enabled && !this._retirementFaults.has(id),
         audioContinuation: session.audioOperation?.phase || 'idle', laneSources: this._laneSourceBuses.get(id)?.buses.diagnostics() || null, effectRetirement: retirementState(this._effectRetirements.get(id)?.scope.getReceipt()), retirement: retirementState(retirement.getReceipt()),
         status: session.disposed ? 'disposed' : this._retirementFaults.has(id) ? 'error' : session.starting ? 'unlocking' : session.enabled ? state.status : ['error', 'unsupported', 'interrupted'].includes(state.status) ? state.status : 'idle',
         message: session.disposed ? 'Local audio session is closed.' : session.enabled || session.starting ? state.message : 'Local audio session is off.' };

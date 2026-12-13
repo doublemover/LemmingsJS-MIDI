@@ -82,15 +82,15 @@ export function createInstrumentExecutionLifecycle(backend, { isSettled, isVoice
     const retirement = close(entry); collect();
     return Object.freeze({ status: 'accepted', state: entry.state, executionEpoch: execution.executionEpoch, retirement });
   };
-  const cancelGenerationWithReceipt = (executionGeneration, execution = 'live') => {
-    if (typeof execution === 'string') return call('cancelGenerationWithReceipt', [executionGeneration, execution], 1, executionGeneration);
+  const cancelGenerationWithReceipt = (executionGeneration, execution = 'live', transport = null) => {
+    if (typeof execution === 'string') return call('cancelGenerationWithReceipt', [executionGeneration, execution, transport], 1, executionGeneration);
     sync();
     const entry = execution && typeof execution === 'object' ? handles.get(execution) : null;
     if (!entry || executionGeneration !== entry.handle.generation) return rejected('invalid-execution-handle');
     if (entry.state !== 'active') return Object.freeze({ status: 'accepted', count: 0, state: entry.state, reason: 'already-retired' });
     entry.state = 'retiring';
     let receipt;
-    try { receipt = backend.cancelGenerationWithReceipt(executionGeneration, entry.epoch); } finally { retireDisplays(entry); }
+    try { receipt = backend.cancelGenerationWithReceipt(executionGeneration, entry.epoch, transport); } finally { retireDisplays(entry); }
     collect();
     return Object.freeze({ ...receipt, executionEpoch: execution.executionEpoch, state: entry.state });
   };

@@ -175,7 +175,32 @@ function createPhysicalPlayback({ audio, getGraph, scoreTimeline, now, getScoreC
     captureEffect('spectral-capture', receipt, { nodeId: receipt.nodeId, spectralCapture: receipt.spectralCapture,
       spectralFrameOffset: receipt.spectralFrameOffset ?? 0, sourceEventIds: current ? sources.sourceEventIds : [] });
   };
-  const prepareEffectGraph = async (definition, options) => { if (!session?.prepareEffectGraph) throw new Error('Physical owner effects are unavailable.');
+  let retiringTransport = null;
+  const clearTransportRelease = () => {
+    if (!retiringTransport) return;
+    clearTimeout(retiringTransport.timer);
+    retiringTransport = null;
+  };
+  const releaseTransport = (mode, context, ownerGeneration) => {
+    const pending = { mode, timer: null, start: context.currentTime, serial: executionSerial, receipt: null };
+    retiringTransport = pending;
+    const poll = () => {
+      if (retiringTransport !== pending || disposed) return;
+      if (pending.serial !== executionSerial) { clearTransportRelease(); return; }
+      const active = session.getState(), rack = session.inspectEffectGraph?.();
+      if (active.ownerGeneration !== ownerGeneration || audio.getAudioContext() !== context || rack?.activeGraph || rack?.preparing || active.audioContinuation !== 'idle') { clearTransportRelease(); return; }
+      if (active.enabled && context.state === 'running' &&
+          (active.activeVoices && context.currentTime < pending.start + 4.1 || rack?.retiringGraphs && !rack.unresolvedRetirement)) {
+        pending.timer = setTimeout(poll, 40); return;
+      }
+      retiringTransport = null;
+      session.stop();
+    };
+    pending.timer = setTimeout(poll, 40);
+  };
+  const prepareEffectGraph = async (definition, options) => {
+    clearTransportRelease();
+    if (!session?.prepareEffectGraph) throw new Error('Physical owner effects are unavailable.');
     // Listen arms the document while a paused transport may have stopped
     // its private playback session. An explicit rack preparation may acquire
     // that session without playing a tick or starting a note.
@@ -186,7 +211,10 @@ function createPhysicalPlayback({ audio, getGraph, scoreTimeline, now, getScoreC
       if (!current() || !await preparedPromise || !current() || !await session.enable() || !current())
         throw new Error('Enable the current local audio owner before preparing a physical effect.');
     }
-    const result = await session.prepareEffectGraph(definition, options), state = session.getEffectPerformanceState?.();
+    const requestSerial = executionSerial;
+    const result = await session.prepareEffectGraph(definition, { ...options,
+      isCurrent: () => !disposed && executionSerial === requestSerial && options?.isCurrent?.() !== false });
+    const state = session.getEffectPerformanceState?.();
     captureEffect('graph', state?.routeTransition ? { ...state, targetFrame: state.routeTransition.startFrame } : state, { definition: state?.definition, ...(state?.routeTransition ? { routeTransition: state.routeTransition } : {}), ...(unsubscribeEffectReceipts && state?.definition?.nodes.some(node => node.kind === 'spectral-freeze') ? { spectralCapturePolicy: SPECTRAL_CAPTURE_POLICY } : {}) }); return result;
   };
   const updateEffectGraph = (nodeId, values, frame, expected, cause = null) => {
@@ -427,6 +455,7 @@ function createPhysicalPlayback({ audio, getGraph, scoreTimeline, now, getScoreC
   /** @param {import('./PhysicalPlaybackContracts.js').PhysicalBatchSource} batch @param {{bpm?: number, playing?: boolean, position?: import('./PhysicalPlaybackContracts.js').PhysicalScorePosition | null}} options */
   const processBatch = (batch, { bpm, playing = true, position = null } = {}) => {
     if (disposed || !playing) return Object.freeze([]);
+    clearTransportRelease();
     sourceTempoBpm = bpm;
     if (!permitted() && session?.getState().enabled) stop();
     armEnabled = true;
@@ -477,21 +506,43 @@ function createPhysicalPlayback({ audio, getGraph, scoreTimeline, now, getScoreC
     try { return engine.processBatch(batch); } catch (error) { error.playbackRetirement = stop(); throw error; }
     finally { pendingStartPosition = null; }
   };
-  const stop = () => {
-    captureEffect('bypass', session?.getEffectPerformanceState?.(), { mode: 'owner-stop' }); effectCapture.invalidate(); effectClockAnchor = null;
+  const stop = (reason = 'owner-stop') => {
+    const transport = reason === 'paused' || reason === 'stopped';
+    const context = transport ? audio?.getAudioContext?.() : null;
+    if (retiringTransport && transport && (reason === 'paused' || reason === retiringTransport.mode)) return retiringTransport.receipt;
+    const draining = retiringTransport !== null;
+    clearTransportRelease();
+    const state = transport ? session?.getState() : null;
+    const release = !disposed && transport && !draining && previousGeneration !== null &&
+      state?.enabled && state.audioContinuation === 'idle' && context?.state === 'running' &&
+      !session.inspectEffectGraph?.()?.preparing && (state.activeVoices > 0 || !!session.inspectEffectGraph?.()?.activeGraph);
+    if (release) {
+      try {
+        if (session.inspectEffectGraph?.()?.activeGraph) setEffectBypass(reason === 'paused' ? 'tail' : 'neutral');
+      } catch { return stop(); }
+    } else captureEffect('bypass', session?.getEffectPerformanceState?.(), { mode: 'owner-stop' });
+    effectCapture.invalidate(); effectClockAnchor = null;
     armEnabled = false; enableLease = null;
     const generation = previousGeneration, epoch = executionEpoch;
     executionSerial++; previousGeneration = null; previousWorldId = null; previousTerrainRevision = null; executionEpoch = null;
     leaseUntil = null; leaseEpoch = null; leaseContext = null;
-    return createProcgenRetirementScope().retire([
+    const receipt = createProcgenRetirementScope().retire([
       { name: 'scene-acoustic-stop', run: () => sceneAcoustics?.reset() }, { name: 'spatial-observation-stop', run: () => spatialPlayback?.reset() },
       { name: 'surface-contact-bindings', run: () => surfaceBodies?.clear('playback-stopped') },
       { name: 'scene-network-stop', run: () => sceneNetwork?.reset() }, { name: 'scene-surface-stop', run: () => sceneSurface?.reset() }, { name: 'scene-morph-stop', run: () => sceneMorph?.reset() }, { name: 'scene-cavity-stop', run: () => cavityBody?.reset() }, { name: 'travel-effect-control', run: () => travelEffects.clear('playback-stopped', true) },
       { name: 'display-observation', run: stopDisplay },
-      { name: 'dispatch-generation', run: () => { if (generation !== null) return dispatcher.cancelGeneration(generation, epoch); } },
-      { name: 'audio-session', run: () => session?.stop?.() },
+      { name: 'dispatch-generation', run: () => { if (generation !== null) return dispatcher.cancelGeneration(generation, epoch, release ? reason : null); } },
+      { name: 'audio-session', run: () => release ? releaseTransport(reason, context, state.ownerGeneration) : session?.stop?.() },
       { name: 'clock', run: () => { clock.invalidate(); anchoredEpoch = null; anchoredBpm = null; } }
     ]);
+    if (release && retiringTransport) {
+      retiringTransport.receipt = receipt;
+      const pending = retiringTransport;
+      receipt.completion.then(outcome => {
+        if (outcome.outcome !== 'complete' && retiringTransport === pending) stop();
+      });
+    }
+    return receipt;
   };
   /** @param {{correlate?: boolean, contextEpoch?: number | null}} [options] @returns {import('../../midi-ui/AudioRuntimeContracts.js').AudioPhysicalLatencySnapshot} */
   const latencyState = ({ correlate = true, contextEpoch = null } = {}) => {
@@ -551,6 +602,7 @@ function createPhysicalPlayback({ audio, getGraph, scoreTimeline, now, getScoreC
     operationalState: () => Object.freeze({ prepared, routingUnavailable, accepted, degraded, rejected, pendingAdmissions, leaseFailures, audioEnabled: !!session?.getState().enabled, clock: clock.diagnostics() }),
     latencyState,
     diagnostics: ({ requestHealth = false, requestSourceDiagnostics = false, includeSourceTraces = false } = {}) => Object.freeze({ prepared, routingUnavailable, enabled: externalEnabled() || !!session?.getState().enabled, audioEnabled: !!session?.getState().enabled, externalOutputs: Object.freeze(additionalOutputs.map(output => output.diagnostics?.() || null)), accepted, degraded, rejected, pendingAdmissions,
+      transportRelease: retiringTransport ? { mode: retiringTransport.mode, startAudioTime: retiringTransport.start, acousticReceipt: false } : null,
       sourceRender: requestSourceDiagnostics ? (backend || nativeBackend)?.renderDiagnostics?.({ includeTraces: includeSourceTraces }) || null : null,
       effects: session?.inspectEffectGraph?.({ requestHealth }) || null, preparedSurfaces: surfaceBodies?.state() || null, bodySources: bodyBackend?.diagnostics() || null, scoreMorph: sceneMorph?.state() || null, scoreSurface: sceneSurface?.state() || null, scoreNetwork: sceneNetwork?.state() || null, cavityBody: cavityBody?.state() || null, cavitySourceAdmission: cavityBackend?.cavityDiagnostics() || null, motionEffects: travelEffects.state(), clock: clock.diagnostics(), causal: engine.diagnostics(), dispatch: dispatcher.diagnostics(), leaseFailures, display: Object.freeze({ connected: !!releaseDisplay, errors: displayErrors, retirementBlocked: displayBlocked }),
       instruments: laneInstruments?.diagnostics() || null, materialPalettes: materialPalettes?.state() || null, laneMix: laneMix.diagnostics(), renderers: routed?.backend.renderDiagnostics() || null }) };

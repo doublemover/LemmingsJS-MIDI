@@ -231,10 +231,10 @@ export function createRoutedInstrumentBackend({ defaultBackend, getContext, getG
     let resolved; try { resolved = resolveLane(laneId); } catch { return reject('lane-unavailable'); }
     if (!validLane(resolved)) return reject('lane-unavailable'); return applyMix(voice, frame, resolved, laneId);
   };
-  const cancelGenerationWithReceipt = (generation, epoch) => {
+  const cancelGenerationWithReceipt = (generation, epoch, transport = null) => {
     const execution = executions.get(epoch), outcomes = [];
     const receipt = createProcgenRetirementScope().retire(execution && execution.generation === generation ? [...execution.children].map(([child, handle]) => ({ name: child.key, run: () => {
-      const outcome = child.backend.cancelGenerationWithReceipt(generation, handle); outcomes.push(outcome);
+      const outcome = child.backend.cancelGenerationWithReceipt(generation, handle, transport); outcomes.push(outcome);
       return outcome?.retirement?.schema === 'lemmings-retirement/v1' ? outcome.retirement : outcome;
     } })) : []);
     return Object.freeze({ status: receipt.outcome === 'partial' ? 'degraded' : 'accepted', count: outcomes.reduce((sum, outcome) => sum + (outcome?.count || 0), 0), retirement: receipt });

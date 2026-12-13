@@ -167,6 +167,18 @@ describe('Owned native sample regions', () => {
     expect(backend.renderDiagnostics().patchRevision).to.equal(3);
     expect((await backend.prepare(patch('a'.repeat(64), 4), [asset.pin])).reason).to.equal('sample-retirement-unknown');
   });
+  it('fades a sounding sample at transport Stop and drops future starts without a new release sample', async () => {
+    const { backend, preview, context } = await setup({}, region({ releaseRegion: region() }));
+    expect(backend.begin(intent('held'), 480, 'take').status).to.equal('accepted');
+    expect(backend.begin(intent('future'), 24000, 'take').status).to.equal('accepted');
+    context.currentTime = 0.05;
+    expect(backend.cancelGenerationWithReceipt(1, 'take', 'stopped').count).to.equal(2);
+    expect(preview._voices.size).to.equal(1);
+    const voice = [...preview._voices][0];
+    expect(voice.end).to.be.closeTo(0.055, 1e-9);
+    expect(voice.child.started).not.to.equal(true);
+    preview.stop(); expect(preview._voices.size).to.equal(0);
+  });
   it('holds a failed native source pin until context closure while retiring its independent sibling', async () => {
     const budget = createResourceBudget(), { backend, preview, context, asset } = await setup({ resourceBudget: budget }, region({ releaseRegion: region() }));
     backend.begin(intent('source-fault'), 480, 'take');

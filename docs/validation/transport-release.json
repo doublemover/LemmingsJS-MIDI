@@ -1,0 +1,54 @@
+{
+  "fixture": "e2e/native-adsr-envelope.spec.js",
+  "scope": "Native Chromium offline gain ramp at constant input 0.8, unity sustain. The last nonzero sample precedes the silent interval. Physical output buffering is outside this measurement.",
+  "rows": [
+    {
+      "rate": 44100,
+      "mode": "stopped",
+      "last": 9040,
+      "maximumStep": 0.0036281347274780273,
+      "maximumAfter": 0,
+      "frame": 8820
+    },
+    {
+      "rate": 44100,
+      "mode": "paused",
+      "last": 19844,
+      "maximumStep": 0.00007274746894836426,
+      "maximumAfter": 0,
+      "frame": 8820
+    },
+    {
+      "rate": 48000,
+      "mode": "stopped",
+      "last": 9839,
+      "maximumStep": 0.003333747386932373,
+      "maximumAfter": 0,
+      "frame": 9600
+    },
+    {
+      "rate": 48000,
+      "mode": "paused",
+      "last": 21599,
+      "maximumStep": 0.00006680935621261597,
+      "maximumAfter": 0,
+      "frame": 9600
+    },
+    {
+      "rate": 96000,
+      "mode": "stopped",
+      "last": 19679,
+      "maximumStep": 0.0016669034957885742,
+      "maximumAfter": 0,
+      "frame": 19200
+    },
+    {
+      "rate": 96000,
+      "mode": "paused",
+      "last": 43199,
+      "maximumStep": 0.00003343448042869568,
+      "maximumAfter": 0,
+      "frame": 19200
+    }
+  ]
+}

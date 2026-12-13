@@ -524,6 +524,26 @@ describe('BrowserNotePreview', function() {
     pitch: { cents: 6000.001, referenceHz: 440 }, velocity01: 0.7501, expression: {},
     sourceEventIds: ['physical:1'], onsetId: 'onset:' + voiceId, actorId: 'actor:' + voiceId });
 
+  for (const mode of ['paused', 'stopped']) it('releases only the sounding owner and withdraws future starts on ' + mode, async () => {
+    const { preview, context } = setup(), session = preview.createSession('physical-release');
+    const backend = session.createInstrumentBackend({ gateMode: 'owned' });
+    const patch = nativePatch(); patch.patch.parameters.releaseSeconds = 0.25;
+    await backend.prepare(patch); await session.enable(); context.currentTime = 0;
+    try {
+      const handle = backend.registerExecution({ generation: 1, executionEpoch: 'score' }).execution;
+      backend.renewExecutionLease(1, handle, 480000);
+      for (const [id, frame] of [['held', 0], ['future', 96000]]) expect(backend.begin(nativeIntent(id), frame, handle).status).to.equal('accepted');
+      context.currentTime = 0.1;
+      expect(backend.cancelGenerationWithReceipt(1, handle, mode).count).to.equal(2);
+      expect(preview._voices.size).to.equal(1);
+      const voice = [...preview._voices][0];
+      expect(voice.terminationCause).to.equal('transport-' + mode);
+      expect(voice.end).to.be.closeTo(mode === 'paused' ? 0.35 : 0.105, 1e-10);
+      expect(backend.begin(nativeIntent('late'), 97000, handle).reason).to.equal('execution-retired');
+      session.stop(); expect(preview._voices.size).to.equal(0);
+    } finally { await preview.dispose(); }
+  });
+
   it('cancels an already scheduled future release without shortening another execution or extending a tail', async () => {
     const { preview, context } = setup({ maxVoices: 8 }), session = preview.createSession('scheduled-terminal');
     const backend = session.createInstrumentBackend({ gateMode: 'owned' });

@@ -129,6 +129,34 @@ describe('physical clock rearm without transport changes', () => {
       expect(playback.diagnostics().leaseFailures).to.equal(0);
     } finally { await playback.dispose().completion; }
   });
+  it('joins repeated pause, keeps a retiring rack and fences its timer against new playback', async () => {
+    const project = createProcgenWorkstationProject(createMidiProject()), timeline = createProcgenPhysicalScoreClock();
+    const context = { state: 'running', currentTime: 1, sampleRate: 48000 }, bypass = [];
+    let activeGraph = true, stops = 0;
+    const backend = { prepare: async () => ({ status: 'ready' }), cancelGeneration() {}, dispose() {} };
+    const session = { getState: () => ({ enabled: true, activeVoices: 0, audioContinuation: 'idle' }), enable: async () => true,
+      stop() { stops++; }, dispose() {}, createInstrumentBackend: () => backend,
+      inspectEffectGraph: () => ({ activeGraph, retiringGraphs: 1 }),
+      setEffectBypass: mode => { bypass.push(mode); activeGraph = false; } };
+    const audio = { createSession: () => session, getAudioContext: () => context, getState: () => ({ enabled: true }) };
+    const playback = createProcgenPhysicalPlayback({ audio, getGraph: () => project.procgen.physicalGraph, scoreTimeline: timeline, now: () => 1000 });
+    const step = tick => {
+      const batch = { version: 1, batchId: 'b' + tick, worldId: 'world', generation: 1, tick, sourceTimeMs: tick * 60, tickDurationMs: 60,
+        completeness: { status: 'complete', dropped: 0 }, facts: [] };
+      playback.processBatch(batch, { bpm: 120, position: timeline.observe(batch, { bpm: 120 }) });
+    };
+    try {
+      await playback.ready(); step(1);
+      const paused = playback.stop('paused');
+      expect(playback.stop('paused')).to.equal(paused); expect(bypass).to.deep.equal(['tail']);
+      expect(playback.diagnostics().transportRelease.mode).to.equal('paused');
+      step(2); expect(playback.diagnostics().transportRelease).to.equal(null);
+      await new Promise(resolve => setTimeout(resolve, 65));
+      expect(stops).to.equal(0);
+      activeGraph = true; playback.stop('stopped'); expect(bypass).to.deep.equal(['tail', 'neutral']);
+      playback.stop(); expect(stops).to.equal(1); expect(playback.diagnostics().transportRelease).to.equal(null);
+    } finally { await playback.dispose().completion; }
+  });
   it('starts uncaptured local audio at the first sounding batch and still rejects subsequent late attacks', async () => {
     const project=createProcgenWorkstationProject(createMidiProject()),timeline=createProcgenPhysicalScoreClock(),calls=[];
     let host=1000;

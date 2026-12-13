@@ -350,7 +350,7 @@ const createNativeOscillatorBackend = (preview, owner = null, { gateMode = 'boun
     trace({ ...receipt, reason: receipt.repair || 'semantic-end', generation: voice.semanticGeneration,
       endFrame: Math.round(voice.end * preview._context.sampleRate), patchRevision: voice.patchRevision }); return receipt;
   };
-  const cancelGenerationWithReceipt = (generation, executionEpoch = 'live') => {
+  const cancelGenerationWithReceipt = (generation, executionEpoch = 'live', transport = null) => {
     const outcomes = [], context = preview._context, frontierFrame = context ? Math.ceil(context.currentTime * context.sampleRate) : null;
     const cancelledKey = leaseKey(generation, executionEpoch);
     if (!isManagedExecutionEpoch(executionEpoch) && !cancelledGenerations.has(cancelledKey)) {
@@ -361,9 +361,12 @@ const createNativeOscillatorBackend = (preview, owner = null, { gateMode = 'boun
     const retirement = createProcgenRetirementScope().retire(selected.map(voice => ({ name: 'voice-' + voice.id, run: () => {
       const beforeOnset = voice.start > (context?.currentTime ?? 0);
       try {
-        const result = beforeOnset ? preview._destroyVoice(voice, 'generation-cancel-before-onset') :
-          !voice.released || voice.releaseAt > (context?.currentTime ?? 0) ?
-            preview._release(voice, context?.currentTime ?? 0, true, 'generation-cancel') : null;
+        let result;
+        if (beforeOnset) result = preview._destroyVoice(voice, 'generation-cancel-before-onset');
+        else if (transport === 'stopped' || !voice.released || voice.releaseAt > (context?.currentTime ?? 0)) {
+          const cause = transport === 'stopped' || transport === 'paused' ? 'transport-' + transport : 'generation-cancel';
+          result = preview._release(voice, context?.currentTime ?? 0, true, cause);
+        }
         const outcome = Object.freeze({ status: result?.outcome === 'partial' ? 'rejected' : 'accepted', stage: 'scheduled-cancellation-requested',
           voiceId: voice.playback.voiceId, generation, executionEpoch, frontierFrame, beforeOnset,
           appliedFrame: null, renderedStatus: 'unknown', acousticReceipt: false });
