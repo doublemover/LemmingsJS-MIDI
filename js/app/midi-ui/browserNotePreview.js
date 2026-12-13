@@ -132,6 +132,7 @@ class BrowserNotePreview {
     this._compressor = null;
     this._compressorOutput = null;
     this._resumePromise = null;
+    this._idleSuspension = null;
     this._pendingEnables = new Set();
     this._disposePromise = null;
     this._retirement = createProcgenRetirementScope();
@@ -338,6 +339,7 @@ class BrowserNotePreview {
         if (session.enableOperation !== operation) { resolve(false); return; }
         const accepted = ready === true && !session.disposed && !this._disposed && operation.generation === session.generation;
         session.enabled = accepted; session.starting = false;
+        if (!accepted) this._suspendUnusedContext(this._context);
         if (!accepted && workloadClass === 'cue') this._cueRouting?.stop();
         // Retain the operation through notification so reentrant callers share it.
         session.report();
@@ -848,6 +850,51 @@ class BrowserNotePreview {
     this._performanceRolesKey = key; this._performanceSource.setRoles(values);
   }
 
+  _suspendUnusedContext(context) {
+    // A resume can complete after Stop has already released a pending claim.
+    // Only this exact idle context can be put back to sleep.
+    if (!context || this._disposed || context !== this._context || this._enabled || this._hasEnabledOwners() ||
+        context.state !== 'running' || this._idleSuspension?.context === context ||
+        typeof context.suspend !== 'function') return;
+    if (this._performanceStopReceipt?.state === 'retiring') {
+      this._performanceStopReceipt.completion.then(() => this._suspendUnusedContext(context));
+      return;
+    }
+    const pending = { context };
+    this._idleSuspension = pending;
+    const settled = () => { if (this._idleSuspension === pending) this._idleSuspension = null; };
+    const failed = () => {
+      settled();
+      if (!this._disposed && context === this._context && !this._enabled && !this._hasEnabledOwners() && context.state === 'running')
+        this._setStatus('interrupted', 'Browser output is muted. Idle context suspension was not confirmed.');
+    };
+    try { Promise.resolve(context.suspend()).then(settled, failed); } catch { failed(); }
+  }
+
+  async _resumeForEnable(context, owner, generation) {
+    if (!this._resumePromise) {
+      const resumed = Promise.resolve(context.resume());
+      this._resumePromise = resumed;
+      const clear = () => { if (this._resumePromise === resumed) this._resumePromise = null; };
+      resumed.then(() => {
+        clear();
+        if (generation !== this._generation) this._suspendUnusedContext(context);
+      }, clear);
+    }
+    const session = this._sessions.get(owner);
+    let cancel;
+    const canceled = new Promise(resolve => {
+      cancel = () => {
+        this._pendingEnables.delete(cancel);
+        session?.pending.delete(cancel);
+        resolve(false);
+      };
+    });
+    this._pendingEnables.add(cancel); session?.pending.add(cancel);
+    try { return await Promise.race([this._resumePromise.then(() => true), canceled]); }
+    finally { this._pendingEnables.delete(cancel); session?.pending.delete(cancel); }
+  }
+
   async enable(owner = null, { takeOver = false } = {}) {
     if (this._stopping || this._runtimeBlocked || this._runtimeTransition.isPending()) return false;
     if (this._performanceStopReceipt?.state === 'retired' && this._performanceStopReceipt.outcome !== 'complete') return false;
@@ -859,8 +906,8 @@ class BrowserNotePreview {
     }
     this._replaceClosedContext();
     const generation = this._generation;
+    let requestedContext = null;
     if (owner == null) this._defaultEnableRequests++;
-    let cancelEnable = null;
     try {
       // Creation and resume happen before the first await, inside the caller's gesture.
       if (!this._context) {
@@ -912,23 +959,11 @@ class BrowserNotePreview {
           throw error;
         }
       }
-      const context = this._context;
+      const context = this._context; requestedContext = context;
       if (!this._hasConfiguredAudioOutput()) return false;
-      if (context.state !== 'running') {
+      if (context.state !== 'running' || this._idleSuspension?.context === context) {
         this._setStatus('unlocking', 'Starting browser audio…');
-        if (!this._resumePromise) {
-          const resumed = Promise.resolve(context.resume());
-          this._resumePromise = resumed;
-          const clear = () => { if (this._resumePromise === resumed) this._resumePromise = null; };
-          resumed.then(clear, clear);
-        }
-        const cancelled = new Promise(resolve => { cancelEnable = () => {
-          this._pendingEnables.delete(cancelEnable); this._sessions.get(owner)?.pending.delete(cancelEnable); resolve(false);
-        }; });
-        this._pendingEnables.add(cancelEnable); this._sessions.get(owner)?.pending.add(cancelEnable);
-        const resumed = await Promise.race([this._resumePromise.then(() => true), cancelled]);
-        this._pendingEnables.delete(cancelEnable); this._sessions.get(owner)?.pending.delete(cancelEnable);
-        cancelEnable = null;
+        const resumed = await this._resumeForEnable(context, owner, generation);
         if (!resumed) return false;
       }
       if (this._disposed || generation !== this._generation) return false;
@@ -945,7 +980,9 @@ class BrowserNotePreview {
           this._performanceToken = token;
         } finally { this._pendingEnables.delete(cancel); this._sessions.get(owner)?.pending.delete(cancel); }
       }
-      if (context.state === 'suspended' && this._performanceSource) await context.resume();
+      if (context.state === 'suspended' && this._performanceSource) {
+        if (!await this._resumeForEnable(context, owner, generation)) return false;
+      }
       if (this._disposed || generation !== this._generation) return false;
       if (context.state !== 'running') throw new Error('Audio context is not running.');
       if (!this._hasConfiguredAudioOutput()) return false;
@@ -957,14 +994,14 @@ class BrowserNotePreview {
       return true;
     } catch (error) {
       if (this._disposed || generation !== this._generation) return false;
-      this._enabled = false;
-      this._clearVoices();
+      if (this._performanceSource && this._performanceToken && this._performanceSource.isCurrent(this._performanceToken)) this.stop();
+      else { this._enabled = false; this._clearVoices(); }
       this._setStatus(error?.name === 'ResourceBudgetError' ? 'resource-limited' : 'error', error?.name === 'ResourceBudgetError'
         ? 'Browser audio memory budget is full. Stop another workload and retry.' : 'Browser audio could not start. Try enabling preview again.');
       return false;
     } finally {
-      if (cancelEnable) { this._pendingEnables.delete(cancelEnable); this._sessions.get(owner)?.pending.delete(cancelEnable); }
       if (owner == null) this._defaultEnableRequests--;
+      if (requestedContext && !this._enabled) this._suspendUnusedContext(requestedContext);
     }
   }
 

@@ -1,0 +1,304 @@
+{
+  "schema": "workstation-audio-lifecycle/v1",
+  "build": "e65925402a9fe20b014479b743ba21da1dcfc61d2a8c627f9256554eb5dfa456",
+  "cycles": 500,
+  "agent": "rook",
+  "harness": "26da2a649045aa2cbfe609ead8b021d2d3fb939177ab50652ef2cfcb5e53aa70",
+  "platform": "win32",
+  "viewport": {
+    "width": 1920,
+    "height": 1080
+  },
+  "scope": "Chromium muted with --mute-audio, default browser route. One trusted activation, then the same mounted controls in the same paused project. Measures declared resource, voice and Web Lock ownership, not acoustic clicks or resident heap.",
+  "browser": "153.0.8010.12",
+  "measurement": {
+    "completed": 500,
+    "panics": 180,
+    "terminalClosures": 5,
+    "suspensions": 15,
+    "canceledStarts": 50,
+    "snapshots": [
+      {
+        "cycle": 1,
+        "epoch": 1,
+        "sessions": 1,
+        "backends": 1,
+        "activeVoices": 0,
+        "retiredVoices": 0,
+        "reservations": 2,
+        "exactBytes": 21068,
+        "estimatedBytes": 69632,
+        "context": "suspended"
+      },
+      {
+        "cycle": 25,
+        "epoch": 25,
+        "sessions": 1,
+        "backends": 1,
+        "activeVoices": 0,
+        "retiredVoices": 0,
+        "reservations": 2,
+        "exactBytes": 21068,
+        "estimatedBytes": 69632,
+        "context": "suspended"
+      },
+      {
+        "cycle": 50,
+        "epoch": 50,
+        "sessions": 1,
+        "backends": 1,
+        "activeVoices": 0,
+        "retiredVoices": 0,
+        "reservations": 2,
+        "exactBytes": 21068,
+        "estimatedBytes": 69632,
+        "context": "running"
+      },
+      {
+        "cycle": 75,
+        "epoch": 75,
+        "sessions": 1,
+        "backends": 1,
+        "activeVoices": 0,
+        "retiredVoices": 0,
+        "reservations": 2,
+        "exactBytes": 21068,
+        "estimatedBytes": 69632,
+        "context": "suspended"
+      },
+      {
+        "cycle": 100,
+        "epoch": 100,
+        "sessions": 1,
+        "backends": 1,
+        "activeVoices": 0,
+        "retiredVoices": 0,
+        "reservations": 2,
+        "exactBytes": 21068,
+        "estimatedBytes": 69632,
+        "context": "running"
+      },
+      {
+        "cycle": 125,
+        "epoch": 125,
+        "sessions": 1,
+        "backends": 1,
+        "activeVoices": 0,
+        "retiredVoices": 0,
+        "reservations": 2,
+        "exactBytes": 21068,
+        "estimatedBytes": 69632,
+        "context": "suspended"
+      },
+      {
+        "cycle": 150,
+        "epoch": 150,
+        "sessions": 1,
+        "backends": 1,
+        "activeVoices": 0,
+        "retiredVoices": 0,
+        "reservations": 2,
+        "exactBytes": 21068,
+        "estimatedBytes": 69632,
+        "context": "running"
+      },
+      {
+        "cycle": 175,
+        "epoch": 175,
+        "sessions": 1,
+        "backends": 1,
+        "activeVoices": 0,
+        "retiredVoices": 0,
+        "reservations": 2,
+        "exactBytes": 21068,
+        "estimatedBytes": 69632,
+        "context": "suspended"
+      },
+      {
+        "cycle": 200,
+        "epoch": 200,
+        "sessions": 1,
+        "backends": 1,
+        "activeVoices": 0,
+        "retiredVoices": 0,
+        "reservations": 2,
+        "exactBytes": 21068,
+        "estimatedBytes": 69632,
+        "context": "running"
+      },
+      {
+        "cycle": 225,
+        "epoch": 225,
+        "sessions": 1,
+        "backends": 1,
+        "activeVoices": 0,
+        "retiredVoices": 0,
+        "reservations": 2,
+        "exactBytes": 21068,
+        "estimatedBytes": 69632,
+        "context": "suspended"
+      },
+      {
+        "cycle": 250,
+        "epoch": 250,
+        "sessions": 1,
+        "backends": 1,
+        "activeVoices": 0,
+        "retiredVoices": 0,
+        "reservations": 2,
+        "exactBytes": 21068,
+        "estimatedBytes": 69632,
+        "context": "running"
+      },
+      {
+        "cycle": 275,
+        "epoch": 275,
+        "sessions": 1,
+        "backends": 1,
+        "activeVoices": 0,
+        "retiredVoices": 0,
+        "reservations": 2,
+        "exactBytes": 21068,
+        "estimatedBytes": 69632,
+        "context": "suspended"
+      },
+      {
+        "cycle": 300,
+        "epoch": 300,
+        "sessions": 1,
+        "backends": 1,
+        "activeVoices": 0,
+        "retiredVoices": 0,
+        "reservations": 2,
+        "exactBytes": 21068,
+        "estimatedBytes": 69632,
+        "context": "running"
+      },
+      {
+        "cycle": 325,
+        "epoch": 325,
+        "sessions": 1,
+        "backends": 1,
+        "activeVoices": 0,
+        "retiredVoices": 0,
+        "reservations": 2,
+        "exactBytes": 21068,
+        "estimatedBytes": 69632,
+        "context": "suspended"
+      },
+      {
+        "cycle": 350,
+        "epoch": 350,
+        "sessions": 1,
+        "backends": 1,
+        "activeVoices": 0,
+        "retiredVoices": 0,
+        "reservations": 2,
+        "exactBytes": 21068,
+        "estimatedBytes": 69632,
+        "context": "running"
+      },
+      {
+        "cycle": 375,
+        "epoch": 375,
+        "sessions": 1,
+        "backends": 1,
+        "activeVoices": 0,
+        "retiredVoices": 0,
+        "reservations": 2,
+        "exactBytes": 21068,
+        "estimatedBytes": 69632,
+        "context": "suspended"
+      },
+      {
+        "cycle": 400,
+        "epoch": 400,
+        "sessions": 1,
+        "backends": 1,
+        "activeVoices": 0,
+        "retiredVoices": 0,
+        "reservations": 2,
+        "exactBytes": 21068,
+        "estimatedBytes": 69632,
+        "context": "running"
+      },
+      {
+        "cycle": 425,
+        "epoch": 425,
+        "sessions": 1,
+        "backends": 1,
+        "activeVoices": 0,
+        "retiredVoices": 0,
+        "reservations": 2,
+        "exactBytes": 21068,
+        "estimatedBytes": 69632,
+        "context": "suspended"
+      },
+      {
+        "cycle": 450,
+        "epoch": 450,
+        "sessions": 1,
+        "backends": 1,
+        "activeVoices": 0,
+        "retiredVoices": 0,
+        "reservations": 2,
+        "exactBytes": 21068,
+        "estimatedBytes": 69632,
+        "context": "running"
+      },
+      {
+        "cycle": 475,
+        "epoch": 475,
+        "sessions": 1,
+        "backends": 1,
+        "activeVoices": 0,
+        "retiredVoices": 0,
+        "reservations": 2,
+        "exactBytes": 21068,
+        "estimatedBytes": 69632,
+        "context": "suspended"
+      },
+      {
+        "cycle": 500,
+        "epoch": 500,
+        "sessions": 1,
+        "backends": 1,
+        "activeVoices": 0,
+        "retiredVoices": 0,
+        "reservations": 2,
+        "exactBytes": 21068,
+        "estimatedBytes": 69632,
+        "context": "running"
+      }
+    ],
+    "elapsedSeconds": 13.52059999999404,
+    "cycleP99Ms": 69,
+    "contexts": [
+      {
+        "state": "closed",
+        "sampleRate": 48000
+      },
+      {
+        "state": "closed",
+        "sampleRate": 48000
+      },
+      {
+        "state": "closed",
+        "sampleRate": 48000
+      },
+      {
+        "state": "closed",
+        "sampleRate": 48000
+      },
+      {
+        "state": "closed",
+        "sampleRate": 48000
+      },
+      {
+        "state": "running",
+        "sampleRate": 48000
+      }
+    ],
+    "tick": 0
+  }
+}

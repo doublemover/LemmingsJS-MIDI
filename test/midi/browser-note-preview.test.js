@@ -261,11 +261,33 @@ describe('browser audio cross-context performance boundaries', () => {
     const f = performanceEnvironment(), a = f.make(), b = f.make(), first = setup({ performanceCoordinator: a.lease }, new FakeContext('suspended')),
       second = setup({ performanceCoordinator: b.lease }, new FakeContext('suspended'));
     const enabling = first.preview.enable(); expect(first.context.resumeCalls).to.equal(1); expect(await enabling).to.equal(true);
-    const denied = second.preview.enable(); expect(second.context.resumeCalls).to.equal(1); expect(await denied).to.equal(false);
+    const denied = second.preview.enable(); expect(second.context.resumeCalls).to.equal(1); expect(await denied).to.equal(false); expect(second.context.state).to.equal('suspended');
     expect(await admitFixtureTone(second.preview, 60, { rawAttack: 100 })).to.equal(false); expect(second.context.oscillators).to.have.length(0);
     expect(() => second.preview.acquireMasterCaptureTap({ context: second.context, contextEpoch: second.preview.getState().contextEpoch, node: second.context.createGain(), onRetire() {} })).to.throw('unavailable');
     expect(await admitFixtureTone(first.preview, 60, { rawAttack: 100 })).not.to.equal(false);
     await first.preview.dispose(); await second.preview.dispose(); await a.lease.dispose(); await b.lease.dispose();
+  });
+  for (const canceled of [false, true]) it('settles a second resume after a granted claim, canceled=' + canceled, async () => {
+    const f = performanceEnvironment(), a = f.make(), { preview, context } = setup({ performanceCoordinator: a.lease });
+    const gate = deferred(), entered = deferred();
+    const unsubscribe = a.lease.subscribe(snapshot => {
+      if (snapshot.status === 'owned' && !context.resumeResult) {
+        context.state = 'suspended';
+        context.resumeResult = gate.promise;
+        entered.resolve();
+      }
+    });
+    try {
+      const enabling = preview.enable(); await entered.promise; await performanceTurn();
+      expect(context.resumeCalls).to.equal(1);
+      if (canceled) preview.stop(); else gate.reject(new Error('Interrupted after claim'));
+      expect(await enabling).to.equal(false); await performanceTurn();
+      expect(f.owned()).to.equal(false); expect(preview.getState().enabled).to.equal(false);
+      if (canceled) {
+        context.state = 'running'; gate.resolve(); await performanceTurn();
+        expect(context.state).to.equal('suspended');
+      }
+    } finally { unsubscribe(); await preview.dispose(); await a.lease.dispose(); }
   });
   it('waits for the actual capture and context stop frontiers before enabling a takeover', async () => {
     const f = performanceEnvironment(), a = f.make(), b = f.make(), first = setup({ performanceCoordinator: a.lease }), second = setup({ performanceCoordinator: b.lease });
@@ -1099,8 +1121,26 @@ describe('BrowserNotePreview', function() {
     pending.resolve();
     expect(await enabling).to.equal(false);
     expect(preview.getState()).to.include({ status: 'idle', enabled: false });
+    expect(context.state).to.equal('suspended');
+    context.resumeResult = null;
     expect(await preview.enable()).to.equal(true);
+    expect(context.resumeCalls).to.equal(2);
     await preview.dispose();
+  });
+
+  for (const reacquire of [false, true]) it('reconciles a late canceled browser resume with the current owner, reacquire=' + reacquire, async () => {
+    const f = performanceEnvironment(), client = f.make(), context = new FakeContext('suspended'), pending = deferred();
+    const { preview } = setup({ performanceCoordinator: client.lease }, context);
+    try {
+      context.resumeResult = pending.promise;
+      const first = preview.enable(); preview.stop(); expect(await first).to.equal(false);
+      context.resumeResult = null;
+      if (reacquire) expect(await preview.enable()).to.equal(true);
+      context.state = 'running'; pending.resolve(); await performanceTurn();
+      expect(context.state).to.equal(reacquire ? 'running' : 'suspended');
+      expect(preview.getState()).to.include({ enabled: reacquire, activeVoices: 0 });
+      expect(client.lease.state().exclusive).to.equal(reacquire);
+    } finally { await preview.dispose(); await client.lease.dispose(); }
   });
 
   it('disposes a pending semantic owner unlock once and prevents late revival', async function() {
