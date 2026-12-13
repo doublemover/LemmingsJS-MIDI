@@ -8,7 +8,7 @@ const gainValue = value => Number.isFinite(value) && value >= 0 && value <= 2;
 export function createControllerReference() {
   const state = { generation: 0, seed: 7, gain: 1, playing: false, undo: [], redo: [], version: 0, savedVersion: -1, documentId: null, revision: 0, name: 'Untitled session', stopRevision: 0, importOwner: null, suspendedBy: null, disposed: false };
   const saves = new Map(), imports = new Map();
-  const midi = { armed: false, owner: null, held: false, incomplete: false, packets: [], physicalDown: false };
+  const midi = { thru: false, armed: false, owner: null, held: false, incomplete: false, packets: [], physicalDown: false };
   const stopRecording = () => {
     if (midi.armed && midi.held) midi.incomplete = true;
     midi.armed = false;
@@ -27,14 +27,14 @@ export function createControllerReference() {
     if (command.kind === 'settle-import') {
       const job = imports.get(command.id); if (!job || job.settled || !['success', 'read-failure', 'malformed', 'restart-refused', 'presentation-error'].includes(command.outcome)) return false;
       job.settled = true; job.accepted = !state.disposed && state.importOwner === command.id && job.generation === state.generation && job.version === state.version && ['success', 'presentation-error'].includes(command.outcome);
-      if (job.accepted) { stopRecording(); state.generation++; state.seed = job.seed; state.gain = job.gain; state.undo.length = 0; state.redo.length = 0; state.version++; state.savedVersion = -1; state.documentId = null; state.revision = 0; state.name = job.name; state.playing = false; state.stopRevision++; }
+      if (job.accepted) { midi.thru = false; stopRecording(); state.generation++; state.seed = job.seed; state.gain = job.gain; state.undo.length = 0; state.redo.length = 0; state.version++; state.savedVersion = -1; state.documentId = null; state.revision = 0; state.name = job.name; state.playing = false; state.stopRevision++; }
       if (state.importOwner === command.id) state.importOwner = null;
       return true;
     }
     if (state.disposed) return false;
     if (['pagehide', 'freeze', 'hide'].includes(command.kind)) {
       if (state.suspendedBy) return false;
-      stopRecording(); state.suspendedBy = command.kind; state.playing = false; state.stopRevision++;
+      midi.thru = false; stopRecording(); state.suspendedBy = command.kind; state.playing = false; state.stopRevision++;
       return true;
     }
     if (state.suspendedBy) {
@@ -42,7 +42,12 @@ export function createControllerReference() {
       if (command.kind === 'return') { state.suspendedBy = null; state.playing = false; return true; }
       if (command.kind !== 'dispose') return false;
     }
-    if (command.kind === 'arm-recording') {
+    if (command.kind === 'thru') {
+      midi.thru = !midi.thru;
+    } else if (command.kind === 'controller') {
+      if (!midi.thru) return false;
+      if (midi.armed) midi.packets.push([176, 74, 45]);
+    } else if (command.kind === 'arm-recording') {
       if (midi.armed) return false;
       if (midi.owner == null || midi.owner === state.generation) { midi.owner = state.generation; midi.armed = true; }
     } else if (command.kind === 'stop-recording') {
@@ -76,7 +81,7 @@ export function createControllerReference() {
     } else if (['new', 'new-refused', 'new-presentation-error'].includes(command.kind)) {
       if (!Number.isSafeInteger(command.seed) || command.seed < 1 || command.seed > 0xffffffff || command.seed === state.seed) return false;
       state.stopRevision++; state.importOwner = null;
-      if (command.kind !== 'new-refused') { stopRecording(); state.generation++; state.seed = command.seed; state.gain = 1; state.undo.length = 0; state.redo.length = 0; state.version++; state.savedVersion = -1; state.documentId = null; state.revision = 0; state.name = 'Untitled session'; if (command.kind === 'new-presentation-error') state.playing = false; }
+      if (command.kind !== 'new-refused') { midi.thru = false; stopRecording(); state.generation++; state.seed = command.seed; state.gain = 1; state.undo.length = 0; state.redo.length = 0; state.version++; state.savedVersion = -1; state.documentId = null; state.revision = 0; state.name = 'Untitled session'; if (command.kind === 'new-presentation-error') state.playing = false; }
     } else if (command.kind === 'dispose') { state.disposed = true; state.playing = false; state.stopRevision++; state.importOwner = null; }
     else return false;
     return true;
@@ -98,9 +103,11 @@ export function generateControllerTrace(seed, { steps = 48 } = {}) {
     } else if (!state.disposed) {
       choices.push({ kind: ['hide', 'freeze', 'pagehide'][draw(3)] });
       const midi = model.midi;
+      choices.push({ kind: 'thru' });
+      if (midi.thru) choices.push({ kind: 'controller' });
       choices.push({ kind: midi.armed ? 'stop-recording' : 'arm-recording' });
       if (!midi.armed && midi.owner != null) choices.push({ kind: 'clear-recording' });
-      if (midi.armed || midi.physicalDown) choices.push({ kind: midi.physicalDown ? 'input-off' : 'input-on' });
+      if (midi.armed || midi.physicalDown || midi.thru) choices.push({ kind: midi.physicalDown ? 'input-off' : 'input-on' });
       if (pendingImports.length < 2) choices.push({ kind: 'import', id: 'import-' + serial++, seed: draw(0x7ffffffe) + 1, gain: draw(17) / 8, name: 'Imported ' + serial });
       let gain = draw(17) / 8; if (gain === state.gain) gain = gain === 2 ? 0 : gain + 0.125;
       choices.push({ kind: 'gain', value: gain }, { kind: 'play' }, { kind: 'pause' }, { kind: 'seek', beat: draw(64) / 4 });
@@ -145,6 +152,8 @@ export async function replayControllerTrace(trace, { checkBudget = () => {}, wor
     assert.equal(history.undo, state.undo.length, 'controller-model:undo-document-scope'); assert.equal(history.redo, state.redo.length, 'controller-model:redo-document-scope');
     if (!state.disposed) {
       const actual = fixture.studio.getMidiRecordingState(), { midi } = model;
+      assert.equal(fixture.studio.ports.getState().thru, midi.thru, 'controller-model:port-thru');
+      assert.equal(fixture.studio.state.thru, midi.thru, 'controller-model:document-thru');
       assert.equal(actual.recording, midi.armed, 'controller-model:recording-state');
       assert.equal(actual.foreignRecording, midi.owner != null && midi.owner !== state.generation, 'controller-model:recording-generation');
       assert.equal(actual.incompleteReasons.includes('open-notes-at-stop'), midi.incomplete, 'controller-model:unclosed-input');
@@ -159,7 +168,7 @@ export async function replayControllerTrace(trace, { checkBudget = () => {}, wor
       assert.equal(fixture.studio.ports.getState().thru, false, 'controller-model:suspended-thru');
     }
     if (state.disposed) { assert.equal(fixture.physicalOwner, null, 'controller-model:retired-control-owner'); assert.equal(fixture.view.disposed, true, 'controller-model:retired-view'); }
-    observations.push({ step: index, recording: model.midi.armed, recordedInputs: model.midi.packets.length,
+    observations.push({ step: index, thru: model.midi.thru, recording: model.midi.armed, recordedInputs: model.midi.packets.length,
       recordingGeneration: model.midi.owner, incomplete: model.midi.incomplete, seed: state.seed, gain: state.gain, document: { id: document.id, revision: document.revision, dirty: document.dirty, name: status.name }, history: { undo: history.undo, redo: history.redo }, playing: state.playing, suspendedBy: state.suspendedBy, disposed: state.disposed, pendingSaves: [...jobs.values()].filter(job => !job.settled).length, pendingImports: [...importJobs.values()].filter(job => !job.settled).length, importOwner: state.importOwner });
   };
   try {
@@ -168,7 +177,9 @@ export async function replayControllerTrace(trace, { checkBudget = () => {}, wor
       checkBudget(); const priorWorld = fixture.runtime.world, priorSuspension = model.state.suspendedBy;
       if (!model.apply(command)) return { valid: false, step: index };
       const state = model.state;
-      if (command.kind === 'arm-recording' || command.kind === 'stop-recording') {
+      if (command.kind === 'thru') fixture.studio.handlers.thru(model.midi.thru);
+      else if (command.kind === 'controller') fixture.studio.ports.receiveMidi([176, 74, 45], index * 10);
+      else if (command.kind === 'arm-recording' || command.kind === 'stop-recording') {
         assert.equal(fixture.studio.handlers.record(command.kind === 'arm-recording'), model.midi.armed, 'controller-model:arm-refusal');
       } else if (command.kind === 'clear-recording') {
         assert.equal(fixture.studio.handlers.clearMidiRecording(), true, 'controller-model:clear-retained-window');

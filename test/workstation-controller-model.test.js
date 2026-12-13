@@ -8,6 +8,12 @@ describe('coupled document, history, save and transport controller reference', f
   for (const seed of [1, 17, 101, 997, 4201, 9991186, 0xc47a31, 0x7fffffff]) it('preserves document/history/transport owners across mixed actions seed=' + seed, async () => {
     const result = await replayControllerTrace(generateControllerTrace(seed, { steps: 48 })); expect(result).to.include({ valid: true, complete: true });
   });
+  for (const boundary of ['new', 'new-refused', 'new-presentation-error', 'pagehide']) it('keeps Thru bound to the reviewed document through ' + boundary, async () => {
+    const result = await replayControllerTrace([{ kind: 'thru' }, { kind: 'controller' }, { kind: 'arm-recording' },
+      { kind: 'input-on' }, { kind: boundary, seed: 99 }, { kind: 'dispose' }]);
+    expect(result.valid).to.equal(true);
+    expect(result.observations[5].thru).to.equal(boundary === 'new-refused');
+  });
   for (const boundary of ['stop-recording', 'new', 'new-refused', 'freeze', 'import']) {
     it('keeps the captured MIDI window distinct from physical key state across ' + boundary, async () => {
       const commands = [{ kind: 'arm-recording' }, { kind: 'input-on' }];

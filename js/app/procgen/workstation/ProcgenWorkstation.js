@@ -2446,7 +2446,12 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
         undo.length = 0; redo.length = 0; lastHistoryGroup = null; physicalHistory.clear(); trimHistory();
       }
       engine.reset(); ownTransportStop(() => transport.stop()); pendingResume = false;
-      if (fresh) ports.configure({ recording: false });
+      if (fresh) {
+        state.thru = false; state.inputId = null; state.clockOutputId = null;
+        ports.configure({ recording: false, thru: false });
+        ports.setInput(null);
+        void ports.setClockOutput(null);
+      }
       bindRuntime({ autoplay: false });
       if (fresh) { view?.recording?.(false, recordingViewState(ports.getState())); storageStatus(); }
       if (mayResume()) play(); status(fresh ? 'New project ready.' : 'World rebuilt.'); completed = true; return true;
