@@ -1,7 +1,9 @@
 import { createProcgenRetirementScope } from '../ProcgenRetirement.js';
 
 const disconnected = Object.freeze({ state: 'disconnected', revision: 0, routes: Object.freeze([]) });
-const inactive = Object.freeze({ enabled: false, disposed: false, executions: 0, deferred: true });
+const inactive = Object.freeze({ enabled: false, disposed: false, executions: 0, deferred: true,
+  queue: Object.freeze({ pendingBatches: 0, pendingJobs: 0, pendingWords: 0 }) });
+const retired = Object.freeze({ ...inactive, disposed: true });
 const unavailable = Object.freeze({});
 
 // Keep the dispatcher's sink identities stable without allocating a bridge,
@@ -40,7 +42,7 @@ export function createDeferredNativeMidi(options) {
       observe: (score, context) => slot.owner?.observe(score, context),
       flushSourceControls: batch => slot.owner?.flushSourceControls(batch),
       synchronizeLaneMix: () => slot.owner?.synchronizeLaneMix(),
-      diagnostics: () => slot.owner?.diagnostics() ?? inactive,
+      diagnostics: () => slot.owner?.diagnostics() ?? (disposed || scope.getReceipt() ? retired : inactive),
       dispose: slot.dispose });
   }
   const activate = ({ createNativeMidiRoutes, createCausalNativeMidiSink }) => {

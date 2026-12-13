@@ -15,6 +15,9 @@ describe('deferred native performance routing', () => {
     const old = owner.output(options); await old.dispose().completion;
     const primary = owner.output(options), other = owner.output({ ...options, mode: 'auxiliary' });
     const [sink] = primary.sinks;
+    assert.equal(old.diagnostics().disposed, true);
+    assert.deepEqual(primary.diagnostics().queue, { pendingBatches: 0, pendingJobs: 0, pendingWords: 0 });
+    assert.equal(Object.isFrozen(other.diagnostics().queue), true);
     assert.equal(sink.enabled(), false); assert.equal(primary.diagnostics().deferred, true);
     assert.equal(owner.allowsOrdinaryInput(), true); assert.deepEqual(owner.state().routes, []);
     const routes = owner.activate({ createNativeMidiRoutes, createCausalNativeMidiSink });
