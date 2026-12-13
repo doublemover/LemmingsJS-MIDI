@@ -132,14 +132,27 @@ export function createPerformanceSceneLoader({ getBaseIdentity, resolveDependenc
       return freezeData({ status: 'unavailable', preflight: proof });
     }
     onCommit(); if (!admitted()) return freezeData({ status: 'canceled', current });
-    phase = 'committing'; report(); let fenced = false, adopted = false, observationError = null;
+    phase = 'committing'; report();
+    if (!admitted() || prepared !== source || disposed || selected?.serial !== source.operation.serial) {
+      if (prepared === source && !disposed) { phase = 'ready'; report(); }
+      return freezeData({ status: 'canceled', current });
+    }
+    let fenced = false, adopted = false, observationError = null;
     try {
       const receipt = source.candidate.commit({ isCurrent: () => { check(source.operation); if (!admitted()) throw failure('stale-scene-review', 'The reviewed source changed before scene publication. Review the current project again.'); fenced = true; return true; }, policy: 'stopped-replacement' });
       if (receipt?.then || !fenced || receipt?.status !== 'committed' || receipt.sceneHash !== source.preflight.sceneHash || receipt.baseIdentity !== source.baseIdentity || receipt.transportPlaying !== false || receipt.externalOutputEnabledByScene !== false || receipt.recordingArmedByScene !== false || receipt.localAudioEnabledByScene !== false || receipt.policy !== 'stopped-replacement') throw failure('scene-commit-unproven', 'The scene owner did not return a fenced, paused, unarmed transition receipt.');
       current = freezeData({ id: source.operation.scene.id, version: source.operation.scene.version, hash: source.preflight.sceneHash, variants: source.preflight.variants, policy: receipt.policy }); prepared = null; adopted = true;
       try { onCommitted(receipt); } catch (error) { observationError = error; }
       await retire(source.candidate); if (observationError) throw observationError; phase = 'active'; lastError = null; report(); return freezeData({ status: 'committed', current, receipt });
-    } catch (error) { if (adopted && observationError === error) { phase = 'active-observation-failed'; lastError = { code: 'scene-observation-failed', message: error.message }; report(); throw error; } fault ||= error; phase = adopted ? 'active-retirement-unknown' : 'commit-recovery-required'; lastError = { code: error.code || 'scene-commit-failed', message: error.message }; report(); throw error; }
+    } catch (error) {
+      if (!adopted && error.beforePublication === true && error.code === 'world-publication-refused') {
+        if (prepared === source) {
+          phase = 'failed'; lastError = { code: error.code, message: error.message };
+          await retirePrepared(); report();
+        }
+        throw error;
+      }
+      if (adopted && observationError === error) { phase = 'active-observation-failed'; lastError = { code: 'scene-observation-failed', message: error.message }; report(); throw error; } fault ||= error; phase = adopted ? 'active-retirement-unknown' : 'commit-recovery-required'; lastError = { code: error.code || 'scene-commit-failed', message: error.message }; report(); throw error; }
   };
   /** @param {import('./ProcgenBoundaryContracts.js').SceneApplyOptions} [options] */
   const apply = options => {

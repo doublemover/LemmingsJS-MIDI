@@ -72,3 +72,35 @@ test('committed native camera refusal keeps later physical lane edits and a cohe
   await info.attach('native-committed-camera-handback.json', { body: JSON.stringify({ ...result, viewport: page.viewportSize(),
     scope: 'Actual prepared native world/camera binding and committed physical steps with a controlled camera-state getter failure; no native graphics failure or acoustic claim.' }), contentType: 'application/json' });
 });
+
+test('a failed candidate listener install leaves the previous audio, world and persistence owner usable @boundary', async ({ page }) => {
+  test.setTimeout(120000);
+  await page.goto('/procgen.html?e2e=1&recipe=1&seed=42&lanes=2');
+  await page.waitForFunction(() => window.__PROCGEN_STUDIO__ && window.__PROCGEN_LANES__?.world?.terrain);
+  await page.evaluate(() => { window.__PROCGEN_STUDIO__.transport.pause(); window.__PROCGEN_LANES__.pause(); });
+  await page.locator('#procgenListen').click();
+  await expect.poll(() => page.evaluate(() => window.__PROCGEN_STUDIO__.getPlaybackState().enabled)).toBe(true);
+  const result = await page.evaluate(async () => {
+    const studio = window.__PROCGEN_STUDIO__, api = window.__PROCGEN_LANES__, canvas = document.getElementById('gameCanvas');
+    const session = studio.capture(), project = studio.getProject(), identity = studio.getDocumentState();
+    const original = canvas.addEventListener;
+    let attempts = 0;
+    const load = () => studio.handlers.import(new File([JSON.stringify(session)], 'activation.json', { type: 'application/json' }));
+    canvas.addEventListener = function(name, handler, options) {
+      if (name === 'contextrestored') { attempts++; throw new Error('Injected candidate listener refusal'); }
+      return original.call(this, name, handler, options);
+    };
+    let accepted;
+    try { accepted = await load(); } finally { canvas.addEventListener = original; }
+    const tick = api.world.tickIndex;
+    api.step(2);
+    const retained = { accepted: accepted === true, attempts, project: studio.getProject() === project,
+      identity: JSON.stringify(identity) === JSON.stringify(studio.getDocumentState()), world: window.__PROCGEN_LANES__.world === api.world,
+      active: studio.getPlaybackState().enabled, tickDelta: api.world.tickIndex - tick, state: canvas.dataset.displayState,
+      pending: studio.getOperationState() };
+    const retry = await load();
+    return { retained, retry, replaced: api.world !== window.__PROCGEN_LANES__.world, active: studio.getPlaybackState().enabled };
+  });
+  expect(result).toMatchObject({ retained: { attempts: 1, accepted: false, project: true, identity: true, world: true,
+    active: true, tickDelta: 2, state: 'ready', pending: null }, retry: true, replaced: true, active: false });
+});

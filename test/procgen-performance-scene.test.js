@@ -139,6 +139,24 @@ describe('scene candidates fence live state and own late resources', () => {
     try { await f.loader.apply({ onCommitted() { throw new Error('Committed observation failed'); } }); } catch (value) { error = value; }
     expect(error.message).to.equal('Committed observation failed'); expect(f.mutations()).to.equal(1); expect(f.retired()).to.equal(1); expect(f.loader.state().phase).to.equal('active-observation-failed'); expect(f.loader.state().retirementUnknown).to.equal(false); await f.loader.dispose();
   });
+  it('keeps a selection made inside the committing notification and withdraws the previous operation', async () => {
+    const replacement = await scene(8);
+    let loader;
+    const f = await setup({ onState: next => {
+      if (next.phase === 'committing' && next.selection.id !== replacement.id) loader.select(replacement);
+    } });
+    loader = f.loader;
+    try {
+      await loader.prepare();
+      expect((await loader.apply()).status).to.equal('canceled');
+      expect(f.mutations()).to.equal(0);
+      expect(loader.state()).to.include({ phase: 'selected', retirementUnknown: false });
+      expect(loader.state().selection.id).to.equal(replacement.id);
+      await loader.prepare();
+      expect((await loader.apply()).status).to.equal('committed');
+      expect(f.mutations()).to.equal(1);
+    } finally { await loader.dispose(); }
+  });
   it('shares a pending preparation with a synchronous status listener', async () => {
     let joined, loader;
     const f = await setup({ onState: state => {

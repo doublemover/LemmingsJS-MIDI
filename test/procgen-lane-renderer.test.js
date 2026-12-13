@@ -218,6 +218,20 @@ describe('deferred candidate presentation', () => {
     runtime.pump(1200); runtime.pump(1300); expect(world.tickIndex).to.be.greaterThan(initial.tick);
     const receipt = runtime.stop(); await receipt.completion; expect(receipt.outcome).to.equal('complete'); expect(callbacks.size).to.equal(0); expect(canvas.listeners.size).to.equal(0); expect(visible.size).to.equal(0);
   });
+  it('keeps prepared listeners inert through a refused frame reservation and releases every hook', async () => {
+    const world = new ProcgenLaneWorld({ masks: await loadProcgenMasks(), laneCount: 4 }), canvas = canvasFixture(), visible = new Set();
+    const windowRef = { document: { hidden: false, addEventListener: (event, fn) => visible.add(fn), removeEventListener: (event, fn) => visible.delete(fn) },
+      performance, devicePixelRatio: 1, requestAnimationFrame() { throw new Error('No frame available'); }, cancelAnimationFrame() {} };
+    const runtime = createProcgenLaneRuntime({ canvas, initialWorld: world, assets: { groundPieces: [] }, windowRef, initiallySuspended: true });
+    expect(() => runtime.prepareActivation()).to.throw('No frame available');
+    expect(runtime.isActivated()).to.equal(false);
+    let calls = 0;
+    canvas.listeners.get('wheel')({ deltaY: 1, preventDefault() { calls++; } });
+    expect(calls).to.equal(0); expect(canvas.pixels).to.have.length(0);
+    const receipt = runtime.stop(); await receipt.completion;
+    expect(receipt.outcome).to.equal('complete');
+    expect(visible.size).to.equal(0); expect(canvas.listeners.size).to.equal(0);
+  });
   it('cancels an unpublished candidate without changing the live canvas backing size', async () => {
     const world = new ProcgenLaneWorld({ masks: await loadProcgenMasks(), laneCount: 4 }), canvas = canvasFixture();
     const runtime = createProcgenLaneRuntime({ canvas, initialWorld: world, assets: { groundPieces: [] }, initiallySuspended: true,

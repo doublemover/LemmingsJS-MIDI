@@ -86,21 +86,32 @@ const createProcgenLaneRuntime = ({ canvas, resources, resourceLease = null, ren
       frame = windowRef.requestAnimationFrame(update);
     };
     const visibilityChanged = () => {
+      if (!activated || !running) return;
       idleMetrics = null; lastTime = null; clockTime = null; elapsed = 0; renderer.camera.resetPresentationClock(); renderer.actorEffects?.setVisible(!windowRef.document.hidden);
       if (windowRef.document.hidden) { paused = true; renderer.motionPolicy.configure({ paused: true }); previewRouter?.resetClock?.({ preserveGamePhrases: true }); }
     };
-    const activate = () => {
-      if (!running) return false; if (constructionVisibility) return true;
-      if (!renderer.activatePresentation()) return false;
-      constructionVisibility = visibilityChanged;
+    // Reserve the browser hooks synchronously at the publication boundary.
+    // They stay inert until activation and stop() owns any partial setup.
+    const prepareActivation = () => {
+      if (!running) return false;
+      if (constructionVisibility) return true;
+      if (!renderer.preparePresentation()) return false;
       windowRef.document.addEventListener?.('visibilitychange', visibilityChanged);
+      frame = windowRef.requestAnimationFrame(update);
+      constructionFrame = frame; constructionVisibility = visibilityChanged;
+      return true;
+    };
+    const activate = () => {
+      if (!running) return false;
+      if (activated && constructionVisibility) return true;
+      if (!prepareActivation() || !renderer.activatePresentation()) return false;
       activated = true; lastTime = clockTime = null; elapsed = 0;
-      frame = windowRef.requestAnimationFrame(update); constructionFrame = frame; return true;
+      return true;
     };
     if (!initiallySuspended) activate();
     const getDebugState = () => ({ ...world.getDebugState(), achievedTicksPerSecond, selectedTheme: terrain?.recipe.family || assets.styleName,
       renderer: { visibleActors: renderer.renderedActors, frameMs: renderer.lastFrameMs, cameraX: renderer.cameraX, cameraY: renderer.cameraY, scale: renderer.scale, rasterWidth: renderer.buffer.width, rasterHeight: renderer.buffer.height, terrainRebuilds: renderer.terrainRebuilds, terrainCacheHits: renderer.terrainCacheHits, frameCacheHits: renderer.frameCacheHits, actorCandidates: renderer.actorVisibility.candidates.length, actorIndexRebuilds: renderer.actorVisibility.rebuilds || 0, display: renderer.getDisplayState() } });
-    return { view, game: world, world, renderer, getDebugState, activate,
+    return { view, game: world, world, renderer, getDebugState, prepareActivation, activate,
       isActivated: () => activated && running,
       getOperationalState: () => Object.freeze({ paused, activated, running, clockDriven }),
       setClockDriven(value) { clockDriven = !!value; clockTime = null; elapsed = 0; },

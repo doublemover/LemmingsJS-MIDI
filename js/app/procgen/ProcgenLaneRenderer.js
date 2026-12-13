@@ -62,12 +62,19 @@ class ProcgenLaneRenderer {
       throw error;
     }
   }
-  activatePresentation() {
+  preparePresentation() {
     if (this.lifecycleState === 'disposed') return false;
     if (this.presentationActive) return true;
-    if (!this.camera.activate()) return false;
+    if (!this.camera.prepareActivation()) return false;
     for (const [event, listener] of this.pendingContextListeners) { this.canvas.addEventListener?.(event, listener); this.contextListeners.push([event, listener]); }
-    this.pendingContextListeners.length = 0; this.presentationActive = true; if (this.canvas.dataset) this.canvas.dataset.displayState = this.lifecycleState; return true;
+    this.pendingContextListeners.length = 0;
+    return true;
+  }
+  activatePresentation() {
+    if (!this.preparePresentation() || !this.camera.activate()) return false;
+    this.presentationActive = true;
+    if (this.canvas.dataset) this.canvas.dataset.displayState = this.lifecycleState;
+    return true;
   }
   getPresentationState() {
     const snapshot = this.presentation.getSnapshot();
