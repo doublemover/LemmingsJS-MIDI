@@ -91,6 +91,7 @@ export function createProcgenMidiPorts({ transport, now = () => performance.now(
   const controllerMutations = createMidiControllerMutations();
   const inputLiveness = { mode: 'unobserved', lastTrafficTime: null, deadline: null, evidence: 'no-active-sensing-observed', reason: null };
   const thruNotes = new Map();
+  let thruRevision = 0;
   let retainedEvents = 0, eventSequence = 0, firstLostSequence = null, incompleteReason = null, intentRenderSequence = 0;
   const incompleteReasons = new Set();
   const recordingRange = createMidiRecordingRangeIndex({ getRecords: () => records, capacity: maxRecordedEvents, resourceBudget });
@@ -217,7 +218,7 @@ export function createProcgenMidiPorts({ transport, now = () => performance.now(
     return Object.freeze({ sinkId: id || 'midi-default', connectionEpoch: route?.connectionEpoch ?? null, routeRevision: route?.routeRevision ?? routeRevision });
   };
   const getState = () => { const retainedRange = recordingRange.snapshot(); return ({ inputId: input?.id || null, noteOutputId: noteOutput?.id || null,
-    clockOutputId: clockOutput?.id || null, thru, recording, learning: !!learn,
+    clockOutputId: clockOutput?.id || null, thru, thruGates: thruNotes.size, recording, learning: !!learn,
     inputPortConnected: input ? input.state !== 'disconnected' : null,
     inputLiveness: { sourceRoute: input?.id || null, connectionEpoch: inputEpoch, observationDomain: 'performance-now', activeSensingVisibility, ...inputLiveness },
     clockStatus: transport?.getState?.().clockStatus ?? null, systemResetPolicy,
@@ -337,7 +338,7 @@ export function createProcgenMidiPorts({ transport, now = () => performance.now(
       direction: 'output', source: 'scheduler', evidence: 'api-accepted', acknowledgement: 'adapter-returned',
       ...(event.reason ? { reason: event.reason } : {}) });
   });
-  const trackRawVoice = (port, data, timestamp) => {
+  const trackRawVoice = (port, data, timestamp, thruAttack = false) => {
     const family = data[0] & 0xf0, key = `${data[0] & 15}:${data[1]}`;
     if (family === 0xb0 && [64, 66].includes(data[1])) {
       if (!sustainedChannels.has(port)) sustainedChannels.set(port, new Map());
@@ -347,9 +348,13 @@ export function createProcgenMidiPorts({ transport, now = () => performance.now(
     if (family !== 0x80 && family !== 0x90) return;
     let voices = rawVoices.get(port);
     if (!voices) { voices = new Map(); rawVoices.set(port, voices); }
-    if (family === 0x90 && data[2]) voices.set(key, { channel: (data[0] & 15) + 1, note: data[1], start: timestamp, end: null });
-    else if (voices.has(key)) {
-      if (timestamp <= now()) voices.delete(key);
+    if (family === 0x90 && data[2]) {
+      const prior = voices.get(key);
+      const count = thruAttack && prior?.thru && prior.end == null ? prior.count + 1 : 1;
+      voices.set(key, { channel: (data[0] & 15) + 1, note: data[1], start: timestamp, end: null, thru: thruAttack, count });
+    } else if (voices.has(key)) {
+      if (voices.get(key).count > 1) voices.get(key).count--;
+      else if (timestamp <= now()) voices.delete(key);
       else voices.get(key).end = timestamp;
     }
     if (!voices.size) rawVoices.delete(port);
@@ -362,11 +367,11 @@ export function createProcgenMidiPorts({ transport, now = () => performance.now(
       const future = [...voices.values()].some(voice => voice.start > timestamp || voice.end > timestamp);
       const cleared = future && clearProcgenMidiQueue(port, outputGuard(port, true));
       for (const voice of voices.values()) {
-        if (cleared && voice.start > timestamp) { cleanup.queuedRemoved++; continue; }
+        if (cleared && voice.start > timestamp) { cleanup.queuedRemoved += voice.count; continue; }
         const releaseTime = !cleared && voice.start > timestamp ? voice.start + 1 : timestamp;
         if (releaseTime > timestamp) { cleanup.uncertain++; cleanup.effectiveBoundary = Math.max(cleanup.effectiveBoundary, releaseTime); }
         const data = [0x80 | (voice.channel - 1), voice.note, 0];
-        try {
+        for (let count = voice.count; count > 0; count--) try {
           if (sendProcgenMidiBytes(port, data, releaseTime, outputGuard(port, true))) {
             cleanup.releaseSubmitted++;
             scheduler._recordSent?.({ timeMs: now(), count: 1, bytes: data.length, outputId: port.id, phase: 'off' }, now());
@@ -421,6 +426,11 @@ export function createProcgenMidiPorts({ transport, now = () => performance.now(
       const release = isReleasePacket(data), phase = meta.reservationPhase ?? (release ? 'off' : 'on');
       if (meta.source === 'thru' && [0x80, 0x90].includes(family) && release &&
           ![...thruNotes.values()].some(entry => entry.port === port && entry.channel === channel && entry.note === data[1] && entry.inputEpoch === inputEpoch)) return false;
+      const repeated = meta.source === 'thru' && family === 0x90 && !release ?
+        rawVoices.get(port)?.get((channel - 1) + ':' + data[1]) : null;
+      if (repeated?.thru && (repeated.count >= maxPending || repeated.end == null && (repeated.start > now() || timestamp > now()))) {
+        scheduler.recordThrottle?.('raw-voice-cap', now(), { ...meta, outputId: port.id }); return false;
+      }
       if (capture && !release) {
         const reservation = scheduler.evaluateAndReserve?.({ on: { timeMs: timestamp, count: 1, bytes: data.length } }, { ...meta, outputId: port.id }, now());
         if (reservation && !reservation.ok) { scheduler.recordThrottle?.(reservation.reason, now(), meta); return false; }
@@ -440,7 +450,7 @@ export function createProcgenMidiPorts({ transport, now = () => performance.now(
         outputId: port.id, trackId: meta.trackId, laneIndex: meta.laneIndex, laneCount: meta.laneCount, sfxId: meta.sfxId, priority: meta.priority }, sentAt);
       useChannel(port, (data[0] & 15) + 1);
       if (meta.source !== 'thru' && [0x80, 0x90].includes(family)) forgetThruGate(port, channel, data[1]);
-      trackRawVoice(port, data, timestamp);
+      trackRawVoice(port, data, timestamp, meta.source === 'thru');
       if (!meta.sourceUmp && [0x80, 0x90].includes(family)) for (const [key, voice] of route.loweredVoices) {
         if (voice.channel === channel && voice.note === data[1]) route.loweredVoices.delete(key);
       }
@@ -505,7 +515,11 @@ export function createProcgenMidiPorts({ transport, now = () => performance.now(
       if (!exclusive.includes(entry.channel) && [...(sustainedChannels.get(entry.port) || [])].some(([binding, held]) => held && Number(binding.split(':')[0]) + 1 === entry.channel)) {
         cleanup.uncertain++; cleanup.sharedPedalHeld = true;
       }
-      for (let index = 0; index < entry.count; index++) {
+      const remaining = Math.min(entry.count, entry.voice.count);
+      for (let index = 0; index < remaining; index++) {
+        if (rawVoices.get(entry.port)?.get((entry.channel - 1) + ':' + entry.note) !== entry.voice) {
+          cleanup.ownershipTransferred++; break;
+        }
         const data = [0x80 | (entry.channel - 1), entry.note, 0];
         try {
           let accepted;
@@ -514,11 +528,11 @@ export function createProcgenMidiPorts({ transport, now = () => performance.now(
           if (accepted) {
             cleanup.releaseSubmitted++;
             scheduler._recordSent?.({ timeMs: now(), count: 1, bytes: data.length, outputId: entry.port.id, phase: 'off' }, now());
+            trackRawVoice(entry.port, data, releaseTime);
             record({ data, timestamp: releaseTime, submittedMs: now(),
               outputId: entry.port?.id || null, direction: 'output', source: 'input-safety', reason,
               connectionEpoch: route?.connectionEpoch ?? null, routeRevision: route?.routeRevision ?? routeRevision,
               evidence: 'api-accepted', acknowledgement: 'adapter-returned', encodingEvidence: 'direct-byte-boundary' });
-            trackRawVoice(entry.port, data, releaseTime);
           } else cleanup.uncertain++;
         } catch { cleanup.uncertain++; }
       }
@@ -581,6 +595,7 @@ export function createProcgenMidiPorts({ transport, now = () => performance.now(
       Math.max(1, Math.ceil(inputLiveness.deadline - now() + 1)));
   };
   function receiveMidi(data, timestamp = now(), { connectionEpoch = inputEpoch, sourceRoute = input?.id ?? null } = {}) {
+    const revision = thruRevision, submission = submissionOwner, ingressRoute = routeRevision;
     if (!inputIsCurrent(connectionEpoch, sourceRoute) || !validInputPacket(data)) return false;
     const packet = Array.from(data);
     const observedAt = inspectInputLiveness();
@@ -613,13 +628,17 @@ export function createProcgenMidiPorts({ transport, now = () => performance.now(
     if (learn) { const callback = learn; learn = null; callConsumer('learn', callback, event); report(); }
     if (!inputIsCurrent(connectionEpoch, sourceRoute)) return false;
     // Realtime/transport messages are never echoed, including when Thru is on.
+    if (!thru || revision !== thruRevision || submission !== submissionOwner || !canActivateInput() ||
+        event.type !== 'noteOff' && ingressRoute !== routeRevision) return true;
     const ownedThru = event.type === 'noteOff' ? [...thruNotes.values()].find(entry => entry.inputEpoch === inputEpoch && entry.channel === event.channel && entry.note === event.note) : null;
     const thruPort = ownedThru?.port || resolveOutput();
-    if (thru && raw(event.data, timestamp, { source: 'thru', outputId: thruPort?.id }) && ['noteOn', 'noteOff'].includes(event.type)) {
-      if (event.connectionEpoch !== inputEpoch) {
-        if (event.type === 'noteOn') releaseThruEntries([{ port: thruPort, channel: event.channel, note: event.note, count: 1,
-          voice: rawVoices.get(thruPort)?.get(`${event.channel - 1}:${event.note}`) }], 'input-changed-during-submission',
-        { sourceRoute: event.sourceRoute, connectionEpoch: event.connectionEpoch });
+    if (raw(event.data, timestamp, { source: 'thru', outputId: thruPort?.id }) && ['noteOn', 'noteOff'].includes(event.type)) {
+      if (!thru || revision !== thruRevision || submission !== submissionOwner || event.connectionEpoch !== inputEpoch || !canActivateInput()) {
+        if (event.type === 'noteOn') {
+          const voice = rawVoices.get(thruPort)?.get((event.channel - 1) + ':' + event.note);
+          if (voice?.thru) releaseThruEntries([{ port: thruPort, channel: event.channel, note: event.note, count: voice.count, voice }],
+            'input-changed-during-submission', { sourceRoute: event.sourceRoute, connectionEpoch: event.connectionEpoch });
+        }
         return true;
       }
       const port = thruPort, key = `${inputEpoch}:${port?.id}:${event.channel}:${event.note}`, previous = thruNotes.get(key);
@@ -875,7 +894,10 @@ export function createProcgenMidiPorts({ transport, now = () => performance.now(
           report(); return getState();
         }
       }
-      if (settings.thru !== undefined) thru = !!settings.thru;
+      if (settings.thru !== undefined && thru !== !!settings.thru) {
+        thru = !!settings.thru; thruRevision++;
+        if (!thru) releaseThru('thru-disabled', { sourceRoute: input?.id ?? null, connectionEpoch: inputEpoch });
+      }
       if (settings.systemResetPolicy !== undefined) {
         if (!['observe', 'release-owned'].includes(settings.systemResetPolicy)) throw new RangeError('Invalid input System Reset policy');
         systemResetPolicy = settings.systemResetPolicy;

@@ -43,13 +43,14 @@ const createProcgenMidiOutput = ({ local, getView, getConfig, getWebMidi, loadWe
       const state = compact && local.getOperationalState ? local.getOperationalState() : local.getState(); return { ...state, selectedBackend: selected,
         backend: state.enabled ? 'local-browser-audio' : 'no-active-output', outputId: null, outputName: null, outputGeneration: generation };
     }
-    const error = router?.scheduler?.lastOutputError, permissionLost = !!output && !getWebMidi()?.enabled, nextStatus = error || permissionLost ? 'error' : status, available = devices();
+    const error = router?.scheduler?.lastOutputError, permissionLost = !!output && !getWebMidi()?.enabled, available = devices();
+    const lost = !!output && !available.includes(output), nextStatus = error || permissionLost || lost ? 'error' : status;
     const enabled = ['live', 'suspended'].includes(nextStatus) && canAdmitOutput(), performanceLease = coordinator?.state() || null;
     return { status: nextStatus, message: error ? failureMessage(error) : permissionLost ? 'MIDI access is no longer granted. Discover again, then reactivate the reviewed destination.' :
-      nextStatus === 'performance-busy' ? ownershipMessage() : message + (performanceLease?.coordination === 'uncoordinated' ? ' Tab coordination is unavailable; another tab may also be active.' : ''), enabled, selectedBackend: selected, performanceLease,
-    backend: error || permissionLost ? 'midi-output-error' : enabled ? 'web-midi' : 'no-active-output',
+      lost ? 'MIDI destination changed. Review the connected output and activate again.' : nextStatus === 'performance-busy' ? ownershipMessage() : message + (performanceLease?.coordination === 'uncoordinated' ? ' Tab coordination is unavailable; another tab may also be active.' : ''), enabled, selectedBackend: selected, performanceLease,
+    backend: error || permissionLost || lost ? 'midi-output-error' : enabled ? 'web-midi' : 'no-active-output',
     outputId: output?.id || null, outputName: output?.name || null, selectedOutputId: outputId, outputGeneration: generation,
-    failureKind: error ? 'api-send' : permissionLost ? 'permission-revoked' : failureKind, selectedOutputName: available.find(port => port.id === outputId)?.name || reviewedName, discoveredOutputCount: available.length,
+    failureKind: error ? 'api-send' : permissionLost ? 'permission-revoked' : lost ? 'destination-missing' : failureKind, selectedOutputName: available.find(port => port.id === outputId)?.name || reviewedName, discoveredOutputCount: available.length,
     midiPermission: !getWebMidi() && !loadWebMidi || getWebMidi()?.supported === false ? 'unavailable' : getWebMidi()?.enabled ? 'granted' : permission, audio: compact && local.audio.getOperationalState ? local.audio.getOperationalState() : local.audio.getState() };
   };
   const notifyState = () => {
@@ -86,8 +87,12 @@ const createProcgenMidiOutput = ({ local, getView, getConfig, getWebMidi, loadWe
   const stop = () => { const receipt = stopOwned('output-stopped'); if (performanceSource) releaseCompletion = performanceSource.release({ receipt }); return receipt; };
   // Called by the existing metrics cadence; status reads themselves never mutate playback.
   const syncStatus = () => {
-    if (selected !== 'midi' || !router || !router.scheduler?.lastOutputError && getWebMidi()?.enabled) return false;
-    const error = router.scheduler?.lastOutputError; stop();
+    if (selected !== 'midi' || !output) return false;
+    if (!router?.scheduler?.lastOutputError && getWebMidi()?.enabled) {
+      if (devices().includes(output)) return false;
+      stop(); report('error', 'MIDI destination changed. Review the connected output and activate again.', 'destination-missing'); return true;
+    }
+    const error = router?.scheduler?.lastOutputError; stop();
     report('error', error ? failureMessage(error) : 'MIDI access is no longer granted. Discover again, then reactivate the reviewed destination.', error ? 'api-send' : 'permission-revoked'); return true;
   };
   const mapping = () => {
@@ -105,7 +110,7 @@ const createProcgenMidiOutput = ({ local, getView, getConfig, getWebMidi, loadWe
   };
   const refreshDevices = () => {
     const ports = devices(); onDevicesChange(ports, outputId);
-    if (output && !ports.some(port => port.id === output.id)) { stop(); report('error', 'MIDI device disconnected. Choose a connected output and activate again.', 'destination-missing'); }
+    if (output && !ports.includes(output)) { stop(); report('error', 'MIDI device disconnected. Choose a connected output and activate again.', 'destination-missing'); }
     return ports;
   };
   const validView = view => view && !view._midiPreviewDisposed && typeof view.setMidiPreviewRouter === 'function';
@@ -151,6 +156,7 @@ const createProcgenMidiOutput = ({ local, getView, getConfig, getWebMidi, loadWe
     if (!outputId) { await discover(); return false; }
     if (!canActivate()) return false;
     stop(); const request = generation, destination = outputId, view = getView(); let webMidi = getWebMidi();
+    const reviewed = devices().find(port => port.id === destination);
     if (!webMidi && !loadWebMidi || webMidi?.supported === false) { permission = 'unavailable'; report('error', 'Web MIDI is unavailable. Choose browser listening.', 'unsupported'); return false; }
     if (!validView(view)) { report('error', 'The game is not ready. Activate the selected destination after loading.', 'world-unavailable'); return false; }
     report('starting', 'Activating the selected MIDI destination.');
@@ -178,9 +184,16 @@ const createProcgenMidiOutput = ({ local, getView, getConfig, getWebMidi, loadWe
       }
       admitting = true;
       permission = 'unknown';
-      const ports = refreshDevices(); output = ports.find(port => port.id === destination) || null;
+      const ports = refreshDevices();
+      if (disposed || request !== generation || outputId !== destination || selected !== 'midi') return false;
+      output = ports.find(port => port.id === destination) || null;
+      if (reviewed && reviewed !== output) {
+        stop(); report('error', 'MIDI destination changed. Review the connected output and activate again.', 'destination-missing'); return false;
+      }
       if (!output) { stop(); report('error', 'No selected MIDI output is connected. Choose a connected destination and activate it.', 'destination-missing'); return false; }
-      reviewedName = output.name || output.id; onDevicesChange(ports, outputId); return attach(view);
+      reviewedName = output.name || output.id;
+      if (!webMidi.enabled || !canActivate() || getView() !== view) { stop(); return false; }
+      return attach(view);
     } catch (error) {
       if (!disposed && request === generation) {
         stop(); permission = midiAccessDenied(error) ? 'denied' : 'error';
@@ -201,7 +214,8 @@ const createProcgenMidiOutput = ({ local, getView, getConfig, getWebMidi, loadWe
     if (selected === 'synth') return local.resumeGame();
     if (status !== 'suspended' || !canAdmitOutput()) return false;
     if (!getWebMidi()?.enabled) { stop(); report('error', 'MIDI access is no longer enabled. Connect again.'); return false; }
-    if (!refreshDevices().some(port => port.id === output?.id)) return false;
+    const available = refreshDevices();
+    if (!output || !available.includes(output) || status !== 'suspended') return false;
     const view = getView(); if (!validView(view)) return false;
     try { return attach(view); } catch (error) { detach(); output = null; report('error', 'MIDI could not resume: ' + (error?.message || 'connect again.')); return false; }
   };

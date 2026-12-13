@@ -95,6 +95,36 @@ describe('procgen selected audible destination', () => {
       expect(f.calls).to.have.length(0); expect(f.secondCalls).to.have.length(0); expect(f.local.starts).to.equal(0);
     } finally { f.output.dispose(); }
   });
+  it('retires the exact connection when the catalog reuses its ID, including suspended playback', async () => {
+    for (const suspended of [false, true]) {
+      const f = fixture();
+      try {
+        expect(await f.output.start()).to.equal(true);
+        if (suspended) expect(f.output.suspendGame()).to.equal(true);
+        f.webMidi.outputs[0] = makeOutput([1], f.secondCalls, 'first');
+        expect(f.output.getState()).to.include({ enabled: false, failureKind: 'destination-missing' });
+        if (suspended) expect(await f.output.resumeGame()).to.equal(false);
+        else expect(f.output.syncStatus()).to.equal(true);
+        expect(f.view.midiPreviewRouter).to.equal(null);
+        expect(f.secondCalls).to.have.length(0);
+        expect(await f.output.start()).to.equal(true);
+      } finally { f.output.dispose(); }
+    }
+  });
+  it('refuses a device replacement with the same ID during pending permission', async () => {
+    const f = fixture();
+    try {
+      let grant;
+      f.webMidi.enable = () => new Promise(resolve => { grant = () => { f.webMidi.enabled = true; resolve(); }; });
+      const pending = f.output.start();
+      f.webMidi.outputs[0] = makeOutput([1], f.secondCalls, 'first');
+      grant();
+      expect(await pending).to.equal(false);
+      expect(f.view.midiPreviewRouter).to.equal(null); expect(f.secondCalls).to.have.length(0);
+      expect(f.output.getState()).to.include({ enabled: false, failureKind: 'destination-missing' });
+      expect(await f.output.start()).to.equal(true);
+    } finally { f.output.dispose(); }
+  });
   it('reports revoked permission without mutating a route during a state read, then retires it at the existing cadence', async () => {
     const f = fixture();
     try {

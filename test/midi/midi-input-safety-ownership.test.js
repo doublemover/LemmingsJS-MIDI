@@ -1,3 +1,4 @@
+import { generateThruTrace, replayThruTrace } from '../support/thru-route-model.js';
 import { expect } from 'chai';
 import { MidiScheduler } from '../../js/midi/MidiScheduler.js';
 import { createProcgenMidiPorts } from '../../js/app/procgen/workstation/ProcgenMidiPorts.js';
@@ -18,6 +19,12 @@ const fixture = ({ now = () => performance.now(), onInputSafety = () => {}, id =
 const offMessages = messages => messages.filter(data => (data[0] & 0xf0) === 0x80);
 
 describe('source-owned MIDI input safety', function() {
+  it('balances reentrant Thru disable, duplicate attacks and reused connections', async () => {
+    for (const seed of [5, 721, 1979, 65537, 0xffffffff])
+      expect(await replayThruTrace(generateThruTrace(seed))).to.include({ valid: true, transitions: 128 });
+    for (const final of ['thru-off', 'send-off', 'send-panic', 'replace-input', 'replace-output'])
+      expect(await replayThruTrace(['on', 'on', 'off', final].map(kind => ({ kind, note: 60 })))).to.include({ valid: true });
+  });
   for (const replacement of ['scheduler', 'ports-note', 'raw']) it('transfers a Thru gate to an accepted ' + replacement + ' replacement before cable-liveness cleanup', function() {
     withFakeClockAndPerformance(clock => {
       const f = fixture(); f.ports.receiveMidi([0xfe]); f.ports.receiveMidi([0x90, 60, 80]);

@@ -1,0 +1,23 @@
+{
+  "schema": "thru-route-model/v1",
+  "status": "passed",
+  "agent": "rook",
+  "node": "v20.20.2",
+  "seed": 1979,
+  "runs": 512,
+  "maximumSteps": 160,
+  "maximumMs": 60000,
+  "maximumHeapBytes": 268435456,
+  "scope": "Production MIDI port owner and controlled outputs. Reentrant disable and Panic, controller traffic, source admission loss, duplicate gates and reused endpoint IDs.",
+  "failure": null,
+  "wallMs": 2552.6973,
+  "peakMeasuredHeapBytes": 146827296,
+  "command": "node scripts/profile-thru-route-model.mjs --runs=512 --steps=160 --name=rook --out-dir=temp/rook-thru-model-2",
+  "sourceFiles": 45,
+  "sourceSha256": "0d0d51d42a34f5da142dbaaf1a1fce1b135f8676ae7c6461aa373965d429133e",
+  "transitions": 81920,
+  "starts": 3398,
+  "releases": 3398,
+  "controls": 836,
+  "reentered": 8146
+}
