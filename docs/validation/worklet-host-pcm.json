@@ -1,0 +1,410 @@
+{
+  "schema": "owned-worklet-host-measurements/v1",
+  "scope": "digital-offline",
+  "environment": {
+    "browserName": "chromium",
+    "browserVersion": "153.0.8010.12",
+    "channel": null,
+    "customExecutable": false,
+    "measurementScope": "digital-offline",
+    "chromiumSandbox": true,
+    "realtime": "not-run",
+    "listened": "not-run",
+    "physicalLoopback": "not-run"
+  },
+  "sourceCount": 678,
+  "sourceInventorySha256": "4632eaf33f098f6ba782b2624feeaa2b40722ceab4c5092593e9c32db576a15e",
+  "runnerSha256": "1f96348600067c65fe71fd7c827aeee9f7a3a77b3c3c7eb029e98595c8faf864",
+  "reportSha256": "753a356f0a67f2f35dd50a24a077e2015026258c0d2b775e7c0ac237de865f8d",
+  "passed": true,
+  "errors": [],
+  "cases": [
+    {
+      "sampleRate": 44100,
+      "crowd": 2,
+      "telemetry": false,
+      "displaySamples": 0,
+      "displayOwners": [],
+      "expected": 8,
+      "accepted": 8,
+      "applied": 11,
+      "peak": 0.06648021936416626,
+      "liveAfterCueStopRms": 0.21108731975761857,
+      "cueAfterStopPeak": 0,
+      "postPanicPeak": 0,
+      "permutationError": 0,
+      "kernelFaults": 0,
+      "activeAfterPanic": 0,
+      "inFlight": [
+        0,
+        0
+      ]
+    },
+    {
+      "sampleRate": 44100,
+      "crowd": 2,
+      "telemetry": true,
+      "displaySamples": 4,
+      "displayOwners": [
+        "cue#2",
+        "live#1"
+      ],
+      "expected": 8,
+      "accepted": 8,
+      "applied": 11,
+      "peak": 0.06648021936416626,
+      "liveAfterCueStopRms": 0.21108731975761857,
+      "cueAfterStopPeak": 0,
+      "postPanicPeak": 0,
+      "telemetryPcmError": 0,
+      "kernelFaults": 0,
+      "activeAfterPanic": 0,
+      "inFlight": [
+        0,
+        0
+      ]
+    },
+    {
+      "sampleRate": 44100,
+      "crowd": 16,
+      "telemetry": false,
+      "displaySamples": 0,
+      "displayOwners": [],
+      "expected": 22,
+      "accepted": 22,
+      "applied": 32,
+      "peak": 0.40639209747314453,
+      "liveAfterCueStopRms": 1.2049643521789295,
+      "cueAfterStopPeak": 0,
+      "postPanicPeak": 0,
+      "kernelFaults": 0,
+      "activeAfterPanic": 0,
+      "inFlight": [
+        0,
+        0
+      ]
+    },
+    {
+      "sampleRate": 44100,
+      "crowd": 32,
+      "telemetry": false,
+      "displaySamples": 0,
+      "displayOwners": [],
+      "expected": 38,
+      "accepted": 38,
+      "applied": 56,
+      "peak": 0.5079870223999023,
+      "liveAfterCueStopRms": 2.537382898190328,
+      "cueAfterStopPeak": 0,
+      "postPanicPeak": 0,
+      "kernelFaults": 0,
+      "activeAfterPanic": 0,
+      "inFlight": [
+        0,
+        0
+      ]
+    },
+    {
+      "sampleRate": 44100,
+      "crowd": 64,
+      "telemetry": false,
+      "displaySamples": 0,
+      "displayOwners": [],
+      "expected": 70,
+      "accepted": 70,
+      "applied": 104,
+      "peak": 0.5488078594207764,
+      "liveAfterCueStopRms": 5.217322757881517,
+      "cueAfterStopPeak": 0,
+      "postPanicPeak": 0,
+      "kernelFaults": 0,
+      "activeAfterPanic": 0,
+      "inFlight": [
+        0,
+        0
+      ]
+    },
+    {
+      "sampleRate": 44100,
+      "crowd": 64,
+      "telemetry": true,
+      "displaySamples": 128,
+      "displayOwners": [
+        "live#1",
+        "cue#2"
+      ],
+      "expected": 70,
+      "accepted": 70,
+      "applied": 104,
+      "peak": 0.5488078594207764,
+      "liveAfterCueStopRms": 5.217322757881517,
+      "cueAfterStopPeak": 0,
+      "postPanicPeak": 0,
+      "telemetryPcmError": 0,
+      "kernelFaults": 0,
+      "activeAfterPanic": 0,
+      "inFlight": [
+        0,
+        0
+      ]
+    },
+    {
+      "sampleRate": 48000,
+      "crowd": 2,
+      "telemetry": false,
+      "displaySamples": 0,
+      "displayOwners": [],
+      "expected": 8,
+      "accepted": 8,
+      "applied": 11,
+      "peak": 0.06647974252700806,
+      "liveAfterCueStopRms": 0.21108579422639895,
+      "cueAfterStopPeak": 0,
+      "postPanicPeak": 0,
+      "permutationError": 0,
+      "kernelFaults": 0,
+      "activeAfterPanic": 0,
+      "inFlight": [
+        0,
+        0
+      ]
+    },
+    {
+      "sampleRate": 48000,
+      "crowd": 2,
+      "telemetry": true,
+      "displaySamples": 4,
+      "displayOwners": [
+        "live#1",
+        "cue#2"
+      ],
+      "expected": 8,
+      "accepted": 8,
+      "applied": 11,
+      "peak": 0.06647974252700806,
+      "liveAfterCueStopRms": 0.21108579422639895,
+      "cueAfterStopPeak": 0,
+      "postPanicPeak": 0,
+      "telemetryPcmError": 0,
+      "kernelFaults": 0,
+      "activeAfterPanic": 0,
+      "inFlight": [
+        0,
+        0
+      ]
+    },
+    {
+      "sampleRate": 48000,
+      "crowd": 16,
+      "telemetry": false,
+      "displaySamples": 0,
+      "displayOwners": [],
+      "expected": 22,
+      "accepted": 22,
+      "applied": 32,
+      "peak": 0.40616345405578613,
+      "liveAfterCueStopRms": 1.2049535620405347,
+      "cueAfterStopPeak": 0,
+      "postPanicPeak": 0,
+      "kernelFaults": 0,
+      "activeAfterPanic": 0,
+      "inFlight": [
+        0,
+        0
+      ]
+    },
+    {
+      "sampleRate": 48000,
+      "crowd": 32,
+      "telemetry": false,
+      "displaySamples": 0,
+      "displayOwners": [],
+      "expected": 38,
+      "accepted": 38,
+      "applied": 56,
+      "peak": 0.5091664791107178,
+      "liveAfterCueStopRms": 2.5373633607754984,
+      "cueAfterStopPeak": 0,
+      "postPanicPeak": 0,
+      "kernelFaults": 0,
+      "activeAfterPanic": 0,
+      "inFlight": [
+        0,
+        0
+      ]
+    },
+    {
+      "sampleRate": 48000,
+      "crowd": 64,
+      "telemetry": false,
+      "displaySamples": 0,
+      "displayOwners": [],
+      "expected": 70,
+      "accepted": 70,
+      "applied": 104,
+      "peak": 0.5495460033416748,
+      "liveAfterCueStopRms": 5.217285690623591,
+      "cueAfterStopPeak": 0,
+      "postPanicPeak": 0,
+      "kernelFaults": 0,
+      "activeAfterPanic": 0,
+      "inFlight": [
+        0,
+        0
+      ]
+    },
+    {
+      "sampleRate": 48000,
+      "crowd": 64,
+      "telemetry": true,
+      "displaySamples": 128,
+      "displayOwners": [
+        "live#1",
+        "cue#2"
+      ],
+      "expected": 70,
+      "accepted": 70,
+      "applied": 104,
+      "peak": 0.5495460033416748,
+      "liveAfterCueStopRms": 5.217285690623591,
+      "cueAfterStopPeak": 0,
+      "postPanicPeak": 0,
+      "telemetryPcmError": 0,
+      "kernelFaults": 0,
+      "activeAfterPanic": 0,
+      "inFlight": [
+        0,
+        0
+      ]
+    },
+    {
+      "sampleRate": 96000,
+      "crowd": 2,
+      "telemetry": false,
+      "displaySamples": 0,
+      "displayOwners": [],
+      "expected": 8,
+      "accepted": 8,
+      "applied": 11,
+      "peak": 0.0664789080619812,
+      "liveAfterCueStopRms": 0.21107919632787162,
+      "cueAfterStopPeak": 0,
+      "postPanicPeak": 0,
+      "permutationError": 0,
+      "kernelFaults": 0,
+      "activeAfterPanic": 0,
+      "inFlight": [
+        0,
+        0
+      ]
+    },
+    {
+      "sampleRate": 96000,
+      "crowd": 2,
+      "telemetry": true,
+      "displaySamples": 4,
+      "displayOwners": [
+        "live#1",
+        "cue#2"
+      ],
+      "expected": 8,
+      "accepted": 8,
+      "applied": 11,
+      "peak": 0.0664789080619812,
+      "liveAfterCueStopRms": 0.21107919632787162,
+      "cueAfterStopPeak": 0,
+      "postPanicPeak": 0,
+      "telemetryPcmError": 0,
+      "kernelFaults": 0,
+      "activeAfterPanic": 0,
+      "inFlight": [
+        0,
+        0
+      ]
+    },
+    {
+      "sampleRate": 96000,
+      "crowd": 16,
+      "telemetry": false,
+      "displaySamples": 0,
+      "displayOwners": [],
+      "expected": 22,
+      "accepted": 22,
+      "applied": 32,
+      "peak": 0.4062849283218384,
+      "liveAfterCueStopRms": 1.2048927432222558,
+      "cueAfterStopPeak": 0,
+      "postPanicPeak": 0,
+      "kernelFaults": 0,
+      "activeAfterPanic": 0,
+      "inFlight": [
+        0,
+        0
+      ]
+    },
+    {
+      "sampleRate": 96000,
+      "crowd": 32,
+      "telemetry": false,
+      "displaySamples": 0,
+      "displayOwners": [],
+      "expected": 38,
+      "accepted": 38,
+      "applied": 56,
+      "peak": 0.5093460083007812,
+      "liveAfterCueStopRms": 2.5372531255471626,
+      "cueAfterStopPeak": 0,
+      "postPanicPeak": 0,
+      "kernelFaults": 0,
+      "activeAfterPanic": 0,
+      "inFlight": [
+        0,
+        0
+      ]
+    },
+    {
+      "sampleRate": 96000,
+      "crowd": 64,
+      "telemetry": false,
+      "displaySamples": 0,
+      "displayOwners": [],
+      "expected": 70,
+      "accepted": 70,
+      "applied": 104,
+      "peak": 0.5479640960693359,
+      "liveAfterCueStopRms": 5.2170767338092405,
+      "cueAfterStopPeak": 0,
+      "postPanicPeak": 0,
+      "kernelFaults": 0,
+      "activeAfterPanic": 0,
+      "inFlight": [
+        0,
+        0
+      ]
+    },
+    {
+      "sampleRate": 96000,
+      "crowd": 64,
+      "telemetry": true,
+      "displaySamples": 128,
+      "displayOwners": [
+        "cue#2",
+        "live#1"
+      ],
+      "expected": 70,
+      "accepted": 70,
+      "applied": 104,
+      "peak": 0.5479640960693359,
+      "liveAfterCueStopRms": 5.2170767338092405,
+      "cueAfterStopPeak": 0,
+      "postPanicPeak": 0,
+      "telemetryPcmError": 0,
+      "kernelFaults": 0,
+      "activeAfterPanic": 0,
+      "inFlight": [
+        0,
+        0
+      ]
+    }
+  ]
+}

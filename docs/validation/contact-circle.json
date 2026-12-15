@@ -1,0 +1,1006 @@
+{
+  "schema": "contact-circle-modal/v1",
+  "sourceHash": "33008e10a657e0b06bc91b3628b81c2944d60afc8a74cc4b4029c0f3917db31b",
+  "artifact": "12492f47cddcd5c89f7eea80e05c6564ccd1aff1ac1e561512bc0e5904c59e49",
+  "agent": "rook",
+  "scope": "OfflineAudioContext, production modal children and authored attack. Test gain applies the stated dimensionless intensity proxy. Matched RMS residual is a digital difference only.",
+  "cases": [
+    {
+      "sampleRate": 44100,
+      "lane": 0,
+      "variants": [
+        {
+          "id": "contact-circle.center",
+          "cost": 4,
+          "levels": [
+            {
+              "intensity": 0.25,
+              "rms": 0.005273401249348463,
+              "peak": 0.058053646236658096
+            },
+            {
+              "intensity": 0.5,
+              "rms": 0.010546802488352736,
+              "peak": 0.11610729247331619
+            },
+            {
+              "intensity": 0.9,
+              "rms": 0.018984245388902737,
+              "peak": 0.20899315178394318
+            }
+          ],
+          "energyCenterMs": 35.906066908629725,
+          "spreadMs": 34.35485940089599,
+          "normalizedHighPassEnergy": 0.000388428121913255
+        },
+        {
+          "id": "contact-circle.edge",
+          "cost": 4,
+          "levels": [
+            {
+              "intensity": 0.25,
+              "rms": 0.002621786436376062,
+              "peak": 0.04639540612697601
+            },
+            {
+              "intensity": 0.5,
+              "rms": 0.005243572867947031,
+              "peak": 0.09279081225395203
+            },
+            {
+              "intensity": 0.9,
+              "rms": 0.009438431669009255,
+              "peak": 0.16702347993850708
+            }
+          ],
+          "energyCenterMs": 20.292125579456968,
+          "spreadMs": 19.519227351274907,
+          "normalizedHighPassEnergy": 0.000956188987381302
+        },
+        {
+          "id": "contact-circle.muted",
+          "cost": 4,
+          "levels": [
+            {
+              "intensity": 0.25,
+              "rms": 0.0025998104321593146,
+              "peak": 0.04351320117712021
+            },
+            {
+              "intensity": 0.5,
+              "rms": 0.005199620881348696,
+              "peak": 0.08702640235424042
+            },
+            {
+              "intensity": 0.9,
+              "rms": 0.00935931804456333,
+              "peak": 0.15664753317832947
+            }
+          ],
+          "energyCenterMs": 14.126397790918668,
+          "spreadMs": 12.863299977448905,
+          "normalizedHighPassEnergy": 0.00043231909390820003
+        }
+      ],
+      "matched": {
+        "centerEdge": 0.879968417379361,
+        "centerMuted": 0.48328782816037485,
+        "edgeMuted": 0.8345108067907289
+      }
+    },
+    {
+      "sampleRate": 44100,
+      "lane": 1,
+      "variants": [
+        {
+          "id": "contact-circle.center",
+          "cost": 4,
+          "levels": [
+            {
+              "intensity": 0.25,
+              "rms": 0.0024260346895691683,
+              "peak": 0.05845823138952255
+            },
+            {
+              "intensity": 0.5,
+              "rms": 0.004852069385577239,
+              "peak": 0.1169164702296257
+            },
+            {
+              "intensity": 0.9,
+              "rms": 0.00873372532251675,
+              "peak": 0.21044965088367462
+            }
+          ],
+          "energyCenterMs": 9.092464531708883,
+          "spreadMs": 8.475806490594096,
+          "normalizedHighPassEnergy": 0.005178073972792124
+        },
+        {
+          "id": "contact-circle.edge",
+          "cost": 4,
+          "levels": [
+            {
+              "intensity": 0.25,
+              "rms": 0.0012340369300774332,
+              "peak": 0.05227713659405708
+            },
+            {
+              "intensity": 0.5,
+              "rms": 0.0024680738825751084,
+              "peak": 0.10455428063869476
+            },
+            {
+              "intensity": 0.9,
+              "rms": 0.004442533152763523,
+              "peak": 0.18819770216941833
+            }
+          ],
+          "energyCenterMs": 5.645655593820638,
+          "spreadMs": 5.176674983500302,
+          "normalizedHighPassEnergy": 0.022370591066009925
+        },
+        {
+          "id": "contact-circle.muted",
+          "cost": 4,
+          "levels": [
+            {
+              "intensity": 0.25,
+              "rms": 0.0012110356555403209,
+              "peak": 0.045274436473846436
+            },
+            {
+              "intensity": 0.5,
+              "rms": 0.0024220712955442094,
+              "peak": 0.09054888039827347
+            },
+            {
+              "intensity": 0.9,
+              "rms": 0.004359728530270557,
+              "peak": 0.16298797726631165
+            }
+          ],
+          "energyCenterMs": 3.770749298619861,
+          "spreadMs": 3.104943672005989,
+          "normalizedHighPassEnergy": 0.006379486906081535
+        }
+      ],
+      "matched": {
+        "centerEdge": 0.5820681141056623,
+        "centerMuted": 0.47697718923761384,
+        "edgeMuted": 0.5872454510548383
+      }
+    },
+    {
+      "sampleRate": 44100,
+      "lane": 2,
+      "variants": [
+        {
+          "id": "contact-circle.center",
+          "cost": 4,
+          "levels": [
+            {
+              "intensity": 0.25,
+              "rms": 0.0007612971842865202,
+              "peak": 0.03310784697532654
+            },
+            {
+              "intensity": 0.5,
+              "rms": 0.0015225943683507192,
+              "peak": 0.06621569395065308
+            },
+            {
+              "intensity": 0.9,
+              "rms": 0.0027406697753196364,
+              "peak": 0.11918821185827255
+            }
+          ],
+          "energyCenterMs": 4.771348432810815,
+          "spreadMs": 3.291297851330103,
+          "normalizedHighPassEnergy": 0.05621668696590424
+        },
+        {
+          "id": "contact-circle.edge",
+          "cost": 4,
+          "levels": [
+            {
+              "intensity": 0.25,
+              "rms": 0.0005027067492968638,
+              "peak": 0.025367701426148415
+            },
+            {
+              "intensity": 0.5,
+              "rms": 0.001005413505905356,
+              "peak": 0.05073540285229683
+            },
+            {
+              "intensity": 0.9,
+              "rms": 0.0018097441940720046,
+              "peak": 0.09132369607686996
+            }
+          ],
+          "energyCenterMs": 3.139635624187921,
+          "spreadMs": 2.0151920555996354,
+          "normalizedHighPassEnergy": 0.1041602017067866
+        },
+        {
+          "id": "contact-circle.muted",
+          "cost": 4,
+          "levels": [
+            {
+              "intensity": 0.25,
+              "rms": 0.0002641102948101644,
+              "peak": 0.01244435179978609
+            },
+            {
+              "intensity": 0.5,
+              "rms": 0.0005282205909130746,
+              "peak": 0.024888701736927032
+            },
+            {
+              "intensity": 0.9,
+              "rms": 0.0009507970068495463,
+              "peak": 0.04479965195059776
+            }
+          ],
+          "energyCenterMs": 2.692579897786257,
+          "spreadMs": 1.3921112104098874,
+          "normalizedHighPassEnergy": 0.05205665737897765
+        }
+      ],
+      "matched": {
+        "centerEdge": 0.41141369521433163,
+        "centerMuted": 0.5141331300747827,
+        "edgeMuted": 0.475671468831312
+      }
+    },
+    {
+      "sampleRate": 44100,
+      "lane": 3,
+      "variants": [
+        {
+          "id": "contact-circle.center",
+          "cost": 4,
+          "levels": [
+            {
+              "intensity": 0.25,
+              "rms": 0.006295425267774923,
+              "peak": 0.05200885608792305
+            },
+            {
+              "intensity": 0.5,
+              "rms": 0.01259085053853076,
+              "peak": 0.1040177121758461
+            },
+            {
+              "intensity": 0.9,
+              "rms": 0.022663531235501258,
+              "peak": 0.1872318834066391
+            }
+          ],
+          "energyCenterMs": 61.08818169915392,
+          "spreadMs": 49.79744781278699,
+          "normalizedHighPassEnergy": 0.001227858469110699
+        },
+        {
+          "id": "contact-circle.edge",
+          "cost": 4,
+          "levels": [
+            {
+              "intensity": 0.25,
+              "rms": 0.003998071993075662,
+              "peak": 0.04495837911963463
+            },
+            {
+              "intensity": 0.5,
+              "rms": 0.007996143979908475,
+              "peak": 0.08991675078868866
+            },
+            {
+              "intensity": 0.9,
+              "rms": 0.014393060215277031,
+              "peak": 0.16185015439987183
+            }
+          ],
+          "energyCenterMs": 42.83394622914437,
+          "spreadMs": 34.38234535176879,
+          "normalizedHighPassEnergy": 0.002619265752172543
+        },
+        {
+          "id": "contact-circle.muted",
+          "cost": 4,
+          "levels": [
+            {
+              "intensity": 0.25,
+              "rms": 0.0029414542135886702,
+              "peak": 0.03190825507044792
+            },
+            {
+              "intensity": 0.5,
+              "rms": 0.005882908427093488,
+              "peak": 0.06381651014089584
+            },
+            {
+              "intensity": 0.9,
+              "rms": 0.010589234958514398,
+              "peak": 0.11486972123384476
+            }
+          ],
+          "energyCenterMs": 29.15703931261981,
+          "spreadMs": 18.835985362594638,
+          "normalizedHighPassEnergy": 0.001339837064646692
+        }
+      ],
+      "matched": {
+        "centerEdge": 0.3643112599265535,
+        "centerMuted": 0.4805306726962325,
+        "edgeMuted": 0.394116997396583
+      }
+    },
+    {
+      "sampleRate": 48000,
+      "lane": 0,
+      "variants": [
+        {
+          "id": "contact-circle.center",
+          "cost": 4,
+          "levels": [
+            {
+              "intensity": 0.25,
+              "rms": 0.0052734073849846795,
+              "peak": 0.05805473402142525
+            },
+            {
+              "intensity": 0.5,
+              "rms": 0.010546814774053231,
+              "peak": 0.1161094680428505
+            },
+            {
+              "intensity": 0.9,
+              "rms": 0.01898426747237171,
+              "peak": 0.20899705588817596
+            }
+          ],
+          "energyCenterMs": 35.90599096802825,
+          "spreadMs": 34.354856339572,
+          "normalizedHighPassEnergy": 0.0003278984162977394
+        },
+        {
+          "id": "contact-circle.edge",
+          "cost": 4,
+          "levels": [
+            {
+              "intensity": 0.25,
+              "rms": 0.0026217916430586,
+              "peak": 0.04639672487974167
+            },
+            {
+              "intensity": 0.5,
+              "rms": 0.00524358327860514,
+              "peak": 0.09279344975948334
+            },
+            {
+              "intensity": 0.9,
+              "rms": 0.00943845087801002,
+              "peak": 0.1670282930135727
+            }
+          ],
+          "energyCenterMs": 20.29205321545261,
+          "spreadMs": 19.51922410777731,
+          "normalizedHighPassEnergy": 0.0008071920012063531
+        },
+        {
+          "id": "contact-circle.muted",
+          "cost": 4,
+          "levels": [
+            {
+              "intensity": 0.25,
+              "rms": 0.002599817790453848,
+              "peak": 0.043517131358385086
+            },
+            {
+              "intensity": 0.5,
+              "rms": 0.005199635588297026,
+              "peak": 0.08703426271677017
+            },
+            {
+              "intensity": 0.9,
+              "rms": 0.009359344558988373,
+              "peak": 0.15666170418262482
+            }
+          ],
+          "energyCenterMs": 14.126333021575503,
+          "spreadMs": 12.863294171743897,
+          "normalizedHighPassEnergy": 0.00036498393277392834
+        }
+      ],
+      "matched": {
+        "centerEdge": 0.879968381031896,
+        "centerMuted": 0.4832876350844387,
+        "edgeMuted": 0.8345107161010515
+      }
+    },
+    {
+      "sampleRate": 48000,
+      "lane": 1,
+      "variants": [
+        {
+          "id": "contact-circle.center",
+          "cost": 4,
+          "levels": [
+            {
+              "intensity": 0.25,
+              "rms": 0.002426038066366565,
+              "peak": 0.058459408581256866
+            },
+            {
+              "intensity": 0.5,
+              "rms": 0.004852076133478766,
+              "peak": 0.11691881716251373
+            },
+            {
+              "intensity": 0.9,
+              "rms": 0.008733737360363073,
+              "peak": 0.21045388281345367
+            }
+          ],
+          "energyCenterMs": 9.092441556810002,
+          "spreadMs": 8.475805518274363,
+          "normalizedHighPassEnergy": 0.004371875414738382
+        },
+        {
+          "id": "contact-circle.edge",
+          "cost": 4,
+          "levels": [
+            {
+              "intensity": 0.25,
+              "rms": 0.0012340369145379389,
+              "peak": 0.052267152816057205
+            },
+            {
+              "intensity": 0.5,
+              "rms": 0.0024680738334354815,
+              "peak": 0.10453430563211441
+            },
+            {
+              "intensity": 0.9,
+              "rms": 0.004442533080673427,
+              "peak": 0.18816176056861877
+            }
+          ],
+          "energyCenterMs": 5.645655208453349,
+          "spreadMs": 5.176674909662159,
+          "normalizedHighPassEnergy": 0.018898076483328762
+        },
+        {
+          "id": "contact-circle.muted",
+          "cost": 4,
+          "levels": [
+            {
+              "intensity": 0.25,
+              "rms": 0.0012110392253355945,
+              "peak": 0.04527213051915169
+            },
+            {
+              "intensity": 0.5,
+              "rms": 0.002422078442350184,
+              "peak": 0.09054426103830338
+            },
+            {
+              "intensity": 0.9,
+              "rms": 0.004359741377571086,
+              "peak": 0.16297967731952667
+            }
+          ],
+          "energyCenterMs": 3.770732653941169,
+          "spreadMs": 3.1049416524044178,
+          "normalizedHighPassEnergy": 0.0053867645079126
+        }
+      ],
+      "matched": {
+        "centerEdge": 0.5820697957681704,
+        "centerMuted": 0.47697675458727495,
+        "edgeMuted": 0.5872491710856383
+      }
+    },
+    {
+      "sampleRate": 48000,
+      "lane": 2,
+      "variants": [
+        {
+          "id": "contact-circle.center",
+          "cost": 4,
+          "levels": [
+            {
+              "intensity": 0.25,
+              "rms": 0.0007612971438250235,
+              "peak": 0.03303050249814987
+            },
+            {
+              "intensity": 0.5,
+              "rms": 0.0015225942955545196,
+              "peak": 0.06606101244688034
+            },
+            {
+              "intensity": 0.9,
+              "rms": 0.0027406700108345947,
+              "peak": 0.1189098209142685
+            }
+          ],
+          "energyCenterMs": 4.771348395431369,
+          "spreadMs": 3.2912981268892723,
+          "normalizedHighPassEnergy": 0.04753225384478621
+        },
+        {
+          "id": "contact-circle.edge",
+          "cost": 4,
+          "levels": [
+            {
+              "intensity": 0.25,
+              "rms": 0.0005027066408120518,
+              "peak": 0.025120500475168228
+            },
+            {
+              "intensity": 0.5,
+              "rms": 0.0010054132729409168,
+              "peak": 0.050241000950336456
+            },
+            {
+              "intensity": 0.9,
+              "rms": 0.0018097439635172555,
+              "peak": 0.09043380618095398
+            }
+          ],
+          "energyCenterMs": 3.139636000448679,
+          "spreadMs": 2.0151924172271576,
+          "normalizedHighPassEnergy": 0.08817343261914609
+        },
+        {
+          "id": "contact-circle.muted",
+          "cost": 4,
+          "levels": [
+            {
+              "intensity": 0.25,
+              "rms": 0.0002641106073822897,
+              "peak": 0.012450533919036388
+            },
+            {
+              "intensity": 0.5,
+              "rms": 0.0005282212073179308,
+              "peak": 0.024901067838072777
+            },
+            {
+              "intensity": 0.9,
+              "rms": 0.0009507983089444444,
+              "peak": 0.04482192546129227
+            }
+          ],
+          "energyCenterMs": 2.692580454392852,
+          "spreadMs": 1.3921096517763034,
+          "normalizedHighPassEnergy": 0.044009805225005444
+        }
+      ],
+      "matched": {
+        "centerEdge": 0.4114129119485318,
+        "centerMuted": 0.5141352085097747,
+        "edgeMuted": 0.4756753418909961
+      }
+    },
+    {
+      "sampleRate": 48000,
+      "lane": 3,
+      "variants": [
+        {
+          "id": "contact-circle.center",
+          "cost": 4,
+          "levels": [
+            {
+              "intensity": 0.25,
+              "rms": 0.006295425430804681,
+              "peak": 0.05200028792023659
+            },
+            {
+              "intensity": 0.5,
+              "rms": 0.012590850861534398,
+              "peak": 0.10400057584047318
+            },
+            {
+              "intensity": 0.9,
+              "rms": 0.022663530761435697,
+              "peak": 0.18720103800296783
+            }
+          ],
+          "energyCenterMs": 61.088178677140874,
+          "spreadMs": 49.79744806832737,
+          "normalizedHighPassEnergy": 0.0010364849306713103
+        },
+        {
+          "id": "contact-circle.edge",
+          "cost": 4,
+          "levels": [
+            {
+              "intensity": 0.25,
+              "rms": 0.003998072097078717,
+              "peak": 0.04496867582201958
+            },
+            {
+              "intensity": 0.5,
+              "rms": 0.007996144184315027,
+              "peak": 0.08993735164403915
+            },
+            {
+              "intensity": 0.9,
+              "rms": 0.014393060620072118,
+              "peak": 0.1618872433900833
+            }
+          ],
+          "energyCenterMs": 42.83394476652008,
+          "spreadMs": 34.38234504771361,
+          "normalizedHighPassEnergy": 0.0022111811489065286
+        },
+        {
+          "id": "contact-circle.muted",
+          "cost": 4,
+          "levels": [
+            {
+              "intensity": 0.25,
+              "rms": 0.0029414545061550155,
+              "peak": 0.03191017732024193
+            },
+            {
+              "intensity": 0.5,
+              "rms": 0.00588290900613039,
+              "peak": 0.06382034718990326
+            },
+            {
+              "intensity": 0.9,
+              "rms": 0.010589234626372275,
+              "peak": 0.11487657576799393
+            }
+          ],
+          "energyCenterMs": 29.15703515822643,
+          "spreadMs": 18.8359854616307,
+          "normalizedHighPassEnergy": 0.0011310171051662488
+        }
+      ],
+      "matched": {
+        "centerEdge": 0.3643112354160638,
+        "centerMuted": 0.48053068559754825,
+        "edgeMuted": 0.3941170137513037
+      }
+    },
+    {
+      "sampleRate": 96000,
+      "lane": 0,
+      "variants": [
+        {
+          "id": "contact-circle.center",
+          "cost": 4,
+          "levels": [
+            {
+              "intensity": 0.25,
+              "rms": 0.0052734029745126875,
+              "peak": 0.058056723326444626
+            },
+            {
+              "intensity": 0.5,
+              "rms": 0.010546805941010122,
+              "peak": 0.11611344665288925
+            },
+            {
+              "intensity": 0.9,
+              "rms": 0.018984251480197122,
+              "peak": 0.209004208445549
+            }
+          ],
+          "energyCenterMs": 35.906047969011055,
+          "spreadMs": 34.35485860499504,
+          "normalizedHighPassEnergy": 0.00008197678972420461
+        },
+        {
+          "id": "contact-circle.edge",
+          "cost": 4,
+          "levels": [
+            {
+              "intensity": 0.25,
+              "rms": 0.0026217908292491374,
+              "peak": 0.046396732330322266
+            },
+            {
+              "intensity": 0.5,
+              "rms": 0.005243581654308249,
+              "peak": 0.09279346466064453
+            },
+            {
+              "intensity": 0.9,
+              "rms": 0.00943844792079125,
+              "peak": 0.16702832281589508
+            }
+          ],
+          "energyCenterMs": 20.292070626735935,
+          "spreadMs": 19.51922440746034,
+          "normalizedHighPassEnergy": 0.00020181883828862554
+        },
+        {
+          "id": "contact-circle.muted",
+          "cost": 4,
+          "levels": [
+            {
+              "intensity": 0.25,
+              "rms": 0.0025998123892619694,
+              "peak": 0.043517131358385086
+            },
+            {
+              "intensity": 0.5,
+              "rms": 0.005199624788397104,
+              "peak": 0.08703426271677017
+            },
+            {
+              "intensity": 0.9,
+              "rms": 0.009359325018039698,
+              "peak": 0.15666167438030243
+            }
+          ],
+          "energyCenterMs": 14.126381427019878,
+          "spreadMs": 12.863298346397231,
+          "normalizedHighPassEnergy": 0.00009124967216008967
+        }
+      ],
+      "matched": {
+        "centerEdge": 0.8799683814886623,
+        "centerMuted": 0.48328777917394644,
+        "edgeMuted": 0.8345102203201197
+      }
+    },
+    {
+      "sampleRate": 96000,
+      "lane": 1,
+      "variants": [
+        {
+          "id": "contact-circle.center",
+          "cost": 4,
+          "levels": [
+            {
+              "intensity": 0.25,
+              "rms": 0.002426032687595092,
+              "peak": 0.05845944583415985
+            },
+            {
+              "intensity": 0.5,
+              "rms": 0.004852065371294214,
+              "peak": 0.1169188916683197
+            },
+            {
+              "intensity": 0.9,
+              "rms": 0.008733718078107133,
+              "peak": 0.21045401692390442
+            }
+          ],
+          "energyCenterMs": 9.092479937601965,
+          "spreadMs": 8.475807787931899,
+          "normalizedHighPassEnergy": 0.0010940148477062363
+        },
+        {
+          "id": "contact-circle.edge",
+          "cost": 4,
+          "levels": [
+            {
+              "intensity": 0.25,
+              "rms": 0.0012340371033531627,
+              "peak": 0.05241572856903076
+            },
+            {
+              "intensity": 0.5,
+              "rms": 0.0024680742087070983,
+              "peak": 0.10483145713806152
+            },
+            {
+              "intensity": 0.9,
+              "rms": 0.004442533783170512,
+              "peak": 0.18869663774967194
+            }
+          ],
+          "energyCenterMs": 5.645655339904946,
+          "spreadMs": 5.176674979002091,
+          "normalizedHighPassEnergy": 0.004739841389536576
+        },
+        {
+          "id": "contact-circle.muted",
+          "cost": 4,
+          "levels": [
+            {
+              "intensity": 0.25,
+              "rms": 0.0012110332847014944,
+              "peak": 0.04527215659618378
+            },
+            {
+              "intensity": 0.5,
+              "rms": 0.0024220665718090325,
+              "peak": 0.09054431319236755
+            },
+            {
+              "intensity": 0.9,
+              "rms": 0.004359720054809049,
+              "peak": 0.16297978162765503
+            }
+          ],
+          "energyCenterMs": 3.7707605249083547,
+          "spreadMs": 3.104944870527715,
+          "normalizedHighPassEnergy": 0.0013485718005086754
+        }
+      ],
+      "matched": {
+        "centerEdge": 0.5820674637132366,
+        "centerMuted": 0.4769774725339996,
+        "edgeMuted": 0.587243531685077
+      }
+    },
+    {
+      "sampleRate": 96000,
+      "lane": 2,
+      "variants": [
+        {
+          "id": "contact-circle.center",
+          "cost": 4,
+          "levels": [
+            {
+              "intensity": 0.25,
+              "rms": 0.0007612973301968234,
+              "peak": 0.03310881555080414
+            },
+            {
+              "intensity": 0.5,
+              "rms": 0.0015225946557026447,
+              "peak": 0.06621763110160828
+            },
+            {
+              "intensity": 0.9,
+              "rms": 0.0027406706858223205,
+              "peak": 0.11919175088405609
+            }
+          ],
+          "energyCenterMs": 4.771348757509284,
+          "spreadMs": 3.2912981988465635,
+          "normalizedHighPassEnergy": 0.011964460403809192
+        },
+        {
+          "id": "contact-circle.edge",
+          "cost": 4,
+          "levels": [
+            {
+              "intensity": 0.25,
+              "rms": 0.0005027067720410334,
+              "peak": 0.025465423241257668
+            },
+            {
+              "intensity": 0.5,
+              "rms": 0.0010054135473853635,
+              "peak": 0.050930846482515335
+            },
+            {
+              "intensity": 0.9,
+              "rms": 0.0018097446578662685,
+              "peak": 0.09167556464672089
+            }
+          ],
+          "energyCenterMs": 3.139636103893779,
+          "spreadMs": 2.0151923817999986,
+          "normalizedHighPassEnergy": 0.022301202443969298
+        },
+        {
+          "id": "contact-circle.muted",
+          "cost": 4,
+          "levels": [
+            {
+              "intensity": 0.25,
+              "rms": 0.0002641104542569506,
+              "peak": 0.012450533919036388
+            },
+            {
+              "intensity": 0.5,
+              "rms": 0.000528220908953115,
+              "peak": 0.024901067838072777
+            },
+            {
+              "intensity": 0.9,
+              "rms": 0.0009507977892448395,
+              "peak": 0.04482192546129227
+            }
+          ],
+          "energyCenterMs": 2.692580062407111,
+          "spreadMs": 1.3921108118418124,
+          "normalizedHighPassEnergy": 0.01107306097548565
+        }
+      ],
+      "matched": {
+        "centerEdge": 0.4114129099778846,
+        "centerMuted": 0.5141340741873235,
+        "edgeMuted": 0.47567245337233577
+      }
+    },
+    {
+      "sampleRate": 96000,
+      "lane": 3,
+      "variants": [
+        {
+          "id": "contact-circle.center",
+          "cost": 4,
+          "levels": [
+            {
+              "intensity": 0.25,
+              "rms": 0.0062954264294527405,
+              "peak": 0.05201663449406624
+            },
+            {
+              "intensity": 0.5,
+              "rms": 0.012590852869442115,
+              "peak": 0.10403326898813248
+            },
+            {
+              "intensity": 0.9,
+              "rms": 0.022663536478139148,
+              "peak": 0.18725989758968353
+            }
+          ],
+          "energyCenterMs": 61.088184015866105,
+          "spreadMs": 49.79744864421924,
+          "normalizedHighPassEnergy": 0.0002591695601493591
+        },
+        {
+          "id": "contact-circle.edge",
+          "cost": 4,
+          "levels": [
+            {
+              "intensity": 0.25,
+              "rms": 0.003998072929141882,
+              "peak": 0.04496869817376137
+            },
+            {
+              "intensity": 0.5,
+              "rms": 0.007996145863848206,
+              "peak": 0.08993740379810333
+            },
+            {
+              "intensity": 0.9,
+              "rms": 0.014393062356877238,
+              "peak": 0.16188731789588928
+            }
+          ],
+          "energyCenterMs": 42.833945020078154,
+          "spreadMs": 34.382344969308505,
+          "normalizedHighPassEnergy": 0.000553053935129863
+        },
+        {
+          "id": "contact-circle.muted",
+          "cost": 4,
+          "levels": [
+            {
+              "intensity": 0.25,
+              "rms": 0.002941454689951995,
+              "peak": 0.03191015496850014
+            },
+            {
+              "intensity": 0.5,
+              "rms": 0.005882909381972613,
+              "peak": 0.06382030248641968
+            },
+            {
+              "intensity": 0.9,
+              "rms": 0.010589237468352044,
+              "peak": 0.11487658321857452
+            }
+          ],
+          "energyCenterMs": 29.1570391940041,
+          "spreadMs": 18.83598698854549,
+          "normalizedHighPassEnergy": 0.0002828134860180526
+        }
+      ],
+      "matched": {
+        "centerEdge": 0.364311274377181,
+        "centerMuted": 0.4805306913654396,
+        "edgeMuted": 0.3941169710822151
+      }
+    }
+  ],
+  "browser": "153.0.8010.12"
+}

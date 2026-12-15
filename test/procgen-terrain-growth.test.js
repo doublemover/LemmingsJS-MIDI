@@ -22,6 +22,28 @@ describe('shared bounded collision/display terrain reveal', function() {
     masks = await loadProcgenMasks(); bubble = await loadProcgenTerrain('lemmings_ohNo', 3); const p = new NodeFileProvider(process.cwd());
     source = (await loadProcgenPackTerrain({ styleNames: ['pillar'], config: { path: 'lemmings' }, fileProvider: p, book: await loadTerrainRecipeBook(p) })).themes[0];
   });
+  it('prepares only revealed spawn collisions, with cancellation and identical physical progression', async () => {
+    const run = async warm => {
+      const world = new ProcgenLaneWorld({ masks, terrain: new ProcgenPackTerrain([source]), laneCount: 8, seed: 42, cohorts: true, workstation: true });
+      try {
+        if (warm) {
+          const through = world.generatedThrough.slice(), revision = world.terrainRevision;
+          let ms = 0, current = true, yields = 0;
+          expect(await world.prepareSpawnCollisions({ now: () => ms += 5, isCurrent: () => current,
+            yieldTask: async () => { yields++; current = false; } })).to.equal(false);
+          expect(yields).to.equal(1);
+          expect(world._laneChunk.slice(1).some(Boolean)).to.equal(false);
+          expect(await world.prepareSpawnCollisions()).to.equal(true);
+          assert.deepEqual(world.generatedThrough, through);
+          expect(world.terrainRevision).to.equal(revision); expect(world.tickIndex).to.equal(0);
+        }
+        for (let step = 0; step < 32; step++) world.step();
+        expect(await world.prepareSpawnCollisions()).to.equal(false);
+        return { actors: world.actors.map(actor => [actor.id, actor.x, actor.y, actor.state]), through: [...world.generatedThrough], revision: world.terrainRevision };
+      } finally { world.dispose(); }
+    };
+    assert.deepEqual(await run(true), await run(false));
+  });
   it('services whole source sections and attached jobs across 64 and 1024 moving lanes with bounded work', () => {
     for (const count of [64, 1024]) {
       const growth = new ProcgenTerrainGrowth(count, 128), through = new Float64Array(count), frontiers = new Float64Array(count); frontiers.fill(36);

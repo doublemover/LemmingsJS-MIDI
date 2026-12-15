@@ -1,0 +1,19 @@
+{
+  "schema": "master-protection/v1",
+  "agent": "rook",
+  "source": "da7b34c4ec1e513c163408045f1a70847ff00651f8351edfc88df84074398769",
+  "scope": "webkit stereo OfflineAudioContext. Production master compressor, compensation, mute gate and output curve. Synthetic sums and a production echo return. Offline block reduction is a sampled API observation. No device or listening qualification.",
+  "viewport": {
+    "width": 1920,
+    "height": 1080
+  },
+  "cases": [],
+  "engine": "webkit",
+  "browser": "26.6",
+  "capabilities": {
+    "offline": false,
+    "legacyOffline": false,
+    "live": false
+  },
+  "status": "unavailable-standard-offline-context"
+}

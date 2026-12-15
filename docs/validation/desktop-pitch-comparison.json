@@ -1,0 +1,145 @@
+{
+  "scope": "Chromium OfflineAudioContext and controlled native MIDI sink. No hardware or acoustic observation.",
+  "command": "node scripts/run-browser-boundaries.js e2e/procgen-workstation-physical-midi.spec.js --project=workstation --workers=1 --grep \"local browser oscillator\"",
+  "maximumAbsoluteCents": {
+    "measured": 0.00016531057318110314,
+    "wire": 0.08696613342938847
+  },
+  "rows": [
+    {
+      "sampleRate": 44100,
+      "cents": 6900,
+      "referenceHz": 440,
+      "measured": 439.9999893365708,
+      "wire": 440,
+      "expected": 440,
+      "hardware": false
+    },
+    {
+      "sampleRate": 44100,
+      "cents": 6963.1578947368425,
+      "referenceHz": 440,
+      "measured": 456.3481759809443,
+      "wire": 456.3292522338461,
+      "expected": 456.34821955632464,
+      "hardware": false
+    },
+    {
+      "sampleRate": 44100,
+      "cents": 6938.709677419355,
+      "referenceHz": 440,
+      "measured": 449.94902461249694,
+      "wire": 449.93920689459605,
+      "expected": 449.94903166455816,
+      "hardware": false
+    },
+    {
+      "sampleRate": 44100,
+      "cents": 7601.955000865388,
+      "referenceHz": 440,
+      "measured": 659.9999761303886,
+      "wire": 659.999284862445,
+      "expected": 660.0000000000002,
+      "hardware": false
+    },
+    {
+      "sampleRate": 44100,
+      "cents": 6897.5,
+      "referenceHz": 432,
+      "measured": 431.37661076593355,
+      "wire": 431.3982878938708,
+      "expected": 431.37661774546194,
+      "hardware": false
+    },
+    {
+      "sampleRate": 48000,
+      "cents": 6900,
+      "referenceHz": 440,
+      "measured": 439.99998500969326,
+      "wire": 440,
+      "expected": 440,
+      "hardware": false
+    },
+    {
+      "sampleRate": 48000,
+      "cents": 6963.1578947368425,
+      "referenceHz": 440,
+      "measured": 456.34817970069037,
+      "wire": 456.3292522338461,
+      "expected": 456.34821955632464,
+      "hardware": false
+    },
+    {
+      "sampleRate": 48000,
+      "cents": 6938.709677419355,
+      "referenceHz": 440,
+      "measured": 449.9490109233506,
+      "wire": 449.93920689459605,
+      "expected": 449.94903166455816,
+      "hardware": false
+    },
+    {
+      "sampleRate": 48000,
+      "cents": 7601.955000865388,
+      "referenceHz": 440,
+      "measured": 660.0000041457503,
+      "wire": 659.999284862445,
+      "expected": 660.0000000000002,
+      "hardware": false
+    },
+    {
+      "sampleRate": 48000,
+      "cents": 6897.5,
+      "referenceHz": 432,
+      "measured": 431.37658882411864,
+      "wire": 431.3982878938708,
+      "expected": 431.37661774546194,
+      "hardware": false
+    },
+    {
+      "sampleRate": 96000,
+      "cents": 6900,
+      "referenceHz": 440,
+      "measured": 439.9999830688719,
+      "wire": 440,
+      "expected": 440,
+      "hardware": false
+    },
+    {
+      "sampleRate": 96000,
+      "cents": 6963.1578947368425,
+      "referenceHz": 440,
+      "measured": 456.34817964350805,
+      "wire": 456.3292522338461,
+      "expected": 456.34821955632464,
+      "hardware": false
+    },
+    {
+      "sampleRate": 96000,
+      "cents": 6938.709677419355,
+      "referenceHz": 440,
+      "measured": 449.9490110125983,
+      "wire": 449.93920689459605,
+      "expected": 449.94903166455816,
+      "hardware": false
+    },
+    {
+      "sampleRate": 96000,
+      "cents": 7601.955000865388,
+      "referenceHz": 440,
+      "measured": 659.999997278611,
+      "wire": 659.999284862445,
+      "expected": 660.0000000000002,
+      "hardware": false
+    },
+    {
+      "sampleRate": 96000,
+      "cents": 6897.5,
+      "referenceHz": 432,
+      "measured": 431.37659085415817,
+      "wire": 431.3982878938708,
+      "expected": 431.37661774546194,
+      "hardware": false
+    }
+  ]
+}

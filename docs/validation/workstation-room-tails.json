@@ -1,0 +1,149 @@
+{
+  "live-convolution.json": {
+    "build": "6dc4445801d90cf68144878bb36c5e8d86ab35940f2bd557244bbce9bd2f51cf",
+    "result": {
+      "initialPeak": 0.001554570160806179,
+      "failed": [
+        {
+          "policy": "decode",
+          "reason": "Error fixture-decode-refusal",
+          "same": true,
+          "pins": 2,
+          "preparing": 0,
+          "peak": 0.001945642987266183
+        },
+        {
+          "policy": "hold",
+          "reason": "AbortError signal is aborted without reason",
+          "same": true,
+          "pins": 2,
+          "preparing": 0,
+          "peak": 0.0014062679838389158
+        },
+        {
+          "policy": "quota",
+          "reason": "QuotaExceededError Impulse storage is full",
+          "same": true,
+          "pins": 2,
+          "preparing": 0,
+          "peak": 0.0014485807623714209
+        }
+      ],
+      "overlap": {
+        "previous": 1,
+        "changed": true,
+        "pins": 4,
+        "peak": 0.0007305878098122776,
+        "levels": [
+          {
+            "hash": "1b5831da5669cf298d1e827166c9939199c1454189f15553b1c533c02206bd69",
+            "inputPeak": 0,
+            "wetPeak": 0.0005394126055762172
+          },
+          {
+            "hash": "ab404c92db7e734cfe2e30424484c95c2ac39050c11e7876d3541419908271c9",
+            "inputPeak": 0.09999999403953552,
+            "wetPeak": 0.0003504048800095916
+          }
+        ],
+        "previousHash": "1b5831da5669cf298d1e827166c9939199c1454189f15553b1c533c02206bd69",
+        "activeHash": "ab404c92db7e734cfe2e30424484c95c2ac39050c11e7876d3541419908271c9"
+      },
+      "blocked": "effect-transition-capacity",
+      "afterPanic": 0,
+      "afterPanicLevels": [
+        {
+          "hash": "1b5831da5669cf298d1e827166c9939199c1454189f15553b1c533c02206bd69",
+          "inputPeak": 0,
+          "wetPeak": 0
+        },
+        {
+          "hash": "ab404c92db7e734cfe2e30424484c95c2ac39050c11e7876d3541419908271c9",
+          "inputPeak": 0,
+          "wetPeak": 0
+        }
+      ],
+      "mode": "panic",
+      "sampleRate": 48000,
+      "sink": "none",
+      "retired": "complete",
+      "pins": 0,
+      "reservations": 0
+    },
+    "scope": "Synthetic sustained exciter, native zero-output monitoring, no acoustic receipt"
+  },
+  "quarry-return.json": [
+    {
+      "sampleRate": 44100,
+      "tape": false,
+      "acquisitions": 1,
+      "firstWet": 806,
+      "maximumError": 3.249851943110116e-9,
+      "peak": 0.25,
+      "monoPower": 7.859259980873463e-8,
+      "tailPower": 2.275203364258884e-9,
+      "graphHash": "d58e704fc8d7aa69b0a572421c51d7dec8a7cf17d7d5c81db1c61e22bf81dd1d",
+      "impulseCount": 1
+    },
+    {
+      "sampleRate": 44100,
+      "tape": true,
+      "acquisitions": 1,
+      "firstWet": 8823,
+      "maximumError": 6.806430974393152e-10,
+      "peak": 0.25,
+      "monoPower": 0.0006945220492237213,
+      "tailPower": 0.000056887446886489,
+      "graphHash": "ee73a53773cf52ac633bf5abe3a296bb94eafcfd234a005450a95414a41a6b5e",
+      "impulseCount": 1
+    },
+    {
+      "sampleRate": 48000,
+      "tape": false,
+      "acquisitions": 1,
+      "firstWet": 877,
+      "maximumError": 1.2045688890793826e-9,
+      "peak": 0.25,
+      "monoPower": 7.527900758492991e-8,
+      "tailPower": 2.173755005818694e-9,
+      "graphHash": "e849bf7649fbc09a59f87be10373f38fa3ba7f2a5106be607d3316ee3270d7d1",
+      "impulseCount": 1
+    },
+    {
+      "sampleRate": 48000,
+      "tape": true,
+      "acquisitions": 1,
+      "firstWet": 9603,
+      "maximumError": 3.590461261637756e-10,
+      "peak": 0.25,
+      "monoPower": 0.0006820116884928368,
+      "tailPower": 0.000051904491718051276,
+      "graphHash": "22103c70b7d24ece3a1e91fe2a81daf8b3b4d1317be3441293153274657a5d7b",
+      "impulseCount": 1
+    },
+    {
+      "sampleRate": 96000,
+      "tape": false,
+      "acquisitions": 1,
+      "firstWet": 1755,
+      "maximumError": 7.435886573148309e-9,
+      "peak": 0.25,
+      "monoPower": 3.763949023797889e-8,
+      "tailPower": 1.0868847267063106e-9,
+      "graphHash": "dce1e10472dc38a9b5e5413e23169c1625eabf6d0440072780168176ef012729",
+      "impulseCount": 1
+    },
+    {
+      "sampleRate": 96000,
+      "tape": true,
+      "acquisitions": 1,
+      "firstWet": 19203,
+      "maximumError": 1.6338219666067744e-9,
+      "peak": 0.25,
+      "monoPower": 0.0006080386659705446,
+      "tailPower": 0.00002499823870798477,
+      "graphHash": "69272e930749b82c1d93685d7ec14fcfac3e933359a761ac2057e8174e497910",
+      "impulseCount": 1
+    }
+  ]
+}

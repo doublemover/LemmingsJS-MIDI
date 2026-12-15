@@ -1,0 +1,108 @@
+{
+  "schema": "native-ingress-burst/v1",
+  "platform": "win32",
+  "arch": "x64",
+  "compiler": "clang version 22.1.6 (https://github.com/llvm/llvm-project fc4aad7b5db3fff421df9a9637605b9ca5667881)",
+  "sources": [
+    {
+      "path": "native/midi-codec/dependencies.json",
+      "bytes": 688,
+      "sha256": "6ea62b6259cafa4e6e6f3c8608f6b95c93e0122b5ffe2764c9c5fb2c4983ec92"
+    },
+    {
+      "path": "native/midi-codec/CMakeLists.txt",
+      "bytes": 3414,
+      "sha256": "812cc9d7e3284fd431d5af7946a4e688f47001786b2253bdccb064f250fd4f00"
+    },
+    {
+      "path": "native/midi-codec/UmpBatchGuard.hpp",
+      "bytes": 7848,
+      "sha256": "c8f991a3892bc2c4324466e1a05af945d08128da3469f17e1edcc104eac312b0"
+    },
+    {
+      "path": "native/midi-companion/NativeBatch.hpp",
+      "bytes": 7034,
+      "sha256": "982668cba1fbf696283d2f5224b5bc17a79e435030928559a499aea29167de7d"
+    },
+    {
+      "path": "native/midi-companion/IngressHandoff.hpp",
+      "bytes": 5635,
+      "sha256": "7c52572c0bc33ea01530df689c7d4e3bc9460ef58fd07408f3c4485cb939a399"
+    },
+    {
+      "path": "native/midi-companion/RawIngress.hpp",
+      "bytes": 1137,
+      "sha256": "93a5d3bf078d78492629ffaed0c5fef54b2f3713cc1babb558e24fee6d144d35"
+    },
+    {
+      "path": "native/midi-codec/peer.cpp",
+      "bytes": 16604,
+      "sha256": "289f46e074681c75fb8dcc688d8b83a25cf146817e00ed671a6f6f8f87a93c4d"
+    },
+    {
+      "path": "native/midi-codec/ingress-probe.cpp",
+      "bytes": 3610,
+      "sha256": "3115d0e58d4de5a38b9d4ff4ed7aaba7f71a4dc2b6f693f57b0e972c5a2a722d"
+    },
+    {
+      "path": "scripts/NativeMidiCodecCorpus.js",
+      "bytes": 9730,
+      "sha256": "5e4e43c2ff77a47ce87feb41a35d422624e6f81e4e3b40d9c88413107f5da43c"
+    },
+    {
+      "path": "scripts/qualify-native-midi-codec.js",
+      "bytes": 7566,
+      "sha256": "a85cec0fec750b337f9a3c7ae907bfd204bed3f803fa0914a4f2ce49c55569a3"
+    },
+    {
+      "path": "js/midi/protocol/UmpPacketCodec.js",
+      "bytes": 16690,
+      "sha256": "d87fcbcbeb5bf43ff8a1eebfdcfcaec2265f77f18cc87129f59ee79cb98df889"
+    },
+    {
+      "path": "js/midi/protocol/MidiProtocolLowering.js",
+      "bytes": 8849,
+      "sha256": "1c4990b7b623df116ddef14b8160ea748ff822ba06e66b4d914f6cb56b22ec85"
+    }
+  ],
+  "controlled": {
+    "attempts": 16384,
+    "accepted": 8192,
+    "overflow": 8192,
+    "ordinaryNewCalls": 0,
+    "p99Ns": 100,
+    "maximumNs": 1800,
+    "lateCallbackRefused": true,
+    "sanitizers": [],
+    "executableSha256": "2e5a28395f029d0b72e70969fbc9fba135a2e4920db35055163690859061808a",
+    "scope": "Queue push only, monotonic wall time including preemption, ordinary operator new/new[] only. Each burst is twice the queue capacity. No OS input, device, end-to-end timing or hard real-time guarantee."
+  },
+  "corpus": {
+    "commands": 8850,
+    "inputBytes": 235598,
+    "inputSha256": "ac6d94f5eda55242c6148a234decbdea610ce49756d3325ff156fbaedaac767d",
+    "outputSha256": "79ca2924ea2567bc9d49033c0e66ff4b1e5e1aa7ca03b5ee1179490966ed1a2f",
+    "seed": "0x6d696469",
+    "seededWholeBatchCases": 2048,
+    "typedConstructorCases": 5379,
+    "scalingCases": 1304
+  },
+  "separateWindowsAddressSanitizer": {
+    "compilerFlags": [
+      "-std=c++20",
+      "-O1",
+      "-g",
+      "-fsanitize=address",
+      "-fno-omit-frame-pointer"
+    ],
+    "exitCode": 0,
+    "attempts": 16384,
+    "accepted": 8192,
+    "overflow": 8192,
+    "ordinaryNewCalls": 0,
+    "p99Ns": 100,
+    "maximumNs": 700,
+    "lateCallbackRefused": true
+  },
+  "limits": "Separate local Windows observations, no receiver or live driver. Linux address and undefined behavior results require the Linux job."
+}

@@ -1,0 +1,329 @@
+{
+  "schema": "physical-causality/v1",
+  "agent": "rook",
+  "node": "v20.20.2",
+  "sources": [
+    {
+      "path": "scripts/qualify-physical-causality.mjs",
+      "sha256": "e18626671969c76e2c6fe099252cc51f7ae23e3d41528d0a46a0fb590f83516e"
+    },
+    {
+      "path": "js/app/procgen/ProcgenLaneWorld.js",
+      "sha256": "e029289670596ecbdb27825b1c5687bd6f7daad8ab4c0c2e27b6fd7de7f0c3f9"
+    },
+    {
+      "path": "js/app/procgen/ProcgenSoundEventBus.js",
+      "sha256": "66298012791a3bdc525e859112cf585b93a93a68a1dcc23086ec7d68dfd9438b"
+    },
+    {
+      "path": "js/app/procgen/workstation/CausalMusicEngine.js",
+      "sha256": "8f9dd0fda7bd7b33fe0072fda8f6f8d9e31807be69fd70b0b27b8780f2a451ac"
+    },
+    {
+      "path": "js/app/procgen/workstation/ProcgenCheckpoint.js",
+      "sha256": "ea9683f2d0799e6dada680770be7010d39fc0c22317b2c596a9a21ca1298ebe5"
+    },
+    {
+      "path": "lemmings_ohNo/MAIN.DAT",
+      "sha256": "8eb0aec9f370031e347b0299fb75151f1005ddc9f458a11dab52fec424205489"
+    },
+    {
+      "path": "test/helpers/physicalCausality.js",
+      "sha256": "e4cd272cb40eceeeae7832eccb7cab046fb42913daeb09bace39a07dc5ee854a"
+    },
+    {
+      "path": "test/helpers/actualScoredWorld.js",
+      "sha256": "5d853edfc609570a3fde4b2fe9eaa9abd1b903ff415f4397d31a378180cbab9a"
+    },
+    {
+      "path": "test/helpers/actualWorkCycles.js",
+      "sha256": "ce0e5925bec4f9b88624a0bef0e412a7abad8f192e0ea33f155d9f50a0301aae"
+    },
+    {
+      "path": "test/helpers/actualFlightArcs.js",
+      "sha256": "ff7fe7448aca6b1e845eb14382a2d048012d94da5b45a650a48d1562c31b0fb7"
+    },
+    {
+      "path": "test/helpers/actualRouteCircuits.js",
+      "sha256": "6cc9de7034858fe6cfb72dd4f88c72d390384598dddf31ce1618753c2695c409"
+    },
+    {
+      "path": "test/helpers/actualCrowdIntervals.js",
+      "sha256": "1de56a03784c1c35e935408bbfa8b438c7026f9a285082a3e080166e57a77492"
+    },
+    {
+      "path": "test/helpers/actualFormationHarmony.js",
+      "sha256": "f2f3dab809b70a55a6706c84451f92bf802ca941a2c1bec31c389517e49b4ff2"
+    },
+    {
+      "path": "test/helpers/actualTerrainTopology.js",
+      "sha256": "5fa0e861ef158968dee6273b856ff109f1c07b50b800e58e571ba835c42a78d6"
+    }
+  ],
+  "cases": [
+    {
+      "name": "builders-2",
+      "result": {
+        "lanes": 2,
+        "transforms": {
+          "catchUp": "656227fd788a69adc09405f7cb6d7ab0b8cb6ec5cfb0dd2ff9b58ebcfabf7bb4",
+          "restore": "656227fd788a69adc09405f7cb6d7ab0b8cb6ec5cfb0dd2ff9b58ebcfabf7bb4",
+          "isolation": "656227fd788a69adc09405f7cb6d7ab0b8cb6ec5cfb0dd2ff9b58ebcfabf7bb4",
+          "refusedOutput": "656227fd788a69adc09405f7cb6d7ab0b8cb6ec5cfb0dd2ff9b58ebcfabf7bb4"
+        },
+        "fewer": 3,
+        "silent": 0,
+        "counterexamples": {
+          "leader-only": "missing physical onset at tick 1",
+          "callback-time": "callback time replaced physical time at tick 1"
+        },
+        "rows": [
+          [
+            1,
+            0,
+            6000,
+            60,
+            0.75
+          ],
+          [
+            1,
+            1,
+            6000,
+            60,
+            0.75
+          ],
+          [
+            17,
+            0,
+            6000,
+            1020,
+            0.75
+          ],
+          [
+            17,
+            1,
+            6000,
+            1020,
+            0.75
+          ],
+          [
+            33,
+            0,
+            6000,
+            1980,
+            0.75
+          ],
+          [
+            33,
+            1,
+            6000,
+            1980,
+            0.75
+          ]
+        ],
+        "checkpoint": {
+          "tick": 16,
+          "nodes": 186,
+          "physicalIdentity": {
+            "version": 1,
+            "causalSequence": 18,
+            "legacySequence": 0,
+            "coverage": "complete"
+          },
+          "voices": 0
+        },
+        "semanticHash": "656227fd788a69adc09405f7cb6d7ab0b8cb6ec5cfb0dd2ff9b58ebcfabf7bb4",
+        "balanced": true,
+        "onsets": 6
+      },
+      "durationMs": 214.24609999999996
+    },
+    {
+      "name": "builders-16",
+      "result": {
+        "lanes": 16,
+        "transforms": {
+          "catchUp": "786c7673340634f3773b23b89bd5347c807a6a7b960323e16b199e525d37cc61",
+          "restore": "786c7673340634f3773b23b89bd5347c807a6a7b960323e16b199e525d37cc61",
+          "isolation": "786c7673340634f3773b23b89bd5347c807a6a7b960323e16b199e525d37cc61",
+          "refusedOutput": "786c7673340634f3773b23b89bd5347c807a6a7b960323e16b199e525d37cc61"
+        },
+        "fewer": 45,
+        "silent": 0,
+        "counterexamples": {
+          "leader-only": "missing physical onset at tick 1",
+          "callback-time": "callback time replaced physical time at tick 1"
+        },
+        "rows": [
+          [
+            1,
+            0,
+            6000,
+            60,
+            0.75
+          ],
+          [
+            1,
+            1,
+            6000,
+            60,
+            0.75
+          ],
+          [
+            1,
+            2,
+            6000,
+            60,
+            0.75
+          ],
+          [
+            1,
+            3,
+            6000,
+            60,
+            0.75
+          ],
+          [
+            1,
+            4,
+            6000,
+            60,
+            0.75
+          ],
+          [
+            1,
+            5,
+            6000,
+            60,
+            0.75
+          ]
+        ],
+        "checkpoint": {
+          "tick": 16,
+          "nodes": 762,
+          "physicalIdentity": {
+            "version": 1,
+            "causalSequence": 144,
+            "legacySequence": 0,
+            "coverage": "complete"
+          },
+          "voices": 0
+        },
+        "semanticHash": "786c7673340634f3773b23b89bd5347c807a6a7b960323e16b199e525d37cc61",
+        "balanced": true,
+        "onsets": 48
+      },
+      "durationMs": 354.00300000000004
+    },
+    {
+      "name": "work-cycles",
+      "result": {
+        "measuredCycles": {
+          "builder": 12,
+          "miner": 8,
+          "ratio": "3:2"
+        },
+        "intents": 96,
+        "interruptedIntents": 52
+      },
+      "durationMs": 581.1796000000002
+    },
+    {
+      "name": "flight",
+      "result": [
+        {
+          "name": "short",
+          "durationTicks": 11,
+          "activeVoices": 0,
+          "onsets": 5
+        },
+        {
+          "name": "long",
+          "durationTicks": 19,
+          "activeVoices": 0,
+          "onsets": 5
+        },
+        {
+          "name": "parachute",
+          "durationTicks": 37,
+          "activeVoices": 0,
+          "onsets": 5
+        },
+        {
+          "name": "fatal",
+          "durationTicks": 25,
+          "activeVoices": 0,
+          "onsets": 4
+        },
+        {
+          "name": "void",
+          "durationTicks": 30,
+          "activeVoices": 0,
+          "onsets": 4
+        },
+        {
+          "name": "spawn",
+          "durationTicks": 16,
+          "activeVoices": 0,
+          "onsets": 4
+        },
+        {
+          "name": "zero",
+          "durationTicks": 1,
+          "activeVoices": 0,
+          "onsets": 4
+        }
+      ],
+      "durationMs": 467.5463
+    },
+    {
+      "name": "route",
+      "result": {
+        "periods": [
+          120,
+          160
+        ],
+        "changed": [
+          122,
+          160
+        ],
+        "restored": {
+          "fromTick": 480,
+          "throughTick": 961,
+          "facts": 1938,
+          "intents": 18,
+          "equal": true
+        }
+      },
+      "durationMs": 1787.1945999999998
+    },
+    {
+      "name": "crowd",
+      "result": {
+        "original": 14,
+        "removed": 10,
+        "opposing": 28
+      },
+      "durationMs": 1336.6790999999994
+    },
+    {
+      "name": "formation",
+      "result": {
+        "original": 20,
+        "removed": 20,
+        "empty": 0
+      },
+      "durationMs": 1453.6386999999995
+    },
+    {
+      "name": "terrain-memory",
+      "result": {
+        "fullReferenceComparisons": 154,
+        "restoredCompleteCheckpointEqual": true,
+        "pendingResultRefused": true
+      },
+      "durationMs": 283.0716000000002
+    }
+  ],
+  "scope": "Actual world steps with authored initial actions, production masks, scored terrain and semantic intents. No scheduler, step pattern, output device, renderer or DSP claim. Hash list covers named inputs, not the transitive build."
+}

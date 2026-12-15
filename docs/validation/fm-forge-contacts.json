@@ -1,0 +1,158 @@
+{
+  "schema": "fm-forge-contacts/v1",
+  "capture": {
+    "agent": "rook",
+    "path": "scripts/create-sound-qualification-fixtures.mjs",
+    "profile": "contacts64",
+    "sha256": "f238ece5aa8faea9f72c263695122f8840fb97af261090346b6dd8643d354295"
+  },
+  "observed": {
+    "actors": 16,
+    "batches": 240,
+    "begins": 64,
+    "distinctSoundingActors": 16,
+    "lanes": 1
+  },
+  "sourceHash": "3eea3410a58f680de7080fde9c3d6e2e0714006a50c05bea66ff8dd28ba799fe",
+  "fixtureHash": "0de9a75454248eb8794b55c9b435ee8a5c35963f8ffeaa4eddf58dacef163b83",
+  "factHash": "beea84323c3ecbda0cfc767e5c25490c0f10d3dd64b627a7275b3bb11867c3d3",
+  "checkpointHash": "93960e06b51925ce81d80f6c507db9b49de1340dec58029dbedc945e34190ec1",
+  "scope": "64 actual wall contacts in 240 simulation ticks, one captured logical onset per impact. Offline AudioContext submission and PCM, no per-operator acoustic attribution, audio device or listening inference.",
+  "samples": [
+    {
+      "patch": "forge.glass-rivet@7",
+      "definitionHash": "b215f1bc5aa6f4a017801fd6bddddff387f9d05de0eb6bd8b2e4ba6599767ea5",
+      "applicationBuildId": "c20d1c276cab9c71bba3eddf28c939fc49d694950aea57ae8472f0c9200d7c61",
+      "reportHash": "a86efb182762e892eabfab692b857b15ac4d94288c4481250cb2b30aca01478a",
+      "commands": {
+        "capturedBegins": 64,
+        "capturedEnds": 64,
+        "capturedUpdates": 0,
+        "derivedLaneTransfers": 0,
+        "derivedReleases": 0,
+        "nativeAppliedFrames": "not-reported-by-native-api",
+        "peakVoices": 9,
+        "scheduledNativeCalls": 128
+      },
+      "matchingIntentAndVoiceIds": 64,
+      "submitted": 128,
+      "artifact": {
+        "bytes": 5535400,
+        "path": "case-18.wav",
+        "sha256": "6178265f28f283e442f8f61e378e23e78e23fdd87da504572af3f63316a27249"
+      },
+      "peak": 0.46862977743148804,
+      "rms": 0.13752215752430713,
+      "centroidHz": 844.0087753273119,
+      "dc": -0.000004572704346593531,
+      "nonfinite": 0,
+      "clipped": 0,
+      "frames": 691200,
+      "rate": 48000
+    },
+    {
+      "patch": "forge.copper-tine@8",
+      "definitionHash": "6cece22620eb4060813bc2810d10031fcb229db4ee3e8aafaf9a15c288a7828f",
+      "applicationBuildId": "c20d1c276cab9c71bba3eddf28c939fc49d694950aea57ae8472f0c9200d7c61",
+      "reportHash": "0deb64e1c6b2b5125c4937d011a154bbe6cbe95c18230f135231cd307405ab44",
+      "commands": {
+        "capturedBegins": 64,
+        "capturedEnds": 64,
+        "capturedUpdates": 0,
+        "derivedLaneTransfers": 0,
+        "derivedReleases": 0,
+        "nativeAppliedFrames": "not-reported-by-native-api",
+        "peakVoices": 11,
+        "scheduledNativeCalls": 128
+      },
+      "matchingIntentAndVoiceIds": 64,
+      "submitted": 128,
+      "artifact": {
+        "bytes": 5535402,
+        "path": "case-18.wav",
+        "sha256": "3f2d5c80f802a5e28cd5936a782d62147e4a8da1e42c7adaecf8a7e647fa5998"
+      },
+      "peak": 0.24915654957294464,
+      "rms": 0.11019250907673861,
+      "centroidHz": 265.46475641960006,
+      "dc": -0.00003419693545829823,
+      "nonfinite": 0,
+      "clipped": 0,
+      "frames": 691200,
+      "rate": 48000
+    },
+    {
+      "patch": "forge.alarm-bloom@7",
+      "definitionHash": "ee37dd4050f036f4bcea98b031820bd19c03f72fa77102641a9dc420483a5508",
+      "applicationBuildId": "c20d1c276cab9c71bba3eddf28c939fc49d694950aea57ae8472f0c9200d7c61",
+      "reportHash": "5811ed81eba86777ea190fa38c778722aa3af4207ea0b722f6b151c49f7f5d4c",
+      "commands": {
+        "capturedBegins": 64,
+        "capturedEnds": 64,
+        "capturedUpdates": 0,
+        "derivedLaneTransfers": 0,
+        "derivedReleases": 0,
+        "nativeAppliedFrames": "not-reported-by-native-api",
+        "peakVoices": 8,
+        "scheduledNativeCalls": 128
+      },
+      "matchingIntentAndVoiceIds": 64,
+      "submitted": 128,
+      "artifact": {
+        "bytes": 5535400,
+        "path": "case-18.wav",
+        "sha256": "191e06d2eebf8a705107f14a0523bd6da6771a68fd92e3a56c4f2dee61c85f3f"
+      },
+      "peak": 0.23630106449127197,
+      "rms": 0.0617568985409656,
+      "centroidHz": 512.6547190213232,
+      "dc": -0.000015139806495628717,
+      "nonfinite": 0,
+      "clipped": 0,
+      "frames": 691200,
+      "rate": 48000
+    },
+    {
+      "patch": "forge.rubber-bolt@6",
+      "definitionHash": "d6d7b3e7bb9030d38269bffd787cf5ef22e817f1f4e19b89fd7e65a4100014d9",
+      "applicationBuildId": "c20d1c276cab9c71bba3eddf28c939fc49d694950aea57ae8472f0c9200d7c61",
+      "reportHash": "f18246808debbb88f41a3c500c1d1d9fe799642c6a6a65fa4d8da02c685c5bc1",
+      "commands": {
+        "capturedBegins": 64,
+        "capturedEnds": 64,
+        "capturedUpdates": 0,
+        "derivedLaneTransfers": 0,
+        "derivedReleases": 0,
+        "nativeAppliedFrames": "not-reported-by-native-api",
+        "peakVoices": 2,
+        "scheduledNativeCalls": 128
+      },
+      "matchingIntentAndVoiceIds": 64,
+      "submitted": 128,
+      "artifact": {
+        "bytes": 5535404,
+        "path": "case-18.wav",
+        "sha256": "8ee1aa96328eace58bb7e43b77c77efb5a6de65542aff472215a6159efe7def7"
+      },
+      "peak": 0.17789772152900696,
+      "rms": 0.059996575340804784,
+      "centroidHz": 463.5346830471286,
+      "dc": 0.014685447847526213,
+      "nonfinite": 0,
+      "clipped": 0,
+      "frames": 691200,
+      "rate": 48000
+    }
+  ],
+  "environment": {
+    "browserName": "chromium",
+    "browserVersion": "153.0.8010.12",
+    "channel": null,
+    "chromiumSandbox": true,
+    "customExecutable": false,
+    "listened": "not-run",
+    "measurementScope": "digital-offline",
+    "physicalLoopback": "not-run",
+    "realtime": "not-run"
+  }
+}

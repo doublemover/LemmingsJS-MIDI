@@ -1,0 +1,381 @@
+{
+  "schema": "circuit-workshop-qualification/v1",
+  "agent": "rook",
+  "scope": "Prepared kit through owned causal renderer at 48 kHz. Single hits and 32 physical builders revoiced by actor. Instrument artifact inventory hash only. No live or listening qualification.",
+  "applicationBuildId": "60261f5639ed8579d83b72de73da3536988c51a17752887397726a7dfd4b440b",
+  "engineHash": "ce1519fffa4fe6968bfc28eafc66a111ba95816383b505574a7ab87ca2737a70",
+  "kits": [
+    {
+      "variant": "clean",
+      "kitHash": "8e3826d6e375060fb7165ebdd03c8293d29f22704bb63139494717c472548be4",
+      "contentHash": "ffc43ed56c7d07e96f55138745e2c4e66e1373a2d8e4c8a6ce19b46d828bb250",
+      "work": {
+        "actors": 32,
+        "onsets": 64,
+        "ends": 64,
+        "physicalIntentHash": "767e687bb575d8c9402e69d77754ad1ca2aeee4b23e65052ad133340ae95dd80",
+        "peakVoices": 15,
+        "first": 2880,
+        "rms": 0.0014346060956908716,
+        "peak": 0.00770447077229619,
+        "clippedSamples": 0,
+        "nonfiniteSamples": 0,
+        "pcmHash": "336b97af91934e6cd43fb7f4bc9b0af2305846ca4d03ebbf3b05b1bd72983c3a"
+      },
+      "overload32": "The patch logical-gate limit cannot admit every captured sample onset.",
+      "legacy": [
+        {
+          "id": "procgen-drum-pocket",
+          "actions": 25,
+          "localVoices": {
+            "36": "deep-kick",
+            "37": "rim",
+            "38": "snare",
+            "42": "closed-hat",
+            "46": "open-hat",
+            "49": "crash"
+          }
+        },
+        {
+          "id": "procgen-drum-breakbeat",
+          "actions": 25,
+          "localVoices": {
+            "35": "short-kick",
+            "38": "snare",
+            "39": "clap",
+            "42": "closed-hat",
+            "46": "open-hat",
+            "57": "rim (approximation)"
+          }
+        },
+        {
+          "id": "procgen-drum-toms",
+          "actions": 25,
+          "localVoices": {
+            "36": "deep-kick",
+            "41": "tom-41",
+            "43": "tom-43",
+            "47": "tom-47",
+            "49": "crash",
+            "50": "tom-50"
+          }
+        },
+        {
+          "id": "procgen-drum-hand",
+          "actions": 25,
+          "localVoices": {
+            "60": "rim (approximation)",
+            "61": "rim (approximation)",
+            "62": "rim (approximation)",
+            "63": "rim (approximation)",
+            "64": "rim (approximation)",
+            "75": "rim (approximation)"
+          }
+        },
+        {
+          "id": "procgen-drum-soft",
+          "actions": 25,
+          "localVoices": {
+            "37": "rim",
+            "42": "closed-hat",
+            "54": "rim (approximation)",
+            "69": "rim (approximation)",
+            "70": "rim (approximation)",
+            "76": "rim (approximation)"
+          }
+        },
+        {
+          "id": "procgen-drum-metal",
+          "actions": 25,
+          "localVoices": {
+            "51": "rim (approximation)",
+            "53": "rim (approximation)",
+            "56": "rim (approximation)",
+            "59": "rim (approximation)",
+            "80": "rim (approximation)",
+            "81": "rim (approximation)"
+          }
+        }
+      ]
+    },
+    {
+      "variant": "dusty",
+      "kitHash": "8b9316bae0144858895b26906cddc8973761d1783a3dcda613615a7cf517919f",
+      "contentHash": "0904581accb7683c6c8a16e88f834becbaa3276f8469da843164309f969b02ae",
+      "work": {
+        "actors": 32,
+        "onsets": 64,
+        "ends": 64,
+        "physicalIntentHash": "767e687bb575d8c9402e69d77754ad1ca2aeee4b23e65052ad133340ae95dd80",
+        "peakVoices": 13,
+        "first": 2880,
+        "rms": 0.0013211447142204313,
+        "peak": 0.007832984440028667,
+        "clippedSamples": 0,
+        "nonfiniteSamples": 0,
+        "pcmHash": "f7d0c39bd1ce3bf1f0bd24c45c342e174ccca122fe821384edd8fb28c2e991e3"
+      },
+      "overload32": "The patch logical-gate limit cannot admit every captured sample onset.",
+      "legacy": [
+        {
+          "id": "procgen-drum-pocket",
+          "actions": 25,
+          "localVoices": {
+            "36": "deep-kick",
+            "37": "rim",
+            "38": "snare",
+            "42": "closed-hat",
+            "46": "open-hat",
+            "49": "crash"
+          }
+        },
+        {
+          "id": "procgen-drum-breakbeat",
+          "actions": 25,
+          "localVoices": {
+            "35": "short-kick",
+            "38": "snare",
+            "39": "clap",
+            "42": "closed-hat",
+            "46": "open-hat",
+            "57": "rim (approximation)"
+          }
+        },
+        {
+          "id": "procgen-drum-toms",
+          "actions": 25,
+          "localVoices": {
+            "36": "deep-kick",
+            "41": "tom-41",
+            "43": "tom-43",
+            "47": "tom-47",
+            "49": "crash",
+            "50": "tom-50"
+          }
+        },
+        {
+          "id": "procgen-drum-hand",
+          "actions": 25,
+          "localVoices": {
+            "60": "rim (approximation)",
+            "61": "rim (approximation)",
+            "62": "rim (approximation)",
+            "63": "rim (approximation)",
+            "64": "rim (approximation)",
+            "75": "rim (approximation)"
+          }
+        },
+        {
+          "id": "procgen-drum-soft",
+          "actions": 25,
+          "localVoices": {
+            "37": "rim",
+            "42": "closed-hat",
+            "54": "rim (approximation)",
+            "69": "rim (approximation)",
+            "70": "rim (approximation)",
+            "76": "rim (approximation)"
+          }
+        },
+        {
+          "id": "procgen-drum-metal",
+          "actions": 25,
+          "localVoices": {
+            "51": "rim (approximation)",
+            "53": "rim (approximation)",
+            "56": "rim (approximation)",
+            "59": "rim (approximation)",
+            "80": "rim (approximation)",
+            "81": "rim (approximation)"
+          }
+        }
+      ]
+    },
+    {
+      "variant": "small-room-print",
+      "kitHash": "bd557073c696f183c67e71e2e886ad8b693183b83cac3c8db46425b6c3c531c0",
+      "contentHash": "99243224613a8b53f36d9474898acfa1adc61a9df8950f6e4012e656e8515030",
+      "work": {
+        "actors": 32,
+        "onsets": 64,
+        "ends": 64,
+        "physicalIntentHash": "767e687bb575d8c9402e69d77754ad1ca2aeee4b23e65052ad133340ae95dd80",
+        "peakVoices": 15,
+        "first": 2880,
+        "rms": 0.0014585493223309032,
+        "peak": 0.007689718622714281,
+        "clippedSamples": 0,
+        "nonfiniteSamples": 0,
+        "pcmHash": "341501ac7ba1be44cda7ef20955854e25dc6ff6f0232c4e36c82810786a6725c"
+      },
+      "overload32": "The patch logical-gate limit cannot admit every captured sample onset.",
+      "legacy": [
+        {
+          "id": "procgen-drum-pocket",
+          "actions": 25,
+          "localVoices": {
+            "36": "deep-kick",
+            "37": "rim",
+            "38": "snare",
+            "42": "closed-hat",
+            "46": "open-hat",
+            "49": "crash"
+          }
+        },
+        {
+          "id": "procgen-drum-breakbeat",
+          "actions": 25,
+          "localVoices": {
+            "35": "short-kick",
+            "38": "snare",
+            "39": "clap",
+            "42": "closed-hat",
+            "46": "open-hat",
+            "57": "rim (approximation)"
+          }
+        },
+        {
+          "id": "procgen-drum-toms",
+          "actions": 25,
+          "localVoices": {
+            "36": "deep-kick",
+            "41": "tom-41",
+            "43": "tom-43",
+            "47": "tom-47",
+            "49": "crash",
+            "50": "tom-50"
+          }
+        },
+        {
+          "id": "procgen-drum-hand",
+          "actions": 25,
+          "localVoices": {
+            "60": "rim (approximation)",
+            "61": "rim (approximation)",
+            "62": "rim (approximation)",
+            "63": "rim (approximation)",
+            "64": "rim (approximation)",
+            "75": "rim (approximation)"
+          }
+        },
+        {
+          "id": "procgen-drum-soft",
+          "actions": 25,
+          "localVoices": {
+            "37": "rim",
+            "42": "closed-hat",
+            "54": "rim (approximation)",
+            "69": "rim (approximation)",
+            "70": "rim (approximation)",
+            "76": "rim (approximation)"
+          }
+        },
+        {
+          "id": "procgen-drum-metal",
+          "actions": 25,
+          "localVoices": {
+            "51": "rim (approximation)",
+            "53": "rim (approximation)",
+            "56": "rim (approximation)",
+            "59": "rim (approximation)",
+            "80": "rim (approximation)",
+            "81": "rim (approximation)"
+          }
+        }
+      ]
+    },
+    {
+      "variant": "industrial",
+      "kitHash": "059991d3f5e511c571f5408900bb5737e4072a05a82f28042f30defe728d357d",
+      "contentHash": "9df73cb7326f75cfc9f3f3cbc2f1694ead40b2f975eceb24144430c91899b53b",
+      "work": {
+        "actors": 32,
+        "onsets": 64,
+        "ends": 64,
+        "physicalIntentHash": "767e687bb575d8c9402e69d77754ad1ca2aeee4b23e65052ad133340ae95dd80",
+        "peakVoices": 16,
+        "first": 2880,
+        "rms": 0.0017250673292480577,
+        "peak": 0.009040969423949718,
+        "clippedSamples": 0,
+        "nonfiniteSamples": 0,
+        "pcmHash": "773c6a833658ba9601232d90152a7b7ab5ffa27dd2ce90cac4a8422ff186c9ea"
+      },
+      "overload32": "The patch logical-gate limit cannot admit every captured sample onset.",
+      "legacy": [
+        {
+          "id": "procgen-drum-pocket",
+          "actions": 25,
+          "localVoices": {
+            "36": "deep-kick",
+            "37": "rim",
+            "38": "snare",
+            "42": "closed-hat",
+            "46": "open-hat",
+            "49": "crash"
+          }
+        },
+        {
+          "id": "procgen-drum-breakbeat",
+          "actions": 25,
+          "localVoices": {
+            "35": "short-kick",
+            "38": "snare",
+            "39": "clap",
+            "42": "closed-hat",
+            "46": "open-hat",
+            "57": "rim (approximation)"
+          }
+        },
+        {
+          "id": "procgen-drum-toms",
+          "actions": 25,
+          "localVoices": {
+            "36": "deep-kick",
+            "41": "tom-41",
+            "43": "tom-43",
+            "47": "tom-47",
+            "49": "crash",
+            "50": "tom-50"
+          }
+        },
+        {
+          "id": "procgen-drum-hand",
+          "actions": 25,
+          "localVoices": {
+            "60": "rim (approximation)",
+            "61": "rim (approximation)",
+            "62": "rim (approximation)",
+            "63": "rim (approximation)",
+            "64": "rim (approximation)",
+            "75": "rim (approximation)"
+          }
+        },
+        {
+          "id": "procgen-drum-soft",
+          "actions": 25,
+          "localVoices": {
+            "37": "rim",
+            "42": "closed-hat",
+            "54": "rim (approximation)",
+            "69": "rim (approximation)",
+            "70": "rim (approximation)",
+            "76": "rim (approximation)"
+          }
+        },
+        {
+          "id": "procgen-drum-metal",
+          "actions": 25,
+          "localVoices": {
+            "51": "rim (approximation)",
+            "53": "rim (approximation)",
+            "56": "rim (approximation)",
+            "59": "rim (approximation)",
+            "80": "rim (approximation)",
+            "81": "rim (approximation)"
+          }
+        }
+      ]
+    }
+  ]
+}

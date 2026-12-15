@@ -23,9 +23,24 @@ class LemmingsSprite {
    * @param {any} fr - Frame/resource data (format-specific)
    * @param {any} colorPalette - Palette to use for sprites (WeakMap-cached)
    */
-  constructor(fr, colorPalette) {
+  constructor(fr, colorPalette, { sharedFrames = null } = {}) {
     this.#colorPalette = colorPalette;
     this._AnimationCtor = getDependency('Animation', Animation);
+
+    // ProcGen shares frame data, while each candidate owns playback position.
+    if (sharedFrames) {
+      const animations = new Map();
+      this.#lemmingAnimation = sharedFrames.map(frames => {
+        if (!frames) return undefined;
+        if (!animations.has(frames)) {
+          const animation = new this._AnimationCtor();
+          animation.frames = frames.slice(); animation._lastFrame = frames.at(-1);
+          animations.set(frames, animation);
+        }
+        return animations.get(frames);
+      });
+      return;
+    }
 
     // Ensure a palette entry exists in the cache (cost: one WeakMap lookup)
     let paletteCache = _animationCache.get(colorPalette);

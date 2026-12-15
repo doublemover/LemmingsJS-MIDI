@@ -1,0 +1,1687 @@
+{
+  "schema": "forge-native-velocity/v1",
+  "fixture": "e2e/native-fm-feedback.spec.js",
+  "backend": "Chromium OfflineAudioContext",
+  "delayed-self-fm-pcm": [
+    {
+      "rate": 44100,
+      "note": 36,
+      "finite": true,
+      "peak": 1,
+      "differenceRms": 0.9991561285550299,
+      "neutralError": 0,
+      "tail": 0,
+      "feedback": {
+        "kind": "delayed-modulator-self-fm/v1",
+        "index": 0.12,
+        "maximumIndex": 0.25,
+        "delayFrames": 128,
+        "delaySeconds": 0.0029024943310657597,
+        "stateRestore": "unavailable"
+      },
+      "retired": "complete"
+    },
+    {
+      "rate": 44100,
+      "note": 60,
+      "finite": true,
+      "peak": 0.9999999403953552,
+      "differenceRms": 1.0137437721488263,
+      "neutralError": 0,
+      "tail": 0,
+      "feedback": {
+        "kind": "delayed-modulator-self-fm/v1",
+        "index": 0.12,
+        "maximumIndex": 0.25,
+        "delayFrames": 128,
+        "delaySeconds": 0.0029024943310657597,
+        "stateRestore": "unavailable"
+      },
+      "retired": "complete"
+    },
+    {
+      "rate": 44100,
+      "note": 84,
+      "finite": true,
+      "peak": 1,
+      "differenceRms": 1.0011518003196989,
+      "neutralError": 0,
+      "tail": 0,
+      "feedback": {
+        "kind": "delayed-modulator-self-fm/v1",
+        "index": 0.12,
+        "maximumIndex": 0.25,
+        "delayFrames": 128,
+        "delaySeconds": 0.0029024943310657597,
+        "stateRestore": "unavailable"
+      },
+      "retired": "complete"
+    },
+    {
+      "rate": 48000,
+      "note": 36,
+      "finite": true,
+      "peak": 0.9999999403953552,
+      "differenceRms": 0.9961631802119799,
+      "neutralError": 0,
+      "tail": 0,
+      "feedback": {
+        "kind": "delayed-modulator-self-fm/v1",
+        "index": 0.12,
+        "maximumIndex": 0.25,
+        "delayFrames": 128,
+        "delaySeconds": 0.0026666666666666666,
+        "stateRestore": "unavailable"
+      },
+      "retired": "complete"
+    },
+    {
+      "rate": 48000,
+      "note": 60,
+      "finite": true,
+      "peak": 0.9999998807907104,
+      "differenceRms": 0.9951556716114844,
+      "neutralError": 0,
+      "tail": 0,
+      "feedback": {
+        "kind": "delayed-modulator-self-fm/v1",
+        "index": 0.12,
+        "maximumIndex": 0.25,
+        "delayFrames": 128,
+        "delaySeconds": 0.0026666666666666666,
+        "stateRestore": "unavailable"
+      },
+      "retired": "complete"
+    },
+    {
+      "rate": 48000,
+      "note": 84,
+      "finite": true,
+      "peak": 0.9999999403953552,
+      "differenceRms": 1.0026613184007178,
+      "neutralError": 0,
+      "tail": 0,
+      "feedback": {
+        "kind": "delayed-modulator-self-fm/v1",
+        "index": 0.12,
+        "maximumIndex": 0.25,
+        "delayFrames": 128,
+        "delaySeconds": 0.0026666666666666666,
+        "stateRestore": "unavailable"
+      },
+      "retired": "complete"
+    },
+    {
+      "rate": 96000,
+      "note": 36,
+      "finite": true,
+      "peak": 1,
+      "differenceRms": 0.2637493181061275,
+      "neutralError": 0,
+      "tail": 0,
+      "feedback": {
+        "kind": "delayed-modulator-self-fm/v1",
+        "index": 0.12,
+        "maximumIndex": 0.25,
+        "delayFrames": 128,
+        "delaySeconds": 0.0013333333333333333,
+        "stateRestore": "unavailable"
+      },
+      "retired": "complete"
+    },
+    {
+      "rate": 96000,
+      "note": 60,
+      "finite": true,
+      "peak": 1,
+      "differenceRms": 1.0037809368623531,
+      "neutralError": 0,
+      "tail": 0,
+      "feedback": {
+        "kind": "delayed-modulator-self-fm/v1",
+        "index": 0.12,
+        "maximumIndex": 0.25,
+        "delayFrames": 128,
+        "delaySeconds": 0.0013333333333333333,
+        "stateRestore": "unavailable"
+      },
+      "retired": "complete"
+    },
+    {
+      "rate": 96000,
+      "note": 84,
+      "finite": true,
+      "peak": 1,
+      "differenceRms": 1.0008778393358915,
+      "neutralError": 0,
+      "tail": 0,
+      "feedback": {
+        "kind": "delayed-modulator-self-fm/v1",
+        "index": 0.12,
+        "maximumIndex": 0.25,
+        "delayFrames": 128,
+        "delaySeconds": 0.0013333333333333333,
+        "stateRestore": "unavailable"
+      },
+      "retired": "complete"
+    }
+  ],
+  "forge-pitch-velocity": {
+    "sourceHash": "4ef9382a1e17168ab50ca8e3dcebdc3722d15f571fac3bf0ef7444ad6171d01f",
+    "rows": [
+      {
+        "patch": "forge.alarm-bloom",
+        "sampleRate": 44100,
+        "note": 36,
+        "releaseFrame": 22050,
+        "releaseSeconds": 0.08,
+        "series": [
+          {
+            "velocity01": 0.2,
+            "peak": 0.018648602068424225,
+            "rms": 0.009760846962605357,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 4,
+            "indexLimited": false,
+            "centroidHz": 97.62531015620883,
+            "upperFraction": 5.46222892289107e-15
+          },
+          {
+            "velocity01": 0.6,
+            "peak": 0.05594579502940178,
+            "rms": 0.02928253180591677,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 4,
+            "indexLimited": false,
+            "centroidHz": 97.62530980582258,
+            "upperFraction": 5.346642331591687e-15
+          },
+          {
+            "velocity01": 1,
+            "peak": 0.09324298053979874,
+            "rms": 0.04880420374402091,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 4,
+            "indexLimited": false,
+            "centroidHz": 97.62530984129631,
+            "upperFraction": 5.685275144349793e-15
+          }
+        ]
+      },
+      {
+        "patch": "forge.alarm-bloom",
+        "sampleRate": 44100,
+        "note": 60,
+        "releaseFrame": 22050,
+        "releaseSeconds": 0.08,
+        "series": [
+          {
+            "velocity01": 0.2,
+            "peak": 0.01865665428340435,
+            "rms": 0.009745703195143424,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 4,
+            "indexLimited": false,
+            "centroidHz": 368.19173943273506,
+            "upperFraction": 5.6446432215493106e-15
+          },
+          {
+            "velocity01": 0.6,
+            "peak": 0.0559699572622776,
+            "rms": 0.0292371005259231,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 4,
+            "indexLimited": false,
+            "centroidHz": 368.1917369241876,
+            "upperFraction": 5.485027656363051e-15
+          },
+          {
+            "velocity01": 1,
+            "peak": 0.09328324347734451,
+            "rms": 0.04872848483256432,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 4,
+            "indexLimited": false,
+            "centroidHz": 368.1917358638366,
+            "upperFraction": 5.712085917729813e-15
+          }
+        ]
+      },
+      {
+        "patch": "forge.alarm-bloom",
+        "sampleRate": 44100,
+        "note": 84,
+        "releaseFrame": 22050,
+        "releaseSeconds": 0.08,
+        "series": [
+          {
+            "velocity01": 0.2,
+            "peak": 0.018657643347978592,
+            "rms": 0.009744814951731878,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 4,
+            "indexLimited": false,
+            "centroidHz": 1534.6717534853592,
+            "upperFraction": 5.27571353007177e-15
+          },
+          {
+            "velocity01": 0.6,
+            "peak": 0.05597292631864548,
+            "rms": 0.029234435741599847,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 4,
+            "indexLimited": false,
+            "centroidHz": 1534.671748048716,
+            "upperFraction": 5.1309483631994224e-15
+          },
+          {
+            "velocity01": 1,
+            "peak": 0.09328820556402206,
+            "rms": 0.048724043428930976,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 4,
+            "indexLimited": false,
+            "centroidHz": 1534.6717436997717,
+            "upperFraction": 5.363922679881368e-15
+          }
+        ]
+      },
+      {
+        "patch": "forge.alarm-bloom",
+        "sampleRate": 48000,
+        "note": 36,
+        "releaseFrame": 24000,
+        "releaseSeconds": 0.08,
+        "series": [
+          {
+            "velocity01": 0.2,
+            "peak": 0.0186490248888731,
+            "rms": 0.009776988791817324,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 4,
+            "indexLimited": false,
+            "centroidHz": 94.97732645471682,
+            "upperFraction": 5.925990528421424e-15
+          },
+          {
+            "velocity01": 0.6,
+            "peak": 0.05594707652926445,
+            "rms": 0.02933096722058702,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 4,
+            "indexLimited": false,
+            "centroidHz": 94.97732616143753,
+            "upperFraction": 5.959259830659584e-15
+          },
+          {
+            "velocity01": 1,
+            "peak": 0.09324512630701065,
+            "rms": 0.04888494580849895,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 4,
+            "indexLimited": false,
+            "centroidHz": 94.97732633441872,
+            "upperFraction": 6.23438652608775e-15
+          }
+        ]
+      },
+      {
+        "patch": "forge.alarm-bloom",
+        "sampleRate": 48000,
+        "note": 60,
+        "releaseFrame": 24000,
+        "releaseSeconds": 0.08,
+        "series": [
+          {
+            "velocity01": 0.2,
+            "peak": 0.018655166029930115,
+            "rms": 0.009764967241040604,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 4,
+            "indexLimited": false,
+            "centroidHz": 351.11145770717314,
+            "upperFraction": 5.504898880817657e-15
+          },
+          {
+            "velocity01": 0.6,
+            "peak": 0.055965498089790344,
+            "rms": 0.029294902693063337,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 4,
+            "indexLimited": false,
+            "centroidHz": 351.11145742000264,
+            "upperFraction": 5.88206831786367e-15
+          },
+          {
+            "velocity01": 1,
+            "peak": 0.09327584505081177,
+            "rms": 0.04882483799205567,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 4,
+            "indexLimited": false,
+            "centroidHz": 351.1114570402202,
+            "upperFraction": 6.1931391764563016e-15
+          }
+        ]
+      },
+      {
+        "patch": "forge.alarm-bloom",
+        "sampleRate": 48000,
+        "note": 84,
+        "releaseFrame": 24000,
+        "releaseSeconds": 0.08,
+        "series": [
+          {
+            "velocity01": 0.2,
+            "peak": 0.018662141636013985,
+            "rms": 0.009763964215707951,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 4,
+            "indexLimited": false,
+            "centroidHz": 1419.8024705411133,
+            "upperFraction": 5.859854443833581e-15
+          },
+          {
+            "velocity01": 0.6,
+            "peak": 0.0559864304959774,
+            "rms": 0.02929189348873839,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 4,
+            "indexLimited": false,
+            "centroidHz": 1419.8024710956793,
+            "upperFraction": 5.916950178613113e-15
+          },
+          {
+            "velocity01": 1,
+            "peak": 0.09331072121858597,
+            "rms": 0.04881982286296381,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 4,
+            "indexLimited": false,
+            "centroidHz": 1419.8024687571688,
+            "upperFraction": 6.233582409478921e-15
+          }
+        ]
+      },
+      {
+        "patch": "forge.alarm-bloom",
+        "sampleRate": 96000,
+        "note": 36,
+        "releaseFrame": 48000,
+        "releaseSeconds": 0.08,
+        "series": [
+          {
+            "velocity01": 0.2,
+            "peak": 0.018644601106643677,
+            "rms": 0.00989083572636811,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 4,
+            "indexLimited": false,
+            "centroidHz": 77.44529031417784,
+            "upperFraction": 6.7592930778649816e-15
+          },
+          {
+            "velocity01": 0.6,
+            "peak": 0.05593381077051163,
+            "rms": 0.029672508701766055,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 4,
+            "indexLimited": false,
+            "centroidHz": 77.44529059579693,
+            "upperFraction": 7.222451169388071e-15
+          },
+          {
+            "velocity01": 1,
+            "peak": 0.09322302043437958,
+            "rms": 0.04945418071792735,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 4,
+            "indexLimited": false,
+            "centroidHz": 77.44529056512378,
+            "upperFraction": 6.9392249001955435e-15
+          }
+        ]
+      },
+      {
+        "patch": "forge.alarm-bloom",
+        "sampleRate": 96000,
+        "note": 60,
+        "releaseFrame": 48000,
+        "releaseSeconds": 0.08,
+        "series": [
+          {
+            "velocity01": 0.2,
+            "peak": 0.01865285448729992,
+            "rms": 0.009873214022785109,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 4,
+            "indexLimited": false,
+            "centroidHz": 295.7183591168811,
+            "upperFraction": 6.07422780000547e-15
+          },
+          {
+            "velocity01": 0.6,
+            "peak": 0.055958572775125504,
+            "rms": 0.029619643368226246,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 4,
+            "indexLimited": false,
+            "centroidHz": 295.7183593508151,
+            "upperFraction": 6.5675858953624215e-15
+          },
+          {
+            "velocity01": 1,
+            "peak": 0.09326428174972534,
+            "rms": 0.049366071906381016,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 4,
+            "indexLimited": false,
+            "centroidHz": 295.7183593775114,
+            "upperFraction": 6.342154511579398e-15
+          }
+        ]
+      },
+      {
+        "patch": "forge.alarm-bloom",
+        "sampleRate": 96000,
+        "note": 84,
+        "releaseFrame": 48000,
+        "releaseSeconds": 0.08,
+        "series": [
+          {
+            "velocity01": 0.2,
+            "peak": 0.018665309995412827,
+            "rms": 0.009872965246624298,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 4,
+            "indexLimited": false,
+            "centroidHz": 1187.593704060968,
+            "upperFraction": 8.27523700812205e-15
+          },
+          {
+            "velocity01": 0.6,
+            "peak": 0.05599593371152878,
+            "rms": 0.02961889709838039,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 4,
+            "indexLimited": false,
+            "centroidHz": 1187.5937052673762,
+            "upperFraction": 8.706788302619263e-15
+          },
+          {
+            "velocity01": 1,
+            "peak": 0.09332655370235443,
+            "rms": 0.049364828082082424,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 4,
+            "indexLimited": false,
+            "centroidHz": 1187.593707123479,
+            "upperFraction": 8.469216058260828e-15
+          }
+        ]
+      },
+      {
+        "patch": "forge.copper-tine",
+        "sampleRate": 44100,
+        "note": 36,
+        "releaseFrame": 22050,
+        "releaseSeconds": 0.06,
+        "series": [
+          {
+            "velocity01": 0.2,
+            "peak": 0.02212565205991268,
+            "rms": 0.01251676813077495,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 4,
+            "indexLimited": false,
+            "centroidHz": 66.08187222104469,
+            "upperFraction": 2.546620823374427e-15
+          },
+          {
+            "velocity01": 0.6,
+            "peak": 0.0663769543170929,
+            "rms": 0.03755030541689678,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 4,
+            "indexLimited": false,
+            "centroidHz": 66.08187228084792,
+            "upperFraction": 2.3760976127902607e-15
+          },
+          {
+            "velocity01": 1,
+            "peak": 0.11062826216220856,
+            "rms": 0.06258384342233975,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 4,
+            "indexLimited": false,
+            "centroidHz": 66.08187228357342,
+            "upperFraction": 2.589533217638853e-15
+          }
+        ]
+      },
+      {
+        "patch": "forge.copper-tine",
+        "sampleRate": 44100,
+        "note": 60,
+        "releaseFrame": 22050,
+        "releaseSeconds": 0.06,
+        "series": [
+          {
+            "velocity01": 0.2,
+            "peak": 0.022376375272870064,
+            "rms": 0.01251029398073359,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 4,
+            "indexLimited": false,
+            "centroidHz": 264.36957192553103,
+            "upperFraction": 4.314797250241792e-15
+          },
+          {
+            "velocity01": 0.6,
+            "peak": 0.06712912768125534,
+            "rms": 0.03753088296515767,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 4,
+            "indexLimited": false,
+            "centroidHz": 264.36957207505935,
+            "upperFraction": 4.214560667178858e-15
+          },
+          {
+            "velocity01": 1,
+            "peak": 0.11188188940286636,
+            "rms": 0.06255147280359143,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 4,
+            "indexLimited": false,
+            "centroidHz": 264.3695719828377,
+            "upperFraction": 4.537413925195362e-15
+          }
+        ]
+      },
+      {
+        "patch": "forge.copper-tine",
+        "sampleRate": 44100,
+        "note": 84,
+        "releaseFrame": 22050,
+        "releaseSeconds": 0.06,
+        "series": [
+          {
+            "velocity01": 0.2,
+            "peak": 0.022884411737322807,
+            "rms": 0.012604924106611641,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 4,
+            "indexLimited": false,
+            "centroidHz": 1058.1255779909593,
+            "upperFraction": 3.2351476259663907e-15
+          },
+          {
+            "velocity01": 0.6,
+            "peak": 0.06865322589874268,
+            "rms": 0.0378147733115265,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 4,
+            "indexLimited": false,
+            "centroidHz": 1058.1255782454991,
+            "upperFraction": 3.130252341530078e-15
+          },
+          {
+            "velocity01": 1,
+            "peak": 0.11442205309867859,
+            "rms": 0.06302462343524387,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 4,
+            "indexLimited": false,
+            "centroidHz": 1058.1255781590498,
+            "upperFraction": 3.3620273962435836e-15
+          }
+        ]
+      },
+      {
+        "patch": "forge.copper-tine",
+        "sampleRate": 48000,
+        "note": 36,
+        "releaseFrame": 24000,
+        "releaseSeconds": 0.06,
+        "series": [
+          {
+            "velocity01": 0.2,
+            "peak": 0.022119857370853424,
+            "rms": 0.012541662270399793,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 4,
+            "indexLimited": false,
+            "centroidHz": 66.3087060204231,
+            "upperFraction": 9.160245770515313e-15
+          },
+          {
+            "velocity01": 0.6,
+            "peak": 0.06635959446430206,
+            "rms": 0.03762500160816061,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 4,
+            "indexLimited": false,
+            "centroidHz": 66.30870600004496,
+            "upperFraction": 9.042050297722286e-15
+          },
+          {
+            "velocity01": 1,
+            "peak": 0.11059935390949249,
+            "rms": 0.06270835328990126,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 4,
+            "indexLimited": false,
+            "centroidHz": 66.3087059711111,
+            "upperFraction": 9.496294111652176e-15
+          }
+        ]
+      },
+      {
+        "patch": "forge.copper-tine",
+        "sampleRate": 48000,
+        "note": 60,
+        "releaseFrame": 24000,
+        "releaseSeconds": 0.06,
+        "series": [
+          {
+            "velocity01": 0.2,
+            "peak": 0.022365767508745193,
+            "rms": 0.012534659761695202,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 4,
+            "indexLimited": false,
+            "centroidHz": 265.28693740632593,
+            "upperFraction": 4.007174983368675e-15
+          },
+          {
+            "velocity01": 0.6,
+            "peak": 0.06709731370210648,
+            "rms": 0.03760399418631614,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 4,
+            "indexLimited": false,
+            "centroidHz": 265.2869374254285,
+            "upperFraction": 3.740442330978693e-15
+          },
+          {
+            "velocity01": 1,
+            "peak": 0.11182886362075806,
+            "rms": 0.06267334086153444,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 4,
+            "indexLimited": false,
+            "centroidHz": 265.2869372787197,
+            "upperFraction": 4.271194133146672e-15
+          }
+        ]
+      },
+      {
+        "patch": "forge.copper-tine",
+        "sampleRate": 48000,
+        "note": 84,
+        "releaseFrame": 24000,
+        "releaseSeconds": 0.06,
+        "series": [
+          {
+            "velocity01": 0.2,
+            "peak": 0.022921986877918243,
+            "rms": 0.012623054132958379,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 4,
+            "indexLimited": false,
+            "centroidHz": 1062.0423807067477,
+            "upperFraction": 3.0814745751454706e-15
+          },
+          {
+            "velocity01": 0.6,
+            "peak": 0.06876596808433533,
+            "rms": 0.03786917741921544,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 4,
+            "indexLimited": false,
+            "centroidHz": 1062.0423805156108,
+            "upperFraction": 2.9682646288694536e-15
+          },
+          {
+            "velocity01": 1,
+            "peak": 0.1146099641919136,
+            "rms": 0.0631153130584526,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 4,
+            "indexLimited": false,
+            "centroidHz": 1062.042380020688,
+            "upperFraction": 3.201017715923064e-15
+          }
+        ]
+      },
+      {
+        "patch": "forge.copper-tine",
+        "sampleRate": 96000,
+        "note": 36,
+        "releaseFrame": 48000,
+        "releaseSeconds": 0.06,
+        "series": [
+          {
+            "velocity01": 0.2,
+            "peak": 0.022095298394560814,
+            "rms": 0.012685632010181445,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 4,
+            "indexLimited": false,
+            "centroidHz": 70.8265458077235,
+            "upperFraction": 7.728266588858306e-15
+          },
+          {
+            "velocity01": 0.6,
+            "peak": 0.0662858858704567,
+            "rms": 0.03805685542843635,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 4,
+            "indexLimited": false,
+            "centroidHz": 70.82654590564255,
+            "upperFraction": 8.133848033197336e-15
+          },
+          {
+            "velocity01": 1,
+            "peak": 0.11047647893428802,
+            "rms": 0.06342811440343328,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 4,
+            "indexLimited": false,
+            "centroidHz": 70.82654583916252,
+            "upperFraction": 8.573995702997725e-15
+          }
+        ]
+      },
+      {
+        "patch": "forge.copper-tine",
+        "sampleRate": 96000,
+        "note": 60,
+        "releaseFrame": 48000,
+        "releaseSeconds": 0.06,
+        "series": [
+          {
+            "velocity01": 0.2,
+            "peak": 0.02226218581199646,
+            "rms": 0.012675054490907878,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 4,
+            "indexLimited": false,
+            "centroidHz": 283.40361634638134,
+            "upperFraction": 3.4382481320070536e-15
+          },
+          {
+            "velocity01": 0.6,
+            "peak": 0.06678652763366699,
+            "rms": 0.03802512284356534,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 4,
+            "indexLimited": false,
+            "centroidHz": 283.4036167523086,
+            "upperFraction": 3.663295329790014e-15
+          },
+          {
+            "velocity01": 1,
+            "peak": 0.11131087690591812,
+            "rms": 0.06337522652345706,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 4,
+            "indexLimited": false,
+            "centroidHz": 283.4036167398468,
+            "upperFraction": 3.996898122361631e-15
+          }
+        ]
+      },
+      {
+        "patch": "forge.copper-tine",
+        "sampleRate": 96000,
+        "note": 84,
+        "releaseFrame": 48000,
+        "releaseSeconds": 0.06,
+        "series": [
+          {
+            "velocity01": 0.2,
+            "peak": 0.02253781631588936,
+            "rms": 0.01274178956075784,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 4,
+            "indexLimited": false,
+            "centroidHz": 1139.342835473215,
+            "upperFraction": 6.890317782970716e-15
+          },
+          {
+            "velocity01": 0.6,
+            "peak": 0.06761345267295837,
+            "rms": 0.03822532782341061,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 4,
+            "indexLimited": false,
+            "centroidHz": 1139.3428368065433,
+            "upperFraction": 7.696964499902795e-15
+          },
+          {
+            "velocity01": 1,
+            "peak": 0.11268909275531769,
+            "rms": 0.06370890202667845,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 4,
+            "indexLimited": false,
+            "centroidHz": 1139.3428368843122,
+            "upperFraction": 7.718615555792371e-15
+          }
+        ]
+      },
+      {
+        "patch": "forge.glass-rivet",
+        "sampleRate": 44100,
+        "note": 36,
+        "releaseFrame": 22050,
+        "releaseSeconds": 0.06,
+        "series": [
+          {
+            "velocity01": 0.2,
+            "peak": 0.03391682356595993,
+            "rms": 0.01857458707275475,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 2,
+            "indexLimited": false,
+            "centroidHz": 299.94214500078266,
+            "upperFraction": 4.2656776931560494e-15
+          },
+          {
+            "velocity01": 0.6,
+            "peak": 0.10175047814846039,
+            "rms": 0.055723800080052455,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 2,
+            "indexLimited": false,
+            "centroidHz": 299.9421437635721,
+            "upperFraction": 4.558050993675391e-15
+          },
+          {
+            "velocity01": 1,
+            "peak": 0.16958411037921906,
+            "rms": 0.0928729376800155,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 2,
+            "indexLimited": false,
+            "centroidHz": 299.94214198577936,
+            "upperFraction": 4.795656184015871e-15
+          }
+        ]
+      },
+      {
+        "patch": "forge.glass-rivet",
+        "sampleRate": 44100,
+        "note": 60,
+        "releaseFrame": 22050,
+        "releaseSeconds": 0.06,
+        "series": [
+          {
+            "velocity01": 0.2,
+            "peak": 0.0339166522026062,
+            "rms": 0.01857091022292594,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 2,
+            "indexLimited": false,
+            "centroidHz": 1200.2383580956696,
+            "upperFraction": 4.859788584186748e-15
+          },
+          {
+            "velocity01": 0.6,
+            "peak": 0.10174994170665741,
+            "rms": 0.05571276968993695,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 2,
+            "indexLimited": false,
+            "centroidHz": 1200.2383546487142,
+            "upperFraction": 4.833027988023966e-15
+          },
+          {
+            "velocity01": 1,
+            "peak": 0.169583261013031,
+            "rms": 0.09285455359293573,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 2,
+            "indexLimited": false,
+            "centroidHz": 1200.2383168193949,
+            "upperFraction": 5.263548080150198e-15
+          }
+        ]
+      },
+      {
+        "patch": "forge.glass-rivet",
+        "sampleRate": 44100,
+        "note": 84,
+        "releaseFrame": 22050,
+        "releaseSeconds": 0.06,
+        "series": [
+          {
+            "velocity01": 0.2,
+            "peak": 0.03392866998910904,
+            "rms": 0.018572137266439637,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 2,
+            "indexLimited": false,
+            "centroidHz": 4831.077004516891,
+            "upperFraction": 0.00004685095153090775
+          },
+          {
+            "velocity01": 0.6,
+            "peak": 0.10178603231906891,
+            "rms": 0.05571645084092531,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 2,
+            "indexLimited": false,
+            "centroidHz": 4831.076993043584,
+            "upperFraction": 0.00004685096805557535
+          },
+          {
+            "velocity01": 1,
+            "peak": 0.1696433275938034,
+            "rms": 0.09286068885432347,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 2,
+            "indexLimited": false,
+            "centroidHz": 4831.076858303493,
+            "upperFraction": 0.00004685094099455826
+          }
+        ]
+      },
+      {
+        "patch": "forge.glass-rivet",
+        "sampleRate": 48000,
+        "note": 36,
+        "releaseFrame": 24000,
+        "releaseSeconds": 0.06,
+        "series": [
+          {
+            "velocity01": 0.2,
+            "peak": 0.03391679376363754,
+            "rms": 0.018611890319696973,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 2,
+            "indexLimited": false,
+            "centroidHz": 306.3883339547968,
+            "upperFraction": 4.261469021757702e-15
+          },
+          {
+            "velocity01": 0.6,
+            "peak": 0.10175037384033203,
+            "rms": 0.055835636250965,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 2,
+            "indexLimited": false,
+            "centroidHz": 306.3883363858138,
+            "upperFraction": 4.9332085537259666e-15
+          },
+          {
+            "velocity01": 1,
+            "peak": 0.1695839911699295,
+            "rms": 0.09305946006459724,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 2,
+            "indexLimited": false,
+            "centroidHz": 306.3883366194896,
+            "upperFraction": 4.737171369517018e-15
+          }
+        ]
+      },
+      {
+        "patch": "forge.glass-rivet",
+        "sampleRate": 48000,
+        "note": 60,
+        "releaseFrame": 24000,
+        "releaseSeconds": 0.06,
+        "series": [
+          {
+            "velocity01": 0.2,
+            "peak": 0.033919721841812134,
+            "rms": 0.018608208939087878,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 2,
+            "indexLimited": false,
+            "centroidHz": 1225.956401169218,
+            "upperFraction": 4.717284029503625e-15
+          },
+          {
+            "velocity01": 0.6,
+            "peak": 0.1017591580748558,
+            "rms": 0.05582459203656014,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 2,
+            "indexLimited": false,
+            "centroidHz": 1225.9564071537527,
+            "upperFraction": 5.149716347345023e-15
+          },
+          {
+            "velocity01": 1,
+            "peak": 0.16959863901138306,
+            "rms": 0.09304105316859122,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 2,
+            "indexLimited": false,
+            "centroidHz": 1225.9564221034218,
+            "upperFraction": 5.264137260957205e-15
+          }
+        ]
+      },
+      {
+        "patch": "forge.glass-rivet",
+        "sampleRate": 48000,
+        "note": 84,
+        "releaseFrame": 24000,
+        "releaseSeconds": 0.06,
+        "series": [
+          {
+            "velocity01": 0.2,
+            "peak": 0.033905163407325745,
+            "rms": 0.0186094354070063,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 2,
+            "indexLimited": false,
+            "centroidHz": 4929.651513170896,
+            "upperFraction": 0.0000023965115955050363
+          },
+          {
+            "velocity01": 0.6,
+            "peak": 0.10171545296907425,
+            "rms": 0.05582827169182607,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 2,
+            "indexLimited": false,
+            "centroidHz": 4929.651588354945,
+            "upperFraction": 0.00000239651224633179
+          },
+          {
+            "velocity01": 1,
+            "peak": 0.1695258617401123,
+            "rms": 0.09304718572056787,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 2,
+            "indexLimited": false,
+            "centroidHz": 4929.651553823736,
+            "upperFraction": 0.000002396509053815988
+          }
+        ]
+      },
+      {
+        "patch": "forge.glass-rivet",
+        "sampleRate": 96000,
+        "note": 36,
+        "releaseFrame": 48000,
+        "releaseSeconds": 0.06,
+        "series": [
+          {
+            "velocity01": 0.2,
+            "peak": 0.03391597047448158,
+            "rms": 0.018827062965359888,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 2,
+            "indexLimited": false,
+            "centroidHz": 342.6949604838828,
+            "upperFraction": 2.6588467886614533e-15
+          },
+          {
+            "velocity01": 0.6,
+            "peak": 0.10174791514873505,
+            "rms": 0.0564811688532658,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 2,
+            "indexLimited": false,
+            "centroidHz": 342.6949596881791,
+            "upperFraction": 2.9608471908511242e-15
+          },
+          {
+            "velocity01": 1,
+            "peak": 0.16957983374595642,
+            "rms": 0.09413529638119328,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 2,
+            "indexLimited": false,
+            "centroidHz": 342.6949587510722,
+            "upperFraction": 3.4216498896880326e-15
+          }
+        ]
+      },
+      {
+        "patch": "forge.glass-rivet",
+        "sampleRate": 96000,
+        "note": 60,
+        "releaseFrame": 48000,
+        "releaseSeconds": 0.06,
+        "series": [
+          {
+            "velocity01": 0.2,
+            "peak": 0.033929891884326935,
+            "rms": 0.018823366245765905,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 2,
+            "indexLimited": false,
+            "centroidHz": 1370.8884377825925,
+            "upperFraction": 2.8873897876827686e-15
+          },
+          {
+            "velocity01": 0.6,
+            "peak": 0.1017896756529808,
+            "rms": 0.056470078656195646,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 2,
+            "indexLimited": false,
+            "centroidHz": 1370.8884377225759,
+            "upperFraction": 3.1214541713698983e-15
+          },
+          {
+            "velocity01": 1,
+            "peak": 0.1696494072675705,
+            "rms": 0.09411681253156269,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 2,
+            "indexLimited": false,
+            "centroidHz": 1370.8884371678434,
+            "upperFraction": 3.4624301616390945e-15
+          }
+        ]
+      },
+      {
+        "patch": "forge.glass-rivet",
+        "sampleRate": 96000,
+        "note": 84,
+        "releaseFrame": 48000,
+        "releaseSeconds": 0.06,
+        "series": [
+          {
+            "velocity01": 0.2,
+            "peak": 0.03393431007862091,
+            "rms": 0.0188245887137796,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 2,
+            "indexLimited": false,
+            "centroidHz": 5490.595069095172,
+            "upperFraction": 3.578160392989632e-15
+          },
+          {
+            "velocity01": 0.6,
+            "peak": 0.10180292278528214,
+            "rms": 0.05647374596522894,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 2,
+            "indexLimited": false,
+            "centroidHz": 5490.594851921909,
+            "upperFraction": 3.922476387728706e-15
+          },
+          {
+            "velocity01": 1,
+            "peak": 0.16967152059078217,
+            "rms": 0.09412292454030022,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 2,
+            "indexLimited": false,
+            "centroidHz": 5490.594672374708,
+            "upperFraction": 4.324965236746001e-15
+          }
+        ]
+      },
+      {
+        "patch": "forge.rubber-bolt",
+        "sampleRate": 44100,
+        "note": 36,
+        "releaseFrame": 22050,
+        "releaseSeconds": 0.02,
+        "series": [
+          {
+            "velocity01": 0.2,
+            "peak": 0.03815796971321106,
+            "rms": 0.010952231736181064,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 3,
+            "indexLimited": false,
+            "centroidHz": 67.52887008360753,
+            "upperFraction": 7.1028398445683496e-15
+          },
+          {
+            "velocity01": 0.6,
+            "peak": 0.11447393149137497,
+            "rms": 0.03285672120437996,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 3,
+            "indexLimited": false,
+            "centroidHz": 67.5288717843173,
+            "upperFraction": 5.922935344690844e-15
+          },
+          {
+            "velocity01": 1,
+            "peak": 0.19078989326953888,
+            "rms": 0.05476116985424966,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 3,
+            "indexLimited": false,
+            "centroidHz": 67.52887083552537,
+            "upperFraction": 6.025281062375463e-15
+          }
+        ]
+      },
+      {
+        "patch": "forge.rubber-bolt",
+        "sampleRate": 44100,
+        "note": 60,
+        "releaseFrame": 22050,
+        "releaseSeconds": 0.02,
+        "series": [
+          {
+            "velocity01": 0.2,
+            "peak": 0.03814537450671196,
+            "rms": 0.01114206593895562,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 3,
+            "indexLimited": false,
+            "centroidHz": 266.71623614683926,
+            "upperFraction": 1.0772753320034971e-14
+          },
+          {
+            "velocity01": 0.6,
+            "peak": 0.11443614214658737,
+            "rms": 0.033426225657754355,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 3,
+            "indexLimited": false,
+            "centroidHz": 266.7162437740864,
+            "upperFraction": 9.703283360697984e-15
+          },
+          {
+            "velocity01": 1,
+            "peak": 0.1907268762588501,
+            "rms": 0.055710341366700715,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 3,
+            "indexLimited": false,
+            "centroidHz": 266.7162395124223,
+            "upperFraction": 9.958697087356897e-15
+          }
+        ]
+      },
+      {
+        "patch": "forge.rubber-bolt",
+        "sampleRate": 44100,
+        "note": 84,
+        "releaseFrame": 22050,
+        "releaseSeconds": 0.02,
+        "series": [
+          {
+            "velocity01": 0.2,
+            "peak": 0.03812986612319946,
+            "rms": 0.011454630629677253,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 3,
+            "indexLimited": false,
+            "centroidHz": 1057.6956162540819,
+            "upperFraction": 2.1291820764419792e-14
+          },
+          {
+            "velocity01": 0.6,
+            "peak": 0.11438962072134018,
+            "rms": 0.03436392150044795,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 3,
+            "indexLimited": false,
+            "centroidHz": 1057.695614922893,
+            "upperFraction": 2.0416870471026472e-14
+          },
+          {
+            "velocity01": 1,
+            "peak": 0.1906493455171585,
+            "rms": 0.05727316555943334,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 3,
+            "indexLimited": false,
+            "centroidHz": 1057.695609950711,
+            "upperFraction": 2.034313402423286e-14
+          }
+        ]
+      },
+      {
+        "patch": "forge.rubber-bolt",
+        "sampleRate": 48000,
+        "note": 36,
+        "releaseFrame": 24000,
+        "releaseSeconds": 0.02,
+        "series": [
+          {
+            "velocity01": 0.2,
+            "peak": 0.0381661094725132,
+            "rms": 0.01097597292913592,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 3,
+            "indexLimited": false,
+            "centroidHz": 67.82216851064058,
+            "upperFraction": 4.803540745501995e-15
+          },
+          {
+            "velocity01": 0.6,
+            "peak": 0.1144983321428299,
+            "rms": 0.03292789580487762,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 3,
+            "indexLimited": false,
+            "centroidHz": 67.8221662741777,
+            "upperFraction": 4.523359539472658e-15
+          },
+          {
+            "velocity01": 1,
+            "peak": 0.1908305436372757,
+            "rms": 0.054879841498612185,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 3,
+            "indexLimited": false,
+            "centroidHz": 67.82216687575584,
+            "upperFraction": 4.633073822111451e-15
+          }
+        ]
+      },
+      {
+        "patch": "forge.rubber-bolt",
+        "sampleRate": 48000,
+        "note": 60,
+        "releaseFrame": 24000,
+        "releaseSeconds": 0.02,
+        "series": [
+          {
+            "velocity01": 0.2,
+            "peak": 0.03814563900232315,
+            "rms": 0.011166465546252963,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 3,
+            "indexLimited": false,
+            "centroidHz": 267.8129453935368,
+            "upperFraction": 4.797750971557462e-15
+          },
+          {
+            "velocity01": 0.6,
+            "peak": 0.11443690210580826,
+            "rms": 0.03349937270312236,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 3,
+            "indexLimited": false,
+            "centroidHz": 267.8129367927742,
+            "upperFraction": 4.388083230336246e-15
+          },
+          {
+            "velocity01": 1,
+            "peak": 0.19072818756103516,
+            "rms": 0.055832304483949116,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 3,
+            "indexLimited": false,
+            "centroidHz": 267.81293802683604,
+            "upperFraction": 4.660495805964452e-15
+          }
+        ]
+      },
+      {
+        "patch": "forge.rubber-bolt",
+        "sampleRate": 48000,
+        "note": 84,
+        "releaseFrame": 24000,
+        "releaseSeconds": 0.02,
+        "series": [
+          {
+            "velocity01": 0.2,
+            "peak": 0.038091838359832764,
+            "rms": 0.0114774051946186,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 3,
+            "indexLimited": false,
+            "centroidHz": 1058.8936385871343,
+            "upperFraction": 9.904361156252576e-15
+          },
+          {
+            "velocity01": 0.6,
+            "peak": 0.1142755001783371,
+            "rms": 0.03443218976661648,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 3,
+            "indexLimited": false,
+            "centroidHz": 1058.8936470137812,
+            "upperFraction": 9.119449317481872e-15
+          },
+          {
+            "velocity01": 1,
+            "peak": 0.19045916199684143,
+            "rms": 0.05738700197118881,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 3,
+            "indexLimited": false,
+            "centroidHz": 1058.893637479945,
+            "upperFraction": 9.758525493923647e-15
+          }
+        ]
+      },
+      {
+        "patch": "forge.rubber-bolt",
+        "sampleRate": 96000,
+        "note": 36,
+        "releaseFrame": 48000,
+        "releaseSeconds": 0.02,
+        "series": [
+          {
+            "velocity01": 0.2,
+            "peak": 0.03816474229097366,
+            "rms": 0.011113078688491278,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 3,
+            "indexLimited": false,
+            "centroidHz": 76.51166813044051,
+            "upperFraction": 3.4156413620552996e-15
+          },
+          {
+            "velocity01": 0.6,
+            "peak": 0.11449423432350159,
+            "rms": 0.033339234210803335,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 3,
+            "indexLimited": false,
+            "centroidHz": 76.51166816585997,
+            "upperFraction": 3.5324297545787397e-15
+          },
+          {
+            "velocity01": 1,
+            "peak": 0.1908237189054489,
+            "rms": 0.05556539136082872,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 3,
+            "indexLimited": false,
+            "centroidHz": 76.51166829363123,
+            "upperFraction": 3.4302792514146157e-15
+          }
+        ]
+      },
+      {
+        "patch": "forge.rubber-bolt",
+        "sampleRate": 96000,
+        "note": 60,
+        "releaseFrame": 48000,
+        "releaseSeconds": 0.02,
+        "series": [
+          {
+            "velocity01": 0.2,
+            "peak": 0.03814560920000076,
+            "rms": 0.01130751429439119,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 3,
+            "indexLimited": false,
+            "centroidHz": 293.0984446821795,
+            "upperFraction": 2.956589393686082e-15
+          },
+          {
+            "velocity01": 0.6,
+            "peak": 0.11443683505058289,
+            "rms": 0.033922541142096904,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 3,
+            "indexLimited": false,
+            "centroidHz": 293.09844448118696,
+            "upperFraction": 3.1414609895638603e-15
+          },
+          {
+            "velocity01": 1,
+            "peak": 0.1907280832529068,
+            "rms": 0.05653756933228737,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 3,
+            "indexLimited": false,
+            "centroidHz": 293.09844541507204,
+            "upperFraction": 2.906745989023722e-15
+          }
+        ]
+      },
+      {
+        "patch": "forge.rubber-bolt",
+        "sampleRate": 96000,
+        "note": 84,
+        "releaseFrame": 48000,
+        "releaseSeconds": 0.02,
+        "series": [
+          {
+            "velocity01": 0.2,
+            "peak": 0.03812892735004425,
+            "rms": 0.011607119489234772,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 3,
+            "indexLimited": false,
+            "centroidHz": 1101.8892137144849,
+            "upperFraction": 3.471718648467319e-15
+          },
+          {
+            "velocity01": 0.6,
+            "peak": 0.11438679695129395,
+            "rms": 0.03482135694280953,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 3,
+            "indexLimited": false,
+            "centroidHz": 1101.889211274766,
+            "upperFraction": 3.701326735520541e-15
+          },
+          {
+            "velocity01": 1,
+            "peak": 0.19064465165138245,
+            "rms": 0.058035595596285044,
+            "after": 0,
+            "submitted": 2,
+            "sourceCost": 3,
+            "indexLimited": false,
+            "centroidHz": 1101.8892120387907,
+            "upperFraction": 3.4096402571218267e-15
+          }
+        ]
+      }
+    ],
+    "scope": "Native offline control strikes. Energy above 0.4 times sample rate includes authored partials. This measurement does not isolate aliasing."
+  }
+}

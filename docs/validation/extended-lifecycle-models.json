@@ -1,0 +1,1122 @@
+[
+  {
+    "schema": "cache-transaction-model-campaign/v1",
+    "status": "passed",
+    "agent": "rook",
+    "node": "v20.20.2",
+    "seed": 9471,
+    "runs": 256,
+    "maximumSteps": 96,
+    "maximumMs": 240000,
+    "maximumHeapBytes": 268435456,
+    "scope": "Actual persistent FileProvider operations, two isolated database connections and a controlled serial native transaction/request adapter, compared to independent committed payload/metadata/byte totals. Small-entry publication and 24-byte constrained eviction schedules with controlled transaction order. Native IndexedDB and process RSS remain separate.",
+    "failure": null,
+    "wallMs": 2556.6256000000003,
+    "peakMeasuredHeapBytes": 107428816,
+    "totals": {
+      "transitions": 13609,
+      "evictions": 134,
+      "committedEntries": 210,
+      "committedBytes": 3454
+    },
+    "inputFiles": 604,
+    "inputsSha256": "6ffd5fa5e85530f66d33dfea4173f3cc6f4debf10b5b80a27aa4a1960da29d84",
+    "traceInventorySha256": "054e1cf7ed703b2a79f14e7a9ec9b808b625e95c0809614952ca1628f8032251",
+    "firstRun": {
+      "seed": 9471,
+      "transitions": 74,
+      "trace": [
+        {
+          "kind": "write",
+          "budgetBytes": 24,
+          "owner": 0,
+          "id": "warm-0",
+          "url": "/cache-0",
+          "value": "éééééééé"
+        },
+        {
+          "kind": "write",
+          "budgetBytes": 24,
+          "owner": 1,
+          "id": "warm-1",
+          "url": "/cache-1",
+          "value": "éééééééééé"
+        },
+        {
+          "kind": "native-step"
+        },
+        {
+          "kind": "native-step"
+        },
+        {
+          "kind": "native-step"
+        },
+        {
+          "kind": "native-step"
+        },
+        {
+          "kind": "native-step"
+        },
+        {
+          "kind": "native-step"
+        },
+        {
+          "kind": "native-step"
+        },
+        {
+          "kind": "native-step"
+        },
+        {
+          "kind": "native-step"
+        },
+        {
+          "kind": "native-step"
+        },
+        {
+          "kind": "native-step"
+        },
+        {
+          "kind": "native-step"
+        },
+        {
+          "kind": "native-step"
+        },
+        {
+          "kind": "native-step"
+        },
+        {
+          "kind": "native-step"
+        },
+        {
+          "kind": "native-step"
+        },
+        {
+          "kind": "native-step"
+        },
+        {
+          "kind": "native-step"
+        },
+        {
+          "kind": "native-step"
+        },
+        {
+          "kind": "write",
+          "id": "bootstrap",
+          "owner": 0,
+          "url": "/cache-0",
+          "budgetBytes": 24,
+          "value": "bootstrap-9471"
+        },
+        {
+          "kind": "native-step"
+        },
+        {
+          "kind": "native-step"
+        },
+        {
+          "kind": "native-step"
+        },
+        {
+          "kind": "native-step"
+        },
+        {
+          "kind": "native-step"
+        },
+        {
+          "kind": "native-step"
+        },
+        {
+          "kind": "native-step"
+        },
+        {
+          "kind": "native-step"
+        },
+        {
+          "kind": "native-step"
+        },
+        {
+          "kind": "native-step"
+        },
+        {
+          "kind": "native-step"
+        },
+        {
+          "kind": "read",
+          "id": "read-3",
+          "owner": 0,
+          "url": "/cache-2"
+        },
+        {
+          "kind": "prune",
+          "id": "prune-4",
+          "owner": 1
+        },
+        {
+          "kind": "prune",
+          "id": "prune-5",
+          "owner": 0
+        },
+        {
+          "kind": "clear",
+          "owner": 0
+        },
+        {
+          "kind": "prune",
+          "id": "prune-6",
+          "owner": 1
+        },
+        {
+          "kind": "prune",
+          "id": "prune-7",
+          "owner": 0
+        },
+        {
+          "kind": "read",
+          "id": "read-8",
+          "owner": 0,
+          "url": "/cache-0"
+        },
+        {
+          "kind": "read",
+          "id": "read-9",
+          "owner": 1,
+          "url": "/cache-0"
+        },
+        {
+          "kind": "native-step"
+        },
+        {
+          "kind": "native-step"
+        },
+        {
+          "kind": "native-step"
+        },
+        {
+          "kind": "prune",
+          "id": "prune-10",
+          "owner": 0
+        },
+        {
+          "kind": "read",
+          "id": "read-11",
+          "owner": 0,
+          "url": "/cache-0"
+        },
+        {
+          "kind": "write",
+          "id": "write-12",
+          "owner": 1,
+          "url": "/cache-2",
+          "value": "é/🙂12",
+          "budgetBytes": 24
+        },
+        {
+          "kind": "native-step"
+        },
+        {
+          "kind": "prune",
+          "id": "prune-13",
+          "owner": 1
+        },
+        {
+          "kind": "native-step"
+        },
+        {
+          "kind": "clear",
+          "owner": 1
+        },
+        {
+          "kind": "write",
+          "id": "write-14",
+          "owner": 0,
+          "url": "/cache-1",
+          "value": "old14",
+          "budgetBytes": 24
+        },
+        {
+          "kind": "native-step"
+        },
+        {
+          "kind": "prune",
+          "id": "prune-15",
+          "owner": 1
+        },
+        {
+          "kind": "read",
+          "id": "read-16",
+          "owner": 0,
+          "url": "/cache-1"
+        },
+        {
+          "kind": "clear",
+          "owner": 0
+        },
+        {
+          "kind": "dispose",
+          "owner": 1
+        },
+        {
+          "kind": "write",
+          "id": "write-17",
+          "owner": 0,
+          "url": "/cache-0",
+          "value": "old17",
+          "budgetBytes": 24
+        },
+        {
+          "kind": "clear",
+          "owner": 0
+        },
+        {
+          "kind": "prune",
+          "id": "prune-18",
+          "owner": 0
+        },
+        {
+          "kind": "native-step"
+        },
+        {
+          "kind": "native-step"
+        },
+        {
+          "kind": "native-step"
+        },
+        {
+          "kind": "prune",
+          "id": "prune-19",
+          "owner": 0
+        },
+        {
+          "kind": "native-step"
+        },
+        {
+          "kind": "prune",
+          "id": "prune-20",
+          "owner": 0
+        },
+        {
+          "kind": "native-step"
+        },
+        {
+          "kind": "native-step"
+        },
+        {
+          "kind": "clear",
+          "owner": 0
+        },
+        {
+          "kind": "write",
+          "id": "write-21",
+          "owner": 0,
+          "url": "/cache-1",
+          "value": "new payload21",
+          "budgetBytes": 24
+        },
+        {
+          "kind": "native-step"
+        },
+        {
+          "kind": "read",
+          "id": "read-22",
+          "owner": 0,
+          "url": "/cache-1"
+        },
+        {
+          "kind": "write",
+          "id": "write-23",
+          "owner": 0,
+          "url": "/cache-1",
+          "value": "é/🙂23",
+          "budgetBytes": 24
+        },
+        {
+          "kind": "dispose",
+          "owner": 0
+        }
+      ],
+      "completeInTrace": true,
+      "evictions": 2,
+      "committedEntries": 1,
+      "committedBytes": 14
+    }
+  },
+  {
+    "schema": "midi-sensing-model/v1",
+    "status": "passed",
+    "agent": "rook",
+    "node": "v20.20.2",
+    "seed": 9471,
+    "runs": 256,
+    "maximumSteps": 128,
+    "maximumMs": 240000,
+    "maximumHeapBytes": 268435456,
+    "scope": "Production input liveness with an injected monotonic clock and explicit observations. No physical MIDI port or browser driver timing claim.",
+    "failure": null,
+    "wallMs": 615.9845000000001,
+    "peakMeasuredHeapBytes": 61965808,
+    "totals": {
+      "transitions": 32768,
+      "received": 12242,
+      "expiredCount": 2011,
+      "gaps": 1812,
+      "epoch": 10033
+    },
+    "inputFiles": 45,
+    "inputsSha256": "d9f2c364f38bb38267c029a5204909b267cbbc795ad004ec03b47629807c72fe",
+    "traceInventorySha256": "1cd02ab6ab07362694002cd6b8d0826e94533c3c5fd3a8cb34b0638a0e8efcda",
+    "firstRun": {
+      "seed": 9471,
+      "transitions": 128,
+      "trace": [
+        {
+          "kind": "arm",
+          "ms": 1
+        },
+        {
+          "kind": "old-epoch",
+          "ms": 301
+        },
+        {
+          "kind": "old-time",
+          "ms": 2000
+        },
+        {
+          "kind": "old-epoch",
+          "ms": 301
+        },
+        {
+          "kind": "invalid",
+          "ms": 300
+        },
+        {
+          "kind": "replace",
+          "ms": 299
+        },
+        {
+          "kind": "poll",
+          "ms": 299
+        },
+        {
+          "kind": "old-time",
+          "ms": 1
+        },
+        {
+          "kind": "clock",
+          "ms": 299
+        },
+        {
+          "kind": "disconnect",
+          "ms": 1
+        },
+        {
+          "kind": "old-time",
+          "ms": 299
+        },
+        {
+          "kind": "arm",
+          "ms": 600
+        },
+        {
+          "kind": "disconnect",
+          "ms": 1
+        },
+        {
+          "kind": "old-epoch",
+          "ms": 299
+        },
+        {
+          "kind": "poll",
+          "ms": 299
+        },
+        {
+          "kind": "old-time",
+          "ms": 300
+        },
+        {
+          "kind": "arm",
+          "ms": 301
+        },
+        {
+          "kind": "clock",
+          "ms": 1
+        },
+        {
+          "kind": "clock",
+          "ms": 300
+        },
+        {
+          "kind": "arm",
+          "ms": 300
+        },
+        {
+          "kind": "arm",
+          "ms": 600
+        },
+        {
+          "kind": "poll",
+          "ms": 299
+        },
+        {
+          "kind": "invalid",
+          "ms": 299
+        },
+        {
+          "kind": "clock",
+          "ms": 300
+        },
+        {
+          "kind": "replace",
+          "ms": 301
+        },
+        {
+          "kind": "poll",
+          "ms": 599
+        },
+        {
+          "kind": "clock",
+          "ms": 301
+        },
+        {
+          "kind": "poll",
+          "ms": 599
+        },
+        {
+          "kind": "old-epoch",
+          "ms": 300
+        },
+        {
+          "kind": "invalid",
+          "ms": 2000
+        },
+        {
+          "kind": "replace-on-state",
+          "ms": 1
+        },
+        {
+          "kind": "old-time",
+          "ms": 600
+        },
+        {
+          "kind": "poll",
+          "ms": 300
+        },
+        {
+          "kind": "arm",
+          "ms": 0
+        },
+        {
+          "kind": "invalid",
+          "ms": 2000
+        },
+        {
+          "kind": "old-epoch",
+          "ms": 599
+        },
+        {
+          "kind": "invalid",
+          "ms": 600
+        },
+        {
+          "kind": "poll",
+          "ms": 300
+        },
+        {
+          "kind": "poll",
+          "ms": 299
+        },
+        {
+          "kind": "disconnect",
+          "ms": 299
+        },
+        {
+          "kind": "poll",
+          "ms": 299
+        },
+        {
+          "kind": "poll",
+          "ms": 600
+        },
+        {
+          "kind": "poll",
+          "ms": 1
+        },
+        {
+          "kind": "poll",
+          "ms": 301
+        },
+        {
+          "kind": "clock",
+          "ms": 300
+        },
+        {
+          "kind": "poll",
+          "ms": 600
+        },
+        {
+          "kind": "poll",
+          "ms": 0
+        },
+        {
+          "kind": "clock",
+          "ms": 1
+        },
+        {
+          "kind": "replace-on-state",
+          "ms": 601
+        },
+        {
+          "kind": "arm",
+          "ms": 0
+        },
+        {
+          "kind": "replace-on-state",
+          "ms": 299
+        },
+        {
+          "kind": "arm",
+          "ms": 299
+        },
+        {
+          "kind": "poll",
+          "ms": 299
+        },
+        {
+          "kind": "poll",
+          "ms": 301
+        },
+        {
+          "kind": "arm",
+          "ms": 301
+        },
+        {
+          "kind": "replace-on-state",
+          "ms": 2000
+        },
+        {
+          "kind": "old-time",
+          "ms": 1
+        },
+        {
+          "kind": "old-epoch",
+          "ms": 300
+        },
+        {
+          "kind": "replace-on-state",
+          "ms": 300
+        },
+        {
+          "kind": "poll",
+          "ms": 599
+        },
+        {
+          "kind": "arm",
+          "ms": 299
+        },
+        {
+          "kind": "poll",
+          "ms": 0
+        },
+        {
+          "kind": "replace-on-state",
+          "ms": 2000
+        },
+        {
+          "kind": "clock",
+          "ms": 300
+        },
+        {
+          "kind": "arm",
+          "ms": 301
+        },
+        {
+          "kind": "arm",
+          "ms": 601
+        },
+        {
+          "kind": "poll",
+          "ms": 599
+        },
+        {
+          "kind": "old-time",
+          "ms": 0
+        },
+        {
+          "kind": "clock",
+          "ms": 299
+        },
+        {
+          "kind": "disconnect",
+          "ms": 601
+        },
+        {
+          "kind": "arm",
+          "ms": 300
+        },
+        {
+          "kind": "arm",
+          "ms": 301
+        },
+        {
+          "kind": "old-time",
+          "ms": 0
+        },
+        {
+          "kind": "invalid",
+          "ms": 299
+        },
+        {
+          "kind": "replace-on-state",
+          "ms": 300
+        },
+        {
+          "kind": "poll",
+          "ms": 299
+        },
+        {
+          "kind": "replace",
+          "ms": 599
+        },
+        {
+          "kind": "poll",
+          "ms": 0
+        },
+        {
+          "kind": "replace",
+          "ms": 301
+        },
+        {
+          "kind": "clock",
+          "ms": 301
+        },
+        {
+          "kind": "clock",
+          "ms": 2000
+        },
+        {
+          "kind": "old-epoch",
+          "ms": 599
+        },
+        {
+          "kind": "arm",
+          "ms": 1
+        },
+        {
+          "kind": "arm",
+          "ms": 601
+        },
+        {
+          "kind": "clock",
+          "ms": 599
+        },
+        {
+          "kind": "invalid",
+          "ms": 601
+        },
+        {
+          "kind": "poll",
+          "ms": 599
+        },
+        {
+          "kind": "poll",
+          "ms": 600
+        },
+        {
+          "kind": "invalid",
+          "ms": 1
+        },
+        {
+          "kind": "replace",
+          "ms": 1
+        },
+        {
+          "kind": "clock",
+          "ms": 2000
+        },
+        {
+          "kind": "poll",
+          "ms": 2000
+        },
+        {
+          "kind": "old-time",
+          "ms": 0
+        },
+        {
+          "kind": "replace-on-state",
+          "ms": 299
+        },
+        {
+          "kind": "arm",
+          "ms": 601
+        },
+        {
+          "kind": "replace-on-state",
+          "ms": 1
+        },
+        {
+          "kind": "poll",
+          "ms": 600
+        },
+        {
+          "kind": "old-time",
+          "ms": 600
+        },
+        {
+          "kind": "old-time",
+          "ms": 599
+        },
+        {
+          "kind": "replace-on-state",
+          "ms": 301
+        },
+        {
+          "kind": "replace",
+          "ms": 2000
+        },
+        {
+          "kind": "old-time",
+          "ms": 301
+        },
+        {
+          "kind": "disconnect",
+          "ms": 0
+        },
+        {
+          "kind": "clock",
+          "ms": 599
+        },
+        {
+          "kind": "replace-on-state",
+          "ms": 299
+        },
+        {
+          "kind": "old-time",
+          "ms": 1
+        },
+        {
+          "kind": "disconnect",
+          "ms": 0
+        },
+        {
+          "kind": "replace",
+          "ms": 0
+        },
+        {
+          "kind": "replace-on-state",
+          "ms": 2000
+        },
+        {
+          "kind": "poll",
+          "ms": 599
+        },
+        {
+          "kind": "poll",
+          "ms": 299
+        },
+        {
+          "kind": "replace",
+          "ms": 601
+        },
+        {
+          "kind": "invalid",
+          "ms": 599
+        },
+        {
+          "kind": "invalid",
+          "ms": 300
+        },
+        {
+          "kind": "poll",
+          "ms": 600
+        },
+        {
+          "kind": "clock",
+          "ms": 0
+        },
+        {
+          "kind": "clock",
+          "ms": 2000
+        },
+        {
+          "kind": "disconnect",
+          "ms": 600
+        },
+        {
+          "kind": "replace-on-state",
+          "ms": 0
+        },
+        {
+          "kind": "old-epoch",
+          "ms": 2000
+        },
+        {
+          "kind": "clock",
+          "ms": 600
+        },
+        {
+          "kind": "poll",
+          "ms": 599
+        },
+        {
+          "kind": "arm",
+          "ms": 600
+        },
+        {
+          "kind": "arm",
+          "ms": 301
+        },
+        {
+          "kind": "clock",
+          "ms": 0
+        },
+        {
+          "kind": "poll",
+          "ms": 601
+        },
+        {
+          "kind": "poll",
+          "ms": 299
+        },
+        {
+          "kind": "arm",
+          "ms": 300
+        }
+      ],
+      "received": 49,
+      "expiredCount": 9,
+      "gaps": 7,
+      "epoch": 34
+    }
+  },
+  {
+    "schema": "workstation-controller-model-campaign/v3",
+    "status": "passed",
+    "agent": "rook",
+    "node": "v20.20.2",
+    "seed": 9471,
+    "runs": 64,
+    "maximumSteps": 48,
+    "maximumMs": 240000,
+    "maximumHeapBytes": 268435456,
+    "scope": "Actual workstation controller with explicit controlled view/storage/runtime adapters and independent document/history/save/transport reference. Covers held import reads and reversed completion, stale edited/imported/New/disposed owners, parse/read/restart/presentation refusal, captured finalizing writes, explicit pause, undo/redo, hidden/page-cache/freeze transitions, denied hidden Play and teardown; not native device, naming/quiescence, Thru/UMP/Active Sensing or exhaustive phase qualification.",
+    "failure": null,
+    "wallMs": 6088.0319,
+    "peakMeasuredHeapBytes": 132761400,
+    "totals": {
+      "transitions": 2985,
+      "publishedDocuments": 119,
+      "acceptedDocumentGenerations": 364,
+      "acceptedImports": 23
+    },
+    "inputFiles": 1116,
+    "inputsSha256": "13b30885b11e6ed5138fc71ca910fc2eae06efd3ada8da228bc484a759effa3e",
+    "traceInventorySha256": "327f97f87c8c47d32e066069916daebf56179ffb10cb728a6d05357cf8404447",
+    "firstRun": {
+      "seed": 9471,
+      "transitions": 49,
+      "trace": [
+        {
+          "kind": "pause"
+        },
+        {
+          "kind": "gain",
+          "value": 1.125
+        },
+        {
+          "kind": "play"
+        },
+        {
+          "kind": "gain",
+          "value": 1.75
+        },
+        {
+          "kind": "new-refused",
+          "seed": 306235625
+        },
+        {
+          "kind": "save",
+          "id": "save-11",
+          "name": "Model save 12"
+        },
+        {
+          "kind": "import",
+          "id": "import-12",
+          "seed": 958124297,
+          "gain": 0.5,
+          "name": "Imported 13"
+        },
+        {
+          "kind": "import",
+          "id": "import-13",
+          "seed": 1418935802,
+          "gain": 1.375,
+          "name": "Imported 14"
+        },
+        {
+          "kind": "gain",
+          "value": 1.125
+        },
+        {
+          "kind": "gain",
+          "value": 1.25
+        },
+        {
+          "kind": "settle-import",
+          "id": "import-12",
+          "outcome": "success"
+        },
+        {
+          "kind": "gain",
+          "value": 1.5
+        },
+        {
+          "kind": "play"
+        },
+        {
+          "kind": "settle-save",
+          "id": "save-11",
+          "outcome": "success"
+        },
+        {
+          "kind": "settle-import",
+          "id": "import-13",
+          "outcome": "read-failure"
+        },
+        {
+          "kind": "save",
+          "id": "save-20",
+          "name": "Model save 21"
+        },
+        {
+          "kind": "play"
+        },
+        {
+          "kind": "seek",
+          "beat": 5.75
+        },
+        {
+          "kind": "settle-save",
+          "id": "save-20",
+          "outcome": "failure"
+        },
+        {
+          "kind": "hide"
+        },
+        {
+          "kind": "return"
+        },
+        {
+          "kind": "import",
+          "id": "import-26",
+          "seed": 176161793,
+          "gain": 2,
+          "name": "Imported 27"
+        },
+        {
+          "kind": "pause"
+        },
+        {
+          "kind": "seek",
+          "beat": 6.75
+        },
+        {
+          "kind": "seek",
+          "beat": 7.25
+        },
+        {
+          "kind": "seek",
+          "beat": 7.5
+        },
+        {
+          "kind": "play"
+        },
+        {
+          "kind": "pause"
+        },
+        {
+          "kind": "new-presentation-error",
+          "seed": 1686555533
+        },
+        {
+          "kind": "new",
+          "seed": 1172077764
+        },
+        {
+          "kind": "hide"
+        },
+        {
+          "kind": "return"
+        },
+        {
+          "kind": "play"
+        },
+        {
+          "kind": "new-presentation-error",
+          "seed": 1044584268
+        },
+        {
+          "kind": "new",
+          "seed": 576851120
+        },
+        {
+          "kind": "new-refused",
+          "seed": 595260230
+        },
+        {
+          "kind": "new-presentation-error",
+          "seed": 1687398745
+        },
+        {
+          "kind": "pause"
+        },
+        {
+          "kind": "gain",
+          "value": 1.125
+        },
+        {
+          "kind": "import",
+          "id": "import-60",
+          "seed": 1526536621,
+          "gain": 1.375,
+          "name": "Imported 61"
+        },
+        {
+          "kind": "play"
+        },
+        {
+          "kind": "seek",
+          "beat": 1
+        },
+        {
+          "kind": "pause"
+        },
+        {
+          "kind": "new-presentation-error",
+          "seed": 1358638130
+        },
+        {
+          "kind": "pagehide"
+        },
+        {
+          "kind": "settle-import",
+          "id": "import-60",
+          "outcome": "malformed"
+        },
+        {
+          "kind": "settle-import",
+          "id": "import-26",
+          "outcome": "presentation-error"
+        },
+        {
+          "kind": "try-play"
+        },
+        {
+          "kind": "dispose"
+        }
+      ],
+      "completeInTrace": true,
+      "publishedDocuments": 1,
+      "acceptedDocumentGenerations": 6,
+      "acceptedImports": 0
+    }
+  }
+]

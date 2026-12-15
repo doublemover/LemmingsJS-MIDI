@@ -1,0 +1,451 @@
+{
+  "command": "node scripts/profile-procgen-display-soak.mjs --name=rook --output=<new-file>",
+  "baseline": {
+    "source": "24d866b4cd26df89898d5e6de0b45ebf5efcb2a2",
+    "started": "2026-12-12T12:08:27.962Z",
+    "browser": "153.0.8010.12",
+    "viewport": {
+      "width": 1920,
+      "height": 1080
+    },
+    "scope": "Concurrent paused desktop and retained hidden BFCache realm with requested cache lifetime of 4200 seconds. DOM counters and JS heap after forced GC. No background execution or live audio inference.",
+    "seconds": 600,
+    "qualified": false,
+    "checks": {
+      "retained": true,
+      "hidden": true,
+      "suspended": true,
+      "stable": true,
+      "paused": true,
+      "bounded": true,
+      "idleFrames": false,
+      "errors": true
+    },
+    "history": [
+      {
+        "type": "pagehide",
+        "hidden": false,
+        "persisted": true,
+        "tick": 0,
+        "totalFrames": 11,
+        "pending": 1,
+        "time": 1797077314489
+      },
+      {
+        "type": "visibilitychange",
+        "hidden": true,
+        "persisted": null,
+        "tick": 0,
+        "totalFrames": 11,
+        "pending": 0,
+        "time": 1797077314490
+      },
+      {
+        "type": "visibilitychange",
+        "hidden": false,
+        "persisted": null,
+        "tick": 0,
+        "totalFrames": 11,
+        "pending": 1,
+        "time": 1797077914543
+      },
+      {
+        "type": "pageshow",
+        "hidden": false,
+        "persisted": true,
+        "tick": 0,
+        "totalFrames": 11,
+        "pending": 1,
+        "time": 1797077914552
+      }
+    ],
+    "observations": [
+      {
+        "time": 1797077314526,
+        "tick": 0,
+        "frames": 11,
+        "registered": 10,
+        "jsEventListeners": 1245,
+        "usedHeapBytes": 29702252,
+        "accountedBytes": 153927270
+      },
+      {
+        "time": 1797077374503,
+        "tick": 0,
+        "frames": 71,
+        "registered": 10,
+        "jsEventListeners": 1245,
+        "usedHeapBytes": 30123616,
+        "accountedBytes": 153927270
+      },
+      {
+        "time": 1797077434505,
+        "tick": 0,
+        "frames": 131,
+        "registered": 10,
+        "jsEventListeners": 1245,
+        "usedHeapBytes": 30167492,
+        "accountedBytes": 153927270
+      },
+      {
+        "time": 1797077494505,
+        "tick": 0,
+        "frames": 191,
+        "registered": 10,
+        "jsEventListeners": 1245,
+        "usedHeapBytes": 30218720,
+        "accountedBytes": 153927270
+      },
+      {
+        "time": 1797077554508,
+        "tick": 0,
+        "frames": 251,
+        "registered": 10,
+        "jsEventListeners": 1245,
+        "usedHeapBytes": 29308920,
+        "accountedBytes": 153927270
+      },
+      {
+        "time": 1797077614498,
+        "tick": 0,
+        "frames": 311,
+        "registered": 10,
+        "jsEventListeners": 1245,
+        "usedHeapBytes": 29328728,
+        "accountedBytes": 153927270
+      },
+      {
+        "time": 1797077674507,
+        "tick": 0,
+        "frames": 370,
+        "registered": 10,
+        "jsEventListeners": 1245,
+        "usedHeapBytes": 29337328,
+        "accountedBytes": 153927270
+      },
+      {
+        "time": 1797077734503,
+        "tick": 0,
+        "frames": 430,
+        "registered": 10,
+        "jsEventListeners": 1245,
+        "usedHeapBytes": 29339940,
+        "accountedBytes": 153927270
+      },
+      {
+        "time": 1797077794503,
+        "tick": 0,
+        "frames": 490,
+        "registered": 10,
+        "jsEventListeners": 1245,
+        "usedHeapBytes": 29361612,
+        "accountedBytes": 153927270
+      },
+      {
+        "time": 1797077854501,
+        "tick": 0,
+        "frames": 550,
+        "registered": 10,
+        "jsEventListeners": 1245,
+        "usedHeapBytes": 29474496,
+        "accountedBytes": 153927270
+      },
+      {
+        "time": 1797077914498,
+        "tick": 0,
+        "frames": 610,
+        "registered": 10,
+        "jsEventListeners": 1245,
+        "usedHeapBytes": 29473708,
+        "accountedBytes": 153927270
+      }
+    ],
+    "surfaces": [
+      {
+        "id": "workstation-operational",
+        "writes": 599,
+        "skipped": 0,
+        "errors": 0
+      },
+      {
+        "id": "selected-lane-signal",
+        "writes": 0,
+        "skipped": 0,
+        "errors": 0
+      },
+      {
+        "id": "world-acoustic-overlay-1",
+        "writes": 0,
+        "skipped": 0,
+        "errors": 0
+      },
+      {
+        "id": "workstation-layout",
+        "writes": 0,
+        "skipped": 0,
+        "errors": 0
+      },
+      {
+        "id": "workstation-playheads",
+        "writes": 0,
+        "skipped": 0,
+        "errors": 0
+      },
+      {
+        "id": "workstation-lane-mix",
+        "writes": 599,
+        "skipped": 0,
+        "errors": 0
+      },
+      {
+        "id": "workstation-macro-pickup",
+        "writes": 0,
+        "skipped": 0,
+        "errors": 0
+      },
+      {
+        "id": "workstation-midi",
+        "writes": 0,
+        "skipped": 0,
+        "errors": 0
+      },
+      {
+        "id": "workstation-transport",
+        "writes": 0,
+        "skipped": 0,
+        "errors": 0
+      },
+      {
+        "id": "current-score-controls",
+        "writes": 0,
+        "skipped": 0,
+        "errors": 0
+      }
+    ],
+    "harnessRevision": "7ce1e961",
+    "sourceScope": "Parent revision before committing the harness. Application code at this revision."
+  },
+  "fixed": {
+    "source": "5d60ec9653729a955ce7607ba520c3cbcdf416ac",
+    "started": "2026-12-12T12:21:04.044Z",
+    "browser": "153.0.8010.12",
+    "viewport": {
+      "width": 1920,
+      "height": 1080
+    },
+    "scope": "Concurrent paused desktop and retained hidden BFCache realm with requested cache lifetime of 4200 seconds. DOM counters and JS heap after forced GC. No background execution or live audio inference.",
+    "seconds": 600,
+    "qualified": true,
+    "checks": {
+      "retained": true,
+      "hidden": true,
+      "suspended": true,
+      "stable": true,
+      "paused": true,
+      "bounded": true,
+      "idleFrames": true,
+      "errors": true
+    },
+    "history": [
+      {
+        "type": "pagehide",
+        "hidden": false,
+        "persisted": true,
+        "tick": 0,
+        "totalFrames": 10,
+        "pending": 1,
+        "time": 1797078070395
+      },
+      {
+        "type": "visibilitychange",
+        "hidden": true,
+        "persisted": null,
+        "tick": 0,
+        "totalFrames": 10,
+        "pending": 0,
+        "time": 1797078070396
+      },
+      {
+        "type": "visibilitychange",
+        "hidden": false,
+        "persisted": null,
+        "tick": 0,
+        "totalFrames": 10,
+        "pending": 1,
+        "time": 1797078670438
+      },
+      {
+        "type": "pageshow",
+        "hidden": false,
+        "persisted": true,
+        "tick": 0,
+        "totalFrames": 10,
+        "pending": 1,
+        "time": 1797078670445
+      }
+    ],
+    "observations": [
+      {
+        "time": 1797078070433,
+        "tick": 0,
+        "frames": 9,
+        "registered": 10,
+        "jsEventListeners": 1245,
+        "usedHeapBytes": 29630756,
+        "accountedBytes": 153927270
+      },
+      {
+        "time": 1797078130410,
+        "tick": 0,
+        "frames": 9,
+        "registered": 10,
+        "jsEventListeners": 1245,
+        "usedHeapBytes": 29752216,
+        "accountedBytes": 153927270
+      },
+      {
+        "time": 1797078190419,
+        "tick": 0,
+        "frames": 9,
+        "registered": 10,
+        "jsEventListeners": 1245,
+        "usedHeapBytes": 29753516,
+        "accountedBytes": 153927270
+      },
+      {
+        "time": 1797078250406,
+        "tick": 0,
+        "frames": 9,
+        "registered": 10,
+        "jsEventListeners": 1245,
+        "usedHeapBytes": 29750880,
+        "accountedBytes": 153927270
+      },
+      {
+        "time": 1797078310410,
+        "tick": 0,
+        "frames": 9,
+        "registered": 10,
+        "jsEventListeners": 1245,
+        "usedHeapBytes": 28802052,
+        "accountedBytes": 153927270
+      },
+      {
+        "time": 1797078370411,
+        "tick": 0,
+        "frames": 9,
+        "registered": 10,
+        "jsEventListeners": 1245,
+        "usedHeapBytes": 28804744,
+        "accountedBytes": 153927270
+      },
+      {
+        "time": 1797078430409,
+        "tick": 0,
+        "frames": 9,
+        "registered": 10,
+        "jsEventListeners": 1245,
+        "usedHeapBytes": 28802824,
+        "accountedBytes": 153927270
+      },
+      {
+        "time": 1797078490411,
+        "tick": 0,
+        "frames": 9,
+        "registered": 10,
+        "jsEventListeners": 1245,
+        "usedHeapBytes": 28803020,
+        "accountedBytes": 153927270
+      },
+      {
+        "time": 1797078550409,
+        "tick": 0,
+        "frames": 9,
+        "registered": 10,
+        "jsEventListeners": 1245,
+        "usedHeapBytes": 28815504,
+        "accountedBytes": 153927270
+      },
+      {
+        "time": 1797078610418,
+        "tick": 0,
+        "frames": 9,
+        "registered": 10,
+        "jsEventListeners": 1245,
+        "usedHeapBytes": 28824832,
+        "accountedBytes": 153927270
+      },
+      {
+        "time": 1797078670402,
+        "tick": 0,
+        "frames": 9,
+        "registered": 10,
+        "jsEventListeners": 1245,
+        "usedHeapBytes": 28823240,
+        "accountedBytes": 153927270
+      }
+    ],
+    "surfaces": [
+      {
+        "id": "workstation-operational",
+        "writes": 0,
+        "skipped": 0,
+        "errors": 0
+      },
+      {
+        "id": "selected-lane-signal",
+        "writes": 0,
+        "skipped": 0,
+        "errors": 0
+      },
+      {
+        "id": "world-acoustic-overlay-1",
+        "writes": 0,
+        "skipped": 0,
+        "errors": 0
+      },
+      {
+        "id": "workstation-layout",
+        "writes": 0,
+        "skipped": 0,
+        "errors": 0
+      },
+      {
+        "id": "workstation-playheads",
+        "writes": 0,
+        "skipped": 0,
+        "errors": 0
+      },
+      {
+        "id": "workstation-lane-mix",
+        "writes": 0,
+        "skipped": 0,
+        "errors": 0
+      },
+      {
+        "id": "workstation-macro-pickup",
+        "writes": 0,
+        "skipped": 0,
+        "errors": 0
+      },
+      {
+        "id": "workstation-midi",
+        "writes": 0,
+        "skipped": 0,
+        "errors": 0
+      },
+      {
+        "id": "workstation-transport",
+        "writes": 0,
+        "skipped": 0,
+        "errors": 0
+      },
+      {
+        "id": "current-score-controls",
+        "writes": 0,
+        "skipped": 0,
+        "errors": 0
+      }
+    ]
+  }
+}

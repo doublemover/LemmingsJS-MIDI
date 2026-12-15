@@ -1,0 +1,72 @@
+{
+  "revision": "dc359a1b723f19a7d3075261427006b9236ffbfe",
+  "agent": "rook",
+  "platform": "win32",
+  "arch": "x64",
+  "viewport": {
+    "width": 1920,
+    "height": 1080
+  },
+  "executableSha256": "118848513e12cc02ab53e4ae4a35b33b31118b3706418706d0693c05b9d4af24",
+  "scope": "Browser UMP over localhost to a controlled native writer. One simulated 1024-actor crowd, rotating addresses. No OS endpoint, MIDI permission, receiver or audio.",
+  "engines": {
+    "firefox": {
+      "version": "155.0",
+      "elapsedMs": 2025,
+      "rounds": 4,
+      "attacks": 5120,
+      "releases": 5120,
+      "cleanup": 1024,
+      "faults": 0,
+      "peakKeys": 1024,
+      "peakWords": 2048,
+      "peakBatches": 1,
+      "callStartMinusDeadlineUs": {
+        "count": 9,
+        "p50": 347,
+        "p95": 568,
+        "p99": 568,
+        "maximum": 568
+      }
+    },
+    "webkit": {
+      "version": "26.6",
+      "elapsedMs": 2043,
+      "rounds": 4,
+      "attacks": 5120,
+      "releases": 5120,
+      "cleanup": 1024,
+      "faults": 0,
+      "peakKeys": 1024,
+      "peakWords": 2048,
+      "peakBatches": 1,
+      "callStartMinusDeadlineUs": {
+        "count": 9,
+        "p50": 264,
+        "p95": 513,
+        "p99": 513,
+        "maximum": 513
+      }
+    },
+    "chromium": {
+      "version": "153.0.8010.12",
+      "elapsedMs": 600372.799999997,
+      "rounds": 1188,
+      "attacks": 1217536,
+      "releases": 1217536,
+      "cleanup": 1024,
+      "faults": 0,
+      "peakKeys": 1024,
+      "peakWords": 2048,
+      "peakBatches": 1,
+      "callStartMinusDeadlineUs": {
+        "count": 2377,
+        "p50": 284,
+        "p95": 515,
+        "p99": 546,
+        "maximum": 760
+      }
+    }
+  },
+  "sourceNote": "Base revision at launch. Includes the controlled owner counters and released-key reclamation in e790a3b1. All pages loaded the client before the subsequent local session-epoch changes. The companion digest identifies the probe binary."
+}

@@ -1,0 +1,26 @@
+{
+  "fixtureSha256": "b5437685960e02b8fbd37b92c8b7c8820810436f95d0f187769bcb0412ab09ce",
+  "scope": "Chromium Web Audio, generated evolving PCM, explicit shared-pin adapter and real application budget. Rehearsal route. No physical output receipt.",
+  "refusal": "ResourceBudgetError",
+  "available": 66240,
+  "rate": 192000,
+  "hash": "0313cbf8fdd7f9f07955612cabdfc28cb4457a5927d36c83b4a457a956d3d154",
+  "chord": 19200,
+  "committed": 48000,
+  "held": 2,
+  "live": 1,
+  "cueOffset": 144000,
+  "liveOffset": 0,
+  "assignment": "fresh",
+  "cueVoices": 0,
+  "pinsAfterCue": 6,
+  "tails": [
+    144000,
+    144000,
+    144000
+  ],
+  "liveAfterRelease": 0,
+  "pins": 0,
+  "bytes": 0,
+  "tickChange": 0
+}

@@ -1,0 +1,371 @@
+{
+  "revision": "c4dfdf610fb51adb263204e2e076bc270f0ebac7",
+  "agent": "rook",
+  "viewport": {
+    "width": 1920,
+    "height": 1080
+  },
+  "scope": "Headless desktop browser history and foreground selection. Count a retained world only on persisted pageshow with matching object identity. No synthetic visibility events.",
+  "engines": [
+    {
+      "engine": "chromium",
+      "errors": [],
+      "version": "153.0.8010.12",
+      "jobs": {
+        "boot": 42
+      },
+      "before": {
+        "marker": "65fb57f0-33da-4964-95e3-73619593df45",
+        "events": [
+          {
+            "type": "pageshow",
+            "hidden": false,
+            "persisted": false
+          }
+        ],
+        "hidden": false,
+        "sameWorld": true,
+        "tick": 0,
+        "revision": 1,
+        "durable": 1,
+        "name": "History revision",
+        "recovery": "saved",
+        "recoveryTick": 0,
+        "saves": 1,
+        "beat": 3.75,
+        "playing": false,
+        "output": false,
+        "mode": "fresh"
+      },
+      "background": {
+        "marker": "65fb57f0-33da-4964-95e3-73619593df45",
+        "events": [
+          {
+            "type": "pageshow",
+            "hidden": false,
+            "persisted": false
+          }
+        ],
+        "hidden": false,
+        "sameWorld": true,
+        "tick": 0,
+        "revision": 1,
+        "durable": 1,
+        "name": "History revision",
+        "recovery": "saved",
+        "recoveryTick": 0,
+        "saves": 1,
+        "beat": 3.75,
+        "playing": false,
+        "output": false,
+        "mode": "fresh"
+      },
+      "foreground": {
+        "marker": "65fb57f0-33da-4964-95e3-73619593df45",
+        "events": [
+          {
+            "type": "pageshow",
+            "hidden": false,
+            "persisted": false
+          }
+        ],
+        "hidden": false,
+        "sameWorld": true,
+        "tick": 0,
+        "revision": 1,
+        "durable": 1,
+        "name": "History revision",
+        "recovery": "saved",
+        "recoveryTick": 0,
+        "saves": 1,
+        "beat": 3.75,
+        "playing": false,
+        "output": false,
+        "mode": "fresh"
+      },
+      "returned": {
+        "marker": "65fb57f0-33da-4964-95e3-73619593df45",
+        "events": [
+          {
+            "type": "pageshow",
+            "hidden": false,
+            "persisted": false
+          },
+          {
+            "type": "pagehide",
+            "hidden": false,
+            "persisted": true
+          },
+          {
+            "type": "visibilitychange",
+            "hidden": true,
+            "persisted": null
+          },
+          {
+            "type": "freeze",
+            "hidden": true,
+            "persisted": null
+          },
+          {
+            "type": "resume",
+            "hidden": true,
+            "persisted": null
+          },
+          {
+            "type": "visibilitychange",
+            "hidden": false,
+            "persisted": null
+          },
+          {
+            "type": "pageshow",
+            "hidden": false,
+            "persisted": true
+          }
+        ],
+        "hidden": false,
+        "sameWorld": true,
+        "tick": 0,
+        "revision": 1,
+        "durable": 1,
+        "name": "History revision",
+        "recovery": "saved",
+        "recoveryTick": 0,
+        "saves": 1,
+        "beat": 3.75,
+        "playing": false,
+        "output": false,
+        "mode": "fresh"
+      },
+      "navigation": "persisted",
+      "focusTransition": "unobserved",
+      "checks": {
+        "stablePausedWorld": true,
+        "positionPreserved": true,
+        "noAutoplay": true,
+        "sameSavedEdit": true,
+        "consistentOwnership": true
+      }
+    },
+    {
+      "engine": "firefox",
+      "errors": [],
+      "version": "155.0",
+      "jobs": {
+        "boot": 42,
+        "returning": 8
+      },
+      "before": {
+        "marker": "808d35d1-79d7-4f7d-a8b8-35514c63c736",
+        "events": [
+          {
+            "type": "pageshow",
+            "hidden": false,
+            "persisted": false
+          }
+        ],
+        "hidden": false,
+        "sameWorld": true,
+        "tick": 0,
+        "revision": 1,
+        "durable": 1,
+        "name": "History revision",
+        "recovery": "saved",
+        "recoveryTick": 0,
+        "saves": 1,
+        "beat": 3.75,
+        "playing": false,
+        "output": false,
+        "mode": "fresh"
+      },
+      "background": {
+        "marker": "808d35d1-79d7-4f7d-a8b8-35514c63c736",
+        "events": [
+          {
+            "type": "pageshow",
+            "hidden": false,
+            "persisted": false
+          }
+        ],
+        "hidden": false,
+        "sameWorld": true,
+        "tick": 0,
+        "revision": 1,
+        "durable": 1,
+        "name": "History revision",
+        "recovery": "saved",
+        "recoveryTick": 0,
+        "saves": 1,
+        "beat": 3.75,
+        "playing": false,
+        "output": false,
+        "mode": "fresh"
+      },
+      "foreground": {
+        "marker": "808d35d1-79d7-4f7d-a8b8-35514c63c736",
+        "events": [
+          {
+            "type": "pageshow",
+            "hidden": false,
+            "persisted": false
+          }
+        ],
+        "hidden": false,
+        "sameWorld": true,
+        "tick": 0,
+        "revision": 1,
+        "durable": 1,
+        "name": "History revision",
+        "recovery": "saved",
+        "recoveryTick": 0,
+        "saves": 1,
+        "beat": 3.75,
+        "playing": false,
+        "output": false,
+        "mode": "fresh"
+      },
+      "returned": {
+        "marker": "5ebda622-1f40-493c-80e0-d079b22615cf",
+        "events": [
+          {
+            "type": "pageshow",
+            "hidden": false,
+            "persisted": false
+          }
+        ],
+        "hidden": false,
+        "sameWorld": false,
+        "tick": 0,
+        "revision": 0,
+        "durable": -1,
+        "name": "History revision",
+        "recovery": "unsaved",
+        "recoveryTick": null,
+        "saves": 0,
+        "beat": 0,
+        "playing": false,
+        "output": false,
+        "mode": "previous-setup"
+      },
+      "navigation": "cold",
+      "focusTransition": "unobserved",
+      "checks": {
+        "stablePausedWorld": true,
+        "positionPreserved": true,
+        "noAutoplay": true,
+        "sameSavedEdit": true,
+        "consistentOwnership": true
+      }
+    },
+    {
+      "engine": "webkit",
+      "errors": [],
+      "version": "26.6",
+      "jobs": {
+        "boot": 42,
+        "returning": 8
+      },
+      "before": {
+        "marker": "86093017-eff6-4138-99d5-dc1988892dd7",
+        "events": [
+          {
+            "type": "pageshow",
+            "hidden": false,
+            "persisted": false
+          }
+        ],
+        "hidden": false,
+        "sameWorld": true,
+        "tick": 0,
+        "revision": 1,
+        "durable": 1,
+        "name": "History revision",
+        "recovery": "saved",
+        "recoveryTick": 0,
+        "saves": 1,
+        "beat": 3.75,
+        "playing": false,
+        "output": false,
+        "mode": "fresh"
+      },
+      "background": {
+        "marker": "86093017-eff6-4138-99d5-dc1988892dd7",
+        "events": [
+          {
+            "type": "pageshow",
+            "hidden": false,
+            "persisted": false
+          }
+        ],
+        "hidden": false,
+        "sameWorld": true,
+        "tick": 0,
+        "revision": 1,
+        "durable": 1,
+        "name": "History revision",
+        "recovery": "saved",
+        "recoveryTick": 0,
+        "saves": 1,
+        "beat": 3.75,
+        "playing": false,
+        "output": false,
+        "mode": "fresh"
+      },
+      "foreground": {
+        "marker": "86093017-eff6-4138-99d5-dc1988892dd7",
+        "events": [
+          {
+            "type": "pageshow",
+            "hidden": false,
+            "persisted": false
+          }
+        ],
+        "hidden": false,
+        "sameWorld": true,
+        "tick": 0,
+        "revision": 1,
+        "durable": 1,
+        "name": "History revision",
+        "recovery": "saved",
+        "recoveryTick": 0,
+        "saves": 1,
+        "beat": 3.75,
+        "playing": false,
+        "output": false,
+        "mode": "fresh"
+      },
+      "returned": {
+        "marker": "cc166950-41e8-47b2-abd1-e426caef5e51",
+        "events": [
+          {
+            "type": "pageshow",
+            "hidden": false,
+            "persisted": false
+          }
+        ],
+        "hidden": false,
+        "sameWorld": false,
+        "tick": 0,
+        "revision": 0,
+        "durable": -1,
+        "name": "History revision",
+        "recovery": "unsaved",
+        "recoveryTick": null,
+        "saves": 0,
+        "beat": 0,
+        "playing": false,
+        "output": false,
+        "mode": "previous-setup"
+      },
+      "navigation": "cold",
+      "focusTransition": "unobserved",
+      "checks": {
+        "stablePausedWorld": true,
+        "positionPreserved": true,
+        "noAutoplay": true,
+        "sameSavedEdit": true,
+        "consistentOwnership": true
+      }
+    }
+  ],
+  "revisionScope": "Source parent of the uncommitted lifecycle corrections included alongside this report. Position is checked on persisted return only. Cold history recovers the saved setup at beat zero."
+}

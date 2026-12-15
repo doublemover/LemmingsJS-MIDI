@@ -1,0 +1,130 @@
+{
+  "schema": "desktop-screen-motion/v1",
+  "method": "Maximum area of any RGB change per sliding 341 by 256 CSS pixel field between consecutive captures. General counts pairs of frames with a luminance difference of at least 0.1 and a darker endpoint below 0.8. No flash frequency inferred.",
+  "reference": "https://www.w3.org/WAI/WCAG22/Understanding/three-flashes-or-below-threshold.html",
+  "negativeControl": 22500,
+  "scope": "Full 1920x1080 CSS screens with production layout and synthetic simultaneous actor modulation. No temporal, acoustic or all-scene certification.",
+  "fieldAreaLimit": 21824,
+  "frames": [
+    {
+      "fullscreen": false,
+      "i": 1,
+      "accepted": 4,
+      "visible": 4,
+      "draws": 16,
+      "changed": 3060,
+      "general": 1386,
+      "maximum": 1602
+    },
+    {
+      "fullscreen": false,
+      "i": 2,
+      "accepted": 4,
+      "visible": 4,
+      "draws": 4,
+      "changed": 3060,
+      "general": 1386,
+      "maximum": 1602
+    },
+    {
+      "fullscreen": false,
+      "i": 3,
+      "accepted": 4,
+      "visible": 4,
+      "draws": 16,
+      "changed": 3060,
+      "general": 1386,
+      "maximum": 1602
+    },
+    {
+      "fullscreen": false,
+      "i": 4,
+      "accepted": 4,
+      "visible": 4,
+      "draws": 4,
+      "changed": 3060,
+      "general": 1386,
+      "maximum": 1602
+    },
+    {
+      "fullscreen": false,
+      "i": 5,
+      "accepted": 4,
+      "visible": 4,
+      "draws": 16,
+      "changed": 3060,
+      "general": 1386,
+      "maximum": 1602
+    },
+    {
+      "fullscreen": false,
+      "i": 6,
+      "accepted": 4,
+      "visible": 4,
+      "draws": 4,
+      "changed": 3060,
+      "general": 1386,
+      "maximum": 1602
+    },
+    {
+      "fullscreen": true,
+      "i": 1,
+      "accepted": 4,
+      "visible": 4,
+      "draws": 16,
+      "changed": 3060,
+      "general": 1386,
+      "maximum": 1602
+    },
+    {
+      "fullscreen": true,
+      "i": 2,
+      "accepted": 4,
+      "visible": 4,
+      "draws": 4,
+      "changed": 3060,
+      "general": 1386,
+      "maximum": 1602
+    },
+    {
+      "fullscreen": true,
+      "i": 3,
+      "accepted": 4,
+      "visible": 4,
+      "draws": 16,
+      "changed": 3060,
+      "general": 1386,
+      "maximum": 1602
+    },
+    {
+      "fullscreen": true,
+      "i": 4,
+      "accepted": 4,
+      "visible": 4,
+      "draws": 4,
+      "changed": 3060,
+      "general": 1386,
+      "maximum": 1602
+    },
+    {
+      "fullscreen": true,
+      "i": 5,
+      "accepted": 4,
+      "visible": 4,
+      "draws": 16,
+      "changed": 3060,
+      "general": 1386,
+      "maximum": 1602
+    },
+    {
+      "fullscreen": true,
+      "i": 6,
+      "accepted": 4,
+      "visible": 4,
+      "draws": 4,
+      "changed": 3060,
+      "general": 1386,
+      "maximum": 1602
+    }
+  ]
+}

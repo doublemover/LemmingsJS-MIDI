@@ -1,0 +1,2050 @@
+{
+  "scope": "Offline 48 kHz diagnostic subset. Independent engine profiles. No live, device, listening or automatic selection claim.",
+  "plan": {
+    "schema": "lemmings-engine-stack-comparison-plan/v1",
+    "agent": "rook",
+    "workloadRevision": "identical-owned-semantic-workloads-v1",
+    "voiceCounts": [
+      16,
+      32,
+      64,
+      2
+    ],
+    "fixtureKinds": [
+      "pluck",
+      "sustained-bend",
+      "drum-burst",
+      "per-note-expression",
+      "effect-tail"
+    ],
+    "candidates": [
+      {
+        "id": "native-baseline",
+        "input": "content/sounds/native.json",
+        "patch": "foundation.soft-triangle"
+      },
+      {
+        "id": "owned-sine",
+        "input": "content/sounds/native.json",
+        "patch": "foundation.held-sine"
+      },
+      {
+        "id": "fm",
+        "input": "content/sounds/fm-forge.json",
+        "patch": "forge.glass-rivet"
+      },
+      {
+        "id": "modal",
+        "input": "content/sounds/struck-materials.json",
+        "patch": "material.timber"
+      },
+      {
+        "id": "pluck",
+        "input": "content/sounds/plucked-garden.json",
+        "patch": "pluck.burrow-thumb"
+      },
+      {
+        "id": "spectrum",
+        "input": "content/sounds/liquid-drawbars.json",
+        "patch": "spectrum.bubble-reed"
+      }
+    ],
+    "sampleRates": [
+      48000
+    ],
+    "browser": "chromium",
+    "physicalFixtures": null,
+    "execution": "explicit-runtime-campaign",
+    "currentResults": "not-yet-measured",
+    "unsupportedCandidates": [
+      {
+        "id": "faust-stock-poly",
+        "sourceCommit": "1c0d17a7bb4a047a4a08cb34a0bc6a3ee2019b67",
+        "decision": "not-selected;independent-owned-voice-adapter-required"
+      },
+      {
+        "id": "spessasynth-stock-midi",
+        "sourceCommit": "40f9be2014a0312bc2fec14f215cb90510876a4e",
+        "decision": "not-selected;channel-key-controls-do-not-establish-required-local-voice-contract"
+      },
+      {
+        "id": "tone-helpers",
+        "decision": "not-selected;no-required-additional-role-demonstrated;no-global-transport"
+      }
+    ],
+    "unmeasuredColumns": [
+      "real-time-block-and-queue-p99",
+      "first-usable-live-note",
+      "actual-live-memory",
+      "device-latency",
+      "subjective-quality"
+    ]
+  },
+  "traces": "Authored controls only. Patches requiring physical input report missing bindings.",
+  "sourceBoundResults": [
+    {
+      "candidate": "native-baseline",
+      "patch": "foundation.soft-triangle",
+      "reportHash": "3d865cffe8e878410e9ba103a8be9da1d4bd7394d432294e9c2b9439d3ff2276",
+      "applicationBuildId": "e2766d21bfcc78faa97d06448871a48d32a18ce33d2d12232be8796dbe5215cc",
+      "sourceSnapshotHash": "e7a34f784908f22f9227b78667de2b0e95ac19e447404b98b8f526b60d09656c",
+      "transfer": {
+        "engineId": "native-oscillator",
+        "engineVersion": 1,
+        "artifactHash": "c4c1884cfcbf63cf27966a38a4f080a90071db4ae5a787a6bc09d1aefda4f275",
+        "files": 41,
+        "sourceBytes": 351243,
+        "independentFileGzipBytes": 101619,
+        "scope": "complete-source-module-closure;shared-files-counted-per-candidate;HTTP-headers-generated-banks-and-cache-reuse-excluded"
+      },
+      "results": [
+        {
+          "id": "engine-stack-pluck-16",
+          "hash": "1783e8771444215e791f18b5424d20209d3e14d990b567cee244c7c268512708",
+          "state": "listening-pending",
+          "expected": "finite-render",
+          "failure": null,
+          "findings": [],
+          "metrics": {
+            "rms": 0.007899043577870277,
+            "peak": 0.13765324652194977,
+            "nonfiniteSamples": 0
+          },
+          "peakVoices": 16,
+          "wallMs": 145.30000000447035,
+          "reservedWorkspaceBytes": 46426112
+        },
+        {
+          "id": "engine-stack-sustained-bend-16",
+          "hash": "b124f34e0d65a5702e132e1fec643effe05d0a601575644098577022af9143c2",
+          "state": "listening-pending",
+          "expected": "finite-render",
+          "failure": null,
+          "findings": [],
+          "metrics": {
+            "rms": 0.013381513613394298,
+            "peak": 0.13830362260341644,
+            "nonfiniteSamples": 0
+          },
+          "peakVoices": 16,
+          "wallMs": 218.19999999552965,
+          "reservedWorkspaceBytes": 49989632
+        },
+        {
+          "id": "engine-stack-drum-burst-16",
+          "hash": "09829a9dd5bd5750f202c55863e6783f3e818a0c219811f85044f988a60ef5a4",
+          "state": "failed",
+          "expected": "finite-render",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": false
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-per-note-expression-16",
+          "hash": "ca4e032ab282d5abd00c4c70f24cf562044e74494e47e6c9af4a74322017a978",
+          "state": "listening-pending",
+          "expected": "finite-render",
+          "failure": null,
+          "findings": [],
+          "metrics": {
+            "rms": 0.012465796032634877,
+            "peak": 0.13830362260341644,
+            "nonfiniteSamples": 0
+          },
+          "peakVoices": 16,
+          "wallMs": 197.19999999552965,
+          "reservedWorkspaceBytes": 49989632
+        },
+        {
+          "id": "engine-stack-effect-tail-16",
+          "hash": "0eeb4684f11a5dde31ab21d86cec55d5431ca3c1799f1e69b13ba26f37788c71",
+          "state": "failed",
+          "expected": "finite-render",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "offline-effect-receipt-invalid",
+            "message": "Offline effect completion differs from its admitted continuous frame range or contains a processor fault.",
+            "expectedRejection": false
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-pluck-32",
+          "hash": "5179723c4beebe687f1b689f5a8dd49d0c74e4b278a3a04beb5c986eefa2c8af",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-sustained-bend-32",
+          "hash": "cdd8fbb70f89a726be6311866784844779ab5f1ff268c761828b9986de7085b8",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-drum-burst-32",
+          "hash": "c069a72ad956258a0febbc22cf692f94568b7e51d3770c808e7c8f7e9eaa0b63",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-per-note-expression-32",
+          "hash": "7c933a2220094176972b1975152db69cc5c0e8661dd5c3bf3ff6e82890cc57b8",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-effect-tail-32",
+          "hash": "ee12a8a4042c3e7acd6451a90ae42d0b9f1f37cfaf5c441f7a20beb2c435786b",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-pluck-64",
+          "hash": "b582f67bd7877afb7db1f3afc19fa3e0c0fb685ff7843f3af1859ac3e98f8e2f",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-sustained-bend-64",
+          "hash": "7e569c0bf0ec68a1100af2b6e8535922c3b8c64bbba860eec346f92150b4a151",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-drum-burst-64",
+          "hash": "fe3df605528de511920e15e9c96bc92acf8ed0512501a630edf851b1e0a9a27a",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-per-note-expression-64",
+          "hash": "1560cf68040ccf1d039b8cf383366b07ca67579dd59f11a711992b62f73fe67d",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-effect-tail-64",
+          "hash": "c2ae90eb6afe98b514fe370b5e1a4d1a8870b533c246d4379b8eac14de788218",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-pluck-2",
+          "hash": "07fb60b5dabd7d2f00baa7905c6ef22f3f53194846bf628eddf9675ea10fdc0d",
+          "state": "listening-pending",
+          "expected": "finite-render",
+          "failure": null,
+          "findings": [],
+          "metrics": {
+            "rms": 0.007899043598394233,
+            "peak": 0.13765324652194977,
+            "nonfiniteSamples": 0
+          },
+          "peakVoices": 2,
+          "wallMs": 108.39999999850988,
+          "reservedWorkspaceBytes": 46426112
+        },
+        {
+          "id": "engine-stack-sustained-bend-2",
+          "hash": "12db5535ffc39467ad7266e1b626d9b7ef35628c4044b9e28ad1e8d22d5eea2e",
+          "state": "listening-pending",
+          "expected": "finite-render",
+          "failure": null,
+          "findings": [],
+          "metrics": {
+            "rms": 0.013381513603741636,
+            "peak": 0.13830362260341644,
+            "nonfiniteSamples": 0
+          },
+          "peakVoices": 2,
+          "wallMs": 145.29999999701977,
+          "reservedWorkspaceBytes": 49989632
+        },
+        {
+          "id": "engine-stack-drum-burst-2",
+          "hash": "290797405a965c99bdddd47b713fb93779fbbfb42049446f0628b2cfbcbddf2c",
+          "state": "listening-pending",
+          "expected": "finite-render",
+          "failure": null,
+          "findings": [],
+          "metrics": {
+            "rms": 0.016657400699307483,
+            "peak": 0.13765324652194977,
+            "nonfiniteSamples": 0
+          },
+          "peakVoices": 4,
+          "wallMs": 113.89999999850988,
+          "reservedWorkspaceBytes": 46426112
+        },
+        {
+          "id": "engine-stack-per-note-expression-2",
+          "hash": "94c4484708ddcf2cad7654fb521492a33c643c655d5cbf1d4e9f61e9a4423842",
+          "state": "listening-pending",
+          "expected": "finite-render",
+          "failure": null,
+          "findings": [],
+          "metrics": {
+            "rms": 0.01272291361274645,
+            "peak": 0.13830362260341644,
+            "nonfiniteSamples": 0
+          },
+          "peakVoices": 2,
+          "wallMs": 149.69999999552965,
+          "reservedWorkspaceBytes": 49989632
+        },
+        {
+          "id": "engine-stack-effect-tail-2",
+          "hash": "bff4ecc6b3eeb8cf7d5989224e6fa07fd56857c44f8cd5e667d6e9d55fdde1b8",
+          "state": "listening-pending",
+          "expected": "finite-render",
+          "failure": null,
+          "findings": [],
+          "metrics": {
+            "rms": 0.02387596668922526,
+            "peak": 0.13830357789993286,
+            "nonfiniteSamples": 0
+          },
+          "peakVoices": 2,
+          "wallMs": 235.19999999552965,
+          "reservedWorkspaceBytes": 49989632
+        }
+      ]
+    },
+    {
+      "candidate": "owned-sine",
+      "patch": "foundation.held-sine",
+      "reportHash": "d55b680913876348ec36357a427164774e7a9150a1694dc52ff9bd58af572f5e",
+      "applicationBuildId": "e2766d21bfcc78faa97d06448871a48d32a18ce33d2d12232be8796dbe5215cc",
+      "sourceSnapshotHash": "e7a34f784908f22f9227b78667de2b0e95ac19e447404b98b8f526b60d09656c",
+      "transfer": {
+        "engineId": "worklet-sine",
+        "engineVersion": 1,
+        "artifactHash": "4fea4ffe018820c824f91867d5b49d4329ad1a39e6b96b3ad38ab26f831f5069",
+        "files": 617,
+        "sourceBytes": 12848827,
+        "independentFileGzipBytes": 3688132,
+        "scope": "complete-source-module-closure;shared-files-counted-per-candidate;HTTP-headers-generated-banks-and-cache-reuse-excluded"
+      },
+      "results": [
+        {
+          "id": "engine-stack-pluck-16",
+          "hash": "1783e8771444215e791f18b5424d20209d3e14d990b567cee244c7c268512708",
+          "state": "listening-pending",
+          "expected": "finite-render",
+          "failure": null,
+          "findings": [],
+          "metrics": {
+            "rms": 0.004961434917078707,
+            "peak": 0.031037796288728714,
+            "nonfiniteSamples": 0
+          },
+          "peakVoices": 16,
+          "wallMs": 300.80000000447035,
+          "reservedWorkspaceBytes": 46426112
+        },
+        {
+          "id": "engine-stack-sustained-bend-16",
+          "hash": "b124f34e0d65a5702e132e1fec643effe05d0a601575644098577022af9143c2",
+          "state": "listening-pending",
+          "expected": "finite-render",
+          "failure": null,
+          "findings": [],
+          "metrics": {
+            "rms": 0.018575714762278917,
+            "peak": 0.11635738611221313,
+            "nonfiniteSamples": 0
+          },
+          "peakVoices": 16,
+          "wallMs": 468.69999999552965,
+          "reservedWorkspaceBytes": 49989632
+        },
+        {
+          "id": "engine-stack-drum-burst-16",
+          "hash": "09829a9dd5bd5750f202c55863e6783f3e818a0c219811f85044f988a60ef5a4",
+          "state": "failed",
+          "expected": "finite-render",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": false
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-per-note-expression-16",
+          "hash": "ca4e032ab282d5abd00c4c70f24cf562044e74494e47e6c9af4a74322017a978",
+          "state": "listening-pending",
+          "expected": "finite-render",
+          "failure": null,
+          "findings": [],
+          "metrics": {
+            "rms": 0.01824616080498642,
+            "peak": 0.11635729670524597,
+            "nonfiniteSamples": 0
+          },
+          "peakVoices": 16,
+          "wallMs": 422.80000000447035,
+          "reservedWorkspaceBytes": 49989632
+        },
+        {
+          "id": "engine-stack-effect-tail-16",
+          "hash": "0eeb4684f11a5dde31ab21d86cec55d5431ca3c1799f1e69b13ba26f37788c71",
+          "state": "listening-pending",
+          "expected": "finite-render",
+          "failure": null,
+          "findings": [],
+          "metrics": {
+            "rms": 0.03967829667205355,
+            "peak": 0.13979443907737732,
+            "nonfiniteSamples": 0
+          },
+          "peakVoices": 16,
+          "wallMs": 554.9000000059605,
+          "reservedWorkspaceBytes": 49989632
+        },
+        {
+          "id": "engine-stack-pluck-32",
+          "hash": "5179723c4beebe687f1b689f5a8dd49d0c74e4b278a3a04beb5c986eefa2c8af",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-sustained-bend-32",
+          "hash": "cdd8fbb70f89a726be6311866784844779ab5f1ff268c761828b9986de7085b8",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-drum-burst-32",
+          "hash": "c069a72ad956258a0febbc22cf692f94568b7e51d3770c808e7c8f7e9eaa0b63",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-per-note-expression-32",
+          "hash": "7c933a2220094176972b1975152db69cc5c0e8661dd5c3bf3ff6e82890cc57b8",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-effect-tail-32",
+          "hash": "ee12a8a4042c3e7acd6451a90ae42d0b9f1f37cfaf5c441f7a20beb2c435786b",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-pluck-64",
+          "hash": "b582f67bd7877afb7db1f3afc19fa3e0c0fb685ff7843f3af1859ac3e98f8e2f",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-sustained-bend-64",
+          "hash": "7e569c0bf0ec68a1100af2b6e8535922c3b8c64bbba860eec346f92150b4a151",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-drum-burst-64",
+          "hash": "fe3df605528de511920e15e9c96bc92acf8ed0512501a630edf851b1e0a9a27a",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-per-note-expression-64",
+          "hash": "1560cf68040ccf1d039b8cf383366b07ca67579dd59f11a711992b62f73fe67d",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-effect-tail-64",
+          "hash": "c2ae90eb6afe98b514fe370b5e1a4d1a8870b533c246d4379b8eac14de788218",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-pluck-2",
+          "hash": "07fb60b5dabd7d2f00baa7905c6ef22f3f53194846bf628eddf9675ea10fdc0d",
+          "state": "listening-pending",
+          "expected": "finite-render",
+          "failure": null,
+          "findings": [],
+          "metrics": {
+            "rms": 0.004961434917078707,
+            "peak": 0.031037796288728714,
+            "nonfiniteSamples": 0
+          },
+          "peakVoices": 2,
+          "wallMs": 237.20000000298023,
+          "reservedWorkspaceBytes": 46426112
+        },
+        {
+          "id": "engine-stack-sustained-bend-2",
+          "hash": "12db5535ffc39467ad7266e1b626d9b7ef35628c4044b9e28ad1e8d22d5eea2e",
+          "state": "listening-pending",
+          "expected": "finite-render",
+          "failure": null,
+          "findings": [],
+          "metrics": {
+            "rms": 0.018575714762278917,
+            "peak": 0.11635738611221313,
+            "nonfiniteSamples": 0
+          },
+          "peakVoices": 2,
+          "wallMs": 314.3999999985099,
+          "reservedWorkspaceBytes": 49989632
+        },
+        {
+          "id": "engine-stack-drum-burst-2",
+          "hash": "290797405a965c99bdddd47b713fb93779fbbfb42049446f0628b2cfbcbddf2c",
+          "state": "listening-pending",
+          "expected": "finite-render",
+          "failure": null,
+          "findings": [],
+          "metrics": {
+            "rms": 0.01600062035992026,
+            "peak": 0.0880587249994278,
+            "nonfiniteSamples": 0
+          },
+          "peakVoices": 8,
+          "wallMs": 260.59999999403954,
+          "reservedWorkspaceBytes": 46426112
+        },
+        {
+          "id": "engine-stack-per-note-expression-2",
+          "hash": "94c4484708ddcf2cad7654fb521492a33c643c655d5cbf1d4e9f61e9a4423842",
+          "state": "listening-pending",
+          "expected": "finite-render",
+          "failure": null,
+          "findings": [],
+          "metrics": {
+            "rms": 0.01872415286572393,
+            "peak": 0.11635729670524597,
+            "nonfiniteSamples": 0
+          },
+          "peakVoices": 2,
+          "wallMs": 297.1000000014901,
+          "reservedWorkspaceBytes": 49989632
+        },
+        {
+          "id": "engine-stack-effect-tail-2",
+          "hash": "bff4ecc6b3eeb8cf7d5989224e6fa07fd56857c44f8cd5e667d6e9d55fdde1b8",
+          "state": "listening-pending",
+          "expected": "finite-render",
+          "failure": null,
+          "findings": [],
+          "metrics": {
+            "rms": 0.03967829667205355,
+            "peak": 0.13979443907737732,
+            "nonfiniteSamples": 0
+          },
+          "peakVoices": 2,
+          "wallMs": 424.59999999403954,
+          "reservedWorkspaceBytes": 49989632
+        }
+      ]
+    },
+    {
+      "candidate": "fm",
+      "patch": "forge.glass-rivet",
+      "reportHash": "304149dd7a3773724246a86d43a99f95278c09d03e4372721dec28354a461b47",
+      "applicationBuildId": "b1604230f254f8d0bf2446fe892ec9fbca24de5db07ec9ddc09ce0f0c61ec74c",
+      "sourceSnapshotHash": "18ce2786631364e746f595e7f1c1fd3d7244443f381414c355354079fc1697ea",
+      "transfer": {
+        "engineId": "native-fm",
+        "engineVersion": 1,
+        "artifactHash": "4b500cc68388d9486c5b6206e618b4a6a8c7e1518632b4c23fed5a5656e7b714",
+        "files": 41,
+        "sourceBytes": 351243,
+        "independentFileGzipBytes": 101619,
+        "scope": "complete-source-module-closure;shared-files-counted-per-candidate;HTTP-headers-generated-banks-and-cache-reuse-excluded"
+      },
+      "results": [
+        {
+          "id": "engine-stack-pluck-16",
+          "hash": "1783e8771444215e791f18b5424d20209d3e14d990b567cee244c7c268512708",
+          "state": "technical-review-required",
+          "expected": "finite-render",
+          "failure": null,
+          "findings": [
+            "missing-qualified-physical-control-source"
+          ],
+          "metrics": {
+            "rms": 0.006827566183163429,
+            "peak": 0.10121868550777435,
+            "nonfiniteSamples": 0
+          },
+          "peakVoices": 16,
+          "wallMs": 150,
+          "reservedWorkspaceBytes": 46426112
+        },
+        {
+          "id": "engine-stack-sustained-bend-16",
+          "hash": "b124f34e0d65a5702e132e1fec643effe05d0a601575644098577022af9143c2",
+          "state": "technical-review-required",
+          "expected": "finite-render",
+          "failure": null,
+          "findings": [
+            "missing-qualified-physical-control-source"
+          ],
+          "metrics": {
+            "rms": 0.009071856975147674,
+            "peak": 0.10121869295835495,
+            "nonfiniteSamples": 0
+          },
+          "peakVoices": 16,
+          "wallMs": 247,
+          "reservedWorkspaceBytes": 49989632
+        },
+        {
+          "id": "engine-stack-drum-burst-16",
+          "hash": "09829a9dd5bd5750f202c55863e6783f3e818a0c219811f85044f988a60ef5a4",
+          "state": "failed",
+          "expected": "finite-render",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": false
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-per-note-expression-16",
+          "hash": "ca4e032ab282d5abd00c4c70f24cf562044e74494e47e6c9af4a74322017a978",
+          "state": "technical-review-required",
+          "expected": "finite-render",
+          "failure": null,
+          "findings": [
+            "missing-qualified-physical-control-source"
+          ],
+          "metrics": {
+            "rms": 0.008797795089648725,
+            "peak": 0.10121868550777435,
+            "nonfiniteSamples": 0
+          },
+          "peakVoices": 16,
+          "wallMs": 236.89999999850988,
+          "reservedWorkspaceBytes": 49989632
+        },
+        {
+          "id": "engine-stack-effect-tail-16",
+          "hash": "0eeb4684f11a5dde31ab21d86cec55d5431ca3c1799f1e69b13ba26f37788c71",
+          "state": "technical-review-required",
+          "expected": "finite-render",
+          "failure": null,
+          "findings": [
+            "missing-qualified-physical-control-source"
+          ],
+          "metrics": {
+            "rms": 0.014328152153704938,
+            "peak": 0.10121869295835495,
+            "nonfiniteSamples": 0
+          },
+          "peakVoices": 16,
+          "wallMs": 324.5,
+          "reservedWorkspaceBytes": 49989632
+        },
+        {
+          "id": "engine-stack-pluck-32",
+          "hash": "5179723c4beebe687f1b689f5a8dd49d0c74e4b278a3a04beb5c986eefa2c8af",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-sustained-bend-32",
+          "hash": "cdd8fbb70f89a726be6311866784844779ab5f1ff268c761828b9986de7085b8",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-drum-burst-32",
+          "hash": "c069a72ad956258a0febbc22cf692f94568b7e51d3770c808e7c8f7e9eaa0b63",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-per-note-expression-32",
+          "hash": "7c933a2220094176972b1975152db69cc5c0e8661dd5c3bf3ff6e82890cc57b8",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-effect-tail-32",
+          "hash": "ee12a8a4042c3e7acd6451a90ae42d0b9f1f37cfaf5c441f7a20beb2c435786b",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-pluck-64",
+          "hash": "b582f67bd7877afb7db1f3afc19fa3e0c0fb685ff7843f3af1859ac3e98f8e2f",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-sustained-bend-64",
+          "hash": "7e569c0bf0ec68a1100af2b6e8535922c3b8c64bbba860eec346f92150b4a151",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-drum-burst-64",
+          "hash": "fe3df605528de511920e15e9c96bc92acf8ed0512501a630edf851b1e0a9a27a",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-per-note-expression-64",
+          "hash": "1560cf68040ccf1d039b8cf383366b07ca67579dd59f11a711992b62f73fe67d",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-effect-tail-64",
+          "hash": "c2ae90eb6afe98b514fe370b5e1a4d1a8870b533c246d4379b8eac14de788218",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-pluck-2",
+          "hash": "07fb60b5dabd7d2f00baa7905c6ef22f3f53194846bf628eddf9675ea10fdc0d",
+          "state": "technical-review-required",
+          "expected": "finite-render",
+          "failure": null,
+          "findings": [
+            "missing-qualified-physical-control-source"
+          ],
+          "metrics": {
+            "rms": 0.008246514809395993,
+            "peak": 0.10171237587928772,
+            "nonfiniteSamples": 0
+          },
+          "peakVoices": 2,
+          "wallMs": 111.10000000149012,
+          "reservedWorkspaceBytes": 46426112
+        },
+        {
+          "id": "engine-stack-sustained-bend-2",
+          "hash": "12db5535ffc39467ad7266e1b626d9b7ef35628c4044b9e28ad1e8d22d5eea2e",
+          "state": "technical-review-required",
+          "expected": "finite-render",
+          "failure": null,
+          "findings": [
+            "missing-qualified-physical-control-source"
+          ],
+          "metrics": {
+            "rms": 0.012538995497197428,
+            "peak": 0.10171237587928772,
+            "nonfiniteSamples": 0
+          },
+          "peakVoices": 2,
+          "wallMs": 142.29999999701977,
+          "reservedWorkspaceBytes": 49989632
+        },
+        {
+          "id": "engine-stack-drum-burst-2",
+          "hash": "290797405a965c99bdddd47b713fb93779fbbfb42049446f0628b2cfbcbddf2c",
+          "state": "technical-review-required",
+          "expected": "finite-render",
+          "failure": null,
+          "findings": [
+            "missing-qualified-physical-control-source"
+          ],
+          "metrics": {
+            "rms": 0.01654377040539815,
+            "peak": 0.12538647651672363,
+            "nonfiniteSamples": 0
+          },
+          "peakVoices": 4,
+          "wallMs": 118.19999999552965,
+          "reservedWorkspaceBytes": 46426112
+        },
+        {
+          "id": "engine-stack-per-note-expression-2",
+          "hash": "94c4484708ddcf2cad7654fb521492a33c643c655d5cbf1d4e9f61e9a4423842",
+          "state": "technical-review-required",
+          "expected": "finite-render",
+          "failure": null,
+          "findings": [
+            "missing-qualified-physical-control-source"
+          ],
+          "metrics": {
+            "rms": 0.012134611728831726,
+            "peak": 0.10171237587928772,
+            "nonfiniteSamples": 0
+          },
+          "peakVoices": 2,
+          "wallMs": 146.70000000298023,
+          "reservedWorkspaceBytes": 49989632
+        },
+        {
+          "id": "engine-stack-effect-tail-2",
+          "hash": "bff4ecc6b3eeb8cf7d5989224e6fa07fd56857c44f8cd5e667d6e9d55fdde1b8",
+          "state": "technical-review-required",
+          "expected": "finite-render",
+          "failure": null,
+          "findings": [
+            "missing-qualified-physical-control-source"
+          ],
+          "metrics": {
+            "rms": 0.017681950836429264,
+            "peak": 0.10171237587928772,
+            "nonfiniteSamples": 0
+          },
+          "peakVoices": 2,
+          "wallMs": 223.5,
+          "reservedWorkspaceBytes": 49989632
+        }
+      ]
+    },
+    {
+      "candidate": "modal",
+      "patch": "material.timber",
+      "reportHash": "cef4b7243a522362b0d29d1cae5b247a1bf979ef0daed6291c63ffda0e5fbda8",
+      "applicationBuildId": "cf7d1bc36bbe569dba469a394bb0dd12c321c70eace3fe54f4daaa12e3b2f0c9",
+      "sourceSnapshotHash": "22624a915d96e676148a326344dc47f3e94245c9a4878e5fd06d364c58d67d11",
+      "transfer": {
+        "engineId": "native-modal",
+        "engineVersion": 1,
+        "artifactHash": "4ecb9ca62712f4083c4a46f503dc0ac5cc48ee6af6f8b6ef44fb33b0372a9690",
+        "files": 41,
+        "sourceBytes": 351243,
+        "independentFileGzipBytes": 101619,
+        "scope": "complete-source-module-closure;shared-files-counted-per-candidate;HTTP-headers-generated-banks-and-cache-reuse-excluded"
+      },
+      "results": [
+        {
+          "id": "engine-stack-pluck-16",
+          "hash": "1783e8771444215e791f18b5424d20209d3e14d990b567cee244c7c268512708",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-sustained-bend-16",
+          "hash": "b124f34e0d65a5702e132e1fec643effe05d0a601575644098577022af9143c2",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-drum-burst-16",
+          "hash": "09829a9dd5bd5750f202c55863e6783f3e818a0c219811f85044f988a60ef5a4",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-per-note-expression-16",
+          "hash": "ca4e032ab282d5abd00c4c70f24cf562044e74494e47e6c9af4a74322017a978",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-effect-tail-16",
+          "hash": "0eeb4684f11a5dde31ab21d86cec55d5431ca3c1799f1e69b13ba26f37788c71",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-pluck-32",
+          "hash": "5179723c4beebe687f1b689f5a8dd49d0c74e4b278a3a04beb5c986eefa2c8af",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-sustained-bend-32",
+          "hash": "cdd8fbb70f89a726be6311866784844779ab5f1ff268c761828b9986de7085b8",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-drum-burst-32",
+          "hash": "c069a72ad956258a0febbc22cf692f94568b7e51d3770c808e7c8f7e9eaa0b63",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-per-note-expression-32",
+          "hash": "7c933a2220094176972b1975152db69cc5c0e8661dd5c3bf3ff6e82890cc57b8",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-effect-tail-32",
+          "hash": "ee12a8a4042c3e7acd6451a90ae42d0b9f1f37cfaf5c441f7a20beb2c435786b",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-pluck-64",
+          "hash": "b582f67bd7877afb7db1f3afc19fa3e0c0fb685ff7843f3af1859ac3e98f8e2f",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-sustained-bend-64",
+          "hash": "7e569c0bf0ec68a1100af2b6e8535922c3b8c64bbba860eec346f92150b4a151",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-drum-burst-64",
+          "hash": "fe3df605528de511920e15e9c96bc92acf8ed0512501a630edf851b1e0a9a27a",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-per-note-expression-64",
+          "hash": "1560cf68040ccf1d039b8cf383366b07ca67579dd59f11a711992b62f73fe67d",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-effect-tail-64",
+          "hash": "c2ae90eb6afe98b514fe370b5e1a4d1a8870b533c246d4379b8eac14de788218",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-pluck-2",
+          "hash": "07fb60b5dabd7d2f00baa7905c6ef22f3f53194846bf628eddf9675ea10fdc0d",
+          "state": "technical-review-required",
+          "expected": "finite-render",
+          "failure": null,
+          "findings": [
+            "missing-qualified-physical-control-source"
+          ],
+          "metrics": {
+            "rms": 0.0026093200067878893,
+            "peak": 0.06180999055504799,
+            "nonfiniteSamples": 0
+          },
+          "peakVoices": 2,
+          "wallMs": 129.30000000447035,
+          "reservedWorkspaceBytes": 46426112
+        },
+        {
+          "id": "engine-stack-sustained-bend-2",
+          "hash": "12db5535ffc39467ad7266e1b626d9b7ef35628c4044b9e28ad1e8d22d5eea2e",
+          "state": "technical-review-required",
+          "expected": "finite-render",
+          "failure": null,
+          "findings": [
+            "missing-qualified-physical-control-source"
+          ],
+          "metrics": {
+            "rms": 0.002464541112719984,
+            "peak": 0.06180999428033829,
+            "nonfiniteSamples": 0
+          },
+          "peakVoices": 2,
+          "wallMs": 158.39999999850988,
+          "reservedWorkspaceBytes": 49989632
+        },
+        {
+          "id": "engine-stack-drum-burst-2",
+          "hash": "290797405a965c99bdddd47b713fb93779fbbfb42049446f0628b2cfbcbddf2c",
+          "state": "technical-review-required",
+          "expected": "finite-render",
+          "failure": null,
+          "findings": [
+            "missing-qualified-physical-control-source"
+          ],
+          "metrics": {
+            "rms": 0.005218640016927141,
+            "peak": 0.06180999428033829,
+            "nonfiniteSamples": 0
+          },
+          "peakVoices": 2,
+          "wallMs": 115.39999999850988,
+          "reservedWorkspaceBytes": 46426112
+        },
+        {
+          "id": "engine-stack-per-note-expression-2",
+          "hash": "94c4484708ddcf2cad7654fb521492a33c643c655d5cbf1d4e9f61e9a4423842",
+          "state": "technical-review-required",
+          "expected": "finite-render",
+          "failure": null,
+          "findings": [
+            "missing-qualified-physical-control-source"
+          ],
+          "metrics": {
+            "rms": 0.002464548677646531,
+            "peak": 0.06180999428033829,
+            "nonfiniteSamples": 0
+          },
+          "peakVoices": 2,
+          "wallMs": 151.30000000447035,
+          "reservedWorkspaceBytes": 49989632
+        },
+        {
+          "id": "engine-stack-effect-tail-2",
+          "hash": "bff4ecc6b3eeb8cf7d5989224e6fa07fd56857c44f8cd5e667d6e9d55fdde1b8",
+          "state": "technical-review-required",
+          "expected": "finite-render",
+          "failure": null,
+          "findings": [
+            "missing-qualified-physical-control-source"
+          ],
+          "metrics": {
+            "rms": 0.0024702675233579537,
+            "peak": 0.06180999428033829,
+            "nonfiniteSamples": 0
+          },
+          "peakVoices": 2,
+          "wallMs": 225.69999999552965,
+          "reservedWorkspaceBytes": 49989632
+        }
+      ]
+    },
+    {
+      "candidate": "pluck",
+      "patch": "pluck.burrow-thumb",
+      "reportHash": "f04d07383506decb8136bc9e6a9514411e70780fc9a27cc6688b752e3e3df2c4",
+      "applicationBuildId": "4ebdcba61b96b5b3ec89c1e3c4ec19f8167a52c83c79d96364fadfbad4a325e3",
+      "sourceSnapshotHash": "2df96319dcb8085daa7e1abc42e2a52869496ed1e5c997da19baf601c68985e3",
+      "transfer": {
+        "engineId": "worklet-pluck",
+        "engineVersion": 1,
+        "artifactHash": "8be3f524965a84c86820934bc9d1e572061ef42afc6c6444499ac1b156557d24",
+        "files": 617,
+        "sourceBytes": 12848827,
+        "independentFileGzipBytes": 3688132,
+        "scope": "complete-source-module-closure;shared-files-counted-per-candidate;HTTP-headers-generated-banks-and-cache-reuse-excluded"
+      },
+      "results": [
+        {
+          "id": "engine-stack-pluck-16",
+          "hash": "1783e8771444215e791f18b5424d20209d3e14d990b567cee244c7c268512708",
+          "state": "technical-review-required",
+          "expected": "finite-render",
+          "failure": null,
+          "findings": [
+            "missing-qualified-physical-control-source"
+          ],
+          "metrics": {
+            "rms": 0.0006708083505514898,
+            "peak": 0.01770661026239395,
+            "nonfiniteSamples": 0
+          },
+          "peakVoices": 16,
+          "wallMs": 271.70000000298023,
+          "reservedWorkspaceBytes": 46426112
+        },
+        {
+          "id": "engine-stack-sustained-bend-16",
+          "hash": "b124f34e0d65a5702e132e1fec643effe05d0a601575644098577022af9143c2",
+          "state": "technical-review-required",
+          "expected": "finite-render",
+          "failure": null,
+          "findings": [
+            "missing-qualified-physical-control-source"
+          ],
+          "metrics": {
+            "rms": 0.0006595206367534424,
+            "peak": 0.01770661026239395,
+            "nonfiniteSamples": 0
+          },
+          "peakVoices": 16,
+          "wallMs": 419.80000000447035,
+          "reservedWorkspaceBytes": 49989632
+        },
+        {
+          "id": "engine-stack-drum-burst-16",
+          "hash": "09829a9dd5bd5750f202c55863e6783f3e818a0c219811f85044f988a60ef5a4",
+          "state": "technical-review-required",
+          "expected": "finite-render",
+          "failure": null,
+          "findings": [
+            "missing-qualified-physical-control-source"
+          ],
+          "metrics": {
+            "rms": 0.0013175455257255894,
+            "peak": 0.023771395906805992,
+            "nonfiniteSamples": 0
+          },
+          "peakVoices": 16,
+          "wallMs": 267.80000000447035,
+          "reservedWorkspaceBytes": 46426112
+        },
+        {
+          "id": "engine-stack-per-note-expression-16",
+          "hash": "ca4e032ab282d5abd00c4c70f24cf562044e74494e47e6c9af4a74322017a978",
+          "state": "technical-review-required",
+          "expected": "finite-render",
+          "failure": null,
+          "findings": [
+            "missing-qualified-physical-control-source"
+          ],
+          "metrics": {
+            "rms": 0.0006596109054417975,
+            "peak": 0.01770661026239395,
+            "nonfiniteSamples": 0
+          },
+          "peakVoices": 16,
+          "wallMs": 381,
+          "reservedWorkspaceBytes": 49989632
+        },
+        {
+          "id": "engine-stack-effect-tail-16",
+          "hash": "0eeb4684f11a5dde31ab21d86cec55d5431ca3c1799f1e69b13ba26f37788c71",
+          "state": "technical-review-required",
+          "expected": "finite-render",
+          "failure": null,
+          "findings": [
+            "missing-qualified-physical-control-source"
+          ],
+          "metrics": {
+            "rms": 0.0006650177816216207,
+            "peak": 0.01770661026239395,
+            "nonfiniteSamples": 0
+          },
+          "peakVoices": 16,
+          "wallMs": 486.69999999552965,
+          "reservedWorkspaceBytes": 49989632
+        },
+        {
+          "id": "engine-stack-pluck-32",
+          "hash": "5179723c4beebe687f1b689f5a8dd49d0c74e4b278a3a04beb5c986eefa2c8af",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-sustained-bend-32",
+          "hash": "cdd8fbb70f89a726be6311866784844779ab5f1ff268c761828b9986de7085b8",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-drum-burst-32",
+          "hash": "c069a72ad956258a0febbc22cf692f94568b7e51d3770c808e7c8f7e9eaa0b63",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-per-note-expression-32",
+          "hash": "7c933a2220094176972b1975152db69cc5c0e8661dd5c3bf3ff6e82890cc57b8",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-effect-tail-32",
+          "hash": "ee12a8a4042c3e7acd6451a90ae42d0b9f1f37cfaf5c441f7a20beb2c435786b",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-pluck-64",
+          "hash": "b582f67bd7877afb7db1f3afc19fa3e0c0fb685ff7843f3af1859ac3e98f8e2f",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-sustained-bend-64",
+          "hash": "7e569c0bf0ec68a1100af2b6e8535922c3b8c64bbba860eec346f92150b4a151",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-drum-burst-64",
+          "hash": "fe3df605528de511920e15e9c96bc92acf8ed0512501a630edf851b1e0a9a27a",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-per-note-expression-64",
+          "hash": "1560cf68040ccf1d039b8cf383366b07ca67579dd59f11a711992b62f73fe67d",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-effect-tail-64",
+          "hash": "c2ae90eb6afe98b514fe370b5e1a4d1a8870b533c246d4379b8eac14de788218",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-pluck-2",
+          "hash": "07fb60b5dabd7d2f00baa7905c6ef22f3f53194846bf628eddf9675ea10fdc0d",
+          "state": "technical-review-required",
+          "expected": "finite-render",
+          "failure": null,
+          "findings": [
+            "missing-qualified-physical-control-source"
+          ],
+          "metrics": {
+            "rms": 0.0011716320319850738,
+            "peak": 0.04369480535387993,
+            "nonfiniteSamples": 0
+          },
+          "peakVoices": 2,
+          "wallMs": 222.20000000298023,
+          "reservedWorkspaceBytes": 46426112
+        },
+        {
+          "id": "engine-stack-sustained-bend-2",
+          "hash": "12db5535ffc39467ad7266e1b626d9b7ef35628c4044b9e28ad1e8d22d5eea2e",
+          "state": "technical-review-required",
+          "expected": "finite-render",
+          "failure": null,
+          "findings": [
+            "missing-qualified-physical-control-source"
+          ],
+          "metrics": {
+            "rms": 0.0011919833585839347,
+            "peak": 0.04369480535387993,
+            "nonfiniteSamples": 0
+          },
+          "peakVoices": 2,
+          "wallMs": 294.79999999701977,
+          "reservedWorkspaceBytes": 49989632
+        },
+        {
+          "id": "engine-stack-drum-burst-2",
+          "hash": "290797405a965c99bdddd47b713fb93779fbbfb42049446f0628b2cfbcbddf2c",
+          "state": "technical-review-required",
+          "expected": "finite-render",
+          "failure": null,
+          "findings": [
+            "missing-qualified-physical-control-source"
+          ],
+          "metrics": {
+            "rms": 0.002324677249904813,
+            "peak": 0.04369480535387993,
+            "nonfiniteSamples": 0
+          },
+          "peakVoices": 2,
+          "wallMs": 220.70000000298023,
+          "reservedWorkspaceBytes": 46426112
+        },
+        {
+          "id": "engine-stack-per-note-expression-2",
+          "hash": "94c4484708ddcf2cad7654fb521492a33c643c655d5cbf1d4e9f61e9a4423842",
+          "state": "technical-review-required",
+          "expected": "finite-render",
+          "failure": null,
+          "findings": [
+            "missing-qualified-physical-control-source"
+          ],
+          "metrics": {
+            "rms": 0.0011920878249250795,
+            "peak": 0.04369480535387993,
+            "nonfiniteSamples": 0
+          },
+          "peakVoices": 2,
+          "wallMs": 291.90000000596046,
+          "reservedWorkspaceBytes": 49989632
+        },
+        {
+          "id": "engine-stack-effect-tail-2",
+          "hash": "bff4ecc6b3eeb8cf7d5989224e6fa07fd56857c44f8cd5e667d6e9d55fdde1b8",
+          "state": "technical-review-required",
+          "expected": "finite-render",
+          "failure": null,
+          "findings": [
+            "missing-qualified-physical-control-source"
+          ],
+          "metrics": {
+            "rms": 0.0012068535910428409,
+            "peak": 0.04369480535387993,
+            "nonfiniteSamples": 0
+          },
+          "peakVoices": 2,
+          "wallMs": 425.19999999552965,
+          "reservedWorkspaceBytes": 49989632
+        }
+      ]
+    },
+    {
+      "candidate": "spectrum",
+      "patch": "spectrum.bubble-reed",
+      "reportHash": "183fdd29750cb22402cade69b86994f7dd19b06bdf7ffa1b2b37252dbc8b25d9",
+      "applicationBuildId": "e4e02abebf55b725a388309535ebda5d8136c673b6f16d7eca29809abac9aa21",
+      "sourceSnapshotHash": "4a99c1d1ab82c532470532784cbb576e41131ca7f2fb1ec49e0d1c4284d942e1",
+      "transfer": {
+        "engineId": "worklet-spectrum",
+        "engineVersion": 1,
+        "artifactHash": "d08be83cf8d464351491cf96fbd2a337d40b8b251e28835dc61418abb9ca4d77",
+        "files": 617,
+        "sourceBytes": 12848827,
+        "independentFileGzipBytes": 3688132,
+        "scope": "complete-source-module-closure;shared-files-counted-per-candidate;HTTP-headers-generated-banks-and-cache-reuse-excluded"
+      },
+      "results": [
+        {
+          "id": "engine-stack-pluck-16",
+          "hash": "1783e8771444215e791f18b5424d20209d3e14d990b567cee244c7c268512708",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-sustained-bend-16",
+          "hash": "b124f34e0d65a5702e132e1fec643effe05d0a601575644098577022af9143c2",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-drum-burst-16",
+          "hash": "09829a9dd5bd5750f202c55863e6783f3e818a0c219811f85044f988a60ef5a4",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-per-note-expression-16",
+          "hash": "ca4e032ab282d5abd00c4c70f24cf562044e74494e47e6c9af4a74322017a978",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-effect-tail-16",
+          "hash": "0eeb4684f11a5dde31ab21d86cec55d5431ca3c1799f1e69b13ba26f37788c71",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-pluck-32",
+          "hash": "5179723c4beebe687f1b689f5a8dd49d0c74e4b278a3a04beb5c986eefa2c8af",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-sustained-bend-32",
+          "hash": "cdd8fbb70f89a726be6311866784844779ab5f1ff268c761828b9986de7085b8",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-drum-burst-32",
+          "hash": "c069a72ad956258a0febbc22cf692f94568b7e51d3770c808e7c8f7e9eaa0b63",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-per-note-expression-32",
+          "hash": "7c933a2220094176972b1975152db69cc5c0e8661dd5c3bf3ff6e82890cc57b8",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-effect-tail-32",
+          "hash": "ee12a8a4042c3e7acd6451a90ae42d0b9f1f37cfaf5c441f7a20beb2c435786b",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-pluck-64",
+          "hash": "b582f67bd7877afb7db1f3afc19fa3e0c0fb685ff7843f3af1859ac3e98f8e2f",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-sustained-bend-64",
+          "hash": "7e569c0bf0ec68a1100af2b6e8535922c3b8c64bbba860eec346f92150b4a151",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-drum-burst-64",
+          "hash": "fe3df605528de511920e15e9c96bc92acf8ed0512501a630edf851b1e0a9a27a",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-per-note-expression-64",
+          "hash": "1560cf68040ccf1d039b8cf383366b07ca67579dd59f11a711992b62f73fe67d",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-effect-tail-64",
+          "hash": "c2ae90eb6afe98b514fe370b5e1a4d1a8870b533c246d4379b8eac14de788218",
+          "state": "expected-admission-rejection",
+          "expected": "admission-rejection",
+          "failure": {
+            "stage": "backend-admission",
+            "code": "intent-voice-capacity",
+            "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+            "expectedRejection": true
+          },
+          "findings": [],
+          "metrics": null
+        },
+        {
+          "id": "engine-stack-pluck-2",
+          "hash": "07fb60b5dabd7d2f00baa7905c6ef22f3f53194846bf628eddf9675ea10fdc0d",
+          "state": "technical-review-required",
+          "expected": "finite-render",
+          "failure": null,
+          "findings": [
+            "missing-qualified-physical-control-source"
+          ],
+          "metrics": {
+            "rms": 0.007647352306309554,
+            "peak": 0.08923140168190002,
+            "nonfiniteSamples": 0
+          },
+          "peakVoices": 2,
+          "wallMs": 306,
+          "reservedWorkspaceBytes": 46426112
+        },
+        {
+          "id": "engine-stack-sustained-bend-2",
+          "hash": "12db5535ffc39467ad7266e1b626d9b7ef35628c4044b9e28ad1e8d22d5eea2e",
+          "state": "technical-review-required",
+          "expected": "finite-render",
+          "failure": null,
+          "findings": [
+            "missing-qualified-physical-control-source"
+          ],
+          "metrics": {
+            "rms": 0.010660219099949684,
+            "peak": 0.08923140168190002,
+            "nonfiniteSamples": 0
+          },
+          "peakVoices": 2,
+          "wallMs": 356.6000000014901,
+          "reservedWorkspaceBytes": 49989632
+        },
+        {
+          "id": "engine-stack-drum-burst-2",
+          "hash": "290797405a965c99bdddd47b713fb93779fbbfb42049446f0628b2cfbcbddf2c",
+          "state": "technical-review-required",
+          "expected": "finite-render",
+          "failure": null,
+          "findings": [
+            "missing-qualified-physical-control-source"
+          ],
+          "metrics": {
+            "rms": 0.013891101335471154,
+            "peak": 0.13515262305736542,
+            "nonfiniteSamples": 0
+          },
+          "peakVoices": 4,
+          "wallMs": 258.5,
+          "reservedWorkspaceBytes": 46426112
+        },
+        {
+          "id": "engine-stack-per-note-expression-2",
+          "hash": "94c4484708ddcf2cad7654fb521492a33c643c655d5cbf1d4e9f61e9a4423842",
+          "state": "technical-review-required",
+          "expected": "finite-render",
+          "failure": null,
+          "findings": [
+            "missing-qualified-physical-control-source"
+          ],
+          "metrics": {
+            "rms": 0.009611374160936551,
+            "peak": 0.08923140168190002,
+            "nonfiniteSamples": 0
+          },
+          "peakVoices": 2,
+          "wallMs": 326,
+          "reservedWorkspaceBytes": 49989632
+        },
+        {
+          "id": "engine-stack-effect-tail-2",
+          "hash": "bff4ecc6b3eeb8cf7d5989224e6fa07fd56857c44f8cd5e667d6e9d55fdde1b8",
+          "state": "technical-review-required",
+          "expected": "finite-render",
+          "failure": null,
+          "findings": [
+            "missing-qualified-physical-control-source"
+          ],
+          "metrics": {
+            "rms": 0.01393727654548039,
+            "peak": 0.08923140168190002,
+            "nonfiniteSamples": 0
+          },
+          "peakVoices": 2,
+          "wallMs": 406.1000000014901,
+          "reservedWorkspaceBytes": 49989632
+        }
+      ]
+    }
+  ],
+  "followup": {
+    "scope": "Targeted baseline after correcting overlap expectations. The previous intermittent offline completion refusal remains recorded.",
+    "reportHash": "d6895f19030a5cc76b1ecec071808a59c4fe436f327a6a8bfe1c3f1fac559414",
+    "applicationBuildId": "ecf49fdb5683a55e0ed88ac1bae9717c12fc041a970ee9c7dd1be4681a19c88e",
+    "results": [
+      {
+        "fixture": "engine-stack-drum-burst-16",
+        "hash": "09829a9dd5bd5750f202c55863e6783f3e818a0c219811f85044f988a60ef5a4",
+        "state": "expected-admission-rejection",
+        "failure": {
+          "stage": "backend-admission",
+          "code": "intent-voice-capacity",
+          "message": "The selected patch cannot realize every captured onset without dropping a voice.",
+          "expectedRejection": true
+        }
+      },
+      {
+        "fixture": "engine-stack-effect-tail-16",
+        "hash": "0eeb4684f11a5dde31ab21d86cec55d5431ca3c1799f1e69b13ba26f37788c71",
+        "state": "listening-pending",
+        "failure": null,
+        "findings": [],
+        "peak": 0.13830354809761047
+      }
+    ]
+  }
+}

@@ -1,0 +1,140 @@
+{
+  "schema": "native-bridge-owner/v1",
+  "platform": "win32",
+  "arch": "x64",
+  "node": "v20.20.2",
+  "compiler": "clang version 22.1.6 (https://github.com/llvm/llvm-project fc4aad7b5db3fff421df9a9637605b9ca5667881)",
+  "checks": {
+    "scope": "Application WebSocket and C++ owner with an in-memory writer",
+    "deviceIO": false,
+    "clients": 3,
+    "groups": [
+      0,
+      15
+    ],
+    "exactPhraseWords": [
+      1083194368,
+      305397760,
+      1334852608,
+      1450704896,
+      1331706880,
+      2182231126,
+      1336953344,
+      2271560481
+    ],
+    "cancelledAttacks": 1,
+    "ownedNoteReleases": 34,
+    "controllerReset": [
+      1336953344,
+      2147483648
+    ],
+    "partialAcceptedWords": 2,
+    "unconfirmedCleanupNotes": 1,
+    "callStartMinusDeadlineUs": {
+      "count": 32,
+      "p50": 318,
+      "p95": 494,
+      "p99": 499,
+      "maximum": 499
+    },
+    "executableSha256": "5c3c01a5552b93edef8012152016fdf32c7d65156cae2686f45185f00f673dfe"
+  },
+  "source": [
+    {
+      "path": "native/midi-codec/CMakeLists.txt",
+      "bytes": 4426,
+      "sha256": "922875e2a0f5c0dd4451140b8a0923eb4cf3232e1a5aa6e2dfa75fa4703958c5"
+    },
+    {
+      "path": "native/midi-companion/IngressHandoff.hpp",
+      "bytes": 7301,
+      "sha256": "6c273debd13e9c1c027424a0a163da2fdd83bed1c86ef6ed538e358c5da2d8e6"
+    },
+    {
+      "path": "scripts/native-midi/NativeMidiBridgeServer.js",
+      "bytes": 16343,
+      "sha256": "2d92939668ad22c371c92996b121ff1cc1de03aab54a2c13883bf2ab3c51363d"
+    },
+    {
+      "path": "scripts/native-midi/NativeMidiProcess.js",
+      "bytes": 4868,
+      "sha256": "aa1d65f3fc34cf50bbc801527090e69472b690b623e7ead8ee05dbd0bba7aa81"
+    },
+    {
+      "path": "js/midi/native/NativeMidiBridgeClient.js",
+      "bytes": 19982,
+      "sha256": "c92df450b5607d73c92d295c0c5ab82f59e3651bdabf9831c4d8409529519de4"
+    },
+    {
+      "path": "scripts/native-midi/qualifyBridge.js",
+      "bytes": 7618,
+      "sha256": "2e45c6b1be401311452344257950941d19ce79027fca0aa88fbf940af8e03f12"
+    },
+    {
+      "path": "native/midi-companion/companion.cpp",
+      "bytes": 76037,
+      "sha256": "fb6f4e1cb7c7f24048847fcf57b7b3191d0fec47182cf429044f86a57a1e7185"
+    },
+    {
+      "path": "native/midi-companion/NativeIo.hpp",
+      "bytes": 3140,
+      "sha256": "360c0c383f4ebd7580326b24e962b1f61ea6e345329f4b3e8b22e167506b7fdf"
+    },
+    {
+      "path": "js/midi/native/NativeMidiBridgeProtocol.js",
+      "bytes": 4724,
+      "sha256": "e5c667f1d506cfe987c044946f2198928476ad343f9e9b025c2423d10835dfaa"
+    },
+    {
+      "path": "js/midi/native/NativeClockMapping.js",
+      "bytes": 6536,
+      "sha256": "3eca7430c80c92c29aadfe8a3c45ba47cc672de06c06ba942bbea83a038e3140"
+    },
+    {
+      "path": "native/midi-companion/CommandReader.hpp",
+      "bytes": 2921,
+      "sha256": "62e66b17bd27f5d416252a74ca68b49f82938c5ca85601b4d39cd598d81406ed"
+    },
+    {
+      "path": "native/midi-companion/NativeControllerRelease.hpp",
+      "bytes": 5885,
+      "sha256": "b3af27aec4a8fcfec2e12f16ef67766715eba109d95812a6cc7e1d240c6c56d8"
+    },
+    {
+      "path": "native/midi-companion/NativeJrTiming.hpp",
+      "bytes": 1668,
+      "sha256": "c798a14694eb32561b3e58137116ffa315fddc2bae6a7d5338c251ad3dc49e49"
+    },
+    {
+      "path": "native/midi-companion/NativePedalOwnership.hpp",
+      "bytes": 1545,
+      "sha256": "3151b6d535d6f1d892379f07ce1a005960045eee75a9f1562cdb1b99d1121d64"
+    },
+    {
+      "path": "native/midi-companion/UmpStreamCodec.hpp",
+      "bytes": 5167,
+      "sha256": "86de767018c2f72160354e64f991f287f4a5378212f318c06bf4e4c9c2113a45"
+    },
+    {
+      "path": "native/midi-companion/WindowsUmpEndpoint.hpp",
+      "bytes": 14905,
+      "sha256": "506df38fcb2cdaa5234aaf62cf5c414e6994bdf91eefed4a119eb6eb4fb5bb29"
+    },
+    {
+      "path": "scripts/qualify-native-midi-codec.js",
+      "bytes": 10115,
+      "sha256": "921e5cb0d1d0861ad2bacac5b2fc9b2eec60d277983ca10510feabbaf4828a39"
+    }
+  ],
+  "baseline": {
+    "revision": "2ec2143a",
+    "callStartMinusDeadlineUs": {
+      "count": 32,
+      "p50": 11978,
+      "p95": 12371,
+      "p99": 12456,
+      "maximum": 12456
+    },
+    "executableSha256": "0322aa505c843c46ddc52755d279869abc66f26dece986276e6effe3213fe970"
+  }
+}

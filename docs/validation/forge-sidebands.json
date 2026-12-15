@@ -1,0 +1,169 @@
+{
+  "schema": "native-fm-ratio/v1",
+  "fixture": "e2e/native-fm-feedback.spec.js",
+  "scope": "Chromium OfflineAudioContext. Native single-carrier comparison and coherent 1 s sinusoid projections at index 0.6.",
+  "rows": [
+    {
+      "sampleRate": 44100,
+      "fundamentalHz": 200,
+      "ratio": 2,
+      "neutralError": 0.0000044442713260650635,
+      "upperHz": 600,
+      "upper": 0.32820061998727934,
+      "other": 5.500257707408238e-8
+    },
+    {
+      "sampleRate": 44100,
+      "fundamentalHz": 200,
+      "ratio": 2.71,
+      "neutralError": 0.0000044442713260650635,
+      "upperHz": 742,
+      "upper": 0.2867655622477799,
+      "other": 2.004177440007889e-7
+    },
+    {
+      "sampleRate": 44100,
+      "fundamentalHz": 400,
+      "ratio": 2,
+      "neutralError": 0.0000016856938600540161,
+      "upperHz": 1200,
+      "upper": 0.3286756524368499,
+      "other": 9.05778578725651e-8
+    },
+    {
+      "sampleRate": 44100,
+      "fundamentalHz": 400,
+      "ratio": 2.71,
+      "neutralError": 0.0000016856938600540161,
+      "upperHz": 1484,
+      "upper": 0.2869599304695967,
+      "other": 1.41817094478541e-7
+    },
+    {
+      "sampleRate": 44100,
+      "fundamentalHz": 800,
+      "ratio": 2,
+      "neutralError": 0.0000018738210201263428,
+      "upperHz": 2400,
+      "upper": 0.329813985448471,
+      "other": 2.8266870842851664e-8
+    },
+    {
+      "sampleRate": 44100,
+      "fundamentalHz": 800,
+      "ratio": 2.71,
+      "neutralError": 0.0000018738210201263428,
+      "upperHz": 2968,
+      "upper": 0.2877387545990578,
+      "other": 1.5640688556074838e-8
+    },
+    {
+      "sampleRate": 48000,
+      "fundamentalHz": 200,
+      "ratio": 2,
+      "neutralError": 0.000002995133399963379,
+      "upperHz": 600,
+      "upper": 0.32816143287735033,
+      "other": 2.934380897168114e-7
+    },
+    {
+      "sampleRate": 48000,
+      "fundamentalHz": 200,
+      "ratio": 2.71,
+      "neutralError": 0.000002995133399963379,
+      "upperHz": 742,
+      "upper": 0.28675550441948505,
+      "other": 2.5419652563769685e-8
+    },
+    {
+      "sampleRate": 48000,
+      "fundamentalHz": 400,
+      "ratio": 2,
+      "neutralError": 0.000003077089786529541,
+      "upperHz": 1200,
+      "upper": 0.3285998975162189,
+      "other": 6.376621363121493e-8
+    },
+    {
+      "sampleRate": 48000,
+      "fundamentalHz": 400,
+      "ratio": 2.71,
+      "neutralError": 0.000003077089786529541,
+      "upperHz": 1484,
+      "upper": 0.2869195067205888,
+      "other": 2.2846973789770152e-8
+    },
+    {
+      "sampleRate": 48000,
+      "fundamentalHz": 800,
+      "ratio": 2,
+      "neutralError": 9.238719940185547e-7,
+      "upperHz": 2400,
+      "upper": 0.32961514133393616,
+      "other": 6.266886987090807e-8
+    },
+    {
+      "sampleRate": 48000,
+      "fundamentalHz": 800,
+      "ratio": 2.71,
+      "neutralError": 9.238719940185547e-7,
+      "upperHz": 2968,
+      "upper": 0.28757665102243896,
+      "other": 2.6664561441751617e-8
+    },
+    {
+      "sampleRate": 96000,
+      "fundamentalHz": 200,
+      "ratio": 2,
+      "neutralError": 0.0000014994293451309204,
+      "upperHz": 600,
+      "upper": 0.327966916451494,
+      "other": 1.23059227431096e-7
+    },
+    {
+      "sampleRate": 96000,
+      "fundamentalHz": 200,
+      "ratio": 2.71,
+      "neutralError": 0.0000014994293451309204,
+      "upperHz": 742,
+      "upper": 0.28671475836386767,
+      "other": 6.851553605948076e-7
+    },
+    {
+      "sampleRate": 96000,
+      "fundamentalHz": 400,
+      "ratio": 2,
+      "neutralError": 0.00000299699604511261,
+      "upperHz": 1200,
+      "upper": 0.32815712090324406,
+      "other": 2.940959920430663e-7
+    },
+    {
+      "sampleRate": 96000,
+      "fundamentalHz": 400,
+      "ratio": 2.71,
+      "neutralError": 0.00000299699604511261,
+      "upperHz": 1484,
+      "upper": 0.28675560566046077,
+      "other": 2.5185703801943943e-8
+    },
+    {
+      "sampleRate": 96000,
+      "fundamentalHz": 800,
+      "ratio": 2,
+      "neutralError": 0.000003077089786529541,
+      "upperHz": 2400,
+      "upper": 0.3286015604663446,
+      "other": 6.228126885818798e-8
+    },
+    {
+      "sampleRate": 96000,
+      "fundamentalHz": 800,
+      "ratio": 2.71,
+      "neutralError": 0.000003077089786529541,
+      "upperHz": 2968,
+      "upper": 0.286919605473473,
+      "other": 2.604668281259978e-8
+    }
+  ]
+}

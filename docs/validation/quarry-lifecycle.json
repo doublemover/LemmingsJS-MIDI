@@ -1,0 +1,119 @@
+{
+  "build": "adda9c5f416cb5eb90788eb7e8aa6371767f0abccbe0086b779dd011f4358d3a",
+  "cycles": 500,
+  "agent": "rook",
+  "platform": "win32",
+  "viewport": {
+    "width": 1920,
+    "height": 1080
+  },
+  "harness": "2a827bb6a4c3ab31f4612378ee46267601d8dd283e6906ff11a8fe728049ccc0",
+  "scope": "One native Chromium context with no audible sink. Four sustained tones and a silent monitoring tap. Alternating shared delay topologies with live automation, stale controls, bypass, Panic and retirement. Counters cover declared resources.",
+  "browser": "153.0.8010.12",
+  "measurement": {
+    "sampleRate": 48000,
+    "sink": "none",
+    "completed": 500,
+    "preparations": 1000,
+    "staleRefusals": 500,
+    "controls": 4000,
+    "maximumGraphs": 2,
+    "maximumReservations": 6,
+    "maximumPostPanic": 0,
+    "minimumActivePeak": 0.05262807011604309,
+    "maximumActivePeak": 0.08160175383090973,
+    "samples": [
+      {
+        "cycle": 1,
+        "reservations": 1,
+        "exactBytes": 0,
+        "estimatedBytes": 2097152,
+        "elapsedSeconds": 0.8613333333333333
+      },
+      {
+        "cycle": 50,
+        "reservations": 1,
+        "exactBytes": 0,
+        "estimatedBytes": 2097152,
+        "elapsedSeconds": 59.62133333333333
+      },
+      {
+        "cycle": 100,
+        "reservations": 1,
+        "exactBytes": 0,
+        "estimatedBytes": 2097152,
+        "elapsedSeconds": 119.6
+      },
+      {
+        "cycle": 150,
+        "reservations": 1,
+        "exactBytes": 0,
+        "estimatedBytes": 2097152,
+        "elapsedSeconds": 179.61066666666665
+      },
+      {
+        "cycle": 200,
+        "reservations": 1,
+        "exactBytes": 0,
+        "estimatedBytes": 2097152,
+        "elapsedSeconds": 239.62133333333333
+      },
+      {
+        "cycle": 250,
+        "reservations": 1,
+        "exactBytes": 0,
+        "estimatedBytes": 2097152,
+        "elapsedSeconds": 299.61066666666665
+      },
+      {
+        "cycle": 300,
+        "reservations": 1,
+        "exactBytes": 0,
+        "estimatedBytes": 2097152,
+        "elapsedSeconds": 359.61066666666665
+      },
+      {
+        "cycle": 350,
+        "reservations": 1,
+        "exactBytes": 0,
+        "estimatedBytes": 2097152,
+        "elapsedSeconds": 419.61066666666665
+      },
+      {
+        "cycle": 400,
+        "reservations": 1,
+        "exactBytes": 0,
+        "estimatedBytes": 2097152,
+        "elapsedSeconds": 479.6213333333333
+      },
+      {
+        "cycle": 450,
+        "reservations": 1,
+        "exactBytes": 0,
+        "estimatedBytes": 2097152,
+        "elapsedSeconds": 539.6
+      },
+      {
+        "cycle": 500,
+        "reservations": 1,
+        "exactBytes": 0,
+        "estimatedBytes": 2097152,
+        "elapsedSeconds": 599.6
+      }
+    ],
+    "elapsedSeconds": 600,
+    "remaining": {
+      "enabled": false,
+      "reservations": 0,
+      "exactBytes": 0,
+      "estimatedBytes": 0,
+      "peakDeclaredBytes": 14040280,
+      "denials": 0,
+      "maxReservations": 512,
+      "consumerOwnedReservations": 0,
+      "unreconciledReservations": 0,
+      "browserResidentBytes": null,
+      "evidenceClass": "declared-storage-and-native-estimates"
+    }
+  }
+}

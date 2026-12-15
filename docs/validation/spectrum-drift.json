@@ -1,0 +1,36 @@
+{
+  "schema": "owned-spectrum-drift/v1",
+  "agent": "rook",
+  "digest": "e840224e89eb7bdd76aab58cac2daacec1941b98824fbae74cdb3bb9fc7b6de8",
+  "bank": "0b6c820c47519df8f233e9c688c585e03a31675588076e6a78cb346c32154a10",
+  "node": "v20.20.2",
+  "scope": "Offline sustained phase-aligned 16-partial table at fixed pitch. No host scheduling or audio device.",
+  "seconds": 1800,
+  "frequency": 20,
+  "cases": [
+    {
+      "rate": 44100,
+      "frames": 79380000,
+      "maximumPhaseErrorCycles": 7.274181257344026e-10,
+      "maximumWaveDifference": 1.4365155410686614e-8,
+      "minimumRms": 0.3486637233077404,
+      "passed": true
+    },
+    {
+      "rate": 48000,
+      "frames": 86400000,
+      "maximumPhaseErrorCycles": 1.6866507912549622e-9,
+      "maximumWaveDifference": 3.332323666831172e-8,
+      "minimumRms": 0.3486634598878102,
+      "passed": true
+    },
+    {
+      "rate": 96000,
+      "frames": 172800000,
+      "maximumPhaseErrorCycles": 1.9664271322383797e-9,
+      "maximumWaveDifference": 3.884708607224119e-8,
+      "minimumRms": 0.34866209866169784,
+      "passed": true
+    }
+  ]
+}

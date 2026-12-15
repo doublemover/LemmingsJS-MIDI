@@ -1,0 +1,431 @@
+{
+  "schema": "measured-startup-comparison/v1",
+  "scope": "Independent Chromium observations on a development machine. The default 3x 1024-lane case failed first admission. 1x was explicitly selected for a separate comparison. Sink acceptance does not establish sustained realtime playback or acoustic output.",
+  "observations": [
+    {
+      "schema": "procgen-startup-observation/v2",
+      "agent": "rook",
+      "host": {
+        "platform": "win32",
+        "arch": "x64",
+        "network": "local HTTP, no throttling"
+      },
+      "buildId": "e74726efd44c7b5f3c31b7589b075dd5b0eafc6dc41a405fafb9567cbd7b153c",
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      },
+      "seed": 42,
+      "requestedSpeed": null,
+      "cpuProfile": false,
+      "harnessHash": "6597bff77b25639c73e5f4d7771f2682e0dd68aefe78000b6fc6651ed426b225",
+      "scope": "Direct immutable recipe entry, fresh Chromium context per lane count. Cold ends at paused workstation readiness. Warm replays the same seed in the same document. Browser resource timing excludes worker-internal requests. Memory is the shared budget estimate. First audio is the first observed local admission after a trusted Listen click and Play on the replayed world. No microphone, speaker, device or stable-runner latency claim.",
+      "cases": [
+        {
+          "buildId": "e74726efd44c7b5f3c31b7589b075dd5b0eafc6dc41a405fafb9567cbd7b153c",
+          "cold": {
+            "lanes": 1,
+            "tick": 0,
+            "seed": 42,
+            "templates": {
+              "decoded": 3,
+              "reused": 0,
+              "retained": 3
+            },
+            "ground": {
+              "requests": 2,
+              "prepared": 1,
+              "inputBytes": 29748,
+              "delivered": 2,
+              "released": 0
+            },
+            "accountedBytes": 128987504,
+            "peakAccountedBytes": 131288220,
+            "residentBytes": 102401586,
+            "unreleasedEstimatedBytes": 0,
+            "denied": 0,
+            "wallMs": 1552.6000000014901,
+            "requests": 931,
+            "transferredBytes": 14187944,
+            "decodedBodyBytes": 13956919,
+            "scripts": 874,
+            "editorRequests": 0,
+            "e2eRequests": 0,
+            "longTasks": 4,
+            "p95LongTaskMs": 149,
+            "maxLongTaskMs": 149,
+            "browserTiming": {
+              "LayoutDurationMs": 70.012,
+              "RecalcStyleDurationMs": 29.339000000000002,
+              "ScriptDurationMs": 164.646,
+              "V8CompileDurationMs": 0.11299999999999999,
+              "TaskDurationMs": 1018.186
+            }
+          },
+          "warm": {
+            "lanes": 1,
+            "tick": 0,
+            "seed": 42,
+            "templates": {
+              "decoded": 0,
+              "reused": 3,
+              "retained": 3
+            },
+            "ground": {
+              "requests": 4,
+              "prepared": 1,
+              "inputBytes": 29748,
+              "delivered": 4,
+              "released": 2
+            },
+            "accountedBytes": 155679216,
+            "peakAccountedBytes": 164289612,
+            "residentBytes": 124454194,
+            "unreleasedEstimatedBytes": 0,
+            "denied": 0,
+            "wallMs": 384.70000000298023,
+            "requests": 18,
+            "transferredBytes": 5400,
+            "decodedBodyBytes": 245036,
+            "scripts": 0,
+            "editorRequests": 0,
+            "e2eRequests": 0,
+            "longTasks": 0,
+            "p95LongTaskMs": null,
+            "maxLongTaskMs": null
+          },
+          "first": "59f6e873e544d5cdf0f5b9e93d4ac83ecbf804296444c0985f83aa82fa3547b7",
+          "repeated": "59f6e873e544d5cdf0f5b9e93d4ac83ecbf804296444c0985f83aa82fa3547b7",
+          "overflow": false,
+          "localAdmission": {
+            "accepted": 2,
+            "tick": 16,
+            "eventToHandlerMs": 1.0999999940395355,
+            "eventToTwoFramesMs": 46.19999999552965,
+            "eventToAdmissionObservedMs": 388.69999999552965,
+            "observed": 2784.10000000149,
+            "event": 2395.4000000059605,
+            "clicks": 1,
+            "before": {
+              "speed": 3,
+              "audio": false,
+              "accepted": 0,
+              "tick": 0
+            },
+            "playToObservationMs": 336.19999999552965,
+            "eventToReadyMs": 52.5,
+            "scope": "sampled local sink acceptance after explicit user activation, including observed playback time to first physical event"
+          },
+          "errors": [],
+          "valid": true
+        },
+        {
+          "buildId": "e74726efd44c7b5f3c31b7589b075dd5b0eafc6dc41a405fafb9567cbd7b153c",
+          "cold": {
+            "lanes": 8,
+            "tick": 0,
+            "seed": 42,
+            "templates": {
+              "decoded": 3,
+              "reused": 0,
+              "retained": 3
+            },
+            "ground": {
+              "requests": 9,
+              "prepared": 8,
+              "inputBytes": 214427,
+              "delivered": 9,
+              "released": 0
+            },
+            "accountedBytes": 153927270,
+            "peakAccountedBytes": 154783334,
+            "residentBytes": 121402669,
+            "unreleasedEstimatedBytes": 0,
+            "denied": 0,
+            "wallMs": 1984.5,
+            "requests": 1024,
+            "transferredBytes": 14400523,
+            "decodedBodyBytes": 14552216,
+            "scripts": 944,
+            "editorRequests": 0,
+            "e2eRequests": 0,
+            "longTasks": 4,
+            "p95LongTaskMs": 156,
+            "maxLongTaskMs": 156,
+            "browserTiming": {
+              "LayoutDurationMs": 67.432,
+              "RecalcStyleDurationMs": 49.943,
+              "ScriptDurationMs": 200.388,
+              "V8CompileDurationMs": 0.096,
+              "TaskDurationMs": 1372.136
+            }
+          },
+          "warm": {
+            "lanes": 8,
+            "tick": 0,
+            "seed": 42,
+            "templates": {
+              "decoded": 0,
+              "reused": 3,
+              "retained": 3
+            },
+            "ground": {
+              "requests": 18,
+              "prepared": 8,
+              "inputBytes": 214427,
+              "delivered": 18,
+              "released": 9
+            },
+            "accountedBytes": 179040358,
+            "peakAccountedBytes": 187835433,
+            "residentBytes": 142324141,
+            "unreleasedEstimatedBytes": 0,
+            "denied": 0,
+            "wallMs": 595.7999999970198,
+            "requests": 32,
+            "transferredBytes": 9600,
+            "decodedBodyBytes": 0,
+            "scripts": 0,
+            "editorRequests": 0,
+            "e2eRequests": 0,
+            "longTasks": 1,
+            "p95LongTaskMs": 97,
+            "maxLongTaskMs": 97
+          },
+          "first": "131723d70812b3b7170ce22627d8f154626fa0eefced1e03fea3aa04009d647f",
+          "repeated": "131723d70812b3b7170ce22627d8f154626fa0eefced1e03fea3aa04009d647f",
+          "overflow": false,
+          "localAdmission": {
+            "accepted": 2,
+            "tick": 16,
+            "eventToHandlerMs": 1.1000000014901161,
+            "eventToTwoFramesMs": 35.5,
+            "eventToAdmissionObservedMs": 408.3999999985099,
+            "observed": 3778.6999999955297,
+            "event": 3370.2999999970198,
+            "clicks": 1,
+            "before": {
+              "speed": 3,
+              "audio": false,
+              "accepted": 0,
+              "tick": 0
+            },
+            "playToObservationMs": 340.3999999985099,
+            "eventToReadyMs": 68,
+            "scope": "sampled local sink acceptance after explicit user activation, including observed playback time to first physical event"
+          },
+          "errors": [],
+          "valid": true
+        },
+        {
+          "lanes": 1024,
+          "valid": false,
+          "error": "page.waitForFunction: Error: First physical onsets were rejected\n    at eval (eval at predicate (eval at evaluate (:311:30)), <anonymous>:3:74)\n    at predicate (eval at evaluate (:311:30), <anonymous>:7:27)\n    at next (eval at evaluate (:311:30), <anonymous>:29:33)",
+          "diagnostics": {
+            "clicks": [
+              {
+                "dispatch": 6658.4000000059605,
+                "event": 6657.10000000149,
+                "presented": 6697.70000000298
+              }
+            ],
+            "tick": 19,
+            "playback": true,
+            "receipts": [
+              [
+                "none",
+                "rejected",
+                "voice-unavailable",
+                36096,
+                21878
+              ],
+              [
+                "none",
+                "rejected",
+                "late-attack",
+                null,
+                21878
+              ],
+              [
+                "none",
+                "rejected",
+                "voice-unavailable",
+                36096,
+                21878
+              ],
+              [
+                "none",
+                "rejected",
+                "late-attack",
+                null,
+                21878
+              ],
+              [
+                "none",
+                "rejected",
+                "voice-unavailable",
+                36096,
+                21878
+              ]
+            ],
+            "clock": {
+              "anchor": {
+                "executionEpoch": "procgen-document-1:audio-3:procgen:42:1:1",
+                "scoreEpoch": "procgen:42:1:0",
+                "beat": 0.24,
+                "hostMs": 6807.30000000447,
+                "bpm": 360,
+                "contextSeconds": 0.112,
+                "correlationHostMs": 6807.5,
+                "sampleRate": 48000,
+                "uncertaintyMs": 0,
+                "presentationDelayMs": 24,
+                "reason": "start"
+              },
+              "rebases": 1,
+              "rejected": 0,
+              "displayCorrelations": 5,
+              "displayRejected": 0,
+              "presentationDelayMs": 24,
+              "maxHorizonMs": 5000,
+              "currentFrame": 38016,
+              "baseLatencySeconds": 0.01,
+              "outputLatencySeconds": 0.04,
+              "outputCorrelation": {
+                "contextSeconds": 0.73816,
+                "hostMs": 7479.60000000149
+              }
+            },
+            "active": true,
+            "prepared": true,
+            "accepted": 0,
+            "rejected": 550,
+            "transport": "playing"
+          }
+        }
+      ],
+      "browser": "153.0.8010.12"
+    },
+    {
+      "schema": "procgen-startup-observation/v2",
+      "agent": "rook",
+      "host": {
+        "platform": "win32",
+        "arch": "x64",
+        "network": "local HTTP, no throttling"
+      },
+      "buildId": "e74726efd44c7b5f3c31b7589b075dd5b0eafc6dc41a405fafb9567cbd7b153c",
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      },
+      "seed": 42,
+      "requestedSpeed": 1,
+      "cpuProfile": false,
+      "harnessHash": "dc6a798186684f15fc2a4cd51ca8303de2ebb1ea5d843a898897b9fbf0ed1f91",
+      "scope": "Direct immutable recipe entry, fresh Chromium context per lane count. Cold ends at paused workstation readiness. Warm replays the same seed in the same document. Browser resource timing excludes worker-internal requests. Memory is the shared budget estimate. First audio is the first observed local admission after a trusted Listen click and Play on the replayed world. No microphone, speaker, device or stable-runner latency claim.",
+      "cases": [
+        {
+          "lanes": 1024,
+          "buildId": "e74726efd44c7b5f3c31b7589b075dd5b0eafc6dc41a405fafb9567cbd7b153c",
+          "cold": {
+            "lanes": 1024,
+            "tick": 0,
+            "seed": 42,
+            "templates": {
+              "decoded": 3,
+              "reused": 0,
+              "retained": 3
+            },
+            "ground": {
+              "requests": 9,
+              "prepared": 8,
+              "inputBytes": 214427,
+              "delivered": 9,
+              "released": 0
+            },
+            "accountedBytes": 320885158,
+            "peakAccountedBytes": 321303974,
+            "residentBytes": 255051885,
+            "unreleasedEstimatedBytes": 0,
+            "denied": 0,
+            "wallMs": 2992.7000000029802,
+            "requests": 1024,
+            "transferredBytes": 14400523,
+            "decodedBodyBytes": 14552216,
+            "scripts": 944,
+            "editorRequests": 0,
+            "e2eRequests": 0,
+            "longTasks": 7,
+            "p95LongTaskMs": 802,
+            "maxLongTaskMs": 802,
+            "browserTiming": {
+              "LayoutDurationMs": 54.329,
+              "RecalcStyleDurationMs": 39.895,
+              "ScriptDurationMs": 169.97899999999998,
+              "V8CompileDurationMs": 0.11699999999999999,
+              "TaskDurationMs": 2240.081
+            }
+          },
+          "warm": {
+            "lanes": 1024,
+            "tick": 0,
+            "seed": 42,
+            "templates": {
+              "decoded": 0,
+              "reused": 3,
+              "retained": 3
+            },
+            "ground": {
+              "requests": 18,
+              "prepared": 8,
+              "inputBytes": 214427,
+              "delivered": 18,
+              "released": 9
+            },
+            "accountedBytes": 499454886,
+            "peakAccountedBytes": 518735721,
+            "residentBytes": 398738669,
+            "unreleasedEstimatedBytes": 0,
+            "denied": 0,
+            "wallMs": 1586.3999999985099,
+            "requests": 32,
+            "transferredBytes": 9600,
+            "decodedBodyBytes": 1347847,
+            "scripts": 0,
+            "editorRequests": 0,
+            "e2eRequests": 0,
+            "longTasks": 2,
+            "p95LongTaskMs": 789,
+            "maxLongTaskMs": 789
+          },
+          "first": "ea09528220bb16b8740071b387e33ef9865cfc7f4851329d2e2299350f774155",
+          "repeated": "ea09528220bb16b8740071b387e33ef9865cfc7f4851329d2e2299350f774155",
+          "overflow": false,
+          "localAdmission": {
+            "accepted": 2,
+            "tick": 8,
+            "eventToHandlerMs": 1.1000000014901161,
+            "eventToTwoFramesMs": 70.70000000298023,
+            "eventToAdmissionObservedMs": 633.1000000014901,
+            "observed": 7192.60000000149,
+            "event": 6559.5,
+            "clicks": 1,
+            "before": {
+              "speed": 1,
+              "audio": false,
+              "accepted": 0,
+              "tick": 0
+            },
+            "playToObservationMs": 526.8999999985099,
+            "eventToReadyMs": 106.20000000298023,
+            "scope": "sampled local sink acceptance after explicit user activation, including observed playback time to first physical event"
+          },
+          "errors": [],
+          "valid": true
+        }
+      ],
+      "browser": "153.0.8010.12"
+    }
+  ]
+}

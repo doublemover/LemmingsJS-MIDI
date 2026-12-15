@@ -1,0 +1,113 @@
+{
+  "schema": "native-queue-pressure/v1",
+  "baseRevision": "cc9c9201fbaa3c8db4ee435e085af56810986117",
+  "platform": "win32",
+  "arch": "x64",
+  "compiler": "clang version 22.1.6 (https://github.com/llvm/llvm-project fc4aad7b5db3fff421df9a9637605b9ca5667881)\nTarget: x86_64-pc-windows-msvc\nThread model: posix\nInstalledDir: C:\\Program Files\\LLVM\\bin",
+  "inputs": [
+    {
+      "path": "native/midi-codec/dependencies.json",
+      "bytes": 688,
+      "sha256": "6ea62b6259cafa4e6e6f3c8608f6b95c93e0122b5ffe2764c9c5fb2c4983ec92"
+    },
+    {
+      "path": "native/midi-codec/CMakeLists.txt",
+      "bytes": 3468,
+      "sha256": "9fc3caf163c3e2566910bd633aa6a2c294b43ed47ffbe6677fe55c762564dde0"
+    },
+    {
+      "path": "native/midi-codec/UmpBatchGuard.hpp",
+      "bytes": 7848,
+      "sha256": "c8f991a3892bc2c4324466e1a05af945d08128da3469f17e1edcc104eac312b0"
+    },
+    {
+      "path": "native/midi-companion/NativeBatch.hpp",
+      "bytes": 7034,
+      "sha256": "982668cba1fbf696283d2f5224b5bc17a79e435030928559a499aea29167de7d"
+    },
+    {
+      "path": "native/midi-companion/IngressHandoff.hpp",
+      "bytes": 5635,
+      "sha256": "7c52572c0bc33ea01530df689c7d4e3bc9460ef58fd07408f3c4485cb939a399"
+    },
+    {
+      "path": "native/midi-companion/RawIngress.hpp",
+      "bytes": 1137,
+      "sha256": "93a5d3bf078d78492629ffaed0c5fef54b2f3713cc1babb558e24fee6d144d35"
+    },
+    {
+      "path": "native/midi-codec/peer.cpp",
+      "bytes": 16604,
+      "sha256": "289f46e074681c75fb8dcc688d8b83a25cf146817e00ed671a6f6f8f87a93c4d"
+    },
+    {
+      "path": "native/midi-codec/ingress-probe.cpp",
+      "bytes": 3610,
+      "sha256": "3115d0e58d4de5a38b9d4ff4ed7aaba7f71a4dc2b6f693f57b0e972c5a2a722d"
+    },
+    {
+      "path": "native/midi-codec/queue-probe.cpp",
+      "bytes": 5424,
+      "sha256": "fa881b950166a494fd4b5de34b4508f657d7b9c9363cdfa460f7b7c0647fbcfd"
+    },
+    {
+      "path": "scripts/NativeMidiCodecCorpus.js",
+      "bytes": 9730,
+      "sha256": "5e4e43c2ff77a47ce87feb41a35d422624e6f81e4e3b40d9c88413107f5da43c"
+    },
+    {
+      "path": "scripts/qualify-native-midi-codec.js",
+      "bytes": 8703,
+      "sha256": "b8d74986eec6684177f485969fd7df3d05e954cc7fce3b593c2d37d026fda04c"
+    },
+    {
+      "path": "js/midi/protocol/UmpPacketCodec.js",
+      "bytes": 16690,
+      "sha256": "d87fcbcbeb5bf43ff8a1eebfdcfcaec2265f77f18cc87129f59ee79cb98df889"
+    },
+    {
+      "path": "js/midi/protocol/MidiProtocolLowering.js",
+      "bytes": 8849,
+      "sha256": "1c4990b7b623df116ddef14b8160ea748ff822ba06e66b4d914f6cb56b22ec85"
+    }
+  ],
+  "conditions": "Release build, 512 iterations per condition, 1024 MIDI 2 note onsets, 1024 pressure updates, one timing clock and 1024 note releases. Eight extra control batches carry 128 SysEx8 packets and 128 header-only mixed datasets on a second group. Time starts when the prepared queue becomes due and includes packet validation, copying, dispatch and a checking receiver. Excludes preparation, driver calls and transport.",
+  "rounds": 512,
+  "actors": 1024,
+  "baseline": {
+    "peakWords": 6145,
+    "peakBatches": 24,
+    "bulkChecksum": 0,
+    "lastRelease": {
+      "p50Ns": 23400,
+      "p95Ns": 37700,
+      "p99Ns": 38100,
+      "maximumNs": 51100
+    },
+    "drained": {
+      "p50Ns": 23400,
+      "p95Ns": 37800,
+      "p99Ns": 38200,
+      "maximumNs": 51100
+    }
+  },
+  "bulk": {
+    "peakWords": 7169,
+    "peakBatches": 32,
+    "bulkChecksum": 166063407104,
+    "lastRelease": {
+      "p50Ns": 24600,
+      "p95Ns": 32600,
+      "p99Ns": 38500,
+      "maximumNs": 46000
+    },
+    "drained": {
+      "p50Ns": 27600,
+      "p95Ns": 35900,
+      "p99Ns": 43600,
+      "maximumNs": 51700
+    }
+  },
+  "executableSha256": "1227f3f9e2602a366f7f5613be4983fa3e34851267875ebe5a837142c44292c2",
+  "scope": "Prequeued equal deadlines through native guarded dispatch to a synchronous in-memory receiver. No OS driver, USB, network, acoustics or hard real-time conclusion."
+}

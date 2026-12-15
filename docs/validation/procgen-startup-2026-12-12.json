@@ -1,0 +1,230 @@
+{
+  "schema": "procgen-startup-observation/v1",
+  "buildId": "0af238bc78ff3a59d7234dd1c956204c6331f832f45e749998fa1ee73af0764e",
+  "viewport": {
+    "width": 1920,
+    "height": 1080
+  },
+  "seed": 42,
+  "harnessHash": "a58de55f320ceba0c2525cbf57ba8f85b613f4d2dafbd0ccd3cd93c39f8c08ad",
+  "scope": "Direct immutable recipe entry, fresh Chromium context per lane count. Cold ends at paused workstation readiness. Warm replays the same seed in the same document. Browser resource timing excludes worker-internal requests. Memory is the shared budget estimate. No audio, MIDI or stable-runner latency claim.",
+  "cases": [
+    {
+      "buildId": "0af238bc78ff3a59d7234dd1c956204c6331f832f45e749998fa1ee73af0764e",
+      "cold": {
+        "lanes": 1,
+        "tick": 0,
+        "seed": 42,
+        "templates": {
+          "decoded": 3,
+          "reused": 0,
+          "retained": 3
+        },
+        "ground": {
+          "requests": 2,
+          "prepared": 1,
+          "inputBytes": 29748,
+          "delivered": 2,
+          "released": 0
+        },
+        "accountedBytes": 128987504,
+        "peakAccountedBytes": 131288220,
+        "residentBytes": 102401586,
+        "unreleasedEstimatedBytes": 0,
+        "denied": 0,
+        "wallMs": 1442.4000000022352,
+        "requests": 994,
+        "transferredBytes": 14974775,
+        "decodedBodyBytes": 14724441,
+        "scripts": 937,
+        "editorRequests": 3,
+        "e2eRequests": 0,
+        "longTasks": 3,
+        "p95LongTaskMs": 119,
+        "maxLongTaskMs": 119
+      },
+      "warm": {
+        "lanes": 1,
+        "tick": 0,
+        "seed": 42,
+        "templates": {
+          "decoded": 0,
+          "reused": 3,
+          "retained": 3
+        },
+        "ground": {
+          "requests": 4,
+          "prepared": 1,
+          "inputBytes": 29748,
+          "delivered": 4,
+          "released": 2
+        },
+        "accountedBytes": 155679216,
+        "peakAccountedBytes": 164289612,
+        "residentBytes": 124454194,
+        "unreleasedEstimatedBytes": 0,
+        "denied": 0,
+        "wallMs": 606.3999999985099,
+        "requests": 42,
+        "transferredBytes": 2255874,
+        "decodedBodyBytes": 2610845,
+        "scripts": 0,
+        "editorRequests": 0,
+        "e2eRequests": 0,
+        "longTasks": 1,
+        "p95LongTaskMs": 186,
+        "maxLongTaskMs": 186
+      },
+      "first": "59f6e873e544d5cdf0f5b9e93d4ac83ecbf804296444c0985f83aa82fa3547b7",
+      "repeated": "59f6e873e544d5cdf0f5b9e93d4ac83ecbf804296444c0985f83aa82fa3547b7",
+      "overflow": false,
+      "errors": [],
+      "valid": true
+    },
+    {
+      "buildId": "0af238bc78ff3a59d7234dd1c956204c6331f832f45e749998fa1ee73af0764e",
+      "cold": {
+        "lanes": 8,
+        "tick": 0,
+        "seed": 42,
+        "templates": {
+          "decoded": 3,
+          "reused": 0,
+          "retained": 3
+        },
+        "ground": {
+          "requests": 9,
+          "prepared": 8,
+          "inputBytes": 214427,
+          "delivered": 9,
+          "released": 0
+        },
+        "accountedBytes": 153927270,
+        "peakAccountedBytes": 154783334,
+        "residentBytes": 121402669,
+        "unreleasedEstimatedBytes": 0,
+        "denied": 0,
+        "wallMs": 1882.7999999970198,
+        "requests": 1099,
+        "transferredBytes": 16982732,
+        "decodedBodyBytes": 17108401,
+        "scripts": 1007,
+        "editorRequests": 3,
+        "e2eRequests": 0,
+        "longTasks": 4,
+        "p95LongTaskMs": 148,
+        "maxLongTaskMs": 148
+      },
+      "warm": {
+        "lanes": 8,
+        "tick": 0,
+        "seed": 42,
+        "templates": {
+          "decoded": 0,
+          "reused": 3,
+          "retained": 3
+        },
+        "ground": {
+          "requests": 18,
+          "prepared": 8,
+          "inputBytes": 214427,
+          "delivered": 18,
+          "released": 9
+        },
+        "accountedBytes": 179040358,
+        "peakAccountedBytes": 187835433,
+        "residentBytes": 142324141,
+        "unreleasedEstimatedBytes": 0,
+        "denied": 0,
+        "wallMs": 731.8000000007451,
+        "requests": 43,
+        "transferredBytes": 428567,
+        "decodedBodyBytes": 415667,
+        "scripts": 0,
+        "editorRequests": 0,
+        "e2eRequests": 0,
+        "longTasks": 2,
+        "p95LongTaskMs": 157,
+        "maxLongTaskMs": 157
+      },
+      "first": "131723d70812b3b7170ce22627d8f154626fa0eefced1e03fea3aa04009d647f",
+      "repeated": "131723d70812b3b7170ce22627d8f154626fa0eefced1e03fea3aa04009d647f",
+      "overflow": false,
+      "errors": [],
+      "valid": true
+    },
+    {
+      "buildId": "0af238bc78ff3a59d7234dd1c956204c6331f832f45e749998fa1ee73af0764e",
+      "cold": {
+        "lanes": 1024,
+        "tick": 0,
+        "seed": 42,
+        "templates": {
+          "decoded": 3,
+          "reused": 0,
+          "retained": 3
+        },
+        "ground": {
+          "requests": 9,
+          "prepared": 8,
+          "inputBytes": 214427,
+          "delivered": 9,
+          "released": 0
+        },
+        "accountedBytes": 320885158,
+        "peakAccountedBytes": 321303974,
+        "residentBytes": 255051885,
+        "unreleasedEstimatedBytes": 0,
+        "denied": 0,
+        "wallMs": 2856,
+        "requests": 1089,
+        "transferredBytes": 15487245,
+        "decodedBodyBytes": 15615914,
+        "scripts": 1007,
+        "editorRequests": 3,
+        "e2eRequests": 0,
+        "longTasks": 4,
+        "p95LongTaskMs": 971,
+        "maxLongTaskMs": 971
+      },
+      "warm": {
+        "lanes": 1024,
+        "tick": 0,
+        "seed": 42,
+        "templates": {
+          "decoded": 0,
+          "reused": 3,
+          "retained": 3
+        },
+        "ground": {
+          "requests": 18,
+          "prepared": 8,
+          "inputBytes": 214427,
+          "delivered": 18,
+          "released": 9
+        },
+        "accountedBytes": 499454886,
+        "peakAccountedBytes": 518735721,
+        "residentBytes": 398738669,
+        "unreleasedEstimatedBytes": 0,
+        "denied": 0,
+        "wallMs": 1780.300000000745,
+        "requests": 43,
+        "transferredBytes": 428567,
+        "decodedBodyBytes": 1763514,
+        "scripts": 0,
+        "editorRequests": 0,
+        "e2eRequests": 0,
+        "longTasks": 3,
+        "p95LongTaskMs": 917,
+        "maxLongTaskMs": 917
+      },
+      "first": "ea09528220bb16b8740071b387e33ef9865cfc7f4851329d2e2299350f774155",
+      "repeated": "ea09528220bb16b8740071b387e33ef9865cfc7f4851329d2e2299350f774155",
+      "overflow": false,
+      "errors": [],
+      "valid": true
+    }
+  ],
+  "browser": "153.0.8010.12"
+}

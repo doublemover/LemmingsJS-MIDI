@@ -1,0 +1,820 @@
+{
+  "schema": "owned-sample-loop-matrix/v1",
+  "name": "rook",
+  "node": "v20.20.2",
+  "inputs": {
+    "scripts/qualify-sample-loops.mjs": "d8be66e91f5228b6d7eb78ab662751f9bc3755a246c7e2e4a1c09856c295990f",
+    "test/helpers/sampleMap.js": "2020024e024a223d9a1564e973d826de77a26e7724274262cd57ccfd9fc2c718",
+    "js/app/midi-ui/OwnedSamplePlan.js": "15d3d4cc992793a9811c6958298320266607305091333183eba2b05d14977cce",
+    "js/app/midi-ui/worklet/OwnedSampleSource.js": "0b0530a3cf9b2293476ecca11e482d648884200a805dc23e9b91a56ee0548d73",
+    "js/app/midi-ui/worklet/OwnedSampleReader.js": "6d09fdb76addfa71856142e6f598470c1319a3417ce9a34cf7686fb772e8fb74",
+    "js/app/midi-ui/worklet/OwnedSampleProcessor.js": "f4b7d5eda01b28786d1cb342e5ee615da4c6e908d464001bab60afb113d4e22f",
+    "js/app/midi-ui/worklet/OwnedSineProcessor.js": "49727c58adaca7f6d9597aa3a1bca52d0d3ee687637ae97a6e6896bd506d0781"
+  },
+  "scope": "Offline owned sampler and reader with synthetic source-rate PCM. No acoustic, device or live scheduling observation.",
+  "method": "A 400 Hz left sine and a centered right impulse repeat every 100 ms of source time. Start at 1.25x. Measure the first four traversals, then glide to 0.75x over 20 ms. Release twice inside the next 5 ms sustain-loop seam. Source phase is integrated independently.",
+  "thresholds": {
+    "pitchErrorHz": 0.1,
+    "impulseTimeErrorFrames": 1,
+    "playheadErrorSourceFrames": 0.00001,
+    "peakStepRelativeToSinePeak": 0.12,
+    "foldedToneDb": -60
+  },
+  "cases": [
+    {
+      "sourceRate": 44100,
+      "outputRate": 44100,
+      "reverse": false,
+      "gainLaw": "linear",
+      "pitchHz": 499.99998,
+      "impulsePeaks": [
+        1764,
+        5292,
+        8820,
+        12348
+      ],
+      "maxPeriodErrorFrames": 0,
+      "playheadErrorSourceFrames": 3.6379788e-12,
+      "peakStepRelativeToSinePeak": 0.077112476,
+      "releaseFrame": 19639,
+      "releasedPosition": 4365.5,
+      "ended": 1,
+      "active": 0
+    },
+    {
+      "sourceRate": 44100,
+      "outputRate": 44100,
+      "reverse": false,
+      "gainLaw": "equal-power",
+      "pitchHz": 499.99998,
+      "impulsePeaks": [
+        1764,
+        5292,
+        8820,
+        12348
+      ],
+      "maxPeriodErrorFrames": 0,
+      "playheadErrorSourceFrames": 3.6379788e-12,
+      "peakStepRelativeToSinePeak": 0.077112476,
+      "releaseFrame": 19639,
+      "releasedPosition": 4365.5,
+      "ended": 1,
+      "active": 0
+    },
+    {
+      "sourceRate": 44100,
+      "outputRate": 44100,
+      "reverse": true,
+      "gainLaw": "linear",
+      "pitchHz": 500,
+      "impulsePeaks": [
+        1763,
+        5291,
+        8819,
+        12347
+      ],
+      "maxPeriodErrorFrames": 0,
+      "playheadErrorSourceFrames": 4.5474735e-13,
+      "peakStepRelativeToSinePeak": 0.076561404,
+      "releaseFrame": 19639,
+      "releasedPosition": 43.5,
+      "ended": 1,
+      "active": 0
+    },
+    {
+      "sourceRate": 44100,
+      "outputRate": 44100,
+      "reverse": true,
+      "gainLaw": "equal-power",
+      "pitchHz": 500,
+      "impulsePeaks": [
+        1763,
+        5291,
+        8819,
+        12347
+      ],
+      "maxPeriodErrorFrames": 0,
+      "playheadErrorSourceFrames": 4.5474735e-13,
+      "peakStepRelativeToSinePeak": 0.076561404,
+      "releaseFrame": 19639,
+      "releasedPosition": 43.5,
+      "ended": 1,
+      "active": 0
+    },
+    {
+      "sourceRate": 44100,
+      "outputRate": 48000,
+      "reverse": false,
+      "gainLaw": "linear",
+      "pitchHz": 500,
+      "impulsePeaks": [
+        1920,
+        5760,
+        9600,
+        13440
+      ],
+      "maxPeriodErrorFrames": 0,
+      "playheadErrorSourceFrames": 2.6102498e-10,
+      "peakStepRelativeToSinePeak": 0.071192725,
+      "releaseFrame": 21376,
+      "releasedPosition": 4365.6703,
+      "ended": 1,
+      "active": 0
+    },
+    {
+      "sourceRate": 44100,
+      "outputRate": 48000,
+      "reverse": false,
+      "gainLaw": "equal-power",
+      "pitchHz": 500,
+      "impulsePeaks": [
+        1920,
+        5760,
+        9600,
+        13440
+      ],
+      "maxPeriodErrorFrames": 0,
+      "playheadErrorSourceFrames": 2.6102498e-10,
+      "peakStepRelativeToSinePeak": 0.071192725,
+      "releaseFrame": 21376,
+      "releasedPosition": 4365.6703,
+      "ended": 1,
+      "active": 0
+    },
+    {
+      "sourceRate": 44100,
+      "outputRate": 48000,
+      "reverse": true,
+      "gainLaw": "linear",
+      "pitchHz": 500,
+      "impulsePeaks": [
+        1919,
+        5759,
+        9599,
+        13439
+      ],
+      "maxPeriodErrorFrames": 0,
+      "playheadErrorSourceFrames": 3.0733815e-10,
+      "peakStepRelativeToSinePeak": 0.070714516,
+      "releaseFrame": 21376,
+      "releasedPosition": 43.329687,
+      "ended": 1,
+      "active": 0
+    },
+    {
+      "sourceRate": 44100,
+      "outputRate": 48000,
+      "reverse": true,
+      "gainLaw": "equal-power",
+      "pitchHz": 500,
+      "impulsePeaks": [
+        1919,
+        5759,
+        9599,
+        13439
+      ],
+      "maxPeriodErrorFrames": 0,
+      "playheadErrorSourceFrames": 3.0733815e-10,
+      "peakStepRelativeToSinePeak": 0.070714516,
+      "releaseFrame": 21376,
+      "releasedPosition": 43.329687,
+      "ended": 1,
+      "active": 0
+    },
+    {
+      "sourceRate": 44100,
+      "outputRate": 96000,
+      "reverse": false,
+      "gainLaw": "linear",
+      "pitchHz": 500,
+      "impulsePeaks": [
+        3840,
+        11520,
+        19200,
+        26880
+      ],
+      "maxPeriodErrorFrames": 0,
+      "playheadErrorSourceFrames": 1.0732037e-9,
+      "peakStepRelativeToSinePeak": 0.036675951,
+      "releaseFrame": 42752,
+      "releasedPosition": 4365.7852,
+      "ended": 1,
+      "active": 0
+    },
+    {
+      "sourceRate": 44100,
+      "outputRate": 96000,
+      "reverse": false,
+      "gainLaw": "equal-power",
+      "pitchHz": 500,
+      "impulsePeaks": [
+        3840,
+        11520,
+        19200,
+        26880
+      ],
+      "maxPeriodErrorFrames": 0,
+      "playheadErrorSourceFrames": 1.0732037e-9,
+      "peakStepRelativeToSinePeak": 0.036675951,
+      "releaseFrame": 42752,
+      "releasedPosition": 4365.7852,
+      "ended": 1,
+      "active": 0
+    },
+    {
+      "sourceRate": 44100,
+      "outputRate": 96000,
+      "reverse": true,
+      "gainLaw": "linear",
+      "pitchHz": 500,
+      "impulsePeaks": [
+        3838,
+        11518,
+        19198,
+        26878
+      ],
+      "maxPeriodErrorFrames": 0,
+      "playheadErrorSourceFrames": 5.8976468e-10,
+      "peakStepRelativeToSinePeak": 0.036463684,
+      "releaseFrame": 42752,
+      "releasedPosition": 43.214844,
+      "ended": 1,
+      "active": 0
+    },
+    {
+      "sourceRate": 44100,
+      "outputRate": 96000,
+      "reverse": true,
+      "gainLaw": "equal-power",
+      "pitchHz": 500,
+      "impulsePeaks": [
+        3838,
+        11518,
+        19198,
+        26878
+      ],
+      "maxPeriodErrorFrames": 0,
+      "playheadErrorSourceFrames": 5.8976468e-10,
+      "peakStepRelativeToSinePeak": 0.036463684,
+      "releaseFrame": 42752,
+      "releasedPosition": 43.214844,
+      "ended": 1,
+      "active": 0
+    },
+    {
+      "sourceRate": 48000,
+      "outputRate": 44100,
+      "reverse": false,
+      "gainLaw": "linear",
+      "pitchHz": 499.99999,
+      "impulsePeaks": [
+        1764,
+        5292,
+        8820,
+        12348
+      ],
+      "maxPeriodErrorFrames": 0,
+      "playheadErrorSourceFrames": 5.4387783e-10,
+      "peakStepRelativeToSinePeak": 0.076858522,
+      "releaseFrame": 19639,
+      "releasedPosition": 4751.5646,
+      "ended": 1,
+      "active": 0
+    },
+    {
+      "sourceRate": 48000,
+      "outputRate": 44100,
+      "reverse": false,
+      "gainLaw": "equal-power",
+      "pitchHz": 499.99999,
+      "impulsePeaks": [
+        1764,
+        5292,
+        8820,
+        12348
+      ],
+      "maxPeriodErrorFrames": 0,
+      "playheadErrorSourceFrames": 5.4387783e-10,
+      "peakStepRelativeToSinePeak": 0.076858522,
+      "releaseFrame": 19639,
+      "releasedPosition": 4751.5646,
+      "ended": 1,
+      "active": 0
+    },
+    {
+      "sourceRate": 48000,
+      "outputRate": 44100,
+      "reverse": true,
+      "gainLaw": "linear",
+      "pitchHz": 500,
+      "impulsePeaks": [
+        1763,
+        5291,
+        8819,
+        12347
+      ],
+      "maxPeriodErrorFrames": 0,
+      "playheadErrorSourceFrames": 3.1370462e-10,
+      "peakStepRelativeToSinePeak": 0.076360711,
+      "releaseFrame": 19639,
+      "releasedPosition": 47.435374,
+      "ended": 1,
+      "active": 0
+    },
+    {
+      "sourceRate": 48000,
+      "outputRate": 44100,
+      "reverse": true,
+      "gainLaw": "equal-power",
+      "pitchHz": 500,
+      "impulsePeaks": [
+        1763,
+        5291,
+        8819,
+        12347
+      ],
+      "maxPeriodErrorFrames": 0,
+      "playheadErrorSourceFrames": 3.1370462e-10,
+      "peakStepRelativeToSinePeak": 0.076360711,
+      "releaseFrame": 19639,
+      "releasedPosition": 47.435374,
+      "ended": 1,
+      "active": 0
+    },
+    {
+      "sourceRate": 48000,
+      "outputRate": 48000,
+      "reverse": false,
+      "gainLaw": "linear",
+      "pitchHz": 500,
+      "impulsePeaks": [
+        1920,
+        5760,
+        9600,
+        13440
+      ],
+      "maxPeriodErrorFrames": 0,
+      "playheadErrorSourceFrames": 1.8189894e-12,
+      "peakStepRelativeToSinePeak": 0.070910948,
+      "releaseFrame": 21376,
+      "releasedPosition": 4751.75,
+      "ended": 1,
+      "active": 0
+    },
+    {
+      "sourceRate": 48000,
+      "outputRate": 48000,
+      "reverse": false,
+      "gainLaw": "equal-power",
+      "pitchHz": 500,
+      "impulsePeaks": [
+        1920,
+        5760,
+        9600,
+        13440
+      ],
+      "maxPeriodErrorFrames": 0,
+      "playheadErrorSourceFrames": 1.8189894e-12,
+      "peakStepRelativeToSinePeak": 0.070910948,
+      "releaseFrame": 21376,
+      "releasedPosition": 4751.75,
+      "ended": 1,
+      "active": 0
+    },
+    {
+      "sourceRate": 48000,
+      "outputRate": 48000,
+      "reverse": true,
+      "gainLaw": "linear",
+      "pitchHz": 500,
+      "impulsePeaks": [
+        1919,
+        5759,
+        9599,
+        13439
+      ],
+      "maxPeriodErrorFrames": 0,
+      "playheadErrorSourceFrames": 0,
+      "peakStepRelativeToSinePeak": 0.070479881,
+      "releaseFrame": 21376,
+      "releasedPosition": 47.25,
+      "ended": 1,
+      "active": 0
+    },
+    {
+      "sourceRate": 48000,
+      "outputRate": 48000,
+      "reverse": true,
+      "gainLaw": "equal-power",
+      "pitchHz": 500,
+      "impulsePeaks": [
+        1919,
+        5759,
+        9599,
+        13439
+      ],
+      "maxPeriodErrorFrames": 0,
+      "playheadErrorSourceFrames": 0,
+      "peakStepRelativeToSinePeak": 0.070479881,
+      "releaseFrame": 21376,
+      "releasedPosition": 47.25,
+      "ended": 1,
+      "active": 0
+    },
+    {
+      "sourceRate": 48000,
+      "outputRate": 96000,
+      "reverse": false,
+      "gainLaw": "linear",
+      "pitchHz": 500,
+      "impulsePeaks": [
+        3840,
+        11520,
+        19200,
+        26880
+      ],
+      "maxPeriodErrorFrames": 0,
+      "playheadErrorSourceFrames": 3.6379788e-12,
+      "peakStepRelativeToSinePeak": 0.036058049,
+      "releaseFrame": 42752,
+      "releasedPosition": 4751.875,
+      "ended": 1,
+      "active": 0
+    },
+    {
+      "sourceRate": 48000,
+      "outputRate": 96000,
+      "reverse": false,
+      "gainLaw": "equal-power",
+      "pitchHz": 500,
+      "impulsePeaks": [
+        3840,
+        11520,
+        19200,
+        26880
+      ],
+      "maxPeriodErrorFrames": 0,
+      "playheadErrorSourceFrames": 3.6379788e-12,
+      "peakStepRelativeToSinePeak": 0.036058049,
+      "releaseFrame": 42752,
+      "releasedPosition": 4751.875,
+      "ended": 1,
+      "active": 0
+    },
+    {
+      "sourceRate": 48000,
+      "outputRate": 96000,
+      "reverse": true,
+      "gainLaw": "linear",
+      "pitchHz": 500,
+      "impulsePeaks": [
+        3838,
+        11518,
+        19198,
+        26878
+      ],
+      "maxPeriodErrorFrames": 0,
+      "playheadErrorSourceFrames": 9.094947e-13,
+      "peakStepRelativeToSinePeak": 0.035869193,
+      "releaseFrame": 42752,
+      "releasedPosition": 47.125,
+      "ended": 1,
+      "active": 0
+    },
+    {
+      "sourceRate": 48000,
+      "outputRate": 96000,
+      "reverse": true,
+      "gainLaw": "equal-power",
+      "pitchHz": 500,
+      "impulsePeaks": [
+        3838,
+        11518,
+        19198,
+        26878
+      ],
+      "maxPeriodErrorFrames": 0,
+      "playheadErrorSourceFrames": 9.094947e-13,
+      "peakStepRelativeToSinePeak": 0.035869193,
+      "releaseFrame": 42752,
+      "releasedPosition": 47.125,
+      "ended": 1,
+      "active": 0
+    },
+    {
+      "sourceRate": 96000,
+      "outputRate": 44100,
+      "reverse": false,
+      "gainLaw": "linear",
+      "pitchHz": 499.99999,
+      "impulsePeaks": [
+        1764,
+        5292,
+        8820,
+        12348
+      ],
+      "maxPeriodErrorFrames": 0,
+      "playheadErrorSourceFrames": 1.0877557e-9,
+      "peakStepRelativeToSinePeak": 0.075823693,
+      "releaseFrame": 19639,
+      "releasedPosition": 9503.1293,
+      "ended": 1,
+      "active": 0
+    },
+    {
+      "sourceRate": 96000,
+      "outputRate": 44100,
+      "reverse": false,
+      "gainLaw": "equal-power",
+      "pitchHz": 499.99999,
+      "impulsePeaks": [
+        1764,
+        5292,
+        8820,
+        12348
+      ],
+      "maxPeriodErrorFrames": 0,
+      "playheadErrorSourceFrames": 1.0877557e-9,
+      "peakStepRelativeToSinePeak": 0.075823693,
+      "releaseFrame": 19639,
+      "releasedPosition": 9503.1293,
+      "ended": 1,
+      "active": 0
+    },
+    {
+      "sourceRate": 96000,
+      "outputRate": 44100,
+      "reverse": true,
+      "gainLaw": "linear",
+      "pitchHz": 500.00001,
+      "impulsePeaks": [
+        1764,
+        5292,
+        8820,
+        12348
+      ],
+      "maxPeriodErrorFrames": 0,
+      "playheadErrorSourceFrames": 6.2735239e-10,
+      "peakStepRelativeToSinePeak": 0.075599833,
+      "releaseFrame": 19639,
+      "releasedPosition": 95.870748,
+      "ended": 1,
+      "active": 0
+    },
+    {
+      "sourceRate": 96000,
+      "outputRate": 44100,
+      "reverse": true,
+      "gainLaw": "equal-power",
+      "pitchHz": 500.00001,
+      "impulsePeaks": [
+        1764,
+        5292,
+        8820,
+        12348
+      ],
+      "maxPeriodErrorFrames": 0,
+      "playheadErrorSourceFrames": 6.2735239e-10,
+      "peakStepRelativeToSinePeak": 0.075599833,
+      "releaseFrame": 19639,
+      "releasedPosition": 95.870748,
+      "ended": 1,
+      "active": 0
+    },
+    {
+      "sourceRate": 96000,
+      "outputRate": 48000,
+      "reverse": false,
+      "gainLaw": "linear",
+      "pitchHz": 500,
+      "impulsePeaks": [
+        1920,
+        5760,
+        9600,
+        13440
+      ],
+      "maxPeriodErrorFrames": 0,
+      "playheadErrorSourceFrames": 3.6379788e-12,
+      "peakStepRelativeToSinePeak": 0.069787926,
+      "releaseFrame": 21376,
+      "releasedPosition": 9503.5,
+      "ended": 1,
+      "active": 0
+    },
+    {
+      "sourceRate": 96000,
+      "outputRate": 48000,
+      "reverse": false,
+      "gainLaw": "equal-power",
+      "pitchHz": 500,
+      "impulsePeaks": [
+        1920,
+        5760,
+        9600,
+        13440
+      ],
+      "maxPeriodErrorFrames": 0,
+      "playheadErrorSourceFrames": 3.6379788e-12,
+      "peakStepRelativeToSinePeak": 0.069787926,
+      "releaseFrame": 21376,
+      "releasedPosition": 9503.5,
+      "ended": 1,
+      "active": 0
+    },
+    {
+      "sourceRate": 96000,
+      "outputRate": 48000,
+      "reverse": true,
+      "gainLaw": "linear",
+      "pitchHz": 500,
+      "impulsePeaks": [
+        1920,
+        5760,
+        9600,
+        13440
+      ],
+      "maxPeriodErrorFrames": 0,
+      "playheadErrorSourceFrames": 0,
+      "peakStepRelativeToSinePeak": 0.069596567,
+      "releaseFrame": 21376,
+      "releasedPosition": 95.5,
+      "ended": 1,
+      "active": 0
+    },
+    {
+      "sourceRate": 96000,
+      "outputRate": 48000,
+      "reverse": true,
+      "gainLaw": "equal-power",
+      "pitchHz": 500,
+      "impulsePeaks": [
+        1920,
+        5760,
+        9600,
+        13440
+      ],
+      "maxPeriodErrorFrames": 0,
+      "playheadErrorSourceFrames": 0,
+      "peakStepRelativeToSinePeak": 0.069596567,
+      "releaseFrame": 21376,
+      "releasedPosition": 95.5,
+      "ended": 1,
+      "active": 0
+    },
+    {
+      "sourceRate": 96000,
+      "outputRate": 96000,
+      "reverse": false,
+      "gainLaw": "linear",
+      "pitchHz": 500,
+      "impulsePeaks": [
+        3840,
+        11520,
+        19200,
+        26880
+      ],
+      "maxPeriodErrorFrames": 0,
+      "playheadErrorSourceFrames": 7.2759576e-12,
+      "peakStepRelativeToSinePeak": 0.035577027,
+      "releaseFrame": 42752,
+      "releasedPosition": 9503.75,
+      "ended": 1,
+      "active": 0
+    },
+    {
+      "sourceRate": 96000,
+      "outputRate": 96000,
+      "reverse": false,
+      "gainLaw": "equal-power",
+      "pitchHz": 500,
+      "impulsePeaks": [
+        3840,
+        11520,
+        19200,
+        26880
+      ],
+      "maxPeriodErrorFrames": 0,
+      "playheadErrorSourceFrames": 7.2759576e-12,
+      "peakStepRelativeToSinePeak": 0.035577027,
+      "releaseFrame": 42752,
+      "releasedPosition": 9503.75,
+      "ended": 1,
+      "active": 0
+    },
+    {
+      "sourceRate": 96000,
+      "outputRate": 96000,
+      "reverse": true,
+      "gainLaw": "linear",
+      "pitchHz": 500,
+      "impulsePeaks": [
+        3839,
+        11519,
+        19199,
+        26879
+      ],
+      "maxPeriodErrorFrames": 0,
+      "playheadErrorSourceFrames": 9.094947e-13,
+      "peakStepRelativeToSinePeak": 0.035523034,
+      "releaseFrame": 42752,
+      "releasedPosition": 95.25,
+      "ended": 1,
+      "active": 0
+    },
+    {
+      "sourceRate": 96000,
+      "outputRate": 96000,
+      "reverse": true,
+      "gainLaw": "equal-power",
+      "pitchHz": 500,
+      "impulsePeaks": [
+        3839,
+        11519,
+        19199,
+        26879
+      ],
+      "maxPeriodErrorFrames": 0,
+      "playheadErrorSourceFrames": 9.094947e-13,
+      "peakStepRelativeToSinePeak": 0.035523034,
+      "releaseFrame": 42752,
+      "releasedPosition": 95.25,
+      "ended": 1,
+      "active": 0
+    }
+  ],
+  "stopband": [
+    {
+      "sourceRate": 44100,
+      "derivative": -4,
+      "sourceHz": 16537.5,
+      "relativeDb": -131.16466
+    },
+    {
+      "sourceRate": 44100,
+      "derivative": -2,
+      "sourceHz": 16537.5,
+      "relativeDb": -132.57211
+    },
+    {
+      "sourceRate": 44100,
+      "derivative": 2,
+      "sourceHz": 16537.5,
+      "relativeDb": -132.5721
+    },
+    {
+      "sourceRate": 44100,
+      "derivative": 4,
+      "sourceHz": 16537.5,
+      "relativeDb": -131.16466
+    },
+    {
+      "sourceRate": 48000,
+      "derivative": -4,
+      "sourceHz": 18000,
+      "relativeDb": -133.39413
+    },
+    {
+      "sourceRate": 48000,
+      "derivative": -2,
+      "sourceHz": 18000,
+      "relativeDb": -132.5721
+    },
+    {
+      "sourceRate": 48000,
+      "derivative": 2,
+      "sourceHz": 18000,
+      "relativeDb": -132.57209
+    },
+    {
+      "sourceRate": 48000,
+      "derivative": 4,
+      "sourceHz": 18000,
+      "relativeDb": -133.39413
+    },
+    {
+      "sourceRate": 96000,
+      "derivative": -4,
+      "sourceHz": 36000,
+      "relativeDb": -133.39413
+    },
+    {
+      "sourceRate": 96000,
+      "derivative": -2,
+      "sourceHz": 36000,
+      "relativeDb": -132.57207
+    },
+    {
+      "sourceRate": 96000,
+      "derivative": 2,
+      "sourceHz": 36000,
+      "relativeDb": -132.57206
+    },
+    {
+      "sourceRate": 96000,
+      "derivative": 4,
+      "sourceHz": 36000,
+      "relativeDb": -133.39413
+    }
+  ],
+  "passed": true
+}

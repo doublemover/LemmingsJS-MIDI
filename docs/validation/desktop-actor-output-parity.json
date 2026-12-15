@@ -1,0 +1,1349 @@
+{
+  "schema": "desktop-actor-output-comparison/v1",
+  "command": "node scripts/profile-actor-display.mjs --name=rook --out=<new-file>",
+  "metric": "Display scheduler p95 below 2 ms is a proposed budget. The per-case passed field covers identity, delivery and observation checks only.",
+  "baseline": {
+    "schema": "desktop-actor-display/v1",
+    "name": "rook",
+    "viewport": {
+      "width": 2560,
+      "height": 1440
+    },
+    "source": "bcea7f40f155c1285326c38328687088a68d0f38",
+    "cpu": "AMD Ryzen 7 5800X3D 8-Core Processor           ",
+    "harness": "b325f76dacaaa6a0c71f90418a473c4bd64f1b887e2b2f10a5c5e2427c58a8f4",
+    "scope": "Desktop Chromium. Paused workstation, synthetic actor telemetry and controlled walking positions. Real physics, semantic events and dispatcher with an in-memory sink. Canvas submission excludes GPU completion. No audio or device timing claim.",
+    "cases": [
+      {
+        "mode": "off",
+        "lanes": 8,
+        "drawn": 133,
+        "rows": 8,
+        "suppliedActors": 128,
+        "batches": 8,
+        "intents": 1024,
+        "accepted": 1024,
+        "physical": "355cbc5e9e9c64f3387082e68eee1405057a8bfb16ae72dbec4e60e572ba399e",
+        "semantics": "e32f4cc219a25701c5f27897f7046a3df3be18ff46730b5a930b23ed6b46ca20",
+        "output": "0047c1bd5b54e2d8b7f838788f588da79ee78e9036f9267136405b89ff2d0e29",
+        "skipped": 0,
+        "displayMs": {
+          "p50": 1.399999976158142,
+          "p95": 3.699999988079071,
+          "p99": 5.5
+        },
+        "displayFrames": 30,
+        "surfaces": 10,
+        "displayErrors": 0,
+        "renderMs": {
+          "count": 120,
+          "p50": 2.600000023841858,
+          "p95": 4.800000011920929,
+          "p99": 7.599999964237213
+        },
+        "intervalMs": {
+          "count": 119,
+          "p50": 16.699999999999818,
+          "p95": 16.800000000000182,
+          "p99": 33.399999999999636
+        },
+        "interactionMs": {
+          "count": 51,
+          "p50": 11.300000011920929,
+          "p95": 13.199999988079071,
+          "p99": 14
+        },
+        "injectionMs": {
+          "count": 0
+        },
+        "effects": {
+          "epoch": {
+            "worldId": "procgen:42",
+            "generation": 1,
+            "executionEpoch": "display",
+            "graphRevision": 1,
+            "routeRevision": 1,
+            "contextEpoch": null,
+            "owner": null
+          },
+          "visible": true,
+          "revision": 2,
+          "actors": 0,
+          "maxActors": 256,
+          "sources": 0,
+          "skipped": 0,
+          "rejected": 0,
+          "aggregateSamples": 0,
+          "denseActors": 0,
+          "staticMarkers": 0,
+          "estimatedHistoryBytes": 0,
+          "profileEstimatedBytes": 4096,
+          "acousticReceipt": false
+        },
+        "passes": 0,
+        "failures": 0,
+        "deliveryErrors": 0,
+        "passed": true
+      },
+      {
+        "mode": "on",
+        "lanes": 8,
+        "drawn": 133,
+        "rows": 8,
+        "suppliedActors": 128,
+        "batches": 8,
+        "intents": 1024,
+        "accepted": 1024,
+        "physical": "355cbc5e9e9c64f3387082e68eee1405057a8bfb16ae72dbec4e60e572ba399e",
+        "semantics": "e32f4cc219a25701c5f27897f7046a3df3be18ff46730b5a930b23ed6b46ca20",
+        "output": "0047c1bd5b54e2d8b7f838788f588da79ee78e9036f9267136405b89ff2d0e29",
+        "skipped": 0,
+        "displayMs": {
+          "p50": 1.399999976158142,
+          "p95": 4.300000011920929,
+          "p99": 5.800000011920929
+        },
+        "displayFrames": 32,
+        "surfaces": 10,
+        "displayErrors": 0,
+        "renderMs": {
+          "count": 120,
+          "p50": 5.200000047683716,
+          "p95": 10.900000035762787,
+          "p99": 14.899999976158142
+        },
+        "intervalMs": {
+          "count": 119,
+          "p50": 16.699999999999818,
+          "p95": 33.29999999999973,
+          "p99": 33.40000000000009
+        },
+        "interactionMs": {
+          "count": 43,
+          "p50": 9.900000035762787,
+          "p95": 13.5,
+          "p99": 15.600000023841858
+        },
+        "injectionMs": {
+          "count": 40,
+          "p50": 2.399999976158142,
+          "p95": 4,
+          "p99": 5.599999964237213
+        },
+        "effects": {
+          "epoch": {
+            "worldId": "procgen:42",
+            "generation": 1,
+            "executionEpoch": "display",
+            "graphRevision": 1,
+            "routeRevision": 1,
+            "contextEpoch": null,
+            "owner": null
+          },
+          "visible": true,
+          "revision": 30722,
+          "actors": 128,
+          "maxActors": 256,
+          "sources": 768,
+          "skipped": 0,
+          "rejected": 0,
+          "aggregateSamples": 0,
+          "denseActors": 0,
+          "staticMarkers": 0,
+          "estimatedHistoryBytes": 8388608,
+          "profileEstimatedBytes": 4096,
+          "acousticReceipt": false
+        },
+        "passes": 61440,
+        "failures": 0,
+        "deliveryErrors": 0,
+        "passed": true
+      },
+      {
+        "mode": "delayed",
+        "lanes": 8,
+        "drawn": 133,
+        "rows": 8,
+        "suppliedActors": 128,
+        "batches": 8,
+        "intents": 1024,
+        "accepted": 1024,
+        "physical": "355cbc5e9e9c64f3387082e68eee1405057a8bfb16ae72dbec4e60e572ba399e",
+        "semantics": "e32f4cc219a25701c5f27897f7046a3df3be18ff46730b5a930b23ed6b46ca20",
+        "output": "0047c1bd5b54e2d8b7f838788f588da79ee78e9036f9267136405b89ff2d0e29",
+        "skipped": 60,
+        "displayMs": {
+          "p50": 1.399999976158142,
+          "p95": 3.300000011920929,
+          "p99": 4.800000011920929
+        },
+        "displayFrames": 30,
+        "surfaces": 10,
+        "displayErrors": 0,
+        "renderMs": {
+          "count": 60,
+          "p50": 6.099999964237213,
+          "p95": 11.099999964237213,
+          "p99": 46.19999998807907
+        },
+        "intervalMs": {
+          "count": 119,
+          "p50": 16.699999999999818,
+          "p95": 16.800000000000182,
+          "p99": 50
+        },
+        "interactionMs": {
+          "count": 46,
+          "p50": 10.900000035762787,
+          "p95": 17.5,
+          "p99": 19.19999998807907
+        },
+        "injectionMs": {
+          "count": 40,
+          "p50": 2.699999988079071,
+          "p95": 4.300000011920929,
+          "p99": 5.900000035762787
+        },
+        "effects": {
+          "epoch": {
+            "worldId": "procgen:42",
+            "generation": 1,
+            "executionEpoch": "display",
+            "graphRevision": 1,
+            "routeRevision": 1,
+            "contextEpoch": null,
+            "owner": null
+          },
+          "visible": true,
+          "revision": 30722,
+          "actors": 128,
+          "maxActors": 256,
+          "sources": 768,
+          "skipped": 0,
+          "rejected": 0,
+          "aggregateSamples": 0,
+          "denseActors": 0,
+          "staticMarkers": 0,
+          "estimatedHistoryBytes": 8388608,
+          "profileEstimatedBytes": 4096,
+          "acousticReceipt": false
+        },
+        "passes": 30720,
+        "failures": 0,
+        "deliveryErrors": 0,
+        "passed": true
+      },
+      {
+        "mode": "off",
+        "lanes": 64,
+        "drawn": 132,
+        "rows": 8,
+        "suppliedActors": 128,
+        "batches": 8,
+        "intents": 1024,
+        "accepted": 1024,
+        "physical": "14a7e36bce2ef000d0b1841b03cd99cf4cd0ac0ef3a48b7741b92dae33bc408f",
+        "semantics": "6f95208ef0e621e735fc95f71cddbea9a5667009443ea3502dd89c8c4b2a2dff",
+        "output": "71c4116de1885e6b9a37bad3839b849e5211032c40f45dd35432e2cc30925df0",
+        "skipped": 0,
+        "displayMs": {
+          "p50": 1.5,
+          "p95": 2.699999988079071,
+          "p99": 5.699999988079071
+        },
+        "displayFrames": 31,
+        "surfaces": 10,
+        "displayErrors": 0,
+        "renderMs": {
+          "count": 120,
+          "p50": 2.599999964237213,
+          "p95": 5.599999964237213,
+          "p99": 11.5
+        },
+        "intervalMs": {
+          "count": 119,
+          "p50": 16.699999999999818,
+          "p95": 33.30000000000018,
+          "p99": 33.400000000000546
+        },
+        "interactionMs": {
+          "count": 53,
+          "p50": 11.299999952316284,
+          "p95": 14,
+          "p99": 14.800000011920929
+        },
+        "injectionMs": {
+          "count": 0
+        },
+        "effects": {
+          "epoch": {
+            "worldId": "procgen:42",
+            "generation": 1,
+            "executionEpoch": "display",
+            "graphRevision": 1,
+            "routeRevision": 1,
+            "contextEpoch": null,
+            "owner": null
+          },
+          "visible": true,
+          "revision": 2,
+          "actors": 0,
+          "maxActors": 256,
+          "sources": 0,
+          "skipped": 0,
+          "rejected": 0,
+          "aggregateSamples": 0,
+          "denseActors": 0,
+          "staticMarkers": 0,
+          "estimatedHistoryBytes": 0,
+          "profileEstimatedBytes": 4096,
+          "acousticReceipt": false
+        },
+        "passes": 0,
+        "failures": 0,
+        "deliveryErrors": 0,
+        "passed": true
+      },
+      {
+        "mode": "on",
+        "lanes": 64,
+        "drawn": 132,
+        "rows": 8,
+        "suppliedActors": 128,
+        "batches": 8,
+        "intents": 1024,
+        "accepted": 1024,
+        "physical": "14a7e36bce2ef000d0b1841b03cd99cf4cd0ac0ef3a48b7741b92dae33bc408f",
+        "semantics": "6f95208ef0e621e735fc95f71cddbea9a5667009443ea3502dd89c8c4b2a2dff",
+        "output": "71c4116de1885e6b9a37bad3839b849e5211032c40f45dd35432e2cc30925df0",
+        "skipped": 0,
+        "displayMs": {
+          "p50": 1.399999976158142,
+          "p95": 3,
+          "p99": 5.399999976158142
+        },
+        "displayFrames": 29,
+        "surfaces": 10,
+        "displayErrors": 0,
+        "renderMs": {
+          "count": 120,
+          "p50": 5.5,
+          "p95": 11.700000047683716,
+          "p99": 17.600000023841858
+        },
+        "intervalMs": {
+          "count": 119,
+          "p50": 16.699999999999818,
+          "p95": 33.40000000000009,
+          "p99": 49.90000000000009
+        },
+        "interactionMs": {
+          "count": 45,
+          "p50": 10.699999988079071,
+          "p95": 16.19999998807907,
+          "p99": 19
+        },
+        "injectionMs": {
+          "count": 40,
+          "p50": 2.799999952316284,
+          "p95": 4.199999988079071,
+          "p99": 6.399999976158142
+        },
+        "effects": {
+          "epoch": {
+            "worldId": "procgen:42",
+            "generation": 1,
+            "executionEpoch": "display",
+            "graphRevision": 1,
+            "routeRevision": 1,
+            "contextEpoch": null,
+            "owner": null
+          },
+          "visible": true,
+          "revision": 30722,
+          "actors": 128,
+          "maxActors": 256,
+          "sources": 768,
+          "skipped": 0,
+          "rejected": 0,
+          "aggregateSamples": 0,
+          "denseActors": 0,
+          "staticMarkers": 0,
+          "estimatedHistoryBytes": 8388608,
+          "profileEstimatedBytes": 4096,
+          "acousticReceipt": false
+        },
+        "passes": 61440,
+        "failures": 0,
+        "deliveryErrors": 0,
+        "passed": true
+      },
+      {
+        "mode": "delayed",
+        "lanes": 64,
+        "drawn": 132,
+        "rows": 8,
+        "suppliedActors": 128,
+        "batches": 8,
+        "intents": 1024,
+        "accepted": 1024,
+        "physical": "14a7e36bce2ef000d0b1841b03cd99cf4cd0ac0ef3a48b7741b92dae33bc408f",
+        "semantics": "6f95208ef0e621e735fc95f71cddbea9a5667009443ea3502dd89c8c4b2a2dff",
+        "output": "71c4116de1885e6b9a37bad3839b849e5211032c40f45dd35432e2cc30925df0",
+        "skipped": 60,
+        "displayMs": {
+          "p50": 1.199999988079071,
+          "p95": 2.899999976158142,
+          "p99": 5.099999964237213
+        },
+        "displayFrames": 30,
+        "surfaces": 10,
+        "displayErrors": 0,
+        "renderMs": {
+          "count": 60,
+          "p50": 5.5,
+          "p95": 11.5,
+          "p99": 37.60000002384186
+        },
+        "intervalMs": {
+          "count": 119,
+          "p50": 16.699999999999818,
+          "p95": 16.800000000000182,
+          "p99": 33.40000000000009
+        },
+        "interactionMs": {
+          "count": 48,
+          "p50": 11.299999952316284,
+          "p95": 16,
+          "p99": 16.69999998807907
+        },
+        "injectionMs": {
+          "count": 40,
+          "p50": 2.5,
+          "p95": 4,
+          "p99": 5.599999964237213
+        },
+        "effects": {
+          "epoch": {
+            "worldId": "procgen:42",
+            "generation": 1,
+            "executionEpoch": "display",
+            "graphRevision": 1,
+            "routeRevision": 1,
+            "contextEpoch": null,
+            "owner": null
+          },
+          "visible": true,
+          "revision": 30722,
+          "actors": 128,
+          "maxActors": 256,
+          "sources": 768,
+          "skipped": 0,
+          "rejected": 0,
+          "aggregateSamples": 0,
+          "denseActors": 0,
+          "staticMarkers": 0,
+          "estimatedHistoryBytes": 8388608,
+          "profileEstimatedBytes": 4096,
+          "acousticReceipt": false
+        },
+        "passes": 30720,
+        "failures": 0,
+        "deliveryErrors": 0,
+        "passed": true
+      },
+      {
+        "mode": "off",
+        "lanes": 1024,
+        "drawn": 132,
+        "rows": 8,
+        "suppliedActors": 128,
+        "batches": 8,
+        "intents": 1031,
+        "accepted": 1031,
+        "physical": "de4858b23eca442e906b222b4cd842759e55557c1127247b28633a772293a6c2",
+        "semantics": "c8b779747ccfe75989480f94904c1abb12546ad7e0e016ea8d3de0a1bd412d28",
+        "output": "fb46c16f9b4d42a98f59018f7d11927fd5ad3565a98e7167b72a26e6c057f686",
+        "skipped": 0,
+        "displayMs": {
+          "p50": 1.5,
+          "p95": 3.099999964237213,
+          "p99": 4.699999988079071
+        },
+        "displayFrames": 31,
+        "surfaces": 10,
+        "displayErrors": 0,
+        "renderMs": {
+          "count": 120,
+          "p50": 2.5,
+          "p95": 8.800000011920929,
+          "p99": 23.69999998807907
+        },
+        "intervalMs": {
+          "count": 119,
+          "p50": 16.699999999999818,
+          "p95": 50,
+          "p99": 66.70000000000027
+        },
+        "interactionMs": {
+          "count": 51,
+          "p50": 10.800000011920929,
+          "p95": 13.199999988079071,
+          "p99": 13.799999952316284
+        },
+        "injectionMs": {
+          "count": 0
+        },
+        "effects": {
+          "epoch": {
+            "worldId": "procgen:42",
+            "generation": 1,
+            "executionEpoch": "display",
+            "graphRevision": 1,
+            "routeRevision": 1,
+            "contextEpoch": null,
+            "owner": null
+          },
+          "visible": true,
+          "revision": 2,
+          "actors": 0,
+          "maxActors": 256,
+          "sources": 0,
+          "skipped": 0,
+          "rejected": 0,
+          "aggregateSamples": 0,
+          "denseActors": 0,
+          "staticMarkers": 0,
+          "estimatedHistoryBytes": 0,
+          "profileEstimatedBytes": 4096,
+          "acousticReceipt": false
+        },
+        "passes": 0,
+        "failures": 0,
+        "deliveryErrors": 0,
+        "passed": true
+      },
+      {
+        "mode": "on",
+        "lanes": 1024,
+        "drawn": 132,
+        "rows": 8,
+        "suppliedActors": 128,
+        "batches": 8,
+        "intents": 1031,
+        "accepted": 1031,
+        "physical": "de4858b23eca442e906b222b4cd842759e55557c1127247b28633a772293a6c2",
+        "semantics": "c8b779747ccfe75989480f94904c1abb12546ad7e0e016ea8d3de0a1bd412d28",
+        "output": "fb46c16f9b4d42a98f59018f7d11927fd5ad3565a98e7167b72a26e6c057f686",
+        "skipped": 0,
+        "displayMs": {
+          "p50": 1.300000011920929,
+          "p95": 2.900000035762787,
+          "p99": 5.5
+        },
+        "displayFrames": 30,
+        "surfaces": 10,
+        "displayErrors": 0,
+        "renderMs": {
+          "count": 120,
+          "p50": 4.900000035762787,
+          "p95": 11.600000023841858,
+          "p99": 26.30000001192093
+        },
+        "intervalMs": {
+          "count": 119,
+          "p50": 16.699999999999818,
+          "p95": 50,
+          "p99": 66.70000000000027
+        },
+        "interactionMs": {
+          "count": 45,
+          "p50": 10.399999976158142,
+          "p95": 13.5,
+          "p99": 15.100000023841858
+        },
+        "injectionMs": {
+          "count": 40,
+          "p50": 2.5,
+          "p95": 3.599999964237213,
+          "p99": 5.300000011920929
+        },
+        "effects": {
+          "epoch": {
+            "worldId": "procgen:42",
+            "generation": 1,
+            "executionEpoch": "display",
+            "graphRevision": 1,
+            "routeRevision": 1,
+            "contextEpoch": null,
+            "owner": null
+          },
+          "visible": true,
+          "revision": 30722,
+          "actors": 128,
+          "maxActors": 256,
+          "sources": 768,
+          "skipped": 0,
+          "rejected": 0,
+          "aggregateSamples": 0,
+          "denseActors": 0,
+          "staticMarkers": 0,
+          "estimatedHistoryBytes": 8388608,
+          "profileEstimatedBytes": 4096,
+          "acousticReceipt": false
+        },
+        "passes": 61440,
+        "failures": 0,
+        "deliveryErrors": 0,
+        "passed": true
+      },
+      {
+        "mode": "delayed",
+        "lanes": 1024,
+        "drawn": 132,
+        "rows": 8,
+        "suppliedActors": 128,
+        "batches": 8,
+        "intents": 1031,
+        "accepted": 1031,
+        "physical": "de4858b23eca442e906b222b4cd842759e55557c1127247b28633a772293a6c2",
+        "semantics": "c8b779747ccfe75989480f94904c1abb12546ad7e0e016ea8d3de0a1bd412d28",
+        "output": "fb46c16f9b4d42a98f59018f7d11927fd5ad3565a98e7167b72a26e6c057f686",
+        "skipped": 60,
+        "displayMs": {
+          "p50": 1.300000011920929,
+          "p95": 2.300000011920929,
+          "p99": 4.800000011920929
+        },
+        "displayFrames": 25,
+        "surfaces": 10,
+        "displayErrors": 0,
+        "renderMs": {
+          "count": 60,
+          "p50": 5.300000011920929,
+          "p95": 23.900000035762787,
+          "p99": 41.19999998807907
+        },
+        "intervalMs": {
+          "count": 119,
+          "p50": 16.699999999999818,
+          "p95": 33.30000000000018,
+          "p99": 66.70000000000027
+        },
+        "interactionMs": {
+          "count": 47,
+          "p50": 11.599999964237213,
+          "p95": 17,
+          "p99": 27.900000035762787
+        },
+        "injectionMs": {
+          "count": 40,
+          "p50": 2.699999988079071,
+          "p95": 3.699999988079071,
+          "p99": 5.300000011920929
+        },
+        "effects": {
+          "epoch": {
+            "worldId": "procgen:42",
+            "generation": 1,
+            "executionEpoch": "display",
+            "graphRevision": 1,
+            "routeRevision": 1,
+            "contextEpoch": null,
+            "owner": null
+          },
+          "visible": true,
+          "revision": 30722,
+          "actors": 128,
+          "maxActors": 256,
+          "sources": 768,
+          "skipped": 0,
+          "rejected": 0,
+          "aggregateSamples": 0,
+          "denseActors": 0,
+          "staticMarkers": 0,
+          "estimatedHistoryBytes": 8388608,
+          "profileEstimatedBytes": 4096,
+          "acousticReceipt": false
+        },
+        "passes": 30720,
+        "failures": 0,
+        "deliveryErrors": 0,
+        "passed": true
+      }
+    ],
+    "browser": "153.0.8010.12"
+  },
+  "optimized": {
+    "schema": "desktop-actor-display/v1",
+    "name": "rook",
+    "viewport": {
+      "width": 2560,
+      "height": 1440
+    },
+    "source": "767aeec0601c03eaff1ac69ecfa3ed99ac602891",
+    "cpu": "AMD Ryzen 7 5800X3D 8-Core Processor           ",
+    "harness": "b325f76dacaaa6a0c71f90418a473c4bd64f1b887e2b2f10a5c5e2427c58a8f4",
+    "scope": "Desktop Chromium. Paused workstation, synthetic actor telemetry and controlled walking positions. Real physics, semantic events and dispatcher with an in-memory sink. Canvas submission excludes GPU completion. No audio or device timing claim.",
+    "cases": [
+      {
+        "mode": "off",
+        "lanes": 8,
+        "drawn": 133,
+        "rows": 8,
+        "suppliedActors": 128,
+        "batches": 8,
+        "intents": 1024,
+        "accepted": 1024,
+        "physical": "355cbc5e9e9c64f3387082e68eee1405057a8bfb16ae72dbec4e60e572ba399e",
+        "semantics": "e32f4cc219a25701c5f27897f7046a3df3be18ff46730b5a930b23ed6b46ca20",
+        "output": "0047c1bd5b54e2d8b7f838788f588da79ee78e9036f9267136405b89ff2d0e29",
+        "skipped": 0,
+        "displayMs": {
+          "p50": 1,
+          "p95": 2,
+          "p99": 3.5
+        },
+        "displayFrames": 29,
+        "surfaces": 10,
+        "displayErrors": 0,
+        "renderMs": {
+          "count": 120,
+          "p50": 2.300000011920929,
+          "p95": 4,
+          "p99": 7.199999988079071
+        },
+        "intervalMs": {
+          "count": 119,
+          "p50": 16.699999999999818,
+          "p95": 16.800000000000182,
+          "p99": 50.09999999999991
+        },
+        "interactionMs": {
+          "count": 53,
+          "p50": 11.800000011920929,
+          "p95": 13.800000011920929,
+          "p99": 14.899999976158142
+        },
+        "injectionMs": {
+          "count": 0
+        },
+        "effects": {
+          "epoch": {
+            "worldId": "procgen:42",
+            "generation": 1,
+            "executionEpoch": "display",
+            "graphRevision": 1,
+            "routeRevision": 1,
+            "contextEpoch": null,
+            "owner": null
+          },
+          "visible": true,
+          "revision": 2,
+          "actors": 0,
+          "maxActors": 256,
+          "sources": 0,
+          "skipped": 0,
+          "rejected": 0,
+          "aggregateSamples": 0,
+          "denseActors": 0,
+          "staticMarkers": 0,
+          "estimatedHistoryBytes": 0,
+          "profileEstimatedBytes": 4096,
+          "acousticReceipt": false
+        },
+        "passes": 0,
+        "failures": 0,
+        "deliveryErrors": 0,
+        "passed": true
+      },
+      {
+        "mode": "on",
+        "lanes": 8,
+        "drawn": 133,
+        "rows": 8,
+        "suppliedActors": 128,
+        "batches": 8,
+        "intents": 1024,
+        "accepted": 1024,
+        "physical": "355cbc5e9e9c64f3387082e68eee1405057a8bfb16ae72dbec4e60e572ba399e",
+        "semantics": "e32f4cc219a25701c5f27897f7046a3df3be18ff46730b5a930b23ed6b46ca20",
+        "output": "0047c1bd5b54e2d8b7f838788f588da79ee78e9036f9267136405b89ff2d0e29",
+        "skipped": 0,
+        "displayMs": {
+          "p50": 0.8999999761581421,
+          "p95": 2,
+          "p99": 5.5
+        },
+        "displayFrames": 32,
+        "surfaces": 10,
+        "displayErrors": 0,
+        "renderMs": {
+          "count": 120,
+          "p50": 5.699999988079071,
+          "p95": 10,
+          "p99": 15.099999964237213
+        },
+        "intervalMs": {
+          "count": 119,
+          "p50": 16.699999999999818,
+          "p95": 33.29999999999973,
+          "p99": 50
+        },
+        "interactionMs": {
+          "count": 37,
+          "p50": 9.899999976158142,
+          "p95": 16.099999964237213,
+          "p99": 16.600000023841858
+        },
+        "injectionMs": {
+          "count": 40,
+          "p50": 2.899999976158142,
+          "p95": 4.100000023841858,
+          "p99": 7.599999964237213
+        },
+        "effects": {
+          "epoch": {
+            "worldId": "procgen:42",
+            "generation": 1,
+            "executionEpoch": "display",
+            "graphRevision": 1,
+            "routeRevision": 1,
+            "contextEpoch": null,
+            "owner": null
+          },
+          "visible": true,
+          "revision": 30722,
+          "actors": 128,
+          "maxActors": 256,
+          "sources": 768,
+          "skipped": 0,
+          "rejected": 0,
+          "aggregateSamples": 0,
+          "denseActors": 0,
+          "staticMarkers": 0,
+          "estimatedHistoryBytes": 8388608,
+          "profileEstimatedBytes": 4096,
+          "acousticReceipt": false
+        },
+        "passes": 61440,
+        "failures": 0,
+        "deliveryErrors": 0,
+        "passed": true
+      },
+      {
+        "mode": "delayed",
+        "lanes": 8,
+        "drawn": 133,
+        "rows": 8,
+        "suppliedActors": 128,
+        "batches": 8,
+        "intents": 1024,
+        "accepted": 1024,
+        "physical": "355cbc5e9e9c64f3387082e68eee1405057a8bfb16ae72dbec4e60e572ba399e",
+        "semantics": "e32f4cc219a25701c5f27897f7046a3df3be18ff46730b5a930b23ed6b46ca20",
+        "output": "0047c1bd5b54e2d8b7f838788f588da79ee78e9036f9267136405b89ff2d0e29",
+        "skipped": 60,
+        "displayMs": {
+          "p50": 1.0999999642372131,
+          "p95": 2.199999988079071,
+          "p99": 5
+        },
+        "displayFrames": 29,
+        "surfaces": 10,
+        "displayErrors": 0,
+        "renderMs": {
+          "count": 60,
+          "p50": 5.900000035762787,
+          "p95": 12.899999976158142,
+          "p99": 44.30000001192093
+        },
+        "intervalMs": {
+          "count": 119,
+          "p50": 16.699999999999818,
+          "p95": 16.800000000000182,
+          "p99": 50
+        },
+        "interactionMs": {
+          "count": 46,
+          "p50": 10.699999988079071,
+          "p95": 17.899999976158142,
+          "p99": 18.80000001192093
+        },
+        "injectionMs": {
+          "count": 40,
+          "p50": 3,
+          "p95": 4,
+          "p99": 7.199999988079071
+        },
+        "effects": {
+          "epoch": {
+            "worldId": "procgen:42",
+            "generation": 1,
+            "executionEpoch": "display",
+            "graphRevision": 1,
+            "routeRevision": 1,
+            "contextEpoch": null,
+            "owner": null
+          },
+          "visible": true,
+          "revision": 30722,
+          "actors": 128,
+          "maxActors": 256,
+          "sources": 768,
+          "skipped": 0,
+          "rejected": 0,
+          "aggregateSamples": 0,
+          "denseActors": 0,
+          "staticMarkers": 0,
+          "estimatedHistoryBytes": 8388608,
+          "profileEstimatedBytes": 4096,
+          "acousticReceipt": false
+        },
+        "passes": 30720,
+        "failures": 0,
+        "deliveryErrors": 0,
+        "passed": true
+      },
+      {
+        "mode": "off",
+        "lanes": 64,
+        "drawn": 132,
+        "rows": 8,
+        "suppliedActors": 128,
+        "batches": 8,
+        "intents": 1024,
+        "accepted": 1024,
+        "physical": "14a7e36bce2ef000d0b1841b03cd99cf4cd0ac0ef3a48b7741b92dae33bc408f",
+        "semantics": "6f95208ef0e621e735fc95f71cddbea9a5667009443ea3502dd89c8c4b2a2dff",
+        "output": "71c4116de1885e6b9a37bad3839b849e5211032c40f45dd35432e2cc30925df0",
+        "skipped": 0,
+        "displayMs": {
+          "p50": 0.9000000357627869,
+          "p95": 2.5,
+          "p99": 3.800000011920929
+        },
+        "displayFrames": 31,
+        "surfaces": 10,
+        "displayErrors": 0,
+        "renderMs": {
+          "count": 120,
+          "p50": 2.5,
+          "p95": 7.100000023841858,
+          "p99": 14.100000023841858
+        },
+        "intervalMs": {
+          "count": 119,
+          "p50": 16.699999999999818,
+          "p95": 33.29999999999973,
+          "p99": 50
+        },
+        "interactionMs": {
+          "count": 52,
+          "p50": 11.199999988079071,
+          "p95": 12.900000035762787,
+          "p99": 13.099999964237213
+        },
+        "injectionMs": {
+          "count": 0
+        },
+        "effects": {
+          "epoch": {
+            "worldId": "procgen:42",
+            "generation": 1,
+            "executionEpoch": "display",
+            "graphRevision": 1,
+            "routeRevision": 1,
+            "contextEpoch": null,
+            "owner": null
+          },
+          "visible": true,
+          "revision": 2,
+          "actors": 0,
+          "maxActors": 256,
+          "sources": 0,
+          "skipped": 0,
+          "rejected": 0,
+          "aggregateSamples": 0,
+          "denseActors": 0,
+          "staticMarkers": 0,
+          "estimatedHistoryBytes": 0,
+          "profileEstimatedBytes": 4096,
+          "acousticReceipt": false
+        },
+        "passes": 0,
+        "failures": 0,
+        "deliveryErrors": 0,
+        "passed": true
+      },
+      {
+        "mode": "on",
+        "lanes": 64,
+        "drawn": 132,
+        "rows": 8,
+        "suppliedActors": 128,
+        "batches": 8,
+        "intents": 1024,
+        "accepted": 1024,
+        "physical": "14a7e36bce2ef000d0b1841b03cd99cf4cd0ac0ef3a48b7741b92dae33bc408f",
+        "semantics": "6f95208ef0e621e735fc95f71cddbea9a5667009443ea3502dd89c8c4b2a2dff",
+        "output": "71c4116de1885e6b9a37bad3839b849e5211032c40f45dd35432e2cc30925df0",
+        "skipped": 0,
+        "displayMs": {
+          "p50": 1,
+          "p95": 2.600000023841858,
+          "p99": 4.900000035762787
+        },
+        "displayFrames": 31,
+        "surfaces": 10,
+        "displayErrors": 0,
+        "renderMs": {
+          "count": 120,
+          "p50": 5.899999976158142,
+          "p95": 10.300000011920929,
+          "p99": 18.100000023841858
+        },
+        "intervalMs": {
+          "count": 119,
+          "p50": 16.699999999999818,
+          "p95": 33.29999999999973,
+          "p99": 50.09999999999991
+        },
+        "interactionMs": {
+          "count": 35,
+          "p50": 9.800000011920929,
+          "p95": 15.700000047683716,
+          "p99": 16.100000023841858
+        },
+        "injectionMs": {
+          "count": 40,
+          "p50": 3,
+          "p95": 4.899999976158142,
+          "p99": 6.099999964237213
+        },
+        "effects": {
+          "epoch": {
+            "worldId": "procgen:42",
+            "generation": 1,
+            "executionEpoch": "display",
+            "graphRevision": 1,
+            "routeRevision": 1,
+            "contextEpoch": null,
+            "owner": null
+          },
+          "visible": true,
+          "revision": 30722,
+          "actors": 128,
+          "maxActors": 256,
+          "sources": 768,
+          "skipped": 0,
+          "rejected": 0,
+          "aggregateSamples": 0,
+          "denseActors": 0,
+          "staticMarkers": 0,
+          "estimatedHistoryBytes": 8388608,
+          "profileEstimatedBytes": 4096,
+          "acousticReceipt": false
+        },
+        "passes": 61440,
+        "failures": 0,
+        "deliveryErrors": 0,
+        "passed": true
+      },
+      {
+        "mode": "delayed",
+        "lanes": 64,
+        "drawn": 132,
+        "rows": 8,
+        "suppliedActors": 128,
+        "batches": 8,
+        "intents": 1024,
+        "accepted": 1024,
+        "physical": "14a7e36bce2ef000d0b1841b03cd99cf4cd0ac0ef3a48b7741b92dae33bc408f",
+        "semantics": "6f95208ef0e621e735fc95f71cddbea9a5667009443ea3502dd89c8c4b2a2dff",
+        "output": "71c4116de1885e6b9a37bad3839b849e5211032c40f45dd35432e2cc30925df0",
+        "skipped": 60,
+        "displayMs": {
+          "p50": 1,
+          "p95": 2.599999964237213,
+          "p99": 3.699999988079071
+        },
+        "displayFrames": 30,
+        "surfaces": 10,
+        "displayErrors": 0,
+        "renderMs": {
+          "count": 60,
+          "p50": 5.899999976158142,
+          "p95": 13.900000035762787,
+          "p99": 40.40000003576279
+        },
+        "intervalMs": {
+          "count": 119,
+          "p50": 16.699999999999818,
+          "p95": 16.800000000000182,
+          "p99": 50.09999999999991
+        },
+        "interactionMs": {
+          "count": 45,
+          "p50": 11.699999988079071,
+          "p95": 16.100000023841858,
+          "p99": 17.19999998807907
+        },
+        "injectionMs": {
+          "count": 40,
+          "p50": 2.700000047683716,
+          "p95": 3.899999976158142,
+          "p99": 6.099999964237213
+        },
+        "effects": {
+          "epoch": {
+            "worldId": "procgen:42",
+            "generation": 1,
+            "executionEpoch": "display",
+            "graphRevision": 1,
+            "routeRevision": 1,
+            "contextEpoch": null,
+            "owner": null
+          },
+          "visible": true,
+          "revision": 30722,
+          "actors": 128,
+          "maxActors": 256,
+          "sources": 768,
+          "skipped": 0,
+          "rejected": 0,
+          "aggregateSamples": 0,
+          "denseActors": 0,
+          "staticMarkers": 0,
+          "estimatedHistoryBytes": 8388608,
+          "profileEstimatedBytes": 4096,
+          "acousticReceipt": false
+        },
+        "passes": 30720,
+        "failures": 0,
+        "deliveryErrors": 0,
+        "passed": true
+      },
+      {
+        "mode": "off",
+        "lanes": 1024,
+        "drawn": 132,
+        "rows": 8,
+        "suppliedActors": 128,
+        "batches": 8,
+        "intents": 1031,
+        "accepted": 1031,
+        "physical": "de4858b23eca442e906b222b4cd842759e55557c1127247b28633a772293a6c2",
+        "semantics": "c8b779747ccfe75989480f94904c1abb12546ad7e0e016ea8d3de0a1bd412d28",
+        "output": "fb46c16f9b4d42a98f59018f7d11927fd5ad3565a98e7167b72a26e6c057f686",
+        "skipped": 0,
+        "displayMs": {
+          "p50": 1,
+          "p95": 2,
+          "p99": 4.199999988079071
+        },
+        "displayFrames": 31,
+        "surfaces": 10,
+        "displayErrors": 0,
+        "renderMs": {
+          "count": 120,
+          "p50": 2.599999964237213,
+          "p95": 7.900000035762787,
+          "p99": 22.899999976158142
+        },
+        "intervalMs": {
+          "count": 119,
+          "p50": 16.699999999999818,
+          "p95": 49.90000000000009,
+          "p99": 66.69999999999982
+        },
+        "interactionMs": {
+          "count": 50,
+          "p50": 11.199999988079071,
+          "p95": 13.299999952316284,
+          "p99": 14.600000023841858
+        },
+        "injectionMs": {
+          "count": 0
+        },
+        "effects": {
+          "epoch": {
+            "worldId": "procgen:42",
+            "generation": 1,
+            "executionEpoch": "display",
+            "graphRevision": 1,
+            "routeRevision": 1,
+            "contextEpoch": null,
+            "owner": null
+          },
+          "visible": true,
+          "revision": 2,
+          "actors": 0,
+          "maxActors": 256,
+          "sources": 0,
+          "skipped": 0,
+          "rejected": 0,
+          "aggregateSamples": 0,
+          "denseActors": 0,
+          "staticMarkers": 0,
+          "estimatedHistoryBytes": 0,
+          "profileEstimatedBytes": 4096,
+          "acousticReceipt": false
+        },
+        "passes": 0,
+        "failures": 0,
+        "deliveryErrors": 0,
+        "passed": true
+      },
+      {
+        "mode": "on",
+        "lanes": 1024,
+        "drawn": 132,
+        "rows": 8,
+        "suppliedActors": 128,
+        "batches": 8,
+        "intents": 1031,
+        "accepted": 1031,
+        "physical": "de4858b23eca442e906b222b4cd842759e55557c1127247b28633a772293a6c2",
+        "semantics": "c8b779747ccfe75989480f94904c1abb12546ad7e0e016ea8d3de0a1bd412d28",
+        "output": "fb46c16f9b4d42a98f59018f7d11927fd5ad3565a98e7167b72a26e6c057f686",
+        "skipped": 0,
+        "displayMs": {
+          "p50": 0.9000000357627869,
+          "p95": 3.199999988079071,
+          "p99": 4.800000011920929
+        },
+        "displayFrames": 31,
+        "surfaces": 10,
+        "displayErrors": 0,
+        "renderMs": {
+          "count": 120,
+          "p50": 5.5,
+          "p95": 15,
+          "p99": 30.69999998807907
+        },
+        "intervalMs": {
+          "count": 119,
+          "p50": 16.699999999999818,
+          "p95": 50,
+          "p99": 66.70000000000027
+        },
+        "interactionMs": {
+          "count": 41,
+          "p50": 9.800000011920929,
+          "p95": 14.699999988079071,
+          "p99": 16.5
+        },
+        "injectionMs": {
+          "count": 40,
+          "p50": 2.899999976158142,
+          "p95": 4,
+          "p99": 7.5
+        },
+        "effects": {
+          "epoch": {
+            "worldId": "procgen:42",
+            "generation": 1,
+            "executionEpoch": "display",
+            "graphRevision": 1,
+            "routeRevision": 1,
+            "contextEpoch": null,
+            "owner": null
+          },
+          "visible": true,
+          "revision": 30722,
+          "actors": 128,
+          "maxActors": 256,
+          "sources": 768,
+          "skipped": 0,
+          "rejected": 0,
+          "aggregateSamples": 0,
+          "denseActors": 0,
+          "staticMarkers": 0,
+          "estimatedHistoryBytes": 8388608,
+          "profileEstimatedBytes": 4096,
+          "acousticReceipt": false
+        },
+        "passes": 61440,
+        "failures": 0,
+        "deliveryErrors": 0,
+        "passed": true
+      },
+      {
+        "mode": "delayed",
+        "lanes": 1024,
+        "drawn": 132,
+        "rows": 8,
+        "suppliedActors": 128,
+        "batches": 8,
+        "intents": 1031,
+        "accepted": 1031,
+        "physical": "de4858b23eca442e906b222b4cd842759e55557c1127247b28633a772293a6c2",
+        "semantics": "c8b779747ccfe75989480f94904c1abb12546ad7e0e016ea8d3de0a1bd412d28",
+        "output": "fb46c16f9b4d42a98f59018f7d11927fd5ad3565a98e7167b72a26e6c057f686",
+        "skipped": 60,
+        "displayMs": {
+          "p50": 1,
+          "p95": 2.899999976158142,
+          "p99": 4.399999976158142
+        },
+        "displayFrames": 28,
+        "surfaces": 10,
+        "displayErrors": 0,
+        "renderMs": {
+          "count": 60,
+          "p50": 5.800000011920929,
+          "p95": 22.899999976158142,
+          "p99": 43.60000002384186
+        },
+        "intervalMs": {
+          "count": 119,
+          "p50": 16.699999999999818,
+          "p95": 49.90000000000009,
+          "p99": 83.29999999999973
+        },
+        "interactionMs": {
+          "count": 48,
+          "p50": 12.199999988079071,
+          "p95": 16.100000023841858,
+          "p99": 16.30000001192093
+        },
+        "injectionMs": {
+          "count": 40,
+          "p50": 2.400000035762787,
+          "p95": 4,
+          "p99": 6.199999988079071
+        },
+        "effects": {
+          "epoch": {
+            "worldId": "procgen:42",
+            "generation": 1,
+            "executionEpoch": "display",
+            "graphRevision": 1,
+            "routeRevision": 1,
+            "contextEpoch": null,
+            "owner": null
+          },
+          "visible": true,
+          "revision": 30722,
+          "actors": 128,
+          "maxActors": 256,
+          "sources": 768,
+          "skipped": 0,
+          "rejected": 0,
+          "aggregateSamples": 0,
+          "denseActors": 0,
+          "staticMarkers": 0,
+          "estimatedHistoryBytes": 8388608,
+          "profileEstimatedBytes": 4096,
+          "acousticReceipt": false
+        },
+        "passes": 30720,
+        "failures": 0,
+        "deliveryErrors": 0,
+        "passed": true
+      }
+    ],
+    "browser": "153.0.8010.12"
+  }
+}

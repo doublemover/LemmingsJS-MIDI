@@ -1,0 +1,22 @@
+{
+  "schema": "native-route-model/v1",
+  "status": "passed",
+  "agent": "rook",
+  "node": "v20.20.2",
+  "seed": 1094,
+  "runs": 512,
+  "maximumSteps": 160,
+  "maximumMs": 60000,
+  "maximumHeapBytes": 268435456,
+  "scope": "Production native route owner, controlled port loss, grant reuse and reordered asynchronous cleanup. No platform transport.",
+  "failure": null,
+  "wallMs": 1494.5285999999999,
+  "peakMeasuredHeapBytes": 78068376,
+  "command": "node scripts/profile-native-route-model.mjs --name=rook --seed=1094 --steps=160 --runs=512 --out-dir=temp/rook-route-epochs",
+  "sourceFiles": 51,
+  "sourceSha256": "d6f7be44a64d0e55a7d957b1ffa536e789fdfa4ee65ccbdddc3c3c87539fa111",
+  "transitions": 81920,
+  "retired": 13981,
+  "reused": 9402,
+  "late": 6719
+}

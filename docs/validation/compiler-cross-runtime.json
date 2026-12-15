@@ -1,0 +1,166 @@
+{
+  "schema": "sound-compiler-cross-runtime/v1",
+  "agent": "rook",
+  "buildId": "eb21cd98e6ad9f1a5c0d5c6032e16483563a172beeb18081944f1b3a65c9e6b8",
+  "script": "9dfdbf94afc519b7f14a7423c1c4045a80bd4f3d1e44afabfaff93ed4e31d2bb",
+  "scope": "Two CLI publications, reversed recipe and file traversal in dedicated browser workers, and admission of each published pack. DSP and listening are independent.",
+  "catalogHash": "29b421d0eae35533944cf4566ce4eb7fe5f130c4d103e1c5ebf74d48a12151f0",
+  "patchCount": 62,
+  "packs": [
+    {
+      "source": "wind-bodies.json",
+      "workerBuildId": "eb21cd98e6ad9f1a5c0d5c6032e16483563a172beeb18081944f1b3a65c9e6b8",
+      "method": "dedicated-worker",
+      "contentHash": "6aca22e082a156a74f8342e4d85f7dff5a3dce1acd1494953157a60faec5ba72",
+      "sourceHash": "50e0ca8d82cf7e797e66d0cb92224c78ab1193aeef0cf72ef5a7a2a04e96cfb8",
+      "patches": 3,
+      "assets": 0,
+      "compilerRevision": "typed-recipes-v13",
+      "retirement": "released"
+    },
+    {
+      "source": "tactile-contacts.json",
+      "workerBuildId": "eb21cd98e6ad9f1a5c0d5c6032e16483563a172beeb18081944f1b3a65c9e6b8",
+      "method": "dedicated-worker",
+      "contentHash": "d5da1f09141fdfeff2123620167496de15031745b45f571bf10023b1abcbbab8",
+      "sourceHash": "9d4a125044f779eb6203b7b821f8f645710072f29916a4ce4577b308b9c87388",
+      "patches": 2,
+      "assets": 8,
+      "compilerRevision": "typed-recipes-v12",
+      "retirement": "released"
+    },
+    {
+      "source": "struck-materials.json",
+      "workerBuildId": "eb21cd98e6ad9f1a5c0d5c6032e16483563a172beeb18081944f1b3a65c9e6b8",
+      "method": "dedicated-worker",
+      "contentHash": "1e3f249559be34676554f3ae9f2fc003f3d62f77a6138b92930a512928073dd2",
+      "sourceHash": "4dfb44de1e4e1bbd11bba733ffe139d6b82e0d6abe847a4d0ce56701f185dbc7",
+      "patches": 5,
+      "assets": 0,
+      "compilerRevision": "typed-recipes-v13",
+      "retirement": "released"
+    },
+    {
+      "source": "procedural-textures.json",
+      "workerBuildId": "eb21cd98e6ad9f1a5c0d5c6032e16483563a172beeb18081944f1b3a65c9e6b8",
+      "method": "dedicated-worker",
+      "contentHash": "8cd9496df9d865087987c7850cbd7d1f06127304d03bd8fe07e21eedf593e3a5",
+      "sourceHash": "53962be8650d1f9b1653925e4e30020ba16da6940190568e6b11f0ec3c7cea40",
+      "patches": 4,
+      "assets": 0,
+      "compilerRevision": "typed-recipes-v13",
+      "retirement": "released"
+    },
+    {
+      "source": "plucked-garden.json",
+      "workerBuildId": "eb21cd98e6ad9f1a5c0d5c6032e16483563a172beeb18081944f1b3a65c9e6b8",
+      "method": "dedicated-worker",
+      "contentHash": "f8d12563d997ce1287021cb55444aaecdf04547ad535f5794dde68efdb9a36eb",
+      "sourceHash": "904e35a6325085601b718783819e3c8f1b0e59dfd52d50712184b6acd68e2624",
+      "patches": 7,
+      "assets": 0,
+      "compilerRevision": "typed-recipes-v13",
+      "retirement": "released"
+    },
+    {
+      "source": "native.json",
+      "workerBuildId": "eb21cd98e6ad9f1a5c0d5c6032e16483563a172beeb18081944f1b3a65c9e6b8",
+      "method": "dedicated-worker",
+      "contentHash": "3151e9db4af1cde4b5a9b5f4601318464ff99649754d52466d34054e22ca47df",
+      "sourceHash": "7971e3486614d6fdb9f92e75a1610a35ed9544f472e1ceafed6e8c136423d664",
+      "patches": 4,
+      "assets": 0,
+      "compilerRevision": "typed-recipes-v12",
+      "retirement": "released"
+    },
+    {
+      "source": "liquid-drawbars.json",
+      "workerBuildId": "eb21cd98e6ad9f1a5c0d5c6032e16483563a172beeb18081944f1b3a65c9e6b8",
+      "method": "dedicated-worker",
+      "contentHash": "3be97cc236c712f7839256e6c8d47deefd3df8e151d5cfb74d020704ef91970b",
+      "sourceHash": "5b406b6db022a5eb7b2577323647043f5f0e20ca7236df91592757a784a7017d",
+      "patches": 11,
+      "assets": 0,
+      "compilerRevision": "typed-recipes-v13",
+      "retirement": "released"
+    },
+    {
+      "source": "granular-biomes.json",
+      "workerBuildId": "eb21cd98e6ad9f1a5c0d5c6032e16483563a172beeb18081944f1b3a65c9e6b8",
+      "method": "dedicated-worker",
+      "contentHash": "f58777aa943ac01bcda3f48eb5ed255160f19ce60636c39c79a16933906b1cd3",
+      "sourceHash": "9a7707865c5d1117e650518f50b04d2910ff275b88c78fd12b25050e5bc70d1b",
+      "patches": 4,
+      "assets": 4,
+      "compilerRevision": "typed-recipes-v13",
+      "retirement": "released"
+    },
+    {
+      "source": "granular-biomes-recorded.json",
+      "workerBuildId": "eb21cd98e6ad9f1a5c0d5c6032e16483563a172beeb18081944f1b3a65c9e6b8",
+      "method": "dedicated-worker",
+      "contentHash": "3a0c638ba4ce76f85dd4e5c697bbff8670b4be006fe5b92d922a549043ef917b",
+      "sourceHash": "38895bd1c61c241b7f6bb3d8c0687776c45695ea89ff06742d593ce068d6497c",
+      "patches": 4,
+      "assets": 4,
+      "compilerRevision": "typed-recipes-v13",
+      "retirement": "released"
+    },
+    {
+      "source": "friction-bodies.json",
+      "workerBuildId": "eb21cd98e6ad9f1a5c0d5c6032e16483563a172beeb18081944f1b3a65c9e6b8",
+      "method": "dedicated-worker",
+      "contentHash": "7f8f0ab9ea064448b9e019fa064f50b5656aafa1080b96325a29f4cbbd20b812",
+      "sourceHash": "28a9dd0b53dcb9fd225dd59434a81ba1e41509377745e6adf53da7e04a9b7cf5",
+      "patches": 3,
+      "assets": 0,
+      "compilerRevision": "typed-recipes-v13",
+      "retirement": "released"
+    },
+    {
+      "source": "fm-forge.json",
+      "workerBuildId": "eb21cd98e6ad9f1a5c0d5c6032e16483563a172beeb18081944f1b3a65c9e6b8",
+      "method": "dedicated-worker",
+      "contentHash": "e21c3e1767cfb2f30975bbc29d404e18b14a3c0ef915d873a87a6da2aac5503a",
+      "sourceHash": "4ef9382a1e17168ab50ca8e3dcebdc3722d15f571fac3bf0ef7444ad6171d01f",
+      "patches": 4,
+      "assets": 0,
+      "compilerRevision": "typed-recipes-v13",
+      "retirement": "released"
+    },
+    {
+      "source": "ensemble-identities.json",
+      "workerBuildId": "eb21cd98e6ad9f1a5c0d5c6032e16483563a172beeb18081944f1b3a65c9e6b8",
+      "method": "dedicated-worker",
+      "contentHash": "e1c7e3b06cec6a98fad242e4d789231ed04481ff1553a902e63bb8de958a30f7",
+      "sourceHash": "43d397d8d9e4d97fe91179b1f93d1e6abd9f95837d8154ec788656e2c2b2e494",
+      "patches": 1,
+      "assets": 0,
+      "compilerRevision": "typed-recipes-v12",
+      "retirement": "released"
+    },
+    {
+      "source": "circular-travel.json",
+      "workerBuildId": "eb21cd98e6ad9f1a5c0d5c6032e16483563a172beeb18081944f1b3a65c9e6b8",
+      "method": "dedicated-worker",
+      "contentHash": "789f4059ad6666dc3eee91a78651af4f6dd5d7225c10313a4f53525060ed7194",
+      "sourceHash": "4cadb55fcc95648f3168f61bea4b7fe111ccca719cbaf961beb91198d199fa00",
+      "patches": 5,
+      "assets": 0,
+      "compilerRevision": "typed-recipes-v13",
+      "retirement": "released"
+    },
+    {
+      "source": "artificial-choir.json",
+      "workerBuildId": "eb21cd98e6ad9f1a5c0d5c6032e16483563a172beeb18081944f1b3a65c9e6b8",
+      "method": "dedicated-worker",
+      "contentHash": "a2f3fe77b2387a19195132b2c98325cc1ab5ad5c1f4778dd017af4a83c6fec21",
+      "sourceHash": "f5a5dba5e5c26662a9859dec83c5327caec360381d20666826cc1f1dcde4f3be",
+      "patches": 5,
+      "assets": 0,
+      "compilerRevision": "typed-recipes-v13",
+      "retirement": "released"
+    }
+  ],
+  "chromium": "153.0.8010.12"
+}

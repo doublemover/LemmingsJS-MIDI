@@ -1,0 +1,184 @@
+{
+  "schema": "native-property-pressure/v1",
+  "baseRevision": "95d33b5229bff991552b9e8c4d98130765fb888f",
+  "platform": "win32",
+  "arch": "x64",
+  "compiler": "clang version 22.1.6 (https://github.com/llvm/llvm-project fc4aad7b5db3fff421df9a9637605b9ca5667881)\nTarget: x86_64-pc-windows-msvc\nThread model: posix\nInstalledDir: C:\\Program Files\\LLVM\\bin",
+  "inputs": [
+    {
+      "path": "native/midi-codec/dependencies.json",
+      "bytes": 688,
+      "sha256": "6ea62b6259cafa4e6e6f3c8608f6b95c93e0122b5ffe2764c9c5fb2c4983ec92"
+    },
+    {
+      "path": "native/midi-codec/CMakeLists.txt",
+      "bytes": 3721,
+      "sha256": "1b99ddabf0c710da1183846f6749ad82e32309135caf3236c38c545439253407"
+    },
+    {
+      "path": "native/midi-codec/UmpBatchGuard.hpp",
+      "bytes": 7848,
+      "sha256": "c8f991a3892bc2c4324466e1a05af945d08128da3469f17e1edcc104eac312b0"
+    },
+    {
+      "path": "native/midi-companion/NativeBatch.hpp",
+      "bytes": 7034,
+      "sha256": "982668cba1fbf696283d2f5224b5bc17a79e435030928559a499aea29167de7d"
+    },
+    {
+      "path": "native/midi-companion/IngressHandoff.hpp",
+      "bytes": 5635,
+      "sha256": "7c52572c0bc33ea01530df689c7d4e3bc9460ef58fd07408f3c4485cb939a399"
+    },
+    {
+      "path": "native/midi-companion/RawIngress.hpp",
+      "bytes": 1137,
+      "sha256": "93a5d3bf078d78492629ffaed0c5fef54b2f3713cc1babb558e24fee6d144d35"
+    },
+    {
+      "path": "native/midi-codec/peer.cpp",
+      "bytes": 16604,
+      "sha256": "289f46e074681c75fb8dcc688d8b83a25cf146817e00ed671a6f6f8f87a93c4d"
+    },
+    {
+      "path": "native/midi-codec/ingress-probe.cpp",
+      "bytes": 3610,
+      "sha256": "3115d0e58d4de5a38b9d4ff4ed7aaba7f71a4dc2b6f693f57b0e972c5a2a722d"
+    },
+    {
+      "path": "native/midi-codec/queue-probe.cpp",
+      "bytes": 8897,
+      "sha256": "acaf776f14e28ff3e58a8b88adf5010c3eeaa90d09dc188256c22dd663f7c156"
+    },
+    {
+      "path": "native/midi-companion/Protocol.hpp",
+      "bytes": 3791,
+      "sha256": "43d6bdd9fee4e2407b4da0aec446c72b8367927cffc42946e9acddb76176b08d"
+    },
+    {
+      "path": "native/midi-companion/MidiCiCodec.hpp",
+      "bytes": 19634,
+      "sha256": "e1a2e4226edb89e08be555f0f994cdf936a44dc6f9668985c8f56423a4495528"
+    },
+    {
+      "path": "scripts/NativeMidiCodecCorpus.js",
+      "bytes": 9730,
+      "sha256": "5e4e43c2ff77a47ce87feb41a35d422624e6f81e4e3b40d9c88413107f5da43c"
+    },
+    {
+      "path": "scripts/qualify-native-midi-codec.js",
+      "bytes": 9094,
+      "sha256": "2c8e2da1164d83698f30034e918e2346485890064e85d84f4d804118a4413bec"
+    },
+    {
+      "path": "js/midi/protocol/UmpPacketCodec.js",
+      "bytes": 16690,
+      "sha256": "d87fcbcbeb5bf43ff8a1eebfdcfcaec2265f77f18cc87129f59ee79cb98df889"
+    },
+    {
+      "path": "js/midi/protocol/MidiProtocolLowering.js",
+      "bytes": 8849,
+      "sha256": "1c4990b7b623df116ddef14b8160ea748ff822ba06e66b4d914f6cb56b22ec85"
+    }
+  ],
+  "command": "npm run qualify:native-midi-codec -- --name=rook",
+  "workload": "512 trials per scenario. Each trial sends 1,024 attacks, 1,024 pressure updates, one clock and 1,024 releases. Eight MIDI-CI control jobs are queued first at the same deadline, each carrying one discovery inquiry or one 1,024-byte State chunk. Production constructor, queue and guarded dispatch. Independent synchronous receiver reads raw seven-bit payloads and owns the active note table. Timing starts after construction and admission.",
+  "dispatch": {
+    "rounds": 512,
+    "actors": 1024,
+    "baseline": {
+      "peakWords": 6145,
+      "peakBatches": 24,
+      "bulkChecksum": 0,
+      "lastRelease": {
+        "p50Ns": 40300,
+        "p95Ns": 41600,
+        "p99Ns": 49600,
+        "maximumNs": 59900
+      },
+      "lastAttack": {
+        "p50Ns": 14000,
+        "p95Ns": 14200,
+        "p99Ns": 14500,
+        "maximumNs": 32000
+      },
+      "drained": {
+        "p50Ns": 40300,
+        "p95Ns": 41700,
+        "p99Ns": 49700,
+        "maximumNs": 60000
+      }
+    },
+    "bulk": {
+      "peakWords": 7169,
+      "peakBatches": 32,
+      "bulkChecksum": 166063407104,
+      "lastRelease": {
+        "p50Ns": 42200,
+        "p95Ns": 43600,
+        "p99Ns": 51000,
+        "maximumNs": 57200
+      },
+      "lastAttack": {
+        "p50Ns": 14500,
+        "p95Ns": 14900,
+        "p99Ns": 15100,
+        "maximumNs": 27500
+      },
+      "drained": {
+        "p50Ns": 47500,
+        "p95Ns": 49600,
+        "p99Ns": 57000,
+        "maximumNs": 63400
+      }
+    },
+    "properties": {
+      "peakWords": 9217,
+      "peakBatches": 32,
+      "bulkChecksum": 1795149604864,
+      "lastRelease": {
+        "p50Ns": 86700,
+        "p95Ns": 90300,
+        "p99Ns": 99900,
+        "maximumNs": 104200
+      },
+      "lastAttack": {
+        "p50Ns": 60500,
+        "p95Ns": 62000,
+        "p99Ns": 70000,
+        "maximumNs": 78900
+      },
+      "drained": {
+        "p50Ns": 86800,
+        "p95Ns": 90400,
+        "p99Ns": 100000,
+        "maximumNs": 104200
+      }
+    },
+    "discovery": {
+      "peakWords": 6225,
+      "peakBatches": 32,
+      "bulkChecksum": 1194145837056,
+      "lastRelease": {
+        "p50Ns": 44000,
+        "p95Ns": 45200,
+        "p99Ns": 54700,
+        "maximumNs": 58100
+      },
+      "lastAttack": {
+        "p50Ns": 17700,
+        "p95Ns": 18000,
+        "p99Ns": 24800,
+        "maximumNs": 30900
+      },
+      "drained": {
+        "p50Ns": 44100,
+        "p95Ns": 45300,
+        "p99Ns": 54700,
+        "maximumNs": 58200
+      }
+    },
+    "executableSha256": "2d25e3e078dd3c9a18a17666b4eb6ab43f9fa27fee7c78104959b8a6a7010981",
+    "scope": "Prequeued equal deadlines through native guarded dispatch to a synchronous in-memory receiver. No OS driver, USB, network, acoustics or hard real-time conclusion."
+  }
+}

@@ -1,0 +1,251 @@
+{
+  "revision": "e1b4c65b9c59b159902fd736bce8543ffe57c8e0",
+  "agent": "rook",
+  "scope": "Chromium default tab context, isolated profile, headless desktop viewport, no focus emulation. Browser visibility events and app state only.",
+  "transitions": [
+    {
+      "before": {
+        "hidden": false,
+        "events": [],
+        "sameWorld": true,
+        "tick": 0,
+        "revision": 1,
+        "durable": -1,
+        "beat": 3.75,
+        "playing": false,
+        "enabled": false,
+        "recoveryTick": 0,
+        "saves": 1
+      },
+      "hidden": {
+        "hidden": true,
+        "events": [
+          {
+            "trusted": true,
+            "hidden": true
+          }
+        ],
+        "sameWorld": true,
+        "tick": 0,
+        "revision": 1,
+        "durable": -1,
+        "beat": 3.75,
+        "playing": false,
+        "enabled": false,
+        "recoveryTick": 0,
+        "saves": 2
+      },
+      "returned": {
+        "hidden": false,
+        "events": [
+          {
+            "trusted": true,
+            "hidden": true
+          },
+          {
+            "trusted": true,
+            "hidden": false
+          }
+        ],
+        "sameWorld": true,
+        "tick": 0,
+        "revision": 1,
+        "durable": 1,
+        "beat": 3.75,
+        "playing": false,
+        "enabled": false,
+        "recoveryTick": 0,
+        "saves": 2
+      }
+    },
+    {
+      "before": {
+        "hidden": false,
+        "events": [
+          {
+            "trusted": true,
+            "hidden": true
+          },
+          {
+            "trusted": true,
+            "hidden": false
+          }
+        ],
+        "sameWorld": true,
+        "tick": 5,
+        "revision": 2,
+        "durable": 1,
+        "beat": 4.411799999982119,
+        "playing": true,
+        "enabled": false,
+        "recoveryTick": 0,
+        "saves": 2
+      },
+      "hidden": {
+        "hidden": true,
+        "events": [
+          {
+            "trusted": true,
+            "hidden": true
+          },
+          {
+            "trusted": true,
+            "hidden": false
+          },
+          {
+            "trusted": true,
+            "hidden": true
+          }
+        ],
+        "sameWorld": true,
+        "tick": 5,
+        "revision": 2,
+        "durable": 1,
+        "beat": 4.431,
+        "playing": false,
+        "enabled": false,
+        "recoveryTick": 0,
+        "saves": 3
+      },
+      "returned": {
+        "hidden": false,
+        "events": [
+          {
+            "trusted": true,
+            "hidden": true
+          },
+          {
+            "trusted": true,
+            "hidden": false
+          },
+          {
+            "trusted": true,
+            "hidden": true
+          },
+          {
+            "trusted": true,
+            "hidden": false
+          }
+        ],
+        "sameWorld": true,
+        "tick": 5,
+        "revision": 2,
+        "durable": 2,
+        "beat": 4.431,
+        "playing": false,
+        "enabled": false,
+        "recoveryTick": 5,
+        "saves": 3
+      }
+    },
+    {
+      "before": {
+        "hidden": false,
+        "events": [
+          {
+            "trusted": true,
+            "hidden": true
+          },
+          {
+            "trusted": true,
+            "hidden": false
+          },
+          {
+            "trusted": true,
+            "hidden": true
+          },
+          {
+            "trusted": true,
+            "hidden": false
+          }
+        ],
+        "sameWorld": true,
+        "tick": 5,
+        "revision": 3,
+        "durable": 2,
+        "beat": 4.431,
+        "playing": false,
+        "enabled": false,
+        "recoveryTick": 5,
+        "saves": 3
+      },
+      "hidden": {
+        "hidden": true,
+        "events": [
+          {
+            "trusted": true,
+            "hidden": true
+          },
+          {
+            "trusted": true,
+            "hidden": false
+          },
+          {
+            "trusted": true,
+            "hidden": true
+          },
+          {
+            "trusted": true,
+            "hidden": false
+          },
+          {
+            "trusted": true,
+            "hidden": true
+          }
+        ],
+        "sameWorld": true,
+        "tick": 5,
+        "revision": 3,
+        "durable": 2,
+        "beat": 4.431,
+        "playing": false,
+        "enabled": false,
+        "recoveryTick": 5,
+        "saves": 4
+      },
+      "returned": {
+        "hidden": false,
+        "events": [
+          {
+            "trusted": true,
+            "hidden": true
+          },
+          {
+            "trusted": true,
+            "hidden": false
+          },
+          {
+            "trusted": true,
+            "hidden": true
+          },
+          {
+            "trusted": true,
+            "hidden": false
+          },
+          {
+            "trusted": true,
+            "hidden": true
+          },
+          {
+            "trusted": true,
+            "hidden": false
+          }
+        ],
+        "sameWorld": true,
+        "tick": 5,
+        "revision": 3,
+        "durable": 3,
+        "beat": 4.431,
+        "playing": false,
+        "enabled": false,
+        "recoveryTick": 5,
+        "saves": 4
+      }
+    }
+  ],
+  "version": "153.0.8010.12",
+  "viewport": {
+    "width": 1920,
+    "height": 1080
+  }
+}

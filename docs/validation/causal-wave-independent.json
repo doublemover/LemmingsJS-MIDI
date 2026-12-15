@@ -1,0 +1,63 @@
+{
+  "schema": "causal-wave-independent-read/v1",
+  "agent": "rook",
+  "version": "ffmpeg version 8.0.1-full_build-www.gyan.dev Copyright (c) 2000-2025 the FFmpeg developers",
+  "encoder": "d3dfcd8b46f0f807c4dec20cbc95b9a59bee4af3b68e808f5d168fbd78aff41d",
+  "scope": "Independent Float32 decoding including signed silence, left/right frequency differences, above-unity headroom and metadata padding.",
+  "cases": [
+    {
+      "sampleRate": 44100,
+      "frames": 4097,
+      "wavBytes": 32932,
+      "metadataBytes": 92,
+      "pcmHash": "da58cd06d376fdffa6edf525d6350b59f6e5c4053c194c20a68e10ea2a10a986",
+      "decodedHash": "da58cd06d376fdffa6edf525d6350b59f6e5c4053c194c20a68e10ea2a10a986",
+      "wavHash": "e86331d0f84b05b3d56ccf0b262623c444ce46ef51df47de91662797f24b67a6"
+    },
+    {
+      "sampleRate": 44100,
+      "frames": 4097,
+      "wavBytes": 32934,
+      "metadataBytes": 93,
+      "pcmHash": "da58cd06d376fdffa6edf525d6350b59f6e5c4053c194c20a68e10ea2a10a986",
+      "decodedHash": "da58cd06d376fdffa6edf525d6350b59f6e5c4053c194c20a68e10ea2a10a986",
+      "wavHash": "05215e07cc050dda2a2c74792a333d1870dfab5bae7bc8d8832d821251c4348b"
+    },
+    {
+      "sampleRate": 48000,
+      "frames": 4097,
+      "wavBytes": 32932,
+      "metadataBytes": 92,
+      "pcmHash": "da58cd06d376fdffa6edf525d6350b59f6e5c4053c194c20a68e10ea2a10a986",
+      "decodedHash": "da58cd06d376fdffa6edf525d6350b59f6e5c4053c194c20a68e10ea2a10a986",
+      "wavHash": "911ba33dd151248c20f31f8dfa5a7f6d5fc68f8e1db3ae46310aff237dd4b50a"
+    },
+    {
+      "sampleRate": 48000,
+      "frames": 4097,
+      "wavBytes": 32934,
+      "metadataBytes": 93,
+      "pcmHash": "da58cd06d376fdffa6edf525d6350b59f6e5c4053c194c20a68e10ea2a10a986",
+      "decodedHash": "da58cd06d376fdffa6edf525d6350b59f6e5c4053c194c20a68e10ea2a10a986",
+      "wavHash": "3e208828b09229f20120417eaf17ae810552051fee80d1563bc37e2105478580"
+    },
+    {
+      "sampleRate": 96000,
+      "frames": 4097,
+      "wavBytes": 32932,
+      "metadataBytes": 92,
+      "pcmHash": "da58cd06d376fdffa6edf525d6350b59f6e5c4053c194c20a68e10ea2a10a986",
+      "decodedHash": "da58cd06d376fdffa6edf525d6350b59f6e5c4053c194c20a68e10ea2a10a986",
+      "wavHash": "23cd606eaeeb3fd80485e3cccc99b26f46bb635a10bdfd9b3d2df339990c9de1"
+    },
+    {
+      "sampleRate": 96000,
+      "frames": 4097,
+      "wavBytes": 32934,
+      "metadataBytes": 93,
+      "pcmHash": "da58cd06d376fdffa6edf525d6350b59f6e5c4053c194c20a68e10ea2a10a986",
+      "decodedHash": "da58cd06d376fdffa6edf525d6350b59f6e5c4053c194c20a68e10ea2a10a986",
+      "wavHash": "f58deb4ea00c6b30fa6119788304f68c2bf2fdd46274f696766e2125dc2a1f6f"
+    }
+  ]
+}

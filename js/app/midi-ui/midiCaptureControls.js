@@ -20,7 +20,8 @@ const createMidiCaptureControls = ({ document, window, capture, prefix, getMetad
           reason: 'settings-or-backend-change', observationCadenceMs: 1000 }); metadataKey = key; }
     }
     const label = byId('Status');
-    const text = (state.active ? 'Capturing' : 'Capture stopped') + ': ' + state.retained + '/' + state.capacity + ' records; ' + state.truncated + ' overwritten' + (state.stopReason ? ' / ' + state.stopReason : '') + '.';
+    const text = (state.active ? 'Capturing' : 'Capture stopped') + ': ' + state.retained + '/' + state.capacity + ' records; ' + state.truncated + ' overwritten' +
+      (state.projection?.records ? ' · ' + state.projection.records + (state.projection.records === 1 ? ' record' : ' records') + ' with reduced fields' : '') + (state.stopReason ? ' / ' + state.stopReason : '') + '.';
     if (label && label.textContent !== text) label.textContent = text;
     if (byId('Start')) byId('Start').disabled = state.active;
     if (byId('Stop')) byId('Stop').disabled = !state.active;

@@ -1,0 +1,538 @@
+{
+  "scope": "1920x1080 Chromium with production CSS. Computed linear RGB contrast under normal, grayscale and three color-vision transforms. Headless visual checks cannot substitute for user review.",
+  "negativeControls": [
+    "missing focus outline",
+    "intersecting buttons",
+    "outside viewport",
+    "nonzero meter while audio disabled"
+  ],
+  "minimumByRole": {
+    "normal": {
+      "text": 9.447724506786642,
+      "selected": 15.738581119741403,
+      "queued": 11.927790123869869,
+      "display": 17.286764685656152,
+      "focus": 8.336022909810193
+    },
+    "gray": {
+      "text": 9.447724506786642,
+      "selected": 15.738581119741403,
+      "queued": 11.927790123869867,
+      "display": 17.286764685656152,
+      "focus": 8.336022909810193
+    },
+    "protan": {
+      "text": 9.364035750376276,
+      "selected": 15.742790872806715,
+      "queued": 11.191646773208586,
+      "display": 17.262768604065514,
+      "focus": 7.852995347918386
+    },
+    "deutan": {
+      "text": 9.50008227014931,
+      "selected": 15.73651029233958,
+      "queued": 12.390528608722965,
+      "display": 17.302426754089343,
+      "focus": 8.637440853939209
+    },
+    "tritan": {
+      "text": 9.429463439713412,
+      "selected": 15.741921472451876,
+      "queued": 11.604542265701633,
+      "display": 17.285338958967213,
+      "focus": 7.908633388895513
+    }
+  },
+  "rows": 6,
+  "targets": 22,
+  "issues": [],
+  "contrasts": [
+    {
+      "name": "Lane 1: Pulse",
+      "kind": "text",
+      "foreground": "rgb(240, 242, 245)",
+      "background": "rgba(0, 0, 0, 0)",
+      "minimum": 4.5,
+      "ratios": {
+        "normal": 18.724419722206626,
+        "gray": 18.724419722206626,
+        "protan": 18.77276450031926,
+        "deutan": 18.694439564074532,
+        "tritan": 18.73359723855957
+      }
+    },
+    {
+      "name": "Lane 1: Pulse",
+      "kind": "selected",
+      "foreground": "rgb(238, 241, 247)",
+      "background": "rgba(0, 0, 0, 0)",
+      "minimum": 3,
+      "ratios": {
+        "normal": 18.5606274143219,
+        "gray": 18.5606274143219,
+        "protan": 18.64066987419939,
+        "deutan": 18.511651865458997,
+        "tritan": 18.578790345482552
+      }
+    },
+    {
+      "name": "Solo Pulse",
+      "kind": "text",
+      "foreground": "rgb(240, 242, 245)",
+      "background": "rgb(58, 63, 71)",
+      "minimum": 4.5,
+      "ratios": {
+        "normal": 9.447724506786642,
+        "gray": 9.447724506786642,
+        "protan": 9.364035750376276,
+        "deutan": 9.50008227014931,
+        "tritan": 9.429463439713412
+      }
+    },
+    {
+      "name": "Mute Pulse",
+      "kind": "text",
+      "foreground": "rgb(240, 242, 245)",
+      "background": "rgb(21, 24, 28)",
+      "minimum": 4.5,
+      "ratios": {
+        "normal": 15.877469664125648,
+        "gray": 15.877469664125648,
+        "protan": 15.854350065070777,
+        "deutan": 15.89189569616427,
+        "tritan": 15.873090289629753
+      }
+    },
+    {
+      "name": "Mute Pulse",
+      "kind": "selected",
+      "foreground": "rgb(238, 241, 247)",
+      "background": "rgb(21, 24, 28)",
+      "minimum": 3,
+      "ratios": {
+        "normal": 15.738581119741403,
+        "gray": 15.738581119741403,
+        "protan": 15.742790872806715,
+        "deutan": 15.73651029233958,
+        "tritan": 15.741921472451876
+      }
+    },
+    {
+      "name": "Phrase 1 on Pulse, active",
+      "kind": "text",
+      "foreground": "rgb(240, 242, 245)",
+      "background": "rgb(21, 24, 28)",
+      "minimum": 4.5,
+      "ratios": {
+        "normal": 15.877469664125648,
+        "gray": 15.877469664125648,
+        "protan": 15.854350065070777,
+        "deutan": 15.89189569616427,
+        "tritan": 15.873090289629753
+      }
+    },
+    {
+      "name": "Phrase 1 on Pulse, active",
+      "kind": "selected",
+      "foreground": "rgb(238, 241, 247)",
+      "background": "rgb(21, 24, 28)",
+      "minimum": 3,
+      "ratios": {
+        "normal": 15.738581119741403,
+        "gray": 15.738581119741403,
+        "protan": 15.742790872806715,
+        "deutan": 15.73651029233958,
+        "tritan": 15.741921472451876
+      }
+    },
+    {
+      "name": "Phrase 2 on Pulse, launch on next bar",
+      "kind": "text",
+      "foreground": "rgb(240, 242, 245)",
+      "background": "rgb(58, 63, 71)",
+      "minimum": 4.5,
+      "ratios": {
+        "normal": 9.447724506786642,
+        "gray": 9.447724506786642,
+        "protan": 9.364035750376276,
+        "deutan": 9.50008227014931,
+        "tritan": 9.429463439713412
+      }
+    },
+    {
+      "name": "Phrase 3 on Pulse, queued for the next bar",
+      "kind": "text",
+      "foreground": "rgb(245, 206, 136)",
+      "background": "rgb(21, 24, 28)",
+      "minimum": 4.5,
+      "ratios": {
+        "normal": 11.927790123869869,
+        "gray": 11.927790123869867,
+        "protan": 11.191646773208586,
+        "deutan": 12.390528608722965,
+        "tritan": 11.604542265701633
+      }
+    },
+    {
+      "name": "Phrase 3 on Pulse, queued for the next bar",
+      "kind": "queued",
+      "foreground": "rgb(245, 206, 136)",
+      "background": "rgb(21, 24, 28)",
+      "minimum": 3,
+      "ratios": {
+        "normal": 11.927790123869869,
+        "gray": 11.927790123869867,
+        "protan": 11.191646773208586,
+        "deutan": 12.390528608722965,
+        "tritan": 11.604542265701633
+      }
+    },
+    {
+      "name": "Phrase 4 on Pulse, launch on next bar",
+      "kind": "text",
+      "foreground": "rgb(240, 242, 245)",
+      "background": "rgb(58, 63, 71)",
+      "minimum": 4.5,
+      "ratios": {
+        "normal": 9.447724506786642,
+        "gray": 9.447724506786642,
+        "protan": 9.364035750376276,
+        "deutan": 9.50008227014931,
+        "tritan": 9.429463439713412
+      }
+    },
+    {
+      "name": "Pulse. World paused · OFF. 0.0 dB · requested. unknown. unrecorded coverage.",
+      "kind": "display",
+      "foreground": "rgb(240, 242, 245)",
+      "background": "rgb(9, 14, 18)",
+      "minimum": 4.5,
+      "ratios": {
+        "normal": 17.286764685656152,
+        "gray": 17.286764685656152,
+        "protan": 17.262768604065514,
+        "deutan": 17.302426754089343,
+        "tritan": 17.285338958967213
+      }
+    },
+    {
+      "name": "Lane 2: Lead",
+      "kind": "text",
+      "foreground": "rgb(240, 242, 245)",
+      "background": "rgba(0, 0, 0, 0)",
+      "minimum": 4.5,
+      "ratios": {
+        "normal": 18.724419722206626,
+        "gray": 18.724419722206626,
+        "protan": 18.77276450031926,
+        "deutan": 18.694439564074532,
+        "tritan": 18.73359723855957
+      }
+    },
+    {
+      "name": "Solo Lead",
+      "kind": "text",
+      "foreground": "rgb(240, 242, 245)",
+      "background": "rgb(21, 24, 28)",
+      "minimum": 4.5,
+      "ratios": {
+        "normal": 15.877469664125648,
+        "gray": 15.877469664125648,
+        "protan": 15.854350065070777,
+        "deutan": 15.89189569616427,
+        "tritan": 15.873090289629753
+      }
+    },
+    {
+      "name": "Solo Lead",
+      "kind": "selected",
+      "foreground": "rgb(238, 241, 247)",
+      "background": "rgb(21, 24, 28)",
+      "minimum": 3,
+      "ratios": {
+        "normal": 15.738581119741403,
+        "gray": 15.738581119741403,
+        "protan": 15.742790872806715,
+        "deutan": 15.73651029233958,
+        "tritan": 15.741921472451876
+      }
+    },
+    {
+      "name": "Mute Lead",
+      "kind": "text",
+      "foreground": "rgb(240, 242, 245)",
+      "background": "rgb(58, 63, 71)",
+      "minimum": 4.5,
+      "ratios": {
+        "normal": 9.447724506786642,
+        "gray": 9.447724506786642,
+        "protan": 9.364035750376276,
+        "deutan": 9.50008227014931,
+        "tritan": 9.429463439713412
+      }
+    },
+    {
+      "name": "Lead. World paused · OFF. 0.0 dB · requested. unknown. unrecorded coverage.",
+      "kind": "display",
+      "foreground": "rgb(240, 242, 245)",
+      "background": "rgb(9, 14, 18)",
+      "minimum": 4.5,
+      "ratios": {
+        "normal": 17.286764685656152,
+        "gray": 17.286764685656152,
+        "protan": 17.262768604065514,
+        "deutan": 17.302426754089343,
+        "tritan": 17.285338958967213
+      }
+    },
+    {
+      "name": "Lane 3: Lane 3",
+      "kind": "text",
+      "foreground": "rgb(240, 242, 245)",
+      "background": "rgba(0, 0, 0, 0)",
+      "minimum": 4.5,
+      "ratios": {
+        "normal": 18.724419722206626,
+        "gray": 18.724419722206626,
+        "protan": 18.77276450031926,
+        "deutan": 18.694439564074532,
+        "tritan": 18.73359723855957
+      }
+    },
+    {
+      "name": "Solo Lane 3",
+      "kind": "text",
+      "foreground": "rgb(240, 242, 245)",
+      "background": "rgb(58, 63, 71)",
+      "minimum": 4.5,
+      "ratios": {
+        "normal": 9.447724506786642,
+        "gray": 9.447724506786642,
+        "protan": 9.364035750376276,
+        "deutan": 9.50008227014931,
+        "tritan": 9.429463439713412
+      }
+    },
+    {
+      "name": "Mute Lane 3",
+      "kind": "text",
+      "foreground": "rgb(240, 242, 245)",
+      "background": "rgb(58, 63, 71)",
+      "minimum": 4.5,
+      "ratios": {
+        "normal": 9.447724506786642,
+        "gray": 9.447724506786642,
+        "protan": 9.364035750376276,
+        "deutan": 9.50008227014931,
+        "tritan": 9.429463439713412
+      }
+    },
+    {
+      "name": "Lane 3. World paused · OFF. 0.0 dB · requested. unknown. unrecorded coverage.",
+      "kind": "display",
+      "foreground": "rgb(240, 242, 245)",
+      "background": "rgb(9, 14, 18)",
+      "minimum": 4.5,
+      "ratios": {
+        "normal": 17.286764685656152,
+        "gray": 17.286764685656152,
+        "protan": 17.262768604065514,
+        "deutan": 17.302426754089343,
+        "tritan": 17.285338958967213
+      }
+    },
+    {
+      "name": "Lane 4: Lane 4",
+      "kind": "text",
+      "foreground": "rgb(240, 242, 245)",
+      "background": "rgba(0, 0, 0, 0)",
+      "minimum": 4.5,
+      "ratios": {
+        "normal": 18.724419722206626,
+        "gray": 18.724419722206626,
+        "protan": 18.77276450031926,
+        "deutan": 18.694439564074532,
+        "tritan": 18.73359723855957
+      }
+    },
+    {
+      "name": "Solo Lane 4",
+      "kind": "text",
+      "foreground": "rgb(240, 242, 245)",
+      "background": "rgb(58, 63, 71)",
+      "minimum": 4.5,
+      "ratios": {
+        "normal": 9.447724506786642,
+        "gray": 9.447724506786642,
+        "protan": 9.364035750376276,
+        "deutan": 9.50008227014931,
+        "tritan": 9.429463439713412
+      }
+    },
+    {
+      "name": "Mute Lane 4",
+      "kind": "text",
+      "foreground": "rgb(240, 242, 245)",
+      "background": "rgb(58, 63, 71)",
+      "minimum": 4.5,
+      "ratios": {
+        "normal": 9.447724506786642,
+        "gray": 9.447724506786642,
+        "protan": 9.364035750376276,
+        "deutan": 9.50008227014931,
+        "tritan": 9.429463439713412
+      }
+    },
+    {
+      "name": "Lane 4. World paused · OFF. 0.0 dB · requested. unknown. unrecorded coverage.",
+      "kind": "display",
+      "foreground": "rgb(240, 242, 245)",
+      "background": "rgb(9, 14, 18)",
+      "minimum": 4.5,
+      "ratios": {
+        "normal": 17.286764685656152,
+        "gray": 17.286764685656152,
+        "protan": 17.262768604065514,
+        "deutan": 17.302426754089343,
+        "tritan": 17.285338958967213
+      }
+    },
+    {
+      "name": "Lane 5: Lane 5",
+      "kind": "text",
+      "foreground": "rgb(240, 242, 245)",
+      "background": "rgba(0, 0, 0, 0)",
+      "minimum": 4.5,
+      "ratios": {
+        "normal": 18.724419722206626,
+        "gray": 18.724419722206626,
+        "protan": 18.77276450031926,
+        "deutan": 18.694439564074532,
+        "tritan": 18.73359723855957
+      }
+    },
+    {
+      "name": "Solo Lane 5",
+      "kind": "text",
+      "foreground": "rgb(240, 242, 245)",
+      "background": "rgb(58, 63, 71)",
+      "minimum": 4.5,
+      "ratios": {
+        "normal": 9.447724506786642,
+        "gray": 9.447724506786642,
+        "protan": 9.364035750376276,
+        "deutan": 9.50008227014931,
+        "tritan": 9.429463439713412
+      }
+    },
+    {
+      "name": "Mute Lane 5",
+      "kind": "text",
+      "foreground": "rgb(240, 242, 245)",
+      "background": "rgb(58, 63, 71)",
+      "minimum": 4.5,
+      "ratios": {
+        "normal": 9.447724506786642,
+        "gray": 9.447724506786642,
+        "protan": 9.364035750376276,
+        "deutan": 9.50008227014931,
+        "tritan": 9.429463439713412
+      }
+    },
+    {
+      "name": "Lane 5. World paused · OFF. 0.0 dB · requested. unknown. unrecorded coverage.",
+      "kind": "display",
+      "foreground": "rgb(240, 242, 245)",
+      "background": "rgb(9, 14, 18)",
+      "minimum": 4.5,
+      "ratios": {
+        "normal": 17.286764685656152,
+        "gray": 17.286764685656152,
+        "protan": 17.262768604065514,
+        "deutan": 17.302426754089343,
+        "tritan": 17.285338958967213
+      }
+    },
+    {
+      "name": "Lane 6: Lane 6",
+      "kind": "text",
+      "foreground": "rgb(240, 242, 245)",
+      "background": "rgba(0, 0, 0, 0)",
+      "minimum": 4.5,
+      "ratios": {
+        "normal": 18.724419722206626,
+        "gray": 18.724419722206626,
+        "protan": 18.77276450031926,
+        "deutan": 18.694439564074532,
+        "tritan": 18.73359723855957
+      }
+    },
+    {
+      "name": "Solo Lane 6",
+      "kind": "text",
+      "foreground": "rgb(240, 242, 245)",
+      "background": "rgb(58, 63, 71)",
+      "minimum": 4.5,
+      "ratios": {
+        "normal": 9.447724506786642,
+        "gray": 9.447724506786642,
+        "protan": 9.364035750376276,
+        "deutan": 9.50008227014931,
+        "tritan": 9.429463439713412
+      }
+    },
+    {
+      "name": "Mute Lane 6",
+      "kind": "text",
+      "foreground": "rgb(240, 242, 245)",
+      "background": "rgb(58, 63, 71)",
+      "minimum": 4.5,
+      "ratios": {
+        "normal": 9.447724506786642,
+        "gray": 9.447724506786642,
+        "protan": 9.364035750376276,
+        "deutan": 9.50008227014931,
+        "tritan": 9.429463439713412
+      }
+    },
+    {
+      "name": "Lane 6. World paused · OFF. 0.0 dB · requested. unknown. unrecorded coverage.",
+      "kind": "display",
+      "foreground": "rgb(240, 242, 245)",
+      "background": "rgb(9, 14, 18)",
+      "minimum": 4.5,
+      "ratios": {
+        "normal": 17.286764685656152,
+        "gray": 17.286764685656152,
+        "protan": 17.262768604065514,
+        "deutan": 17.302426754089343,
+        "tritan": 17.285338958967213
+      }
+    },
+    {
+      "name": "Solo Pulse",
+      "kind": "focus",
+      "foreground": "rgb(255, 226, 142)",
+      "background": "rgb(58, 63, 71)",
+      "minimum": 3,
+      "ratios": {
+        "normal": 8.336022909810193,
+        "gray": 8.336022909810193,
+        "protan": 7.852995347918386,
+        "deutan": 8.637440853939209,
+        "tritan": 7.908633388895513
+      }
+    }
+  ],
+  "viewport": [
+    1920,
+    1080
+  ],
+  "audio": false,
+  "midi": {
+    "requests": 0,
+    "sent": 0,
+    "outputs": {},
+    "messages": []
+  }
+}

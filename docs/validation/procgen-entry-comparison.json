@@ -1,0 +1,116 @@
+{
+  "schema": "procgen-entry-comparison/v1",
+  "agent": "rook",
+  "revision": "6846753e9ee579b98aa1ae717e780ea959e8087a",
+  "harnessHash": "48b70979fa50410ffe4ec4ff6a4329ce8bde5ef2b78926b77b1e47a8e0434626",
+  "viewport": {
+    "width": 1920,
+    "height": 1080
+  },
+  "rows": [
+    {
+      "name": "esm",
+      "version": null,
+      "errors": [],
+      "buildMs": 0.16689999999994143,
+      "emitted": {
+        "chunks": 0,
+        "bytes": 0,
+        "maps": 0,
+        "entryHash": "3a8c333e00b809bc3cedf0ed023afe8ef82ea234cd9ae6d2e451571172956572"
+      },
+      "metrics": {
+        "ScriptDurationMs": 160.497,
+        "V8CompileDurationMs": 0.128,
+        "TaskDurationMs": 1230.966
+      },
+      "cold": {
+        "wallMs": 2566.1000000089407,
+        "scripts": 933,
+        "decodedScriptBytes": 9248331,
+        "playing": false,
+        "output": false
+      },
+      "replay": [
+        "b4bffab0278143b84ce5a4e92dffdf5a0bfc85e6e19e2b58a1b8689abcf42401",
+        "b4bffab0278143b84ce5a4e92dffdf5a0bfc85e6e19e2b58a1b8689abcf42401"
+      ],
+      "matches": true,
+      "audio": {
+        "accepted": 2,
+        "elapsedMs": 347
+      },
+      "optional": true
+    },
+    {
+      "name": "esbuild",
+      "version": "0.28.2",
+      "errors": [],
+      "buildMs": 492.3180000000002,
+      "emitted": {
+        "chunks": 388,
+        "bytes": 16035533,
+        "maps": 388,
+        "entryHash": "9d78f75fdbfe11ee46fa2048f521133aa6bc162bfe455e2a4765bf7cf1e070ec"
+      },
+      "metrics": {
+        "ScriptDurationMs": 160.375,
+        "V8CompileDurationMs": 0.106,
+        "TaskDurationMs": 1138.797
+      },
+      "cold": {
+        "wallMs": 1773.5,
+        "scripts": 285,
+        "decodedScriptBytes": 9257071,
+        "playing": false,
+        "output": false
+      },
+      "replay": [
+        "b4bffab0278143b84ce5a4e92dffdf5a0bfc85e6e19e2b58a1b8689abcf42401",
+        "b4bffab0278143b84ce5a4e92dffdf5a0bfc85e6e19e2b58a1b8689abcf42401"
+      ],
+      "matches": true,
+      "audio": {
+        "accepted": 2,
+        "elapsedMs": 344.90000000596046
+      },
+      "optional": true
+    },
+    {
+      "name": "rollup",
+      "version": "4.59.0",
+      "errors": [],
+      "buildMs": 9864.821299999998,
+      "emitted": {
+        "chunks": 154,
+        "bytes": 14893181,
+        "maps": 154,
+        "entryHash": "f2b9751b9c616cd4543c834f42164b82718531f0c0ede21aa68e43b8d70b1040"
+      },
+      "metrics": {
+        "ScriptDurationMs": 161.78500000000003,
+        "V8CompileDurationMs": 0.159,
+        "TaskDurationMs": 1188.327
+      },
+      "cold": {
+        "wallMs": 1898.2000000029802,
+        "scripts": 98,
+        "decodedScriptBytes": 8911306,
+        "playing": false,
+        "output": false
+      },
+      "replay": [
+        "b4bffab0278143b84ce5a4e92dffdf5a0bfc85e6e19e2b58a1b8689abcf42401",
+        "b4bffab0278143b84ce5a4e92dffdf5a0bfc85e6e19e2b58a1b8689abcf42401"
+      ],
+      "matches": true,
+      "audio": {
+        "accepted": 2,
+        "elapsedMs": 338.5
+      },
+      "optional": true
+    }
+  ],
+  "scope": "Development source, cold browser contexts, localhost HTTP. Bundles served only from Playwright memory. No generation publication, service-worker installation, live-device or cross-engine performance claim.",
+  "browser": "153.0.8010.12"
+}

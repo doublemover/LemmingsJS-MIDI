@@ -29,6 +29,19 @@ describe('bounded output capture controls', () => {
       f.controls.dispose(); expect(clock.countTimers()).to.equal(0);
     });
   });
+  it('shows reduced fields even before the first record is overwritten', async () => {
+    await withFakeClockAndPerformance(async clock => {
+      const f = fixture(clock);
+      try {
+        f.controls.start();
+        f.capture.record('intent', { expression: { pressure01: 0.15 } });
+        f.controls.refresh();
+        expect(f.document.getElementById('testCaptureStatus').textContent).to.include('0 overwritten').and.include('1 record with reduced fields');
+        f.controls.showReport();
+        expect(f.document.getElementById('testCaptureSummary').textContent).to.include('replaced values 1');
+      } finally { f.controls.dispose(); }
+    });
+  });
   it('records changed context as bounded flat fields and detaches the stopped observer', async () => {
     await withFakeClockAndPerformance(async clock => {
       const f = fixture(clock); f.controls.start();

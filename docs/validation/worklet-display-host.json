@@ -1,0 +1,1868 @@
+{
+  "schema": "worklet-observer-storage/v1",
+  "environment": {
+    "browserName": "chromium",
+    "browserVersion": "153.0.8010.12",
+    "channel": null,
+    "customExecutable": false,
+    "measurementScope": "digital-offline",
+    "chromiumSandbox": true,
+    "realtime": "not-run",
+    "listened": "not-run",
+    "physicalLoopback": "not-run"
+  },
+  "harness": "fa0a0f0ae73681e5b06438fd447c76d89adf913d02b06c5986018e1ee8228e8a",
+  "measurement": "Observer storage is the exact typed storage and estimated host reservation delta after registration. Render wall time includes suspended controls and offline audio. No callback CPU or device deadline inference.",
+  "files": 683,
+  "inventory": "640333aa278cba9ae56de8068f6b10840d522da5d4bcd662f84f06ad96915923",
+  "reportSha256": "d2ed2a4f6466c1939264bbf3daa75e2f68770d0f6607839bf08577ab21f4e1ff",
+  "passed": true,
+  "errors": [],
+  "cases": [
+    {
+      "observerStorage": {
+        "exactBytes": 0,
+        "estimatedBytes": 0,
+        "reservations": 0
+      },
+      "renderWallMs": 129,
+      "comparisonStatus": {
+        "permutation": "measured",
+        "telemetry": "not-applicable"
+      },
+      "requiredPcm": {
+        "channels": 6,
+        "frames": 30870,
+        "scope": "all-retained-channels"
+      },
+      "sampleRate": 44100,
+      "crowd": 2,
+      "telemetry": false,
+      "displaySamples": 0,
+      "displayErrors": [],
+      "displayOwners": [],
+      "accepted": 8,
+      "expected": 8,
+      "final": {
+        "rms": 0.021038633476262735,
+        "peak": 0.06648021936416626,
+        "dc": -0.000018081910571040524,
+        "maximumDelta": 0.024091720581054688,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 30869,
+        "samples": 30869,
+        "nonfinite": 0
+      },
+      "liveAfterCueStop": {
+        "rms": 0.21108731975761857,
+        "peak": 0.2987499535083771,
+        "dc": 0.0016488489717265693,
+        "maximumDelta": 0.012499738484621048,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 4410,
+        "samples": 4410,
+        "nonfinite": 0
+      },
+      "cueAfterStop": {
+        "rms": 0,
+        "peak": 0,
+        "dc": 0,
+        "maximumDelta": 0,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 4410,
+        "samples": 4410,
+        "nonfinite": 0
+      },
+      "postPanic": {
+        "rms": 0,
+        "peak": 0,
+        "dc": 0,
+        "maximumDelta": 0,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 7937,
+        "samples": 7937,
+        "nonfinite": 0
+      },
+      "applied": 11,
+      "kernelFaults": 0,
+      "activeAfterPanic": 0,
+      "rejections": [],
+      "retirement": [
+        "complete",
+        "complete",
+        "complete"
+      ],
+      "remainingResources": {
+        "exactBytes": 0,
+        "estimatedBytes": 0,
+        "reservations": 0
+      },
+      "permutationError": 0,
+      "detectors": [
+        {
+          "packets": 0,
+          "samples": 0,
+          "dropped": 0,
+          "stale": 0,
+          "rejected": 0,
+          "transportErrors": 0
+        },
+        {
+          "packets": 0,
+          "samples": 0,
+          "dropped": 0,
+          "stale": 0,
+          "rejected": 0,
+          "transportErrors": 0
+        }
+      ]
+    },
+    {
+      "observerStorage": {
+        "exactBytes": 1024,
+        "estimatedBytes": 393216,
+        "reservations": 2
+      },
+      "renderWallMs": 138.60000002384186,
+      "comparisonStatus": {
+        "permutation": "not-applicable",
+        "telemetry": "measured"
+      },
+      "requiredPcm": {
+        "channels": 6,
+        "frames": 30870,
+        "scope": "all-retained-channels"
+      },
+      "sampleRate": 44100,
+      "crowd": 2,
+      "telemetry": true,
+      "displaySamples": 4,
+      "displayErrors": [],
+      "displayOwners": [
+        "live#1",
+        "cue#2"
+      ],
+      "accepted": 8,
+      "expected": 8,
+      "final": {
+        "rms": 0.021038633476262735,
+        "peak": 0.06648021936416626,
+        "dc": -0.000018081910571040524,
+        "maximumDelta": 0.024091720581054688,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 30869,
+        "samples": 30869,
+        "nonfinite": 0
+      },
+      "liveAfterCueStop": {
+        "rms": 0.21108731975761857,
+        "peak": 0.2987499535083771,
+        "dc": 0.0016488489717265693,
+        "maximumDelta": 0.012499738484621048,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 4410,
+        "samples": 4410,
+        "nonfinite": 0
+      },
+      "cueAfterStop": {
+        "rms": 0,
+        "peak": 0,
+        "dc": 0,
+        "maximumDelta": 0,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 4410,
+        "samples": 4410,
+        "nonfinite": 0
+      },
+      "postPanic": {
+        "rms": 0,
+        "peak": 0,
+        "dc": 0,
+        "maximumDelta": 0,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 7937,
+        "samples": 7937,
+        "nonfinite": 0
+      },
+      "applied": 11,
+      "kernelFaults": 0,
+      "activeAfterPanic": 0,
+      "rejections": [],
+      "retirement": [
+        "complete",
+        "complete",
+        "complete"
+      ],
+      "remainingResources": {
+        "exactBytes": 0,
+        "estimatedBytes": 0,
+        "reservations": 0
+      },
+      "telemetryPcmError": 0,
+      "detectors": [
+        {
+          "packets": 3,
+          "samples": 3,
+          "dropped": 4,
+          "stale": 0,
+          "rejected": 0,
+          "transportErrors": 0
+        },
+        {
+          "packets": 1,
+          "samples": 1,
+          "dropped": 0,
+          "stale": 0,
+          "rejected": 0,
+          "transportErrors": 0
+        }
+      ]
+    },
+    {
+      "observerStorage": {
+        "exactBytes": 0,
+        "estimatedBytes": 0,
+        "reservations": 0
+      },
+      "renderWallMs": 237.29999995231628,
+      "comparisonStatus": {
+        "permutation": "not-applicable",
+        "telemetry": "not-applicable"
+      },
+      "requiredPcm": {
+        "channels": 6,
+        "frames": 30870,
+        "scope": "all-retained-channels"
+      },
+      "sampleRate": 44100,
+      "crowd": 16,
+      "telemetry": false,
+      "displaySamples": 0,
+      "displayErrors": [],
+      "displayOwners": [],
+      "accepted": 22,
+      "expected": 22,
+      "final": {
+        "rms": 0.17215963530113085,
+        "peak": 0.40639209747314453,
+        "dc": 0.00009478489369962054,
+        "maximumDelta": 0.0550115704536438,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 30869,
+        "samples": 30869,
+        "nonfinite": 0
+      },
+      "liveAfterCueStop": {
+        "rms": 1.2049643521789295,
+        "peak": 1.9618778228759766,
+        "dc": 0.006358020283621546,
+        "maximumDelta": 0.07449757307767868,
+        "fullScaleSamples": 2589,
+        "aboveKneeSamples": 3181,
+        "frames": 4410,
+        "samples": 4410,
+        "nonfinite": 0
+      },
+      "cueAfterStop": {
+        "rms": 0,
+        "peak": 0,
+        "dc": 0,
+        "maximumDelta": 0,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 4410,
+        "samples": 4410,
+        "nonfinite": 0
+      },
+      "postPanic": {
+        "rms": 0,
+        "peak": 0,
+        "dc": 0,
+        "maximumDelta": 0,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 7937,
+        "samples": 7937,
+        "nonfinite": 0
+      },
+      "applied": 32,
+      "kernelFaults": 0,
+      "activeAfterPanic": 0,
+      "rejections": [],
+      "retirement": [
+        "complete",
+        "complete",
+        "complete"
+      ],
+      "remainingResources": {
+        "exactBytes": 0,
+        "estimatedBytes": 0,
+        "reservations": 0
+      },
+      "detectors": [
+        {
+          "packets": 0,
+          "samples": 0,
+          "dropped": 0,
+          "stale": 0,
+          "rejected": 0,
+          "transportErrors": 0
+        },
+        {
+          "packets": 0,
+          "samples": 0,
+          "dropped": 0,
+          "stale": 0,
+          "rejected": 0,
+          "transportErrors": 0
+        }
+      ]
+    },
+    {
+      "observerStorage": {
+        "exactBytes": 0,
+        "estimatedBytes": 0,
+        "reservations": 0
+      },
+      "renderWallMs": 281,
+      "comparisonStatus": {
+        "permutation": "not-applicable",
+        "telemetry": "not-applicable"
+      },
+      "requiredPcm": {
+        "channels": 6,
+        "frames": 30870,
+        "scope": "all-retained-channels"
+      },
+      "sampleRate": 44100,
+      "crowd": 32,
+      "telemetry": false,
+      "displaySamples": 0,
+      "displayErrors": [],
+      "displayOwners": [],
+      "accepted": 38,
+      "expected": 38,
+      "final": {
+        "rms": 0.2524419956817327,
+        "peak": 0.5079870223999023,
+        "dc": 0.0002449799442844267,
+        "maximumDelta": 0.14492088556289673,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 30869,
+        "samples": 30869,
+        "nonfinite": 0
+      },
+      "liveAfterCueStop": {
+        "rms": 2.537382898190328,
+        "peak": 3.862827777862549,
+        "dc": 0.011739930331568674,
+        "maximumDelta": 0.14535728842020035,
+        "fullScaleSamples": 3611,
+        "aboveKneeSamples": 3852,
+        "frames": 4410,
+        "samples": 4410,
+        "nonfinite": 0
+      },
+      "cueAfterStop": {
+        "rms": 0,
+        "peak": 0,
+        "dc": 0,
+        "maximumDelta": 0,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 4410,
+        "samples": 4410,
+        "nonfinite": 0
+      },
+      "postPanic": {
+        "rms": 0,
+        "peak": 0,
+        "dc": 0,
+        "maximumDelta": 0,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 7937,
+        "samples": 7937,
+        "nonfinite": 0
+      },
+      "applied": 56,
+      "kernelFaults": 0,
+      "activeAfterPanic": 0,
+      "rejections": [],
+      "retirement": [
+        "complete",
+        "complete",
+        "complete"
+      ],
+      "remainingResources": {
+        "exactBytes": 0,
+        "estimatedBytes": 0,
+        "reservations": 0
+      },
+      "detectors": [
+        {
+          "packets": 0,
+          "samples": 0,
+          "dropped": 0,
+          "stale": 0,
+          "rejected": 0,
+          "transportErrors": 0
+        },
+        {
+          "packets": 0,
+          "samples": 0,
+          "dropped": 0,
+          "stale": 0,
+          "rejected": 0,
+          "transportErrors": 0
+        }
+      ]
+    },
+    {
+      "observerStorage": {
+        "exactBytes": 0,
+        "estimatedBytes": 0,
+        "reservations": 0
+      },
+      "renderWallMs": 291.80000001192093,
+      "comparisonStatus": {
+        "permutation": "not-applicable",
+        "telemetry": "not-applicable"
+      },
+      "requiredPcm": {
+        "channels": 6,
+        "frames": 30870,
+        "scope": "all-retained-channels"
+      },
+      "sampleRate": 44100,
+      "crowd": 64,
+      "telemetry": false,
+      "displaySamples": 0,
+      "displayErrors": [],
+      "displayOwners": [],
+      "accepted": 70,
+      "expected": 70,
+      "final": {
+        "rms": 0.2870635162007048,
+        "peak": 0.5488078594207764,
+        "dc": 0.00033843430799592817,
+        "maximumDelta": 0.2040451169013977,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 30869,
+        "samples": 30869,
+        "nonfinite": 0
+      },
+      "liveAfterCueStop": {
+        "rms": 5.217322757881517,
+        "peak": 7.664727687835693,
+        "dc": 0.022503751354944593,
+        "maximumDelta": 0.2870767116546631,
+        "fullScaleSamples": 4027,
+        "aboveKneeSamples": 4138,
+        "frames": 4410,
+        "samples": 4410,
+        "nonfinite": 0
+      },
+      "cueAfterStop": {
+        "rms": 0,
+        "peak": 0,
+        "dc": 0,
+        "maximumDelta": 0,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 4410,
+        "samples": 4410,
+        "nonfinite": 0
+      },
+      "postPanic": {
+        "rms": 0,
+        "peak": 0,
+        "dc": 0,
+        "maximumDelta": 0,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 7937,
+        "samples": 7937,
+        "nonfinite": 0
+      },
+      "applied": 104,
+      "kernelFaults": 0,
+      "activeAfterPanic": 0,
+      "rejections": [],
+      "retirement": [
+        "complete",
+        "complete",
+        "complete"
+      ],
+      "remainingResources": {
+        "exactBytes": 0,
+        "estimatedBytes": 0,
+        "reservations": 0
+      },
+      "detectors": [
+        {
+          "packets": 0,
+          "samples": 0,
+          "dropped": 0,
+          "stale": 0,
+          "rejected": 0,
+          "transportErrors": 0
+        },
+        {
+          "packets": 0,
+          "samples": 0,
+          "dropped": 0,
+          "stale": 0,
+          "rejected": 0,
+          "transportErrors": 0
+        }
+      ]
+    },
+    {
+      "observerStorage": {
+        "exactBytes": 1024,
+        "estimatedBytes": 393216,
+        "reservations": 2
+      },
+      "renderWallMs": 474.5,
+      "comparisonStatus": {
+        "permutation": "not-applicable",
+        "telemetry": "measured"
+      },
+      "requiredPcm": {
+        "channels": 6,
+        "frames": 30870,
+        "scope": "all-retained-channels"
+      },
+      "sampleRate": 44100,
+      "crowd": 64,
+      "telemetry": true,
+      "displaySamples": 128,
+      "displayErrors": [],
+      "displayOwners": [
+        "live#1",
+        "cue#2"
+      ],
+      "accepted": 70,
+      "expected": 70,
+      "final": {
+        "rms": 0.2870635162007048,
+        "peak": 0.5488078594207764,
+        "dc": 0.00033843430799592817,
+        "maximumDelta": 0.2040451169013977,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 30869,
+        "samples": 30869,
+        "nonfinite": 0
+      },
+      "liveAfterCueStop": {
+        "rms": 5.217322757881517,
+        "peak": 7.664727687835693,
+        "dc": 0.022503751354944593,
+        "maximumDelta": 0.2870767116546631,
+        "fullScaleSamples": 4027,
+        "aboveKneeSamples": 4138,
+        "frames": 4410,
+        "samples": 4410,
+        "nonfinite": 0
+      },
+      "cueAfterStop": {
+        "rms": 0,
+        "peak": 0,
+        "dc": 0,
+        "maximumDelta": 0,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 4410,
+        "samples": 4410,
+        "nonfinite": 0
+      },
+      "postPanic": {
+        "rms": 0,
+        "peak": 0,
+        "dc": 0,
+        "maximumDelta": 0,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 7937,
+        "samples": 7937,
+        "nonfinite": 0
+      },
+      "applied": 104,
+      "kernelFaults": 0,
+      "activeAfterPanic": 0,
+      "rejections": [],
+      "retirement": [
+        "complete",
+        "complete",
+        "complete"
+      ],
+      "remainingResources": {
+        "exactBytes": 0,
+        "estimatedBytes": 0,
+        "reservations": 0
+      },
+      "telemetryPcmError": 0,
+      "detectors": [
+        {
+          "packets": 3,
+          "samples": 96,
+          "dropped": 4,
+          "stale": 0,
+          "rejected": 0,
+          "transportErrors": 0
+        },
+        {
+          "packets": 1,
+          "samples": 32,
+          "dropped": 0,
+          "stale": 0,
+          "rejected": 0,
+          "transportErrors": 0
+        }
+      ]
+    },
+    {
+      "observerStorage": {
+        "exactBytes": 0,
+        "estimatedBytes": 0,
+        "reservations": 0
+      },
+      "renderWallMs": 122.19999998807907,
+      "comparisonStatus": {
+        "permutation": "measured",
+        "telemetry": "not-applicable"
+      },
+      "requiredPcm": {
+        "channels": 6,
+        "frames": 33600,
+        "scope": "all-retained-channels"
+      },
+      "sampleRate": 48000,
+      "crowd": 2,
+      "telemetry": false,
+      "displaySamples": 0,
+      "displayErrors": [],
+      "displayOwners": [],
+      "accepted": 8,
+      "expected": 8,
+      "final": {
+        "rms": 0.021047145424724367,
+        "peak": 0.06647974252700806,
+        "dc": -0.000025653099375111716,
+        "maximumDelta": 0.018196165561676025,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 33600,
+        "samples": 33600,
+        "nonfinite": 0
+      },
+      "liveAfterCueStop": {
+        "rms": 0.21108579422639895,
+        "peak": 0.2987499535083771,
+        "dc": 0.0016439673690577669,
+        "maximumDelta": 0.011484265327453613,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 4800,
+        "samples": 4800,
+        "nonfinite": 0
+      },
+      "cueAfterStop": {
+        "rms": 0,
+        "peak": 0,
+        "dc": 0,
+        "maximumDelta": 0,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 4800,
+        "samples": 4800,
+        "nonfinite": 0
+      },
+      "postPanic": {
+        "rms": 0,
+        "peak": 0,
+        "dc": 0,
+        "maximumDelta": 0,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 8640,
+        "samples": 8640,
+        "nonfinite": 0
+      },
+      "applied": 11,
+      "kernelFaults": 0,
+      "activeAfterPanic": 0,
+      "rejections": [],
+      "retirement": [
+        "complete",
+        "complete",
+        "complete"
+      ],
+      "remainingResources": {
+        "exactBytes": 0,
+        "estimatedBytes": 0,
+        "reservations": 0
+      },
+      "permutationError": 0,
+      "detectors": [
+        {
+          "packets": 0,
+          "samples": 0,
+          "dropped": 0,
+          "stale": 0,
+          "rejected": 0,
+          "transportErrors": 0
+        },
+        {
+          "packets": 0,
+          "samples": 0,
+          "dropped": 0,
+          "stale": 0,
+          "rejected": 0,
+          "transportErrors": 0
+        }
+      ]
+    },
+    {
+      "observerStorage": {
+        "exactBytes": 1024,
+        "estimatedBytes": 393216,
+        "reservations": 2
+      },
+      "renderWallMs": 126.89999997615814,
+      "comparisonStatus": {
+        "permutation": "not-applicable",
+        "telemetry": "measured"
+      },
+      "requiredPcm": {
+        "channels": 6,
+        "frames": 33600,
+        "scope": "all-retained-channels"
+      },
+      "sampleRate": 48000,
+      "crowd": 2,
+      "telemetry": true,
+      "displaySamples": 4,
+      "displayErrors": [],
+      "displayOwners": [
+        "cue#2",
+        "live#1"
+      ],
+      "accepted": 8,
+      "expected": 8,
+      "final": {
+        "rms": 0.021047145424724367,
+        "peak": 0.06647974252700806,
+        "dc": -0.000025653099375111716,
+        "maximumDelta": 0.018196165561676025,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 33600,
+        "samples": 33600,
+        "nonfinite": 0
+      },
+      "liveAfterCueStop": {
+        "rms": 0.21108579422639895,
+        "peak": 0.2987499535083771,
+        "dc": 0.0016439673690577669,
+        "maximumDelta": 0.011484265327453613,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 4800,
+        "samples": 4800,
+        "nonfinite": 0
+      },
+      "cueAfterStop": {
+        "rms": 0,
+        "peak": 0,
+        "dc": 0,
+        "maximumDelta": 0,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 4800,
+        "samples": 4800,
+        "nonfinite": 0
+      },
+      "postPanic": {
+        "rms": 0,
+        "peak": 0,
+        "dc": 0,
+        "maximumDelta": 0,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 8640,
+        "samples": 8640,
+        "nonfinite": 0
+      },
+      "applied": 11,
+      "kernelFaults": 0,
+      "activeAfterPanic": 0,
+      "rejections": [],
+      "retirement": [
+        "complete",
+        "complete",
+        "complete"
+      ],
+      "remainingResources": {
+        "exactBytes": 0,
+        "estimatedBytes": 0,
+        "reservations": 0
+      },
+      "telemetryPcmError": 0,
+      "detectors": [
+        {
+          "packets": 3,
+          "samples": 3,
+          "dropped": 4,
+          "stale": 0,
+          "rejected": 0,
+          "transportErrors": 0
+        },
+        {
+          "packets": 1,
+          "samples": 1,
+          "dropped": 0,
+          "stale": 0,
+          "rejected": 0,
+          "transportErrors": 0
+        }
+      ]
+    },
+    {
+      "observerStorage": {
+        "exactBytes": 0,
+        "estimatedBytes": 0,
+        "reservations": 0
+      },
+      "renderWallMs": 146.60000002384186,
+      "comparisonStatus": {
+        "permutation": "not-applicable",
+        "telemetry": "not-applicable"
+      },
+      "requiredPcm": {
+        "channels": 6,
+        "frames": 33600,
+        "scope": "all-retained-channels"
+      },
+      "sampleRate": 48000,
+      "crowd": 16,
+      "telemetry": false,
+      "displaySamples": 0,
+      "displayErrors": [],
+      "displayOwners": [],
+      "accepted": 22,
+      "expected": 22,
+      "final": {
+        "rms": 0.1720350626988195,
+        "peak": 0.40616345405578613,
+        "dc": 0.000028621884328978402,
+        "maximumDelta": 0.11435425281524658,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 33600,
+        "samples": 33600,
+        "nonfinite": 0
+      },
+      "liveAfterCueStop": {
+        "rms": 1.2049535620405347,
+        "peak": 1.961820125579834,
+        "dc": 0.006339737875362819,
+        "maximumDelta": 0.06844204757362604,
+        "fullScaleSamples": 2810,
+        "aboveKneeSamples": 3471,
+        "frames": 4800,
+        "samples": 4800,
+        "nonfinite": 0
+      },
+      "cueAfterStop": {
+        "rms": 0,
+        "peak": 0,
+        "dc": 0,
+        "maximumDelta": 0,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 4800,
+        "samples": 4800,
+        "nonfinite": 0
+      },
+      "postPanic": {
+        "rms": 0,
+        "peak": 0,
+        "dc": 0,
+        "maximumDelta": 0,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 8640,
+        "samples": 8640,
+        "nonfinite": 0
+      },
+      "applied": 32,
+      "kernelFaults": 0,
+      "activeAfterPanic": 0,
+      "rejections": [],
+      "retirement": [
+        "complete",
+        "complete",
+        "complete"
+      ],
+      "remainingResources": {
+        "exactBytes": 0,
+        "estimatedBytes": 0,
+        "reservations": 0
+      },
+      "detectors": [
+        {
+          "packets": 0,
+          "samples": 0,
+          "dropped": 0,
+          "stale": 0,
+          "rejected": 0,
+          "transportErrors": 0
+        },
+        {
+          "packets": 0,
+          "samples": 0,
+          "dropped": 0,
+          "stale": 0,
+          "rejected": 0,
+          "transportErrors": 0
+        }
+      ]
+    },
+    {
+      "observerStorage": {
+        "exactBytes": 0,
+        "estimatedBytes": 0,
+        "reservations": 0
+      },
+      "renderWallMs": 209.79999995231628,
+      "comparisonStatus": {
+        "permutation": "not-applicable",
+        "telemetry": "not-applicable"
+      },
+      "requiredPcm": {
+        "channels": 6,
+        "frames": 33600,
+        "scope": "all-retained-channels"
+      },
+      "sampleRate": 48000,
+      "crowd": 32,
+      "telemetry": false,
+      "displaySamples": 0,
+      "displayErrors": [],
+      "displayOwners": [],
+      "accepted": 38,
+      "expected": 38,
+      "final": {
+        "rms": 0.2524006665107467,
+        "peak": 0.5091664791107178,
+        "dc": 0.00012112122206460863,
+        "maximumDelta": 0.2648789882659912,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 33600,
+        "samples": 33600,
+        "nonfinite": 0
+      },
+      "liveAfterCueStop": {
+        "rms": 2.5373633607754984,
+        "peak": 3.862764835357666,
+        "dc": 0.011706333370821085,
+        "maximumDelta": 0.1335370372980833,
+        "fullScaleSamples": 3934,
+        "aboveKneeSamples": 4190,
+        "frames": 4800,
+        "samples": 4800,
+        "nonfinite": 0
+      },
+      "cueAfterStop": {
+        "rms": 0,
+        "peak": 0,
+        "dc": 0,
+        "maximumDelta": 0,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 4800,
+        "samples": 4800,
+        "nonfinite": 0
+      },
+      "postPanic": {
+        "rms": 0,
+        "peak": 0,
+        "dc": 0,
+        "maximumDelta": 0,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 8640,
+        "samples": 8640,
+        "nonfinite": 0
+      },
+      "applied": 56,
+      "kernelFaults": 0,
+      "activeAfterPanic": 0,
+      "rejections": [],
+      "retirement": [
+        "complete",
+        "complete",
+        "complete"
+      ],
+      "remainingResources": {
+        "exactBytes": 0,
+        "estimatedBytes": 0,
+        "reservations": 0
+      },
+      "detectors": [
+        {
+          "packets": 0,
+          "samples": 0,
+          "dropped": 0,
+          "stale": 0,
+          "rejected": 0,
+          "transportErrors": 0
+        },
+        {
+          "packets": 0,
+          "samples": 0,
+          "dropped": 0,
+          "stale": 0,
+          "rejected": 0,
+          "transportErrors": 0
+        }
+      ]
+    },
+    {
+      "observerStorage": {
+        "exactBytes": 0,
+        "estimatedBytes": 0,
+        "reservations": 0
+      },
+      "renderWallMs": 279.80000001192093,
+      "comparisonStatus": {
+        "permutation": "not-applicable",
+        "telemetry": "not-applicable"
+      },
+      "requiredPcm": {
+        "channels": 6,
+        "frames": 33600,
+        "scope": "all-retained-channels"
+      },
+      "sampleRate": 48000,
+      "crowd": 64,
+      "telemetry": false,
+      "displaySamples": 0,
+      "displayErrors": [],
+      "displayOwners": [],
+      "accepted": 70,
+      "expected": 70,
+      "final": {
+        "rms": 0.287015912267318,
+        "peak": 0.5495460033416748,
+        "dc": 0.00020031644120102837,
+        "maximumDelta": 0.35363006591796875,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 33600,
+        "samples": 33600,
+        "nonfinite": 0
+      },
+      "liveAfterCueStop": {
+        "rms": 5.217285690623591,
+        "peak": 7.664653778076172,
+        "dc": 0.02243952336284565,
+        "maximumDelta": 0.26372701674699783,
+        "fullScaleSamples": 4379,
+        "aboveKneeSamples": 4512,
+        "frames": 4800,
+        "samples": 4800,
+        "nonfinite": 0
+      },
+      "cueAfterStop": {
+        "rms": 0,
+        "peak": 0,
+        "dc": 0,
+        "maximumDelta": 0,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 4800,
+        "samples": 4800,
+        "nonfinite": 0
+      },
+      "postPanic": {
+        "rms": 0,
+        "peak": 0,
+        "dc": 0,
+        "maximumDelta": 0,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 8640,
+        "samples": 8640,
+        "nonfinite": 0
+      },
+      "applied": 104,
+      "kernelFaults": 0,
+      "activeAfterPanic": 0,
+      "rejections": [],
+      "retirement": [
+        "complete",
+        "complete",
+        "complete"
+      ],
+      "remainingResources": {
+        "exactBytes": 0,
+        "estimatedBytes": 0,
+        "reservations": 0
+      },
+      "detectors": [
+        {
+          "packets": 0,
+          "samples": 0,
+          "dropped": 0,
+          "stale": 0,
+          "rejected": 0,
+          "transportErrors": 0
+        },
+        {
+          "packets": 0,
+          "samples": 0,
+          "dropped": 0,
+          "stale": 0,
+          "rejected": 0,
+          "transportErrors": 0
+        }
+      ]
+    },
+    {
+      "observerStorage": {
+        "exactBytes": 1024,
+        "estimatedBytes": 393216,
+        "reservations": 2
+      },
+      "renderWallMs": 328.19999998807907,
+      "comparisonStatus": {
+        "permutation": "not-applicable",
+        "telemetry": "measured"
+      },
+      "requiredPcm": {
+        "channels": 6,
+        "frames": 33600,
+        "scope": "all-retained-channels"
+      },
+      "sampleRate": 48000,
+      "crowd": 64,
+      "telemetry": true,
+      "displaySamples": 128,
+      "displayErrors": [],
+      "displayOwners": [
+        "live#1",
+        "cue#2"
+      ],
+      "accepted": 70,
+      "expected": 70,
+      "final": {
+        "rms": 0.287015912267318,
+        "peak": 0.5495460033416748,
+        "dc": 0.00020031644120102837,
+        "maximumDelta": 0.35363006591796875,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 33600,
+        "samples": 33600,
+        "nonfinite": 0
+      },
+      "liveAfterCueStop": {
+        "rms": 5.217285690623591,
+        "peak": 7.664653778076172,
+        "dc": 0.02243952336284565,
+        "maximumDelta": 0.26372701674699783,
+        "fullScaleSamples": 4379,
+        "aboveKneeSamples": 4512,
+        "frames": 4800,
+        "samples": 4800,
+        "nonfinite": 0
+      },
+      "cueAfterStop": {
+        "rms": 0,
+        "peak": 0,
+        "dc": 0,
+        "maximumDelta": 0,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 4800,
+        "samples": 4800,
+        "nonfinite": 0
+      },
+      "postPanic": {
+        "rms": 0,
+        "peak": 0,
+        "dc": 0,
+        "maximumDelta": 0,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 8640,
+        "samples": 8640,
+        "nonfinite": 0
+      },
+      "applied": 104,
+      "kernelFaults": 0,
+      "activeAfterPanic": 0,
+      "rejections": [],
+      "retirement": [
+        "complete",
+        "complete",
+        "complete"
+      ],
+      "remainingResources": {
+        "exactBytes": 0,
+        "estimatedBytes": 0,
+        "reservations": 0
+      },
+      "telemetryPcmError": 0,
+      "detectors": [
+        {
+          "packets": 3,
+          "samples": 96,
+          "dropped": 4,
+          "stale": 0,
+          "rejected": 0,
+          "transportErrors": 0
+        },
+        {
+          "packets": 1,
+          "samples": 32,
+          "dropped": 0,
+          "stale": 0,
+          "rejected": 0,
+          "transportErrors": 0
+        }
+      ]
+    },
+    {
+      "observerStorage": {
+        "exactBytes": 0,
+        "estimatedBytes": 0,
+        "reservations": 0
+      },
+      "renderWallMs": 124.69999998807907,
+      "comparisonStatus": {
+        "permutation": "measured",
+        "telemetry": "not-applicable"
+      },
+      "requiredPcm": {
+        "channels": 6,
+        "frames": 67200,
+        "scope": "all-retained-channels"
+      },
+      "sampleRate": 96000,
+      "crowd": 2,
+      "telemetry": false,
+      "displaySamples": 0,
+      "displayErrors": [],
+      "displayOwners": [],
+      "accepted": 8,
+      "expected": 8,
+      "final": {
+        "rms": 0.02102337648702653,
+        "peak": 0.0664789080619812,
+        "dc": 0.00004713760334111395,
+        "maximumDelta": 0.0025277137756347656,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 67200,
+        "samples": 67200,
+        "nonfinite": 0
+      },
+      "liveAfterCueStop": {
+        "rms": 0.21107919632787162,
+        "peak": 0.2987499535083771,
+        "dc": 0.0016226920192533119,
+        "maximumDelta": 0.005742397857829928,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 9600,
+        "samples": 9600,
+        "nonfinite": 0
+      },
+      "cueAfterStop": {
+        "rms": 0,
+        "peak": 0,
+        "dc": 0,
+        "maximumDelta": 0,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 9600,
+        "samples": 9600,
+        "nonfinite": 0
+      },
+      "postPanic": {
+        "rms": 0,
+        "peak": 0,
+        "dc": 0,
+        "maximumDelta": 0,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 17280,
+        "samples": 17280,
+        "nonfinite": 0
+      },
+      "applied": 11,
+      "kernelFaults": 0,
+      "activeAfterPanic": 0,
+      "rejections": [],
+      "retirement": [
+        "complete",
+        "complete",
+        "complete"
+      ],
+      "remainingResources": {
+        "exactBytes": 0,
+        "estimatedBytes": 0,
+        "reservations": 0
+      },
+      "permutationError": 0,
+      "detectors": [
+        {
+          "packets": 0,
+          "samples": 0,
+          "dropped": 0,
+          "stale": 0,
+          "rejected": 0,
+          "transportErrors": 0
+        },
+        {
+          "packets": 0,
+          "samples": 0,
+          "dropped": 0,
+          "stale": 0,
+          "rejected": 0,
+          "transportErrors": 0
+        }
+      ]
+    },
+    {
+      "observerStorage": {
+        "exactBytes": 1024,
+        "estimatedBytes": 393216,
+        "reservations": 2
+      },
+      "renderWallMs": 187,
+      "comparisonStatus": {
+        "permutation": "not-applicable",
+        "telemetry": "measured"
+      },
+      "requiredPcm": {
+        "channels": 6,
+        "frames": 67200,
+        "scope": "all-retained-channels"
+      },
+      "sampleRate": 96000,
+      "crowd": 2,
+      "telemetry": true,
+      "displaySamples": 4,
+      "displayErrors": [],
+      "displayOwners": [
+        "live#1",
+        "cue#2"
+      ],
+      "accepted": 8,
+      "expected": 8,
+      "final": {
+        "rms": 0.02102337648702653,
+        "peak": 0.0664789080619812,
+        "dc": 0.00004713760334111395,
+        "maximumDelta": 0.0025277137756347656,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 67200,
+        "samples": 67200,
+        "nonfinite": 0
+      },
+      "liveAfterCueStop": {
+        "rms": 0.21107919632787162,
+        "peak": 0.2987499535083771,
+        "dc": 0.0016226920192533119,
+        "maximumDelta": 0.005742397857829928,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 9600,
+        "samples": 9600,
+        "nonfinite": 0
+      },
+      "cueAfterStop": {
+        "rms": 0,
+        "peak": 0,
+        "dc": 0,
+        "maximumDelta": 0,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 9600,
+        "samples": 9600,
+        "nonfinite": 0
+      },
+      "postPanic": {
+        "rms": 0,
+        "peak": 0,
+        "dc": 0,
+        "maximumDelta": 0,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 17280,
+        "samples": 17280,
+        "nonfinite": 0
+      },
+      "applied": 11,
+      "kernelFaults": 0,
+      "activeAfterPanic": 0,
+      "rejections": [],
+      "retirement": [
+        "complete",
+        "complete",
+        "complete"
+      ],
+      "remainingResources": {
+        "exactBytes": 0,
+        "estimatedBytes": 0,
+        "reservations": 0
+      },
+      "telemetryPcmError": 0,
+      "detectors": [
+        {
+          "packets": 3,
+          "samples": 3,
+          "dropped": 4,
+          "stale": 0,
+          "rejected": 0,
+          "transportErrors": 0
+        },
+        {
+          "packets": 1,
+          "samples": 1,
+          "dropped": 0,
+          "stale": 0,
+          "rejected": 0,
+          "transportErrors": 0
+        }
+      ]
+    },
+    {
+      "observerStorage": {
+        "exactBytes": 0,
+        "estimatedBytes": 0,
+        "reservations": 0
+      },
+      "renderWallMs": 238.5999999642372,
+      "comparisonStatus": {
+        "permutation": "not-applicable",
+        "telemetry": "not-applicable"
+      },
+      "requiredPcm": {
+        "channels": 6,
+        "frames": 67200,
+        "scope": "all-retained-channels"
+      },
+      "sampleRate": 96000,
+      "crowd": 16,
+      "telemetry": false,
+      "displaySamples": 0,
+      "displayErrors": [],
+      "displayOwners": [],
+      "accepted": 22,
+      "expected": 22,
+      "final": {
+        "rms": 0.17149253623965224,
+        "peak": 0.4062849283218384,
+        "dc": 0.000014856086955184028,
+        "maximumDelta": 0.015817642211914062,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 67200,
+        "samples": 67200,
+        "nonfinite": 0
+      },
+      "liveAfterCueStop": {
+        "rms": 1.2048927432222558,
+        "peak": 1.9618593454360962,
+        "dc": 0.006242567107565264,
+        "maximumDelta": 0.034224532544612885,
+        "fullScaleSamples": 5625,
+        "aboveKneeSamples": 6935,
+        "frames": 9600,
+        "samples": 9600,
+        "nonfinite": 0
+      },
+      "cueAfterStop": {
+        "rms": 0,
+        "peak": 0,
+        "dc": 0,
+        "maximumDelta": 0,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 9600,
+        "samples": 9600,
+        "nonfinite": 0
+      },
+      "postPanic": {
+        "rms": 0,
+        "peak": 0,
+        "dc": 0,
+        "maximumDelta": 0,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 17280,
+        "samples": 17280,
+        "nonfinite": 0
+      },
+      "applied": 32,
+      "kernelFaults": 0,
+      "activeAfterPanic": 0,
+      "rejections": [],
+      "retirement": [
+        "complete",
+        "complete",
+        "complete"
+      ],
+      "remainingResources": {
+        "exactBytes": 0,
+        "estimatedBytes": 0,
+        "reservations": 0
+      },
+      "detectors": [
+        {
+          "packets": 0,
+          "samples": 0,
+          "dropped": 0,
+          "stale": 0,
+          "rejected": 0,
+          "transportErrors": 0
+        },
+        {
+          "packets": 0,
+          "samples": 0,
+          "dropped": 0,
+          "stale": 0,
+          "rejected": 0,
+          "transportErrors": 0
+        }
+      ]
+    },
+    {
+      "observerStorage": {
+        "exactBytes": 0,
+        "estimatedBytes": 0,
+        "reservations": 0
+      },
+      "renderWallMs": 350.39999997615814,
+      "comparisonStatus": {
+        "permutation": "not-applicable",
+        "telemetry": "not-applicable"
+      },
+      "requiredPcm": {
+        "channels": 6,
+        "frames": 67200,
+        "scope": "all-retained-channels"
+      },
+      "sampleRate": 96000,
+      "crowd": 32,
+      "telemetry": false,
+      "displaySamples": 0,
+      "displayErrors": [],
+      "displayOwners": [],
+      "accepted": 38,
+      "expected": 38,
+      "final": {
+        "rms": 0.25163479719849924,
+        "peak": 0.5093460083007812,
+        "dc": -0.00011570295851145472,
+        "maximumDelta": 0.03664135932922363,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 67200,
+        "samples": 67200,
+        "nonfinite": 0
+      },
+      "liveAfterCueStop": {
+        "rms": 2.5372531255471626,
+        "peak": 3.8628134727478027,
+        "dc": 0.011522423402105535,
+        "maximumDelta": 0.06677640229463577,
+        "fullScaleSamples": 7859,
+        "aboveKneeSamples": 8382,
+        "frames": 9600,
+        "samples": 9600,
+        "nonfinite": 0
+      },
+      "cueAfterStop": {
+        "rms": 0,
+        "peak": 0,
+        "dc": 0,
+        "maximumDelta": 0,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 9600,
+        "samples": 9600,
+        "nonfinite": 0
+      },
+      "postPanic": {
+        "rms": 0,
+        "peak": 0,
+        "dc": 0,
+        "maximumDelta": 0,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 17280,
+        "samples": 17280,
+        "nonfinite": 0
+      },
+      "applied": 56,
+      "kernelFaults": 0,
+      "activeAfterPanic": 0,
+      "rejections": [],
+      "retirement": [
+        "complete",
+        "complete",
+        "complete"
+      ],
+      "remainingResources": {
+        "exactBytes": 0,
+        "estimatedBytes": 0,
+        "reservations": 0
+      },
+      "detectors": [
+        {
+          "packets": 0,
+          "samples": 0,
+          "dropped": 0,
+          "stale": 0,
+          "rejected": 0,
+          "transportErrors": 0
+        },
+        {
+          "packets": 0,
+          "samples": 0,
+          "dropped": 0,
+          "stale": 0,
+          "rejected": 0,
+          "transportErrors": 0
+        }
+      ]
+    },
+    {
+      "observerStorage": {
+        "exactBytes": 0,
+        "estimatedBytes": 0,
+        "reservations": 0
+      },
+      "renderWallMs": 431,
+      "comparisonStatus": {
+        "permutation": "not-applicable",
+        "telemetry": "not-applicable"
+      },
+      "requiredPcm": {
+        "channels": 6,
+        "frames": 67200,
+        "scope": "all-retained-channels"
+      },
+      "sampleRate": 96000,
+      "crowd": 64,
+      "telemetry": false,
+      "displaySamples": 0,
+      "displayErrors": [],
+      "displayOwners": [],
+      "accepted": 70,
+      "expected": 70,
+      "final": {
+        "rms": 0.28614515633093573,
+        "peak": 0.5479640960693359,
+        "dc": -0.00019140610116578284,
+        "maximumDelta": 0.04923808574676514,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 67200,
+        "samples": 67200,
+        "nonfinite": 0
+      },
+      "liveAfterCueStop": {
+        "rms": 5.2170767338092405,
+        "peak": 7.664721488952637,
+        "dc": 0.022082135900545457,
+        "maximumDelta": 0.131880147382617,
+        "fullScaleSamples": 8756,
+        "aboveKneeSamples": 9022,
+        "frames": 9600,
+        "samples": 9600,
+        "nonfinite": 0
+      },
+      "cueAfterStop": {
+        "rms": 0,
+        "peak": 0,
+        "dc": 0,
+        "maximumDelta": 0,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 9600,
+        "samples": 9600,
+        "nonfinite": 0
+      },
+      "postPanic": {
+        "rms": 0,
+        "peak": 0,
+        "dc": 0,
+        "maximumDelta": 0,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 17280,
+        "samples": 17280,
+        "nonfinite": 0
+      },
+      "applied": 104,
+      "kernelFaults": 0,
+      "activeAfterPanic": 0,
+      "rejections": [],
+      "retirement": [
+        "complete",
+        "complete",
+        "complete"
+      ],
+      "remainingResources": {
+        "exactBytes": 0,
+        "estimatedBytes": 0,
+        "reservations": 0
+      },
+      "detectors": [
+        {
+          "packets": 0,
+          "samples": 0,
+          "dropped": 0,
+          "stale": 0,
+          "rejected": 0,
+          "transportErrors": 0
+        },
+        {
+          "packets": 0,
+          "samples": 0,
+          "dropped": 0,
+          "stale": 0,
+          "rejected": 0,
+          "transportErrors": 0
+        }
+      ]
+    },
+    {
+      "observerStorage": {
+        "exactBytes": 1024,
+        "estimatedBytes": 393216,
+        "reservations": 2
+      },
+      "renderWallMs": 664.6999999880791,
+      "comparisonStatus": {
+        "permutation": "not-applicable",
+        "telemetry": "measured"
+      },
+      "requiredPcm": {
+        "channels": 6,
+        "frames": 67200,
+        "scope": "all-retained-channels"
+      },
+      "sampleRate": 96000,
+      "crowd": 64,
+      "telemetry": true,
+      "displaySamples": 128,
+      "displayErrors": [],
+      "displayOwners": [
+        "live#1",
+        "cue#2"
+      ],
+      "accepted": 70,
+      "expected": 70,
+      "final": {
+        "rms": 0.28614515633093573,
+        "peak": 0.5479640960693359,
+        "dc": -0.00019140610116578284,
+        "maximumDelta": 0.04923808574676514,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 67200,
+        "samples": 67200,
+        "nonfinite": 0
+      },
+      "liveAfterCueStop": {
+        "rms": 5.2170767338092405,
+        "peak": 7.664721488952637,
+        "dc": 0.022082135900545457,
+        "maximumDelta": 0.131880147382617,
+        "fullScaleSamples": 8756,
+        "aboveKneeSamples": 9022,
+        "frames": 9600,
+        "samples": 9600,
+        "nonfinite": 0
+      },
+      "cueAfterStop": {
+        "rms": 0,
+        "peak": 0,
+        "dc": 0,
+        "maximumDelta": 0,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 9600,
+        "samples": 9600,
+        "nonfinite": 0
+      },
+      "postPanic": {
+        "rms": 0,
+        "peak": 0,
+        "dc": 0,
+        "maximumDelta": 0,
+        "fullScaleSamples": 0,
+        "aboveKneeSamples": 0,
+        "frames": 17280,
+        "samples": 17280,
+        "nonfinite": 0
+      },
+      "applied": 104,
+      "kernelFaults": 0,
+      "activeAfterPanic": 0,
+      "rejections": [],
+      "retirement": [
+        "complete",
+        "complete",
+        "complete"
+      ],
+      "remainingResources": {
+        "exactBytes": 0,
+        "estimatedBytes": 0,
+        "reservations": 0
+      },
+      "telemetryPcmError": 0,
+      "detectors": [
+        {
+          "packets": 3,
+          "samples": 96,
+          "dropped": 4,
+          "stale": 0,
+          "rejected": 0,
+          "transportErrors": 0
+        },
+        {
+          "packets": 1,
+          "samples": 32,
+          "dropped": 0,
+          "stale": 0,
+          "rejected": 0,
+          "transportErrors": 0
+        }
+      ]
+    }
+  ]
+}

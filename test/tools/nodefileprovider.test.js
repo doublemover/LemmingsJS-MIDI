@@ -2,7 +2,9 @@ import { expect } from 'chai';
 import fs from 'fs';
 import path from 'path';
 import AdmZip from 'adm-zip';
-import * as tar from 'tar';
+import { pack } from 'tar-fs';
+import { pipeline } from 'node:stream/promises';
+import { archiveDir } from '../../tools/archiveDir.js';
 import { fileURLToPath } from 'url';
 import { NodeFileProvider } from '../../tools/NodeFileProvider.js';
 
@@ -60,7 +62,7 @@ describe('NodeFileProvider', function() {
     const zip = new AdmZip();
     zip.addFile('data/LEVEL000.DAT', fs.readFileSync(packFile));
     zip.writeZip(path.join(tmpDir, 'pack.zip'));
-    await tar.c({ file: path.join(tmpDir, 'pack.tar'), cwd: tmpDir }, ['data/LEVEL000.DAT']);
+    await pipeline(pack(tmpDir, { entries: ['data/LEVEL000.DAT'] }), fs.createWriteStream(path.join(tmpDir, 'pack.tar')));
     writeNxp(path.join(tmpDir, 'pack.nxp'), [
       { name: 'data/LEVEL000.DAT', data: fs.readFileSync(packFile) },
       { name: 'docs/readme.txt', data: Buffer.from('nxp-text') }
@@ -166,6 +168,18 @@ describe('NodeFileProvider', function() {
     );
   });
 
+  it('classifies missing loose files and archive entries as typed absence', async function() {
+    const provider = makeProvider();
+    for (const root of ['.', 'pack.zip', 'pack.tar', 'pack.nxp']) {
+      try { await provider.loadBinary(root, 'missing.dat'); expect.fail('Expected missing file'); }
+      catch (error) { expect(error.kind).to.equal('not-found'); expect(error.retryable).to.equal(false); }
+    }
+    for (const source of ['missing.txt', 'pack.zip/missing.txt', 'pack.tar/missing.txt', 'pack.nxp/missing.txt']) {
+      try { await provider.loadString(source); expect.fail('Expected missing text'); }
+      catch (error) { expect(error.kind).to.equal('not-found'); expect(error.retryable).to.equal(false); }
+    }
+  });
+
   it('normalizes validated entry paths', function() {
     const provider = makeProvider();
     expect(provider._validateEntry('data\\LEVEL000.DAT')).to.equal('data/LEVEL000.DAT');
@@ -250,7 +264,7 @@ describe('NodeFileProvider', function() {
     const tar1 = await provider._getTar('pack.tar');
     const tar2 = await provider._getTar('pack.tar');
     expect(tar1).to.equal(tar2);
-    await tar.c({ file: path.join(tmpDir, 'pack.tar'), cwd: tmpDir }, ['LEVEL000.DAT']);
+    await pipeline(pack(tmpDir, { entries: ['LEVEL000.DAT'] }), fs.createWriteStream(path.join(tmpDir, 'pack.tar')));
     const tarPath = path.join(tmpDir, 'pack.tar');
     const tarShifted = new Date(Date.now() + 2500);
     fs.utimesSync(tarPath, tarShifted, tarShifted);
@@ -278,14 +292,22 @@ describe('NodeFileProvider', function() {
     expect(nxp4).to.not.equal(nxp3);
   });
 
+  it('reads compressed level packs written by the archive tool and rejects incomplete gzip data', async function() {
+    const provider = makeProvider();
+    await archiveDir(path.join(tmpDir, 'data'), 'tgz');
+    const compressed = fs.readFileSync(path.join(tmpDir, 'data.tar.gz'));
+    const files = await provider._getTar('data.tar.gz');
+    expect(files.get('data/LEVEL000.DAT')).to.deep.equal(fs.readFileSync(packFile));
+    fs.writeFileSync(path.join(tmpDir, 'partial.tgz'), compressed.subarray(0, compressed.length - 8));
+    await expectReject(provider._getTar('partial.tgz'));
+    expect(provider.tarCache.size).to.equal(1);
+  });
+
   it('skips non-file tar entries', async function() {
     const provider = makeProvider();
     const emptyDir = path.join(tmpDir, 'emptydir');
     fs.mkdirSync(emptyDir, { recursive: true });
-    await tar.c(
-      { file: path.join(tmpDir, 'dir-only.tar'), cwd: tmpDir },
-      ['emptydir']
-    );
+    await pipeline(pack(tmpDir, { entries: ['emptydir'] }), fs.createWriteStream(path.join(tmpDir, 'dir-only.tar')));
     const map = await provider._getTar('dir-only.tar');
     expect(map.size).to.equal(0);
   });
