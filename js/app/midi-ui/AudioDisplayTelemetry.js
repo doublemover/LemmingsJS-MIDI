@@ -15,6 +15,7 @@ export function createAudioDisplayTelemetry({ owner, engineId = 'worklet-sine', 
   const sinePhase = engineId === 'worklet-sine';
   const observers = new Set(), routes = new Map(), latest = new Map();
   let contextStamp = null, resourceLease = null, tokens = null, sentTokens = null, sentInterval = 0, revision = 0, selected = 0, eligible = 0, stopped = false;
+  let sentRevision = 0, retryQueued = false;
   const stats = { packets: 0, samples: 0, rejected: 0, stale: 0, observerErrors: 0, transportErrors: 0, droppedWindows: 0, identityUnavailable: 0 };
   const post = message => { try { if (send(message) !== false) return true; } catch { /* Display failure cannot fault the audio engine. */ } stats.transportErrors++; return false; };
   const matches = (observer, identity) => identityKeys.every(key => identity[key] === observer.identity[key]) &&
@@ -30,19 +31,23 @@ export function createAudioDisplayTelemetry({ owner, engineId = 'worklet-sine', 
       nodeId: engineId + '.voice-output', patchId: voice.patchId, patchRevision: voice.patchRevision });
     if (observers.size) routes.set(keyFor(voice.slot, voice.slotToken), { voice, identity: voice.displayIdentity, active: true });
   };
-  const configure = (force = false) => {
+  const configure = (force = false, retry = true) => {
     if (!tokens) return;
     tokens.fill(0); selected = 0; eligible = 0;
     if (observers.size) {
-      for (const voice of getVoices()) if (voice.displayIdentity) routes.set(keyFor(voice.slot, voice.slotToken), { voice, identity: voice.displayIdentity, active: true });
+      for (const voice of getVoices()) if (voice.displayIdentity) {
+        const key = keyFor(voice.slot, voice.slotToken);
+        if (!routes.has(key)) routes.set(key, { voice, identity: voice.displayIdentity, active: true });
+      }
       while (routes.size > 128) { const expired = [...routes].find(([, route]) => !route.active); if (!expired) break; routes.delete(expired[0]); }
-      const candidates = [...routes.values()].filter(route => route.active && [...observers].some(observer => matches(observer, route.identity)))
+      const subscriptions = [...observers];
+      const candidates = [...routes.values()].filter(route => route.active && subscriptions.some(observer => matches(observer, route.identity)))
         .sort((a, b) => a.identity.actorId - b.identity.actorId || (a.identity.voiceId < b.identity.voiceId ? -1 : a.identity.voiceId > b.identity.voiceId ? 1 : 0));
       eligible = candidates.length;
       for (const observer of observers) {
-        let count = 0; observer.admitted.clear(); observer.eligible = candidates.filter(route => matches(observer, route.identity)).length;
+        observer.admitted.clear(); observer.eligible = 0;
         for (const route of candidates) if (matches(observer, route.identity)) {
-          if (count++ >= observer.maxVoices) break;
+          if (observer.eligible++ >= observer.maxVoices) continue;
           if (!tokens[route.voice.slot] && selected < DISPLAY_VOICES) { tokens[route.voice.slot] = route.voice.slotToken; selected++; }
           if (tokens[route.voice.slot] === route.voice.slotToken) observer.admitted.add(keyFor(route.voice.slot, route.voice.slotToken));
         }
@@ -50,9 +55,23 @@ export function createAudioDisplayTelemetry({ owner, engineId = 'worklet-sine', 
     }
     const rate = Math.max(4, ...[...observers].map(observer => observer.rateHz)), context = getContext();
     const intervalFrames = Math.ceil((context?.sampleRate || 48000) / rate);
-    if (!force && intervalFrames === sentInterval && tokens.every((value, slot) => value === sentTokens[slot])) return;
-    post({ type: 'display-config', protocol: PROTOCOL, displayProtocol: DISPLAY_PROTOCOL, revision: ++revision,
-      intervalFrames, tokens }); sentTokens.set(tokens); sentInterval = intervalFrames;
+    if (!force && sentRevision && intervalFrames === sentInterval && tokens.every((value, slot) => value === sentTokens[slot])) return;
+    const requested = ++revision;
+    if (!post({ type: 'display-config', protocol: PROTOCOL, displayProtocol: DISPLAY_PROTOCOL, revision: requested, intervalFrames, tokens })) {
+      // A host refusing a message cannot acknowledge the selection. Retry
+      // once after this turn, then wait for the next demand change.
+      sentInterval = 0; sentRevision = 0; latest.clear();
+      if (retry && !retryQueued) {
+        retryQueued = true;
+        queueMicrotask(() => { retryQueued = false; if (!stopped && tokens && !sentRevision) configure(true, false); });
+      }
+      return;
+    }
+    sentTokens.set(tokens); sentInterval = intervalFrames; sentRevision = requested;
+    for (const key of latest.keys()) {
+      const route = routes.get(key);
+      if (!route?.active || tokens[route.voice.slot] !== route.voice.slotToken) latest.delete(key);
+    }
   };
   const retire = voice => { const route = routes.get(keyFor(voice.slot, voice.slotToken)); if (route) route.active = false; configure(); };
   const observe = (listener, { identity, actorIds = null, voiceIds = null, maxVoices = 16, rateHz = 20 } = {}) => {
@@ -70,19 +89,25 @@ export function createAudioDisplayTelemetry({ owner, engineId = 'worklet-sine', 
     observers.add(observer); configure(); let active = true;
     const release = () => {
       if (!active) return; active = false; observers.delete(observer); configure();
-      if (!observers.size) { routes.clear(); latest.clear(); tokens = null; sentTokens = null; resourceLease?.release(); resourceLease = null; }
+      if (!observers.size) {
+        if (!sentRevision) configure(true, false);
+        routes.clear(); latest.clear(); tokens = null; sentTokens = null; resourceLease?.release(); resourceLease = null;
+      }
     };
     observer.release = release; return release;
   };
-  const consume = packet => {
+  const consume = (packet, sourceFrameOffset = 0) => {
     const serial = packet?.sequence;
     try {
       if (!observers.size) return;
-      if (packet.displayProtocol !== DISPLAY_PROTOCOL || packet.protocol !== PROTOCOL || !natural(serial) || serial < 1 || !natural(packet.count) || packet.count > DISPLAY_VOICES ||
+      if (packet?.displayProtocol !== DISPLAY_PROTOCOL || packet.protocol !== PROTOCOL || !natural(serial) || serial < 1 || !natural(packet.count) || packet.count > DISPLAY_VOICES ||
           !(packet.data instanceof Float64Array) || packet.data.length !== DISPLAY_VOICES * DISPLAY_WIDTH || !natural(packet.droppedWindows)) { stats.rejected++; return; }
       if (packet.sourceModelData !== undefined && (!['worklet-choir', 'worklet-pluck', 'worklet-spectrum', 'worklet-granular'].includes(engineId) || packet.sourceModelProtocol !== 1 || !(packet.sourceModelData instanceof Float64Array) || packet.sourceModelData.length !== DISPLAY_VOICES * 6)) { stats.rejected++; return; }
+      if (!sentRevision || packet.revision !== sentRevision || !Number.isSafeInteger(sourceFrameOffset)) { stats.stale++; return; }
       stats.packets++; stats.droppedWindows = Math.max(stats.droppedWindows, packet.droppedWindows);
-      const context = getContext(), now = Math.ceil(context.currentTime * context.sampleRate);
+      const context = getContext();
+      if (!context) { stats.stale++; return; }
+      const now = Math.ceil(context.currentTime * context.sampleRate);
       let routeState = Object.freeze({ muted: null, evidenceClass: 'unknown', scope: 'pre-owner-bus', outputAudibility: 'unknown' });
       try {
         const observed = getRouteState?.();
@@ -91,9 +116,15 @@ export function createAudioDisplayTelemetry({ owner, engineId = 'worklet-sine', 
       } catch { /* Missing route evidence cannot become an unmuted assertion. */ }
       for (let index = 0; index < packet.count; index++) {
         const at = index * DISPLAY_WIDTH, data = packet.data, slot = data[at], token = data[at + 1], route = routes.get(keyFor(slot, token));
-        if (!route || route.voice.epochToken !== data[at + 2] || route.identity.generation !== data[at + 3] || route.identity.contextEpoch !== getContextEpoch()) { stats.stale++; continue; }
+        if (packet.revision !== sentRevision || !route?.active || !natural(slot) || !natural(token) || sentTokens?.[slot] !== token ||
+            tokens?.[slot] !== token || route.voice.epochToken !== data[at + 2] || route.identity.generation !== data[at + 3] || route.identity.contextEpoch !== getContextEpoch()) { stats.stale++; continue; }
         let valid = true; for (let n = 0; n < DISPLAY_WIDTH; n++) if (!Number.isFinite(data[at + n])) valid = false;
-        const first = data[at + 4], last = data[at + 5], frames = data[at + 6], applied = data[at + 7], flags = data[at + 15];
+        // Keep each signal row paired with its original model row even if
+        // a prior voice predates the restored context.
+        const first = data[at + 4] - sourceFrameOffset, last = data[at + 5] - sourceFrameOffset;
+        const frames = data[at + 6], applied = data[at + 7] - sourceFrameOffset, flags = data[at + 15];
+        if (applied < 0) { stats.stale++; continue; }
+        if (data[at + 16] !== data[at + 5] - 1 || data[at + 17] !== serial || data[at + 18] !== sentRevision) { stats.rejected++; continue; }
         if (!valid || !natural(first) || !natural(last) || last <= first || !natural(frames) || frames < 1 || frames > last - first ||
             !natural(applied) || applied >= last || !natural(flags) || flags > 7 || data[at + 8] < 0 || data[at + 9] < 0 || sinePhase && data[at + 9] > 1 ||
             data[at + 8] > data[at + 9] + 1e-12 || last - first > context.sampleRate / 4 + 1) { stats.rejected++; continue; }
@@ -149,7 +180,7 @@ export function createAudioDisplayTelemetry({ owner, engineId = 'worklet-sine', 
   const stop = () => { for (const observer of observers) observer.release(); routes.clear(); latest.clear(); };
   return Object.freeze({ setContext, admit, configure, retire, observe, consume, stop,
     inspect: () => Object.freeze([...latest.values()]),
-    diagnostics: () => Object.freeze({ ...stats, observers: observers.size, routes: routes.size, selected, eligible, maxVoices: DISPLAY_VOICES,
+    diagnostics: () => Object.freeze({ ...stats, configurationPending: !!tokens && !sentRevision, sentRevision, observers: observers.size, routes: routes.size, selected, eligible, maxVoices: DISPLAY_VOICES,
       maxRateHz: 30, maximumInFlightPackets: 1, tap: 'voice-pre-pan-pre-owner-bus', outputAudibility: 'unknown' }),
     dispose: () => { stop(); stopped = true; contextStamp = null; } });
 }

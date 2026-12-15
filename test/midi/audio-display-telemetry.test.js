@@ -21,14 +21,14 @@ const voice = (slot = 0, generation = 1) => ({ slot, slotToken: 1, epochToken: 1
 const packet = (slot = 0, token = 1, generation = 1, serial = 1) => {
   const data = new Float64Array(DISPLAY_VOICES * DISPLAY_WIDTH);
   Object.assign(data, { 0: slot, 1: token, 2: 1, 3: generation, 4: 0, 5: 2400, 6: 2400, 7: 0,
-    8: 0.35, 9: 0.5, 10: 1, 11: 440, 12: 1, 13: 0, 14: 1, 15: 0, 16: 2399, 17: serial });
+    8: 0.35, 9: 0.5, 10: 1, 11: 440, 12: 1, 13: 0, 14: 1, 15: 0, 16: 2399, 17: serial, 18: 1 });
   return { type: 'display-samples', protocol: PROTOCOL, displayProtocol: DISPLAY_PROTOCOL, revision: 1,
     sequence: serial, count: 1, data, droppedWindows: 0 };
 };
-const host = ({ owner = 'owner', engineId, resources, getRouteState } = {}) => {
+const host = ({ owner = 'owner', engineId, resources, getRouteState, transport } = {}) => {
   const voices = [voice()], context = { sampleRate: 48000, currentTime: 0.05 }, state = { epoch: 4 }, messages = [];
   const telemetry = createAudioDisplayTelemetry({ owner, engineId, resources, getContext: () => context, getContextEpoch: () => state.epoch,
-    getVoices: () => voices, getRouteState, send: value => { messages.push(value.type === 'display-config' ? { ...value, tokens: value.tokens.slice() } : value); } });
+    getVoices: () => voices, getRouteState, send: value => { messages.push(value.type === 'display-config' ? { ...value, tokens: value.tokens.slice() } : value); return transport?.(value); } });
   telemetry.setContext(identity); telemetry.admit(voices[0], { actorId: 3, onsetId: 'onset' });
   return { telemetry, voices, context, state, messages };
 };
@@ -119,13 +119,74 @@ describe('Worklet-owned display reductions', () => {
 });
 
 describe('Audio display observation leases', () => {
+  for (const throws of [false, true]) it('retries one refused display configuration without delivering stale revisions ' + throws, async () => {
+    let attempts = 0;
+    const { telemetry, context, messages } = host({ transport: message => {
+      if (message.type !== 'display-config' || ++attempts > 1) return true;
+      if (throws) throw new Error('port busy');
+      return false;
+    } });
+    context.currentTime = 0;
+    const received = [], release = telemetry.observe(value => received.push(value), { identity });
+    try {
+      telemetry.consume(packet()); expect(received).to.be.empty;
+      expect(telemetry.diagnostics()).to.include({ configurationPending: true, transportErrors: 1 });
+      await Promise.resolve();
+      expect(attempts).to.equal(2); telemetry.configure(); expect(attempts).to.equal(2);
+      telemetry.consume(packet());
+      const fresh = packet(); fresh.revision = fresh.data[18] = 2;
+      telemetry.consume(fresh);
+      expect(received).to.have.length(1);
+      expect(messages.filter(value => value.type === 'display-ack')).to.have.length(3);
+      expect(telemetry.diagnostics()).to.include({ configurationPending: false, sentRevision: 2 });
+    } finally { release(); telemetry.dispose(); }
+  });
+  it('bounds persistent refusal and never lets a released lease rearm its detector', async () => {
+    const { telemetry, messages } = host({ transport: () => false });
+    const release = telemetry.observe(() => {}, { identity });
+    await Promise.resolve(); await Promise.resolve();
+    expect(messages).to.have.length(2); expect(telemetry.diagnostics().configurationPending).to.equal(true);
+    release(); const count = messages.length; await Promise.resolve();
+    expect(messages).to.have.length(count);
+    expect(messages.at(-1).tokens.every(token => !token)).to.equal(true);
+    expect(telemetry.diagnostics()).to.include({ observers: 0, selected: 0, configurationPending: false });
+    telemetry.dispose();
+  });
+  it('rejects an inconsistent row before publishing measurements to any observer', () => {
+    const { telemetry, context } = host(), received = []; context.currentTime = 0;
+    const stop = telemetry.observe(value => received.push(value), { identity });
+    try {
+      for (const field of [16, 17, 18]) {
+        const data = packet(); data.data[field]++; telemetry.consume(data);
+      }
+      expect(received).to.be.empty; expect(telemetry.diagnostics().rejected).to.equal(3);
+      telemetry.consume(packet()); expect(received).to.have.length(1);
+    } finally { stop(); telemetry.dispose(); }
+  });
+  it('keeps source model data attached to its voice after skipping an older restored row', () => {
+    const { telemetry, voices, context } = host({ engineId: 'worklet-pluck' }), received = [];
+    voices.push(voice(1)); telemetry.admit(voices[1], { actorId: 4, onsetId: 'later' }); context.currentTime = 0;
+    const stop = telemetry.observe(value => received.push(value), { identity });
+    try {
+      const rows = packet(); rows.count = 2; rows.sourceModelProtocol = 1;
+      rows.sourceModelData = new Float64Array(DISPLAY_VOICES * 6);
+      rows.sourceModelData.set([0.21, 0.5, 1.25, 0.45, 0.997, 0.3, 0.31, 0.5, 1.25, 0.45, 0.997, 0.3]);
+      rows.data.set(packet(1).data.subarray(0, DISPLAY_WIDTH), DISPLAY_WIDTH);
+      for (const field of [4, 5, 7, 16]) rows.data[DISPLAY_WIDTH + field] += 128;
+      telemetry.consume(rows, 128);
+      expect(received).to.have.length(1);
+      expect(received[0]).to.include({ actorId: 4, appliedFrame: 0, windowEndFrame: 2400 });
+      expect(received[0].quantities.some(quantity => quantity.value === 0.31)).to.equal(true);
+      expect(rows.data[DISPLAY_WIDTH + 7]).to.equal(128);
+    } finally { stop(); telemetry.dispose(); }
+  });
   it('enforces each observer voice budget even when another observer expands the union', () => {
     const { telemetry, voices, context, messages } = host(), small = [], large = [];
     const second = voice(1); voices.push(second); telemetry.admit(second, { actorId: 4, onsetId: 'second' }); context.currentTime = 0;
     telemetry.observe(value => small.push(value), { identity, maxVoices: 1 });
     telemetry.observe(value => large.push(value), { identity, maxVoices: 2 }); context.currentTime = 0.05;
     const revision = messages.filter(item => item.type === 'display-config').at(-1).revision;
-    for (let slot = 0; slot < 2; slot++) { const incoming = packet(slot); incoming.revision = revision; telemetry.consume(incoming); }
+    for (let slot = 0; slot < 2; slot++) { const incoming = packet(slot); incoming.revision = incoming.data[18] = revision; telemetry.consume(incoming); }
     expect(small).to.have.length(1); expect(large).to.have.length(2);
     expect(small[0].selectionCoverage).to.include({ eligible: 2, selected: 1, omitted: 1 });
     expect(large[0].selectionCoverage).to.include({ eligible: 2, selected: 2, omitted: 0 }); telemetry.dispose();

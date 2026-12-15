@@ -412,12 +412,7 @@ export function createWorkletInstrumentBackend(preview, owner = null, { leadSeco
           else if (event.data?.type === 'health' && event.data.protocol === PROTOCOL && sourceInspection?.producer === connectedNode && event.data.requestId === sourceInspection.requestId) {
             try { if (sourceFrameOffset) { event.data.frame -= sourceFrameOffset; for (const voice of event.data.source?.voices || []) voice.frame -= sourceFrameOffset; } settleSourceInspection(retainOwnedSampleDiagnostics(event.data, samplePlan)); } catch (error) { settleSourceInspection(null, error); }
           }
-          else if (event.data?.type === 'display-samples') {
-            if (sourceFrameOffset && event.data.data instanceof Float64Array) {
-              let count = 0; const data = event.data.data;
-              for (let index = 0; index < event.data.count; index++) { const at = index * DISPLAY_WIDTH; if (data[at + 7] - sourceFrameOffset < 0) continue; for (const field of [4, 5, 7, 16]) data[at + field] -= sourceFrameOffset; if (count !== index) data.copyWithin(count * DISPLAY_WIDTH, at, at + DISPLAY_WIDTH); count++; } event.data.count = count;
-            } display.consume(event.data);
-          }
+          else if (event.data?.type === 'display-samples') display.consume(event.data, sourceFrameOffset);
           else if (event.data?.type === 'render-error' && event.data.protocol === PROTOCOL) {
             const { reason, frame, expectedFrame } = event.data;
             if (['source-frame-discontinuity', 'source-render-range', 'source-render-failed'].includes(reason) &&
