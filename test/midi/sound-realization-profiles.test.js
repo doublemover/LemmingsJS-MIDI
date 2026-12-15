@@ -42,6 +42,24 @@ describe('authored sound realization profiles (runtime qualification deferred)',
     const foreign = structuredClone(inventory); foreign.find(entry => entry.definition.id === 'foundation.quieter-triangle').definition.parameters.maxBendCents = 200;
     await rejects(compileSoundRealizationGroups([group()], foreign), 'semantic input');
   });
+  it('requires the exact fallback pair even when profile IDs contain colons', async () => {
+    const authored = group();
+    authored.defaultProfileId = 'wood';
+    authored.profiles = [
+      author('foundation.soft-triangle', 'wood', 'soft:short'),
+      author('foundation.quieter-triangle', 'soft:short', null, ['Quieter']),
+      author('alternative.a', 'wood:soft', null, ['Variant A']),
+      author('alternative.b', 'short', null, ['Variant B'])
+    ];
+    const transition = { ...authored.transitions[0], from: 'wood:soft', to: 'short' };
+    authored.transitions = [transition];
+    const expanded = { ...source, recipes: [...source.recipes, ...['a', 'b'].map(id => ({
+      id: 'alternative.' + id, revision: 1, extends: 'foundation.soft-triangle', name: 'Alternate ' + id
+    }))], realizationGroups: [authored] };
+    await rejects(compile(expanded), 'explicitly owned transition');
+    authored.transitions.push({ ...transition, from: 'wood', to: 'soft:short' });
+    expect((await compile(expanded)).realizationGroups[0].transitions).to.have.length(2);
+  });
   it('rederives imported profile hashes, dimensions and evidence state from the archived actual definitions', async () => {
     const result = await compile({ ...source, realizationGroups: [group()] });
     for (const mutate of [g => { g.profiles[0].qualification.automaticAdmission = true; }, g => { g.profiles[0].structuralDimensions.modeCount = 1; }, g => { g.profiles[0].definitionHash = 'e'.repeat(64); }, g => { g.profiles[0].engineRequirement.artifactHash = 'f'.repeat(64); }]) {

@@ -149,44 +149,75 @@ export function createLaneInstrumentPreparation({ session, routed, getCatalog = 
         realizationDecision: retainSoundRealizationDecision({ schema: 'lemmings-sound-realization-admission/v1', groupId: selection.group.id, requestedProfileId: selection.requestedProfileId, effectiveProfileId: selection.effectiveProfileId,
           definitionHash: reference.definitionHash, engineRequirement: reference.engineRequirement, reason: selection.reason, automatic: selection.automatic }) });
     } });
+  const trackRealization = completion => {
+    realizationReads.add(completion);
+    completion.then(() => realizationReads.delete(completion), () => realizationReads.delete(completion));
+    return completion;
+  };
+  const removeRealization = async laneId => {
+    const inventory = realizationInventories.get(laneId);
+    // Detach by identity before yielding. A later request may reuse this
+    // lane while the prior renderer is still retiring.
+    realizationInventories.delete(laneId);
+    await realizations.remove(laneId);
+    inventory?.release();
+  };
+  const forgetRealization = laneId => {
+    realizationRequests.get(laneId)?.abort();
+    if (realizationInventories.has(laneId))
+      trackRealization(removeRealization(laneId)).catch(error => report(laneId, 'quality-unavailable', failureCode(error)));
+  };
   const synchronizeRealizationInput = async laneId => {
     if (disposed) throw failure('owner-retired', 'Lane realization admission has retired.');
-    const lane = getLane(laneId), reference = lane?.instrumentRef;
+    const lane = getLane(laneId), reference = lane?.instrumentRef, automatic = lane?.soundQualityPolicy === 'adaptive';
     const previous = realizationRequests.get(laneId); previous?.abort();
     const controller = new AbortController(); realizationRequests.set(laneId, controller);
+    const check = () => {
+      controller.signal.throwIfAborted();
+      const current = getLane(laneId);
+      if (disposed || realizationRequests.get(laneId) !== controller || current?.instrumentRef !== reference ||
+          (current?.soundQualityPolicy === 'adaptive') !== automatic)
+        throw failure('realization-source-stale', 'The lane changed while its authored profiles loaded.');
+    };
     let loan = null;
     try {
-      if (!reference) { await realizations.remove(laneId); realizationInventories.get(laneId)?.release(); realizationInventories.delete(laneId); return null; }
-      const key = keyFor(reference), existing = realizationInventories.get(laneId), automatic = lane.soundQualityPolicy === 'adaptive';
-      if (existing?.requestedKey === key && realizations.state(laneId)?.automatic === automatic) return realizations.state(laneId);
-      const provider = getMaterialProvider?.(); if (!provider?.borrowRealizations) return null;
-      const catalog = await getCatalog(); controller.signal.throwIfAborted();
-      loan = await provider.borrowRealizations(reference, { engineDescriptors: catalog.descriptors, signal: controller.signal }); controller.signal.throwIfAborted();
-      if (disposed || realizationRequests.get(laneId) !== controller || getLane(laneId)?.instrumentRef !== reference) throw failure('realization-source-stale', 'The lane changed while its authored profiles loaded.');
-      const previousState = realizations.state(laneId);
-      await realizations.remove(laneId); existing?.release(); realizationInventories.delete(laneId);
+      if (!reference) { await removeRealization(laneId); return null; }
+      const key = keyFor(reference), existing = realizationInventories.get(laneId), previousState = realizations.state(laneId);
+      if (existing?.requestedKey === key && previousState?.automatic === automatic &&
+          (automatic || previousState.requestedProfileId === previousState.effectiveProfileId)) return previousState;
+      const provider = getMaterialProvider?.();
+      if (!provider?.borrowRealizations) { await removeRealization(laneId); return null; }
+      const catalog = await getCatalog(); check();
+      loan = await provider.borrowRealizations(reference, { engineDescriptors: catalog.descriptors, signal: controller.signal }); check();
+      const value = loan?.value, profile = value?.group.profiles.find(entry => entry.definitionHash === reference.definitionHash);
+      if (loan && !profile) throw failure('realization-profile-unavailable', 'The requested definition is absent from its verified group.');
+      await removeRealization(laneId); check();
       if (!loan) { report(laneId, 'single-profile', automatic ? 'no-authored-quality-alternatives' : null); return null; }
-      const value = loan.value, profile = value.group.profiles.find(entry => entry.definitionHash === reference.definitionHash);
-      if (!profile) throw failure('realization-profile-unavailable', 'The requested definition is absent from its verified group.');
-      const lease = loan; realizationInventories.set(laneId, { requestedKey: key, value, release: () => lease.release() }); loan = null;
-      await realizations.request(laneId, value.group, profile.id, { automatic, effectiveProfileId: existing?.requestedKey === key ? previousState?.effectiveProfileId ?? profile.id : profile.id }); return realizations.state(laneId);
-    } finally { loan?.release(); if (realizationRequests.get(laneId) === controller) realizationRequests.delete(laneId); }
+      const lease = loan;
+      realizationInventories.set(laneId, { requestedKey: key, value, release: () => lease.release() }); loan = null;
+      await realizations.request(laneId, value.group, profile.id, { automatic, effectiveProfileId: existing?.requestedKey === key ? previousState?.effectiveProfileId ?? profile.id : profile.id });
+      check(); return realizations.state(laneId);
+    } finally {
+      if (realizationRequests.get(laneId) === controller) realizationRequests.delete(laneId);
+      loan?.release();
+    }
   };
-  const synchronizeRealization = laneId => {
-    const completion = synchronizeRealizationInput(laneId); realizationReads.add(completion);
-    completion.then(() => realizationReads.delete(completion), () => realizationReads.delete(completion)); return completion;
-  };
+  const synchronizeRealization = laneId => trackRealization(synchronizeRealizationInput(laneId));
   const synchronize = lanes => {
     if (disposed || !Array.isArray(lanes) || lanes.length > maxLanes) return Promise.reject(failure('owner-retired', 'Lane instrument synchronization is unavailable.'));
     try { reserveInputs(lanes.length); } catch (error) { return Promise.reject(error); }
     const live = new Set(lanes.map(lane => lane.id));
     for (const laneId of laneRequests.keys()) if (!live.has(laneId)) laneRequests.get(laneId)?.controller.abort();
     for (const laneId of observedReferences.keys()) if (!live.has(laneId)) { laneRequests.get(laneId)?.controller.abort(); routed.unassign(laneId); observed.delete(laneId); observedReferences.delete(laneId); failures.delete(laneId); queued.delete(laneId);
-      realizationRequests.get(laneId)?.abort(); realizations.remove(laneId).then(() => { realizationInventories.get(laneId)?.release(); realizationInventories.delete(laneId); }).catch(error => report(laneId, 'quality-unavailable', failureCode(error))); }
+      forgetRealization(laneId); }
+    for (const laneId of realizationRequests.keys()) if (!live.has(laneId)) forgetRealization(laneId);
+    for (const laneId of realizationInventories.keys()) if (!live.has(laneId)) forgetRealization(laneId);
     for (const lane of lanes) {
       const request = laneRequests.get(lane.id);
       if (request?.callerOwned && !request.controller.signal.aborted) continue;
       const reference = lane.instrumentRef, key = reference && keyFor(reference);
+      const inventory = realizationInventories.get(lane.id);
+      if (inventory && inventory.requestedKey !== key || !reference && realizationRequests.has(lane.id)) forgetRealization(lane.id);
       const sameReference = reference == null || Object.isFrozen(reference) && observedReferences.get(lane.id) === reference;
       if (sameReference && (observed.get(lane.id) === key || failures.get(lane.id)?.key === key || laneRequests.get(lane.id)?.referenceKey === key)) continue;
       laneRequests.get(lane.id)?.controller.abort(); observed.set(lane.id, key); observedReferences.set(lane.id, reference);

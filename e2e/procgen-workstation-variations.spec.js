@@ -177,6 +177,11 @@ test('a standalone Circuit snare opens its own three-source variation parent wit
   const state = await page.evaluate(() => window.__PROCGEN_STUDIO__.getVariationState().session);
   expect(state.parent.definitionHash).toBe(applied.definitionHash);
   expect(state.rows.every(row => row.state === 'compiled')).toBe(true);
+  for (const row of state.rows) {
+    expect(row.provenance.neighborhoodVersion).toBe(3);
+    expect(row.provenance.changes.some(change => change.parameter === 'sampleLayer1Gain01')).toBe(true);
+    expect(row.provenance.changes.some(change => change.parameter === 'sampleLayer2Gain01')).toBe(false);
+  }
   expect((await snapshot(page)).physics).toBe(before.physics);
   await testInfo.attach('circuit-voice-neighborhood', { contentType: 'application/json', body: JSON.stringify({ applied, state }) });
 });

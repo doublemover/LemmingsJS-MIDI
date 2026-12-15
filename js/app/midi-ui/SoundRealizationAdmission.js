@@ -26,8 +26,14 @@ export function createSoundRealizationAdmission({ prepare, qualifyAutomatic = ()
     if (disposed || unknown || lanes.get(row.laneId) !== row || row.controller.signal.aborted) throw failure('realization-owner-stale', 'The realization request no longer owns this lane.');
   };
   const retireCandidate = async candidate => {
-    const retirement = candidate?.release?.();
-    if (retirement?.completion) await retirement.completion;
+    let retirement;
+    try {
+      retirement = await candidate?.release?.();
+      if (retirement?.completion) await retirement.completion;
+    } catch (error) {
+      unknown = true;
+      throw Object.assign(failure('retirement-unknown', 'A realization candidate did not confirm release.'), { cause: error });
+    }
     if (retirement?.outcome && retirement.outcome !== 'complete') { unknown = true; throw Object.assign(failure('retirement-unknown', 'A realization candidate remains charged.'), { retirement }); }
   };
   const choose = async (row, selectedId, reason, automatic = false, telemetry = null) => {
@@ -46,17 +52,19 @@ export function createSoundRealizationAdmission({ prepare, qualifyAutomatic = ()
     }
     const controller = new AbortController(), abort = () => controller.abort(row.controller.signal.reason);
     row.controller.signal.addEventListener('abort', abort, { once: true });
-    const operation = { controller, candidate: null, completion: null }; row.pending = operation; row.prepared = null;
-    operation.completion = (async () => {
+    const operation = { controller, candidate: null, completion: null, automatic }; row.pending = operation; row.prepared = null;
+    operation.completion = Promise.resolve().then(async () => {
       try {
+        check(row); controller.signal.throwIfAborted();
         operation.candidate = await prepare(Object.freeze({ laneId: row.laneId, group: row.group, profile, requestedProfileId: row.requested,
           effectiveProfileId: selectedId, reason, automatic, qualification, signal: controller.signal }));
         check(row); controller.signal.throwIfAborted();
         if (row.pending !== operation) throw failure('realization-owner-stale', 'A newer quality request superseded this preparation.');
-        row.prepared = selectedId; operation.candidate.validateCommit?.(); operation.candidate.commit();
+        row.prepared = selectedId; operation.candidate.validateCommit?.(); check(row); controller.signal.throwIfAborted();
+        operation.candidate.commit(); check(row); controller.signal.throwIfAborted();
         const outcome = operation.candidate.accept();
         row.effective = selectedId; row.effectiveDefinitionHash = profile.definitionHash; row.prepared = null;
-        if (telemetry) lastChangeFrame = telemetry.audioFrame;
+        if (telemetry && lastTelemetry?.contextEpoch === telemetry.contextEpoch && lastTelemetry.sampleRate === telemetry.sampleRate) lastChangeFrame = lastTelemetry.audioFrame;
         return emit({ status: outcome?.status === 'degraded' ? 'degraded' : 'accepted', laneId: row.laneId, groupId: row.group.id, requestedProfileId: row.requested,
           preparedProfileId: selectedId, effectiveProfileId: selectedId, definitionHash: profile.definitionHash, engineRequirement: profile.engineRequirement,
           reason, automatic, targetFrame: outcome?.targetFrame ?? null, affectedHeldVoices: 0, heldPolicy: 'original-profile-through-terminal-release',
@@ -69,7 +77,7 @@ export function createSoundRealizationAdmission({ prepare, qualifyAutomatic = ()
         row.controller.signal.removeEventListener('abort', abort);
         try { await retireCandidate(operation.candidate); } finally { if (row.pending === operation) { row.pending = null; row.prepared = null; } }
       }
-    })();
+    });
     return operation.completion;
   };
   const cancel = async row => {
@@ -87,10 +95,10 @@ export function createSoundRealizationAdmission({ prepare, qualifyAutomatic = ()
     metadata.resize(4096 + 128 * 16384 + (lanes.size + (old ? 0 : 1)) * 4096);
     const row = { laneId, group, requested: requestedProfileId, effective: effectiveProfileId ?? (old?.group === group ? old.effective : null),
       prepared: null, automatic, controller: new AbortController(), pending: null, effectiveDefinitionHash: null };
+    if (row.effective !== null) row.effectiveDefinitionHash = profileFor(row, row.effective).definitionHash;
     lanes.set(laneId, row);
     automaticLanes += (automatic ? 1 : 0) - (old?.automatic ? 1 : 0);
     if (row.effective === requestedProfileId) {
-      row.effectiveDefinitionHash = profileFor(row, requestedProfileId).definitionHash;
       return emit({ status: 'accepted', stage: 'already-admitted-profile-registered', laneId, groupId: group.id, requestedProfileId, effectiveProfileId: row.effective,
         reason: 'register-current-owned-assignment', automatic, heldPolicy: 'original-profile-through-terminal-release' });
     }
@@ -105,13 +113,18 @@ export function createSoundRealizationAdmission({ prepare, qualifyAutomatic = ()
       return Object.freeze({ status: 'unavailable', reason: 'quality-telemetry-unavailable;no-automatic-upgrade' });
     const changedEpoch = !lastTelemetry || telemetry.contextEpoch !== lastTelemetry.contextEpoch || telemetry.sampleRate !== lastTelemetry.sampleRate ||
       telemetry.audioFrame < lastTelemetry.audioFrame || telemetry.underrunEvents < lastTelemetry.underrunEvents;
-    if (changedEpoch) { lastTelemetry = { ...telemetry }; pressure = recovery = 0; lastChangeFrame = telemetry.audioFrame; return Object.freeze({ status: 'observing', reason: 'fresh-context-cooldown' }); }
+    if (changedEpoch) {
+      for (const row of lanes.values()) if (row.pending?.automatic)
+        row.pending.controller.abort(failure('realization-clock-changed', 'The measured audio context changed before publication.'));
+      lastTelemetry = { ...telemetry }; pressure = recovery = 0; lastChangeFrame = telemetry.audioFrame;
+      return Object.freeze({ status: 'observing', reason: 'fresh-context-cooldown' });
+    }
     if (telemetry.audioFrame === lastTelemetry.audioFrame) return Object.freeze({ status: 'unchanged' });
     const underrun = telemetry.underrunEvents > lastTelemetry.underrunEvents, hot = underrun || telemetry.deadlineUtilization01 !== null && telemetry.deadlineUtilization01 >= 0.85;
     const cool = !underrun && telemetry.deadlineUtilization01 !== null && telemetry.deadlineUtilization01 <= 0.5;
     pressure = hot ? Math.min(pressureSamples, pressure + 1) : 0; recovery = cool ? Math.min(recoverySamples, recovery + 1) : 0; lastTelemetry = { ...telemetry };
     if (telemetry.audioFrame - lastChangeFrame < cooldownSeconds * telemetry.sampleRate) return Object.freeze({ status: 'observing', reason: 'deterministic-cooldown' });
-    const candidates = [...lanes.values()].filter(value => value.automatic && !value.pending && value.effective &&
+    const candidates = [...lanes.values()].filter(value => value.automatic && !value.controller.signal.aborted && !value.pending && value.effective &&
       (pressure >= pressureSamples ? profileFor(value, value.effective)?.fallbackProfileId : recovery >= recoverySamples && value.effective !== value.requested))
       .sort((a, b) => a.laneId < b.laneId ? -1 : a.laneId > b.laneId ? 1 : 0);
     const row = candidates.find(value => value.laneId > lastAdaptedLane) || candidates[0];
@@ -125,7 +138,7 @@ export function createSoundRealizationAdmission({ prepare, qualifyAutomatic = ()
   };
   return Object.freeze({ request, observe, needsObservation: () => automaticLanes > 0,
     state: laneId => { const row = lanes.get(laneId); return row ? Object.freeze({ groupId: row.group.id, requestedProfileId: row.requested, preparedProfileId: row.prepared,
-      effectiveProfileId: row.effective, automatic: row.automatic, state: row.pending ? 'preparing' : 'active', effectiveDefinitionHash: row.effectiveDefinitionHash }) : null; },
+      effectiveProfileId: row.effective, automatic: row.automatic, state: row.pending ? 'preparing' : row.effective ? 'active' : 'unavailable', effectiveDefinitionHash: row.effectiveDefinitionHash }) : null; },
     diagnostics: () => Object.freeze({ lanes: lanes.size, pending: [...lanes.values()].filter(row => row.pending).length, pressureSamples: pressure, recoverySamples: recovery,
       cooldownSeconds, disposed, unknownRetirement: unknown, receipts: Object.freeze([...receipts]), metadata: metadata.receipt() }),
     remove: async laneId => { const row = lanes.get(laneId); if (!row) return; await cancel(row); if (lanes.get(laneId) === row) { lanes.delete(laneId); if (row.automatic) automaticLanes--; } },

@@ -42,7 +42,7 @@ export async function generatePatchNeighborhood({ prepared, reference: rawRefere
   const reference = validateSoundContentReference(rawReference), descriptor = validateEngineDescriptor(rawDescriptor);
   requireValue(reference, 'invalid-parent', 'Choose a complete immutable parent reference.');
   requireValue(reference.definition.schemaVersion === 2, 'unsupported-parent-schema', 'A future patch schema is read-only; choose a supported parent explicitly.');
-  const neighborhood = findPatchNeighborhood(descriptor.engineId, neighborhoodId);
+  const neighborhood = findPatchNeighborhood(descriptor.engineId, neighborhoodId, reference.definition);
   requireValue(neighborhood && neighborhood.engineVersion === descriptor.engineVersion, 'unsupported-neighborhood', 'This exact engine has no authored neighborhood.');
   requireValue(!reference.drumKit, 'compound-parent', 'Choose an individual Circuit voice; a complete drum kit cannot be silently replaced by one patch.');
   requireValue(descriptor.engineId !== 'worklet-sample' || reference.definition.sampleMap?.zones.length === 1,
@@ -83,7 +83,7 @@ export async function generatePatchNeighborhood({ prepared, reference: rawRefere
     for (const axis of axes) {
       const digest = await hashData([batchId, slot, axis.id]);
       const jitter = Number.parseInt(digest.slice(0, 13), 16) / 0xfffffffffffff * 2 - 1;
-      sampleCoordinates[axis.id] = clamp(requestedCoordinates[axis.id] + jitter * 0.25, -1, 1) * amount01;
+      sampleCoordinates[axis.id] = clamp(requestedCoordinates[axis.id] + jitter * (neighborhood.seededSpan ?? 0.25), -1, 1) * amount01;
     }
     const candidateId = 'variation.' + await hashData([batchId, slot]), name = (reference.definition.name.slice(0, 142) + ' variation ' + (slot + 1));
     const base = reference.definition.parameters, next = { ...base }, mutations = new Map(), changes = [];

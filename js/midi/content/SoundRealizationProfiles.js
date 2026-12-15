@@ -8,6 +8,8 @@ const text = value => typeof value === 'string' && value.length > 0 && value.len
 const keys = (value, allowed) => value && Object.getPrototypeOf(value) === Object.prototype && Object.keys(value).every(key => allowed.includes(key));
 const fail = message => { throw new TypeError('Sound realizations: ' + message); };
 const list = (value, maximum, predicate) => Array.isArray(value) && value.length <= maximum && value.every(predicate) && new Set(value).size === value.length;
+// Colons are legal in profile IDs. Membership must key the exact pair.
+const transitionKey = (from, to) => JSON.stringify([from, to]);
 const order = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 
 export function soundRealizationSemanticInterface(patch) {
@@ -60,8 +62,8 @@ export async function compileSoundRealizationGroups(raw = [], inventory = []) {
     for (const transition of group.transitions) {
       if (!keys(transition, ['from', 'to', 'boundary', 'overlapPolicy']) || !profileIds.has(transition.from) || !profileIds.has(transition.to) || transition.from === transition.to ||
           !['next-onset-only', 'stopped-replacement'].includes(transition.boundary) || !['old-tail-plus-new-charged-separately', 'stop-and-retire-before-prepare'].includes(transition.overlapPolicy) ||
-          transition.boundary === 'next-onset-only' && transition.overlapPolicy !== 'old-tail-plus-new-charged-separately' || transitions.has(transition.from + ':' + transition.to)) fail('Transitions need unique existing endpoints, a supported boundary and explicit overlap ownership.');
-      transitions.add(transition.from + ':' + transition.to);
+          transition.boundary === 'next-onset-only' && transition.overlapPolicy !== 'old-tail-plus-new-charged-separately' || transitions.has(transitionKey(transition.from, transition.to))) fail('Transitions need unique existing endpoints, a supported boundary and explicit overlap ownership.');
+      transitions.add(transitionKey(transition.from, transition.to));
     }
     const byId = new Map(profiles.map(profile => [profile.id, profile]));
     for (const profile of profiles) {
@@ -69,10 +71,10 @@ export async function compileSoundRealizationGroups(raw = [], inventory = []) {
       while (next !== null) {
         if (!byId.has(next) || seen.has(next)) fail('Fallback chains must terminate without missing profiles or cycles.'); seen.add(next); next = byId.get(next).fallbackProfileId;
       }
-      if (profile.fallbackProfileId !== null && !transitions.has(profile.id + ':' + profile.fallbackProfileId)) fail('A named fallback needs an explicitly owned transition.');
+      if (profile.fallbackProfileId !== null && !transitions.has(transitionKey(profile.id, profile.fallbackProfileId))) fail('A named fallback needs an explicitly owned transition.');
     }
     groups.push({ schema: SOUND_REALIZATION_SCHEMA, id: group.id, authored: group, defaultProfileId: group.defaultProfileId, semanticInterface, semanticInterfaceHash: await hashData(semanticInterface, bounds),
-      profiles: profiles.sort((a, b) => order(a.id, b.id)), transitions: [...group.transitions].sort((a, b) => order(a.from + ':' + a.to, b.from + ':' + b.to)), singleProfileLimit: group.singleProfileLimit,
+      profiles: profiles.sort((a, b) => order(a.id, b.id)), transitions: [...group.transitions].sort((a, b) => order(a.from + ':' + a.to, b.from + ':' + b.to) || order(a.from, b.from)), singleProfileLimit: group.singleProfileLimit,
       selection: { requestedProfileId: group.defaultProfileId, preparedProfileId: null, effectiveAdmittedProfileId: null, policy: 'explicit-ordinary-patch-preparation;no-content-authorized-automatic-downgrade' } });
   }
   return freezeData(groups.sort((a, b) => order(a.id, b.id)));

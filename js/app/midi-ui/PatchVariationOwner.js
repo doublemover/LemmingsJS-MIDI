@@ -138,7 +138,7 @@ export function createPatchVariationOwner({ window, audio, resourceBudget, getSo
     }, onChange: publish });
   const state = () => Object.freeze({ phase, error, take, sourceCurrent: !!preparedSource && canonicalDataText(preparedSource.identity).text === canonicalDataText(identity()).text,
     parentOptions: preparedSource ? { parameters: preparedSource.descriptor.parameters.map(parameter => parameter.id), macros: preparedSource.reference.definition.macros.map(macro => ({ id: macro.id, name: macro.name })) } : null,
-    neighborhood: preparedSource ? findPatchNeighborhood(preparedSource.descriptor.engineId) : null,
+    neighborhood: preparedSource ? findPatchNeighborhood(preparedSource.descriptor.engineId, null, preparedSource.reference.definition) : null,
     session: session.snapshot(), playing: cue.state().playing ? playing : null, comparison: activeComparison ? Object.freeze({ levels: activeComparison.levels, takeId: activeComparison.source.take.takeId,
       takeRevision: activeComparison.source.take.revision, sourceCanonicalHash: activeComparison.files[0].manifest.sourceCanonicalHash,
       pcmHashes: Object.freeze(activeComparison.files.map(file => file.manifest.pcmHash)), candidateHash: activeComparison.sound.reference.definitionHash, selectedSide: playing }) : null,

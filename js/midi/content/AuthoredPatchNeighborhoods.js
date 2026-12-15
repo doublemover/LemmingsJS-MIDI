@@ -31,5 +31,22 @@ export const AUTHORED_PATCH_NEIGHBORHOODS = freezeData([
   ])
 ]);
 
-export const findPatchNeighborhood = (engineId, neighborhoodId = null) => AUTHORED_PATCH_NEIGHBORHOODS.find(entry =>
-  entry.engineId === engineId && (neighborhoodId === null || entry.id === neighborhoodId)) || null;
+// The snare atlas contains only body and filtered noise. Preserve the
+// fixed pitch and vary the balance of those two audible components.
+const snare = freezeData({ ...neighborhood('circuit.voice', 'Circuit Workshop snare', 'worklet-sample', [
+  axis('circuit-age', 'Circuit age', 'normalized', [octave('sampleLowpassHz', -4, 'Hz'), offset('sampleVelocityTone01', 0.6, 'normalized')]),
+  axis('circuit-snap', 'Circuit snap', 'normalized', [offset('sampleLayer0Gain01', -1.3, 'amplitude-linear'),
+    offset('sampleLayer1Gain01', 1.2, 'amplitude-linear'), offset('attackSeconds', -0.02, 's')])
+]), version: 3, amount: { name: 'Variation amount', unit: 'normalized', minimum: 0, maximum: 1, default: 0.5,
+  semantics: 'Scale the requested coordinates and a seeded offset up to one axis unit. Positive snap favors noise over the tonal body.' },
+seededSpan: 1 });
+
+export function findPatchNeighborhood(engineId, neighborhoodId = null, definition = null) {
+  const entry = AUTHORED_PATCH_NEIGHBORHOODS.find(row =>
+    row.engineId === engineId && (neighborhoodId === null || row.id === neighborhoodId)) || null;
+  if (entry?.id !== snare.id) return entry;
+  const zones = definition?.sampleMap?.zones, zone = zones?.[0];
+  return zones?.length === 1 && ['snare', 'short-snare'].includes(zone.articulationId) &&
+    definition.tags?.includes('circuit-workshop') && zone.gainControl === 0 &&
+    zone.layers?.some(layer => layer.gainControl === 1) ? snare : entry;
+}

@@ -147,6 +147,21 @@ describe('original Circuit Workshop prepared-source edition (deferred qualificat
       expect(batch.candidates[0].state, batch.candidates[0].reason).to.equal('compiled');
       expect(batch.candidates[0].reference.definition.sampleMap).to.deep.equal(definition.sampleMap);
       expect(batch.candidates[0].reference.assetHashes).to.deep.equal(parent.assetHashes);
+      expect(batch.neighborhoodVersion).to.equal(voiceId === 'snare' ? 3 : 2);
+      if (voiceId === 'snare') {
+        const generate = async (snap, locks = {}) => {
+          const result = await generatePatchNeighborhood({ prepared: standalone, reference: parent, descriptor: descriptors[0],
+            seed: 19, count: 1, coordinates: { 'circuit-snap': snap }, amount01: 1, locks });
+          const candidate = result.candidates[0];
+          expect(candidate.state, candidate.reason).to.equal('compiled');
+          expect(candidate.provenance.changes.map(row => row.parameter)).not.to.include('sampleLayer2Gain01');
+          return compileInstrumentPerformance(candidate.reference.definition, Object.values(NATIVE_OWNED_SAMPLE_PARAMETERS)).resolve({}, 128).values;
+        };
+        const soft = await generate(-1), sharp = await generate(1), locked = await generate(1, { macros: ['weight', 'snap'] });
+        expect(soft.sampleLayer0Gain01).to.be.greaterThan(sharp.sampleLayer0Gain01);
+        expect(soft.sampleLayer1Gain01).to.be.lessThan(sharp.sampleLayer1Gain01);
+        expect(locked).to.include({ sampleLayer0Gain01: 1, sampleLayer1Gain01: 0.65 });
+      }
     } finally { result?.stage.discard(); owner.dispose(); }
     expect(owner.budget.diagnostics().accountedBytes).to.equal(0);
   });
