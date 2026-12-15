@@ -17,9 +17,9 @@ const artifact = (budget, manifest, amplitude) => {
   const bytes = encodeOwnedAudioWav(pcm, manifest.frames, manifest.sampleRate, manifest);
   return prepareExportArtifact({ bytes, immutableSourceRef: 'render-' + manifest.definitionHash, formatVersion: manifest.schema, mediaType: 'audio/wav', suggestedFilename: 'render.wav', budgetAdapter: budget });
 };
-const make = async () => {
+const make = async (tap = {}) => {
   const budget = createResourceBudget(), base = { schema: 'lemmings-causal-audio-render/v1', takeId: 'take-a', takeRevision: 4, sourceCanonicalHash: hash, frames: 4096, sampleRate: 48000,
-    timelineZeroSourceFrame: 0, tap: 'source-dry', tail: { mode: 'exact-crop', truncated: false }, ...receipt('b') };
+    timelineZeroSourceFrame: 0, tap: 'source-dry', tail: { mode: 'exact-crop', truncated: false }, ...receipt('b'), ...tap };
   const parent = artifact(budget, base, 0.4), source = createOwnedSoundSeedSource({ artifact: parent, manifest: base, resourceBudget: budget }), window = await source.readWindow({ firstFrame: 128, endFrame: 640 });
   const result = await analyzeSoundSeedWindow({ ...window.value, fades: { inFrames: 0, outFrames: 0 } }, { estimatedPeakBytes: 64 * 1048576, yieldControl: async () => {} });
   await window.release().completion; await source.dispose().completion;
@@ -48,6 +48,22 @@ describe('explicit frozen-material branch rebuilds (runtime acceptance deferred)
     expect((await planSoundSeedRebuild({ ...f, seed: { ...f.seed, manifest: legacy } })).blockers.some(blocker => blocker.state === 'unknown')).to.equal(true);
     const missing = await planSoundSeedRebuild({ ...f, selectedMaterial: 'sustained-like' }); expect(missing.blockers.some(blocker => blocker.node === 'components')).to.equal(true);
     await f.dispose();
+  });
+  it('refuses another dry lane or return node even when source, frame range and generic tap name match', async () => {
+    const effectGraph = { hash: 'a'.repeat(64), commandReplay: { hash: 'e'.repeat(64) } };
+    for (const [tap, field] of [['captured-lane-dry', 'laneId'], ['shared-effect-node-output', 'returnNodeId']]) {
+      const f = await make({ tap, [field]: 'first', effectGraph });
+      const plan = changes => planSoundSeedRebuild({ ...f, replacement: { ...f.replacement,
+        manifest: { ...f.replacement.manifest, ...changes } } });
+      try {
+        expect((await plan({})).state).to.equal('rebuildable');
+        expect((await plan({ [field]: 'other' })).state).to.equal('unavailable');
+        expect((await plan({ effectGraph: { ...effectGraph, hash: 'f'.repeat(64) } })).state)
+          .to.equal(field === 'laneId' ? 'rebuildable' : 'unavailable');
+        expect((await plan({ effectGraph: { ...effectGraph, commandReplay: null } })).state)
+          .to.equal(field === 'laneId' ? 'rebuildable' : 'unavailable');
+      } finally { await f.dispose(); }
+    }
   });
   it('keeps the finite warp between its exact source/component and later modal estimate', async () => {
     const f = await make(), originalHash = f.seed.metadata().assetHash, recipe = { algorithmRevision: 'direct-core-buffered-finite-warp-bake-v1', parentAssetHash: originalHash, coreArtifactHash: OWNED_STRETCH_CORE.wasmSha256, coreConfigurationHash: 'e'.repeat(64), options: { rateRatio: 0.75, pitchRatio: 2, outputRate: 96000 }, bodyFrames: Math.ceil(f.seed.manifest.frames * 2 / 0.75), tailFrames: 256 }, warp = { schema: 'lemmings-seed-warp-result/v1', parentAssetHash: originalHash, recipe, recipeHash: await hashData(recipe), components: [{ kind: 'warped-seed', assetHash: 'd'.repeat(64) }] };

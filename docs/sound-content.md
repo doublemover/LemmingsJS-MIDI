@@ -1245,6 +1245,16 @@ manifest hash, including its printed effects and realization receipts. A shared
 display label cannot substitute different bytes. The original seed, fitted
 material and existing project references remain separate immutable branches.
 
+The seed window records the selected lane or return node separately from the
+graph that produced the complete file set. A dry lane, raw source or owner
+dry route excludes the rack return. The processed master and shared return
+carry the printed graph hash. The laboratory warns when the same rack is
+active on the destination. Check the destination send before applying the
+seed. Rebuilding a different lane, shared return or printed graph requires
+explicitly harvesting that source. A private print keeps its capture gaps
+and terminal status through nested trims, even if a later trim removes all
+known gaps.
+
 The planner snapshots its manifests and recipes before asynchronous work. A
 changed take, rate, tap, uncovered interval, unavailable digest or incompatible
 operation remains a named prerequisite. A changed tail never adjusts a crop

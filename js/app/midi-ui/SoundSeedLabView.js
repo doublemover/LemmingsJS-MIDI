@@ -258,7 +258,9 @@ export function createSoundSeedLabView({ document, window, audio, getPlayback = 
   }
   function renderAncestry(candidate) {
     causeList.replaceChildren();
-    for (const entry of candidate.manifest.ancestry) causeList.append(node('li', '○ ' + entry.originKind + ' · ' + entry.sourceTap + ' · [' + entry.firstFrame + ', ' + entry.endFrame + ') at ' + entry.parentSampleRate + ' Hz · ' + (entry.takeId || entry.immutableSourceRef) + ' · ' + entry.bakedEffects));
+    for (const entry of candidate.manifest.ancestry) causeList.append(node('li', '○ ' + entry.originKind + ' · ' + entry.sourceTap + ' · [' + entry.firstFrame + ', ' + entry.endFrame + ') at ' + entry.parentSampleRate + ' Hz · ' + (entry.takeId || entry.immutableSourceRef) + ' · ' + entry.bakedEffects +
+      (entry.sourceLaneId ? ' · lane ' + entry.sourceLaneId : '') + (entry.sourceReturnNodeId ? ' · return ' + entry.sourceReturnNodeId : '') +
+      (entry.sourceGraphRevision != null ? ' · graph revision ' + entry.sourceGraphRevision : '')));
   }
   function draw(candidate) {
     if (!candidate?.metadata().assetReady) return;
@@ -298,7 +300,12 @@ export function createSoundSeedLabView({ document, window, audio, getPlayback = 
     sourceText.textContent = a.source ? a.source.originKind + ' · ' + a.source.sourceTap + ' · ' + a.source.sourceFrames.toLocaleString() + ' original frames at ' + a.source.sampleRate + ' Hz · ' + a.source.immutableSourceRef : 'No retained source selected.';
     readiness.textContent = 'ASSET ' + (validAsset ? 'ready in memory' : meta?.assetReady ? 'stale draft' : 'not frozen') + ' · PATCH ' + (validPatch ? 'compiled' : 'not prepared for draft') + ' · AUDITION ' + (validPatch && i.audibleAuditionReady ? 'completed' : 'not completed') + ' · STORAGE ' + (validPatch && i.durable ? 'committed locally' : 'not durable') + (i.targetCurrent === false ? ' · MOTION TARGET changed; prepare for this document and lane again' : '');
     if (a.active || i.active) status.textContent = a.active ? a.phase + (a.progress ? ' · ' + a.progress.completedUnits + '/' + a.progress.totalUnits : '') : i.phase;
-    warnings.textContent = [a.error, i.error, ...(validPatch ? i.recipe.warnings : []), meta ? 'Coverage: ' + meta.coverage.status + ' · peak ' + meta.statistics.peak.toFixed(5) + ' · clipped samples ' + meta.statistics.clippedSamples + ' · stereo correlation ' + (meta.statistics.stereoCorrelation == null ? 'undefined for silent channel' : meta.statistics.stereoCorrelation.toFixed(4)) : '',
+    const printed = validAsset && candidate.manifest.bakedEffects;
+    const matchingRack = printed && printed !== 'none-declared' && getPlayback()?.inspectEffectGraph?.();
+    const repeated = matchingRack?.mode === 'active' && !!matchingRack.activeGraph?.hash && candidate.manifest.ancestry.some(entry => entry.bakedEffects === matchingRack.activeGraph.hash);
+    warnings.textContent = [a.error, i.error,
+      repeated ? 'This material already includes the active rack. Applying it with the same send may process the sound twice. Review the destination send or choose the dry stem.' :
+        printed && printed !== 'none-declared' ? 'Printed processing · ' + printed + '. Check the destination sends before applying.' : '', ...(validPatch ? i.recipe.warnings : []), meta ? 'Coverage: ' + meta.coverage.status + ' · peak ' + meta.statistics.peak.toFixed(5) + ' · clipped samples ' + meta.statistics.clippedSamples + ' · stereo correlation ' + (meta.statistics.stereoCorrelation == null ? 'undefined for silent channel' : meta.statistics.stereoCorrelation.toFixed(4)) : '',
       pitch.value === 'unpitched' && ['modal-body', 'finite-fm-body-graft', 'feedforward-graft', 'motion-body-graft', 'texture-body-graft', 'sealed-wind-body-graft', 'sealed-friction-body-graft'].includes(transform.value) ? transform.value === 'texture-body-graft' ? 'Declare body tuning; the original spatial exciter is unpitched and frozen audio remains ancestry.' : transform.value === 'motion-body-graft' ? 'Declare body tuning independently; source speed follows observed travel.' : 'Declare a body reference pitch; the finite graft exciter remains fixed-rate.' : pitch.value === 'unpitched' && transform.value === 'ice-dust' ? 'Ice dust requires a declared root for the current granular renderer. Choose a sampler recipe for Unpitched material.' : ''].filter(Boolean).join(' ');
     const busy = !!active || w.active || w.unknownRetirement || branch.active || branch.unknownRetirement || m.active || m.unknownRetirement || c.active || c.unknownRetirement || d.active || d.unknownRetirement || a.active || a.selectingSource || i.active || a.unknownRetirement || i.unknownRetirement;
     bakeWarp.disabled = busy || core.unknownRetirement || !validAsset || !!modalSelection || derivedSelection === 'warped-seed'; useWarp.disabled = busy || !warpCurrent(); for (const input of [warpRate, warpPitch, warpOutputRate]) input.disabled = busy;

@@ -23,7 +23,70 @@ const fixture = (budget, { gaps = [], impulse = 128, amplitude = 1, streaming = 
 const analyze = (window, fades = {}) => analyzeSoundSeedWindow({ ...window.value, fades }, { estimatedPeakBytes: window.value.pcm.length * 10 + 32 * 1048576, yieldControl: async () => {} });
 const discard = async artifact => { artifact.discard(); await artifact.digest(); };
 
+async function renderSeedFixture(budget, options) {
+  const manifest = { schema: 'lemmings-causal-audio-render/v1', frames: 512, sampleRate: 48000, channels: 2,
+    timelineZeroSourceFrame: 1000, ...options };
+  const bytes = encodeOwnedAudioWav(new Uint8Array(512 * 8), 512, 48000, manifest);
+  const artifact = prepareExportArtifact({ bytes, immutableSourceRef: 'test-render', mediaType: 'audio/wav',
+    suggestedFilename: 'render.wav', formatVersion: manifest.schema, budgetAdapter: budget });
+  const source = createOwnedSoundSeedSource({ artifact, manifest, resourceBudget: budget });
+  let region;
+  try {
+    region = await source.readWindow({ firstFrame: 100, endFrame: 300 });
+    return (await analyze(region)).value.manifest;
+  } finally {
+    await region?.release().completion;
+    await source.dispose().completion;
+    await discard(artifact);
+  }
+}
+
 describe('immutable sound-seed source windows and waveform analysis (deferred runtime fixtures)', () => {
+  it('distinguishes upstream dry taps, processed masters and shared returns of the same graph', async () => {
+    const budget = createResourceBudget(), graphHash = 'b'.repeat(64), graph = { hash: graphHash, definition: { revision: 5 } };
+    const rack = { mode: 'captured-owned-source-image-and-actual-command-history', historyHash: 'e'.repeat(64),
+      realization: { creativeRack: { graphHash, graphRevision: 5 } } };
+    for (const [row, expected, tap] of [
+      [{ effectGraph: graph, tap: 'captured-lane-dry', laneId: 'lane-1' }, 'none-declared', 'captured-lane-dry'],
+      [{ effectGraph: graph, tap: 'complete-owned-effect-graph-pre-master' }, graphHash, 'complete-owned-effect-graph-pre-master'],
+      [{ effectGraph: graph, tap: 'shared-effect-node-output', returnNodeId: 'spring' }, graphHash, 'shared-effect-node-output'],
+      [{ ...rack, fileId: 'source-dry' }, 'none-declared', 'source-dry'],
+      [{ ...rack, fileId: 'lane-0', fileRole: 'captured-dry-lane-before-owner-rack', laneId: 'lane-2' }, 'none-declared', 'lane-0'],
+      [{ ...rack, fileId: 'owner-dry-route' }, 'none-declared', 'owner-dry-route'],
+      [{ ...rack, fileId: 'shared-rack-return' }, graphHash, 'shared-rack-return'],
+      [{ ...rack, fileId: 'owned-rack' }, graphHash, 'owned-rack']
+    ]) {
+      const result = await renderSeedFixture(budget, row);
+      const entry = result.ancestry.at(-1);
+      expect(result.bakedEffects).to.equal(expected);
+      expect(entry).to.include({ sourceTap: tap, sourceGraphHash: graphHash, sourceGraphRevision: 5, bakedEffects: expected,
+        sourceLaneId: row.laneId ?? null, sourceReturnNodeId: row.returnNodeId ?? null });
+      if (row.fileId) expect(entry).to.include({ originKind: 'CAPTURED COMMANDS', sourceCommandHistoryHash: rack.historyHash });
+    }
+    expect(budget.diagnostics().accountedBytes).to.equal(0);
+  });
+  it('keeps missing frames and terminal uncertainty through a private print and a nested clean trim', async () => {
+    const budget = createResourceBudget(), source = { mode: 'real-time-intent-print', fileState: 'partial-or-unqualified',
+      capture: { schema: 'lemmings-master-pcm/v1', timelineFrames: 512, sampleRate: 48000, sourceStartFrame: 9000,
+        terminalAcknowledged: false, nativeRetirement: 'complete', state: 'Partial',
+        gaps: [{ firstFrame: 9128, lastFrame: 9160, reason: 'missing' }] } };
+    const first = await renderSeedFixture(budget, source);
+    expect(first.ancestry.at(-1).originKind).to.equal('PRIVATE PRINT');
+    expect(first.bakedEffects).to.equal('private-print-master-protection');
+    expect(first.coverage.status).to.equal('missing-source-region');
+    expect(first.coverage.gaps).to.deep.equal([{ firstFrame: 28, endFrame: 60, reason: 'missing' }]);
+    const pcm = new Uint8Array(200 * 8), bytes = encodeOwnedAudioWav(pcm, 200, 48000, first);
+    const artifact = prepareExportArtifact({ bytes, immutableSourceRef: 'frozen', formatVersion: first.schema,
+      mediaType: 'audio/wav', suggestedFilename: 'nested.wav', budgetAdapter: budget });
+    const frozen = createOwnedSoundSeedSource({ artifact, manifest: first, resourceBudget: budget });
+    const region = await frozen.readWindow({ firstFrame: 80, endFrame: 180 });
+    try {
+      const nested = (await analyze(region)).value.manifest;
+      expect(nested.coverage.status).to.equal('partial-source;terminal-coverage-unverified');
+      expect(nested.coverage.gaps).to.be.empty;
+    } finally { await region.release().completion; await frozen.dispose().completion; await discard(artifact); }
+    expect(budget.diagnostics().accountedBytes).to.equal(0);
+  });
   for (const streaming of [false, true]) it('reads exact stereo frame windows from ' + (streaming ? 'replayable capture chunks' : 'a prepared render Blob') + ' and waits for accepted readers', async () => {
     const budget = createResourceBudget(), f = fixture(budget, { streaming }), source = createOwnedSoundSeedSource({ ...f, resourceBudget: budget });
     const window = await source.readWindow({ firstFrame: 100, endFrame: 600 }), raw = window.value.pcm.slice();

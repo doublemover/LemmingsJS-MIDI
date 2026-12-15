@@ -111,6 +111,43 @@ async function prepareBodyTake(page, { builder = false } = {}) {
   return { before, render, dialog: await render('native-modal') };
 }
 
+test('harvesting the same Quarry render distinguishes the dry lane, printed mix and shared return @boundary', async ({ page }, testInfo) => {
+  const { before, dialog } = await prepareBodyTake(page);
+  await dialog.getByLabel('New render effect').selectOption('quarry-echo');
+  await dialog.getByRole('button', { name: 'Prepare revoice WAV', exact: true }).click();
+  const selection = dialog.getByLabel('Prepared rendered file');
+  await expect(selection.locator('option')).toHaveCount(3, { timeout: 60000 });
+  const lab = page.getByRole('region', { name: 'Sound seed laboratory' });
+  const rows = [];
+  for (const index of [1, 0, 2]) {
+    if (rows.length) await page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.openCausalAudioRender());
+    await selection.selectOption({ index });
+    await dialog.getByRole('button', { name: 'Harvest selected file as seed', exact: true }).click();
+    await expect(lab).toBeVisible();
+    if (rows.length) {
+      await expect.poll(async () => (await state(page)).offeredSource).toBe(true);
+      expect((await state(page)).analysis.candidate.ancestry.at(-1)).toEqual(rows.at(-1));
+      await lab.getByRole('button', { name: 'Harvest offered file independently' }).click();
+      await expect.poll(async () => (await state(page)).analysis.candidate).toBeNull();
+    }
+    await lab.getByRole('button', { name: 'Freeze selected region', exact: true }).press('Enter');
+    await expect.poll(async () => (await state(page)).analysis.candidate?.assetReady, { timeout: 30000 }).toBe(true);
+    const row = (await state(page)).analysis.candidate.ancestry.at(-1);
+    expect(row.sourceGraphHash).toMatch(/^[a-f0-9]{64}$/);
+    expect(row.bakedEffects).toBe(index === 1 ? 'none-declared' : row.sourceGraphHash);
+    if (index === 1) {
+      expect(row.sourceLaneId).toBeTruthy();
+      await expect(lab).not.toContainText('Printed processing');
+    } else await expect(lab).toContainText('Printed processing');
+    if (index === 2) expect(row.sourceReturnNodeId).toBeTruthy();
+    rows.push(row);
+    await lab.getByRole('button', { name: 'Close seed dock' }).click();
+  }
+  expect(new Set(rows.map(row => row.sourceGraphHash)).size).toBe(1);
+  expect(await boundary(page)).toEqual(before);
+  await testInfo.attach('quarry-printed-taps', { body: JSON.stringify(rows), contentType: 'application/json' });
+});
+
 test('a captured phrase durably branches a fitted body, preserves a shared frozen project and refuses an over-budget graft cue', { tag: ['@boundary', '@workstation-local-audio'] }, async ({ page }, testInfo) => {
   const { before: capturedBoundary, render, dialog: initialDialog } = await prepareBodyTake(page);
   let before = capturedBoundary, dialog = initialDialog;

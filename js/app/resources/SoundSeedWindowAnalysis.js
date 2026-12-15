@@ -2,7 +2,7 @@ import { cropCausalOnsetCoverage } from '../../midi/content/CausalOnsetCoverage.
 import { canonicalDataText, freezeData, hashData } from '../../core/CanonicalData.js';
 import { encodeOwnedAudioWav } from '../midi-ui/OwnedAudioWav.js';
 
-export const SOUND_SEED_ANALYSIS_REVISION = 'owned-stereo-seed-window-v1';
+export const SOUND_SEED_ANALYSIS_REVISION = 'owned-stereo-seed-window-v2';
 const MAX_PCM = 15 * 1048576, MAX_METADATA = 262144;
 const integer = (value, low, high = Number.MAX_SAFE_INTEGER) => Number.isSafeInteger(value) && value >= low && value <= high;
 const fail = message => { throw Object.assign(new Error(message), { name: 'SoundSeedAnalysisError', code: 'sound-seed-window-unavailable' }); };
@@ -28,6 +28,20 @@ function observedCaptureWindows(origin, first, end) {
   }
   return windows;
 }
+function printedProcessing(origin) {
+  if (origin.schema === 'lemmings-master-pcm/v1') return 'all-original-master-effects-and-protection';
+  if (origin.mode === 'real-time-intent-print') return 'private-print-master-protection';
+  if (origin.mode === 'captured-owned-source-image-and-actual-command-history') {
+    if (['source-dry', 'owned-dry', 'owner-dry-route'].includes(origin.fileId) || origin.fileRole === 'captured-dry-lane-before-owner-rack')
+      return 'none-declared';
+    const graph = origin.realization?.creativeRack;
+    if (!['owned-rack', 'shared-rack-return'].includes(origin.fileId) || !/^[a-f0-9]{64}$/.test(graph?.graphHash || ''))
+      fail('This captured return has no exact rack or tap identity.');
+    return graph.graphHash;
+  }
+  if (origin.tap === 'captured-lane-dry') return 'none-declared';
+  return origin.effectGraph?.hash ?? origin.bakedEffects ?? 'none-declared';
+}
 function sourceCoverage(origin, source, first, end) {
   if (origin.schema === 'lemmings-sound-seed/v1') {
     const prior = origin.coverage;
@@ -40,10 +54,22 @@ function sourceCoverage(origin, source, first, end) {
     }
     const observed = prior.observedWindows?.filter(row => row.firstFrame < end && row.endFrameExclusive > first)
       .map(row => ({ ...row, firstFrame: Math.max(first, row.firstFrame) - first, endFrameExclusive: Math.min(end, row.endFrameExclusive) - first }));
-    return { ...prior, ...(observed ? { observedWindows: observed } : {}), status: gaps.length ? 'missing-source-region' : prior.status === 'missing-source-region' ? 'known-material' : prior.status, gaps, frameDomain: 'seed-local-output-frames', physicalEvidence: 'frozen-derived-material;original-coverage-retained' };
+    const terminalUnknown = prior.terminalAcknowledged === false || prior.status === 'partial-source;terminal-coverage-unverified' ||
+      prior.status === 'missing-source-region' && prior.terminalAcknowledged !== true;
+    return { ...prior, ...(observed ? { observedWindows: observed } : {}), status: gaps.length ? 'missing-source-region' :
+      terminalUnknown ? 'partial-source;terminal-coverage-unverified' : 'known-material', gaps, frameDomain: 'seed-local-output-frames', physicalEvidence: 'frozen-derived-material;original-coverage-retained' };
+  }
+  if (origin.schema === 'lemmings-causal-audio-render/v1' && origin.mode === 'real-time-intent-print') {
+    const capture = origin.capture;
+    if (capture?.schema !== 'lemmings-master-pcm/v1' || capture.timelineFrames !== source.sourceFrames || capture.sampleRate !== source.sampleRate)
+      fail('The private print is missing its matching digital capture interval.');
+    const complete = origin.fileState === 'complete-private-digital-capture' && capture.terminalAcknowledged === true && capture.nativeRetirement === 'complete';
+    const coverage = sourceCoverage({ ...capture, terminalAcknowledged: complete }, source, first, end);
+    return { ...coverage, originalState: origin.fileState, physicalEvidence: 'isolated-real-time-intent-print;protected-digital-tap' };
   }
   if (origin.schema !== 'lemmings-master-pcm/v1') return { status: 'known-material', originalState: origin.sourceState === 'partial' ? 'partial-take-covered-rendered-range' : 'complete-rendered-range', gaps: [], frameDomain: 'seed-local-output-frames',
-    sourceTailTruncated: origin.tail?.truncated === true, physicalEvidence: 'new-render-from-covered-semantic-history;not-original-live-PCM' };
+    sourceTailTruncated: origin.tail?.truncated === true, physicalEvidence: origin.mode === 'captured-owned-source-image-and-actual-command-history'
+      ? 'captured-owned-image-and-command-history;not-original-live-PCM' : 'new-render-from-covered-semantic-history;not-original-live-PCM' };
   if (!Array.isArray(origin.gaps) || origin.gaps.length > 256 || !integer(origin.sourceStartFrame, 0)) fail('The captured source omitted its bounded gap/frame inventory.');
   const gaps = [];
   for (const gap of origin.gaps) {
@@ -53,7 +79,7 @@ function sourceCoverage(origin, source, first, end) {
     if (to > from) gaps.push({ firstFrame: from - first, endFrame: to - first, reason: typeof gap.reason === 'string' ? gap.reason.slice(0, 128) : 'missing-capture-frames' });
   }
   return { status: gaps.length ? 'missing-source-region' : origin.terminalAcknowledged === true ? 'known-material' : 'partial-source;terminal-coverage-unverified',
-    originalState: origin.state, gaps, frameDomain: 'seed-local-output-frames', sourceTailTruncated: false, physicalEvidence: 'protected-browser-master;all-original-master-owners;no-separated-cause-claim',
+    originalState: origin.state, terminalAcknowledged: origin.terminalAcknowledged === true, gaps, frameDomain: 'seed-local-output-frames', sourceTailTruncated: false, physicalEvidence: 'protected-browser-master;all-original-master-owners;no-separated-cause-claim',
     originalTimelineFrames: source.sourceFrames, contextEpoch: origin.contextEpoch ?? null,
     observedWindows: observedCaptureWindows(origin, first, end), exactGraphApplicationFrames: false,
     graphHistorySource: 'parent-manifest-hash-and-observation-index' };
@@ -64,7 +90,7 @@ export async function analyzeSoundSeedWindow(input, { signal, current = () => tr
   const { pcm, originBytes, source, firstFrame, endFrame, sampleRate, generation, fades = {} } = input || {};
   if (!input || Object.keys(input).some(key => !['pcm', 'originBytes', 'source', 'firstFrame', 'endFrame', 'sampleRate', 'generation', 'fades'].includes(key)) ||
       !(pcm instanceof Uint8Array) || !(pcm.buffer instanceof ArrayBuffer) || pcm.byteLength > MAX_PCM || !(originBytes instanceof Uint8Array) || originBytes.length > MAX_METADATA ||
-      !source || !['LIVE CAPTURE', 'OFFLINE REVOICE', 'FROZEN SEED'].includes(source.originKind) || !integer(source.sourceFrames, 1) || source.sampleRate !== sampleRate || !integer(sampleRate, 8000, 192000) ||
+      !source || !['LIVE CAPTURE', 'OFFLINE REVOICE', 'FROZEN SEED', 'PRIVATE PRINT', 'CAPTURED COMMANDS'].includes(source.originKind) || !integer(source.sourceFrames, 1) || source.sampleRate !== sampleRate || !integer(sampleRate, 8000, 192000) ||
       !integer(firstFrame, 0, source.sourceFrames - 1) || !integer(endFrame, firstFrame + 1, source.sourceFrames) || pcm.byteLength !== (endFrame - firstFrame) * 8 || !integer(generation, 1) ||
       !integer(estimatedPeakBytes, pcm.byteLength * 10 + 32 * 1048576, 512 * 1048576) || !fades || Object.getPrototypeOf(fades) !== Object.prototype || Object.keys(fades).some(key => !['inFrames', 'outFrames', 'law'].includes(key))) fail('Seed analysis requires one exact bounded owned stereo window and its source/frame metadata.');
   const frames = endFrame - firstFrame, fadeIn = fades.inFrames ?? 0, fadeOut = fades.outFrames ?? 0, law = fades.law ?? 'linear';
@@ -119,17 +145,23 @@ export async function analyzeSoundSeedWindow(input, { signal, current = () => tr
   check(); const rawPcmHash = await digest(pcm), pcmHash = await digest(output), parentManifestHash = await hashData(origin, { maxBytes: MAX_METADATA, maxNodes: 32768 }); check();
   const inherited = origin.schema === 'lemmings-sound-seed/v1' ? origin.ancestry : [];
   if (!Array.isArray(inherited) || inherited.length >= 16) fail('Nested sound-seed ancestry exceeds the admitted depth.');
+  const bakedEffects = printedProcessing(origin);
   const ancestry = [...inherited, { originKind: source.originKind, immutableSourceRef: source.immutableSourceRef, completeParentArtifactHash: source.sourceDigest,
     parentManifestHash, parentFrameDomain: source.originalFrameDomain, parentSampleRate: sampleRate, firstFrame, endFrame, parentTimelineOriginFrame: source.parentTimelineOriginFrame,
     sourceTap: source.sourceTap, takeId: origin.takeId ?? null, takeRevision: origin.takeRevision ?? null, sourceCanonicalHash: origin.sourceCanonicalHash ?? null, sourcePatchReceipt: origin.schema === 'lemmings-causal-audio-render/v1' ? { definitionHash: origin.definitionHash ?? null, engineRequirement: origin.engineRequirement ?? null } : null,
     ...(origin.schema === 'lemmings-causal-audio-render/v1' ? {
+      sourceLaneId: origin.laneId ?? null, sourceReturnNodeId: origin.returnNodeId ?? null,
+      sourceFileId: origin.fileId ?? null, sourceRenderMode: origin.mode ?? null,
+      sourceGraphHash: origin.effectGraph?.hash ?? origin.realization?.creativeRack?.graphHash ?? null,
+      sourceGraphRevision: origin.effectGraph?.definition?.revision ?? origin.realization?.creativeRack?.graphRevision ?? null,
+      sourceCommandHistoryHash: origin.effectGraph?.commandReplay?.hash ?? origin.historyHash ?? null,
       sourceIntentHash: origin.intentHash ?? null, sourceState: origin.sourceState ?? null,
       parentEndSourceFrame: origin.exactEndSourceFrame ?? null, parentTailTruncated: origin.tail?.truncated ?? null
     } : {}),
-    bakedEffects: origin.schema === 'lemmings-master-pcm/v1' ? 'all-original-master-effects-and-protection' : origin.effectGraph?.hash ?? origin.bakedEffects ?? 'none-declared',
+    bakedEffects,
     regeneration: 'requires-separately-retained-original-source;not-required-to-play-frozen-PCM' }];
   const manifest = freezeData({ schema: 'lemmings-sound-seed/v1', revision: SOUND_SEED_ANALYSIS_REVISION, frames, sampleRate, channels: 2, sampleFormat: 'ieee-float32-le', tap: 'frozen-source-region-with-explicit-fades',
-    rawPcmHash, pcmHash, causalOnsets: cropCausalOnsetCoverage(origin.causalOnsets, firstFrame, endFrame), bakedEffects: origin.schema === 'lemmings-master-pcm/v1' ? 'all-original-master-effects-and-protection' : origin.effectGraph?.hash ?? origin.bakedEffects ?? 'none-declared', normalization: 'none', dither: 'none-float-output', fades: { inFrames: fadeIn, outFrames: fadeOut, law }, coverage, ancestry,
+    rawPcmHash, pcmHash, causalOnsets: cropCausalOnsetCoverage(origin.causalOnsets, firstFrame, endFrame), bakedEffects, normalization: 'none', dither: 'none-float-output', fades: { inFrames: fadeIn, outFrames: fadeOut, law }, coverage, ancestry,
     statistics: { rawPeak, peak, rawRms: Math.sqrt(rawSquares / (frames * 2)), rms: Math.sqrt(squares / (frames * 2)), rawClippedSamples: rawClipping, clippedSamples: clipping,
       stereoCorrelation: ll > 0 && rr > 0 ? Math.max(-1, Math.min(1, lr / Math.sqrt(ll * rr))) : null, silence: rawPeak < 1e-8 },
     bakedCausePolicy: 'sample-transients-are-original-ancestry;each-new-trigger-retains-its-own-semantic-onset', physicalTakeEvidence: false,

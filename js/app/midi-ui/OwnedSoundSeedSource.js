@@ -49,7 +49,9 @@ export function createOwnedSoundSeedSource({ artifact, manifest, resourceBudget 
   }
   const pending = new Set(), windows = new Set(), unknown = new Set(), retirement = createProcgenRetirementScope(); let disposed = false, generation = 0;
   const source = freezeData({ artifactId: metadata.artifactId, immutableSourceRef: metadata.immutableSourceRef, formatVersion: metadata.formatVersion, sourceFrames, sampleRate: manifest.sampleRate,
-    originKind: expected.schema === 'lemmings-master-pcm/v1' ? 'LIVE CAPTURE' : expected.schema === 'lemmings-sound-seed/v1' ? 'FROZEN SEED' : 'OFFLINE REVOICE', sourceTap: expected.tap ?? expected.renderTap ?? (expected.schema === 'lemmings-master-pcm/v1' ? 'shared-protected-browser-master' : 'unavailable-in-selected-manifest'),
+    originKind: expected.schema === 'lemmings-master-pcm/v1' ? 'LIVE CAPTURE' : expected.schema === 'lemmings-sound-seed/v1' ? 'FROZEN SEED' :
+      expected.mode === 'real-time-intent-print' ? 'PRIVATE PRINT' : expected.mode === 'captured-owned-source-image-and-actual-command-history' ? 'CAPTURED COMMANDS' : 'OFFLINE REVOICE',
+    sourceTap: expected.tap ?? expected.renderTap ?? expected.fileId ?? (expected.schema === 'lemmings-master-pcm/v1' ? 'shared-protected-browser-master' : 'unavailable-in-selected-manifest'),
     originalFrameDomain: 'artifact-local-output-frames-at-original-artifact-rate', parentTimelineOriginFrame: expected.schema === 'lemmings-master-pcm/v1' ? expected.sourceStartFrame : expected.schema === 'lemmings-sound-seed/v1' ? 0 : integer(expected.timelineZeroSourceFrame, 0) ? expected.timelineZeroSourceFrame : null,
     sourceDigest: metadata.digestState === 'ready' ? metadata.sha256 : null, digestEvidence: metadata.digestState === 'ready' ? 'complete-original-artifact-sha256' : 'immutable-owner-reference;complete-parent-file-hash-not-computed' });
   const readWindow = ({ firstFrame, endFrame, signal: externalSignal, isCurrent = () => true, onProgress = () => {} } = {}) => {
