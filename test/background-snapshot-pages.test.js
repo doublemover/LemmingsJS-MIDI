@@ -21,6 +21,30 @@ describe('bounded owned background snapshot pages', () => {
     expect(measured.canonicalMaxBytes).to.be.at.least(canonical.bytes.length); expect(measured.nodes).to.equal(canonical.nodes);
     expect(measured.retainedEstimateBytes).to.equal(receipt.retainedEstimateBytes); expect(yields).to.be.greaterThan(1); receiver.dispose();
   });
+  it('packs 1,024 immutable pattern cursors without losing signed zero, order, Unicode or admission costs', async () => {
+    const cursors = Object.fromEntries(Array.from({ length: 1024 }, (_, i) => ['lane-' + i, Object.freeze({
+      slot: i % 4, launchSerial: -1, origin: -0, lastStep: i, events: i, attempts: i,
+      observed: Object.freeze({ action: 'walk', terrain: '石' }), cc: Object.freeze({})
+    })]));
+    const options = { ...limits, recoverySteps: true, now: () => 0, yieldTask: async () => {} };
+    const input = { cursors, edited: Object.freeze({ ...cursors['lane-1'], cc: Object.freeze({ volume: 5 }) }) };
+    const normal = await inspectBackgroundSnapshot(input, { ...options, recoverySteps: false });
+    expect(await inspectBackgroundSnapshot(input, options)).to.deep.equal(normal);
+    const pages = [], receiver = createBackgroundSnapshotReceiver(options);
+    for await (const page of encodeBackgroundSnapshotPages(input, options)) { pages.push(page); receiver.push(structuredClone(page)); }
+    const result = receiver.finish(pages.length);
+    expect(result).to.deep.equal(input);
+    expect(Object.is(result.cursors['lane-5'].origin, -0)).to.equal(true);
+    expect(receiver.diagnostics().retainedEstimateBytes).to.equal(normal.retainedEstimateBytes);
+    const rows = pages.flatMap(page => page.operations).filter(([kind]) => kind === 'recovery-cursor');
+    expect(rows).to.have.length(1024); expect(pages.length).to.be.lessThan(16);
+    for (const change of [{ recoverySteps: false }, { maxNodes: normal.nodes - 1 }, { estimatedPeakBytes: normal.retainedEstimateBytes - 1 }]) {
+      const refused = createBackgroundSnapshotReceiver({ ...options, ...change });
+      expect(() => pages.forEach(page => refused.push(page))).to.throw();
+    }
+    rows[0][1][3] = Infinity;
+    expect(() => createBackgroundSnapshotReceiver(options).push(pages[0])).to.throw('cursor');
+  });
   it('bounds recovery field runs while preserving scalar identity, order and expanded admission', async () => {
     const fields = Object.fromEntries(Array.from({ length: 65 }, (_, i) => ['k' + i, i]));
     const input = { ...fields, rest: null, gain: -0, muted: false, note: undefined, nested: { x: 'Δ' },

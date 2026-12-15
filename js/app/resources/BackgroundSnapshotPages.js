@@ -36,7 +36,38 @@ function fieldRunBytes(fields) {
   if (bytes > FIELD_RUN_LIMIT) throw fail('Oversized recovery field run.');
   return bytes;
 }
-const operationBytes = operation => operation[0] === 'recovery-fields' ? 96 + fieldRunBytes(operation[1]) : 64 + operation.reduce((sum, value) => sum + (typeof value === 'string' ? value.length * 2 : value instanceof ArrayBuffer ? operation[0] === 'owned-binary' ? 8 : value.byteLength : 8), 0);
+// Pack the common immutable sequencer cursor. Rich event and controller
+// state keeps the general representation and always round-trips in full.
+const cursorKeys = ['slot', 'launchSerial', 'origin', 'lastStep', 'events', 'attempts', 'observed', 'cc'];
+const cursorFields = [...cursorKeys, 'action', 'terrain'];
+const cursorBytes = cursorFields.reduce((sum, key) => sum + key.length * 2 + 16, 6 * 8);
+const cursorCanonical = cursorFields.reduce((sum, key) => sum + key.length * 6 + 4, 6);
+const cursorBlock = input => {
+  if (!Object.hasOwn(input, 'launchSerial') || !Object.hasOwn(input, 'observed') || !Object.isFrozen(input)) return null;
+  const keys = Object.keys(input);
+  if (keys.length !== cursorKeys.length || keys.some((key, index) => key !== cursorKeys[index])) return null;
+  const row = [];
+  for (let i = 0; i < 6; i++) {
+    const value = own(input, keys[i]);
+    if (!Number.isFinite(value)) return null;
+    row.push(value);
+  }
+  const observed = own(input, 'observed'), cc = own(input, 'cc');
+  if (!observed || !cc || Object.getPrototypeOf(observed) !== Object.prototype || Object.getPrototypeOf(cc) !== Object.prototype ||
+      !Object.isFrozen(observed) || !Object.isFrozen(cc) || Object.keys(cc).length || Object.keys(observed).length !== 2 ||
+      !Object.hasOwn(observed, 'action') || !Object.hasOwn(observed, 'terrain') || Object.keys(observed)[0] !== 'action' ||
+      Object.hasOwn(observed, 'toJSON') || Object.hasOwn(cc, 'toJSON')) return null;
+  const action = own(observed, 'action'), terrain = own(observed, 'terrain');
+  if (!inlineText(action) || !inlineText(terrain)) return null;
+  row.push(action, terrain);
+  return row;
+};
+function cursorFootprint(row) {
+  if (!Array.isArray(row) || row.length !== 8 || !inlineText(row[6]) || !inlineText(row[7])) throw fail('Invalid recovery cursor.');
+  for (let i = 0; i < 6; i++) if (!Number.isFinite(row[i])) throw fail('Invalid recovery cursor number.');
+  return cursorBytes + 2 * (row[6].length + row[7].length);
+}
+const operationBytes = operation => operation[0] === 'recovery-cursor' ? 96 + cursorFootprint(operation[1]) : operation[0] === 'recovery-fields' ? 96 + fieldRunBytes(operation[1]) : 64 + operation.reduce((sum, value) => sum + (typeof value === 'string' ? value.length * 2 : value instanceof ArrayBuffer ? operation[0] === 'owned-binary' ? 8 : value.byteLength : 8), 0);
 function* snapshotOperations(value, limits) {
   const active = new WeakSet(), transferred = new WeakSet(); let nodes = 0, dataBytes = 0, nativeModules = 0;
   const claim = (bytes = 0) => { dataBytes += bytes; if (dataBytes > limits.maxBytes * 2 || dataBytes * 2 + nodes * 64 > limits.estimatedPeakBytes) throw fail('Snapshot transport exceeds its admitted footprint.'); };
@@ -71,6 +102,14 @@ function* snapshotOperations(value, limits) {
     const array = Array.isArray(input), prototype = Object.getPrototypeOf(input);
     if (array ? prototype !== Array.prototype : ![Object.prototype, null].includes(prototype)) throw fail('Unsupported snapshot object prototype.');
     if (Object.hasOwn(input, 'toJSON')) throw fail('Snapshot serialization hooks are not supported.');
+    if (!array && limits.recoverySteps && depth <= 46) {
+      const row = cursorBlock(input);
+      if (row) {
+        nodes += 10;
+        if (nodes > limits.maxNodes) throw fail('Snapshot cursor exceeds the node bound.');
+        claim(cursorFootprint(row)); yield ['recovery-cursor', row]; return;
+      }
+    }
     if (array && limits.recoverySteps && depth<=44) {
       const block=packRecoverySteps(input);
       if (block) {
@@ -125,7 +164,10 @@ export async function inspectBackgroundSnapshot(value, { maxBytes, maxNodes = 40
     for (let next = iterator.next();;) {
       if (next.done) { check(); return Object.freeze({ ...next.value, canonicalMaxBytes: Math.max(1, Math.min(maxBytes, canonicalBytes)) }); }
       const [kind, data, extra] = next.value;
-      if (kind === 'recovery-steps') {
+      if (kind === 'recovery-cursor') {
+        canonicalBytes += cursorCanonical;
+        for (const value of data) canonicalBytes += canonicalScalarBytes(value);
+      } else if (kind === 'recovery-steps') {
         // This envelope contains only validated ASCII keys, finite numbers,
         // booleans, null and one of three fixed ASCII probability selectors.
         // Count its expanded representation without allocating every step.
@@ -187,7 +229,12 @@ export function createBackgroundSnapshotReceiver({ maxBytes = 64 * 1048576, maxN
   const consume = operation => {
     if (!Array.isArray(operation) || typeof operation[0] !== 'string') throw fail('Invalid snapshot operation.'); const [kind, value, extra] = operation, parent = stack.at(-1);
     if (['literal', 'value', 'object', 'array', 'string', 'binary', 'owned-binary', 'owned-wasm-module'].includes(kind) && (nodes >= maxNodes || stack.length > 48 || parent && !(parent.kind === 'object' && parent.key !== null || parent.kind === 'array' && parent.index < parent.length) || !parent && hasRoot)) throw fail('Snapshot has no bounded writable value slot.');
-    if (kind === 'recovery-fields' && operation.length === 2 && recoverySteps) {
+    if (kind === 'recovery-cursor' && operation.length === 2 && recoverySteps) {
+      if (stack.length > 46 || nodes + 11 > maxNodes) throw fail('Recovery cursor exceeds its structural bound.');
+      nodes += 10; claim(cursorFootprint(value), true);
+      const [slot, launchSerial, origin, lastStep, events, attempts, action, terrain] = value;
+      attach({ slot, launchSerial, origin, lastStep, events, attempts, observed: { action, terrain }, cc: {} });
+    } else if (kind === 'recovery-fields' && operation.length === 2 && recoverySteps) {
       // validatePacket has already checked the width, keys, types and byte cost.
       if (parent?.kind !== 'object' || parent.key !== null || stack.length > 48 || nodes + value.length / 2 > maxNodes)
         throw fail('Recovery fields exceed the current container or node bound.');
