@@ -1,4 +1,5 @@
 import { expect, test } from './helpers/workstationValidation.js';
+import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { buildBrowserRuntime } from '../scripts/BrowserRuntimeBuild.js';
 import { useWorkstationControl } from './helpers/workstationChrome.js';
@@ -246,6 +247,14 @@ test('physical help resolves every example to an installed lesson without starti
   await open();
   await expect(help).toContainText('Observed physical cause');
   await expect(help).toContainText('Hearing is unverified');
+  const saving = page.waitForEvent('download');
+  await help.getByRole('button', { name: 'Download selected sound report' }).press('Enter');
+  const file = await saving;
+  expect(file.suggestedFilename()).toBe('selected-sound.json');
+  const report = JSON.parse(await readFile(await file.path(), 'utf8'));
+  expect(report).toMatchObject({ schema: 'lemmings-selected-sound/v1', acousticReceipt: false, pcmIncluded: false });
+  expect(report.events.length).toBeLessThanOrEqual(16);
+  expect(await file.failure()).toBeNull();
   await expect(help).not.toContainText('Command unavailable in this view');
   await help.locator('summary').press('Enter');
   await expect(help.locator('dl')).toContainText('Save the current project');

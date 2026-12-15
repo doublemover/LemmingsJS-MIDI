@@ -24,3 +24,67 @@ export function explainPhysicalCause({ lane, evidence, operational, mix } = {}) 
     evidenceRevision: evidence?.revision ?? null, coverage: record?.completeness || 'unrecorded', stages, action,
     evidence: 'frozen-causal-lineage-and-current-owner-reports;no-acoustic-inference' });
 }
+
+// The export contains local ordinals, approved codes and numeric observations.
+// Project labels, hardware addresses and free-form errors never enter the file.
+export function createPhysicalSoundReport({ lane, evidence, revision, mix } = {}, { renderers = [], sampleRate, buildId } = {}) {
+  const integer = value => Number.isSafeInteger(value) && value >= 0 ? value : null;
+  const hash = value => /^[a-f0-9]{64}$/.test(value || '') ? value : null;
+  const code = (value, allowed) => allowed.includes(value) ? value : null;
+  const ids = new Map();
+  const ordinal = value => {
+    if (value == null) return null;
+    if (!ids.has(value)) ids.set(value, ids.size + 1);
+    return ids.get(value);
+  };
+  const history = evidence?.history?.length ? evidence.history : evidence?.record?.events || [];
+  const omittedEvents = Math.max(0, history.length - 16);
+  let partial = !!(omittedEvents || evidence?.omitted || evidence?.historyExpired || evidence?.historyOmitted ||
+    evidence?.record?.completeness !== 'complete' || renderers.length > 17);
+  const matches = new Map();
+  const engines = renderers.slice(0, 17).map((renderer, index) => {
+    const traces = renderer.traces || [];
+    if (renderer.truncatedTraces || traces.length > 128) partial = true;
+    for (const trace of traces.slice(-128)) {
+      if (trace.operation !== 'begin' || !trace.executionEpoch || !trace.voiceId || integer(trace.targetFrame) == null ||
+          integer(trace.generation) == null || integer(trace.appliedFrame) == null ||
+          !['render-kernel-applied', 'render-kernel-outcome'].includes(trace.stage)) continue;
+      const key = JSON.stringify([trace.executionEpoch, trace.generation, trace.voiceId, trace.targetFrame]);
+      if (matches.has(key)) { partial = true; matches.set(key, null); continue; }
+      matches.set(key, { engine: index, stage: trace.stage, appliedFrame: trace.appliedFrame,
+        status: code(trace.status, ['accepted', 'rejected', 'cancelled', 'faulted']) });
+    }
+    return { engineId: /^(native|worklet)-[a-z-]{1,32}$/.test(renderer.engineId) ? renderer.engineId : null,
+      version: integer(renderer.runtime?.engineVersion), maxVoices: integer(renderer.capabilities?.maximumVoices),
+      renderAcknowledgment: renderer.capabilities?.renderAcknowledgment === true,
+      truncated: integer(renderer.truncatedTraces), faults: integer(renderer.counters?.faults), late: integer(renderer.counters?.late) };
+  });
+  const events = history.slice(-16).map(event => {
+    if (event.omittedSources || event.omittedReceipts || event.sources.some(source => !source.recorded)) partial = true;
+    return { tick: integer(event.tick), generation: integer(event.generation), graphRevision: integer(event.graphRevision),
+      mappingRevision: integer(event.mappingRevision), mapping: ordinal(event.mappingId), actor: ordinal(event.actorId),
+      voice: ordinal(event.voiceId), kind: code(event.kind, ['begin', 'update', 'end', 'one-shot']),
+      causes: event.sources.slice(0, 4).map(source => ({ id: ordinal(source.eventId), actor: ordinal(source.actorId),
+        kind: /^[A-Z][A-Za-z]{1,63}$/.test(source.kind) ? source.kind : null, observed: source.recorded === true })),
+      receipts: event.receipts.slice(0, 4).map(receipt => {
+        const local = receipt.sinkId === 'physical-browser-audio' && receipt.targetTimeDomain === 'audio-sample-frames';
+        const key = JSON.stringify([receipt.executionEpoch, event.generation, event.voiceId, receipt.targetFrame]);
+        return { execution: ordinal(receipt.executionEpoch), sink: ordinal(receipt.sinkId),
+          stage: code(receipt.stage, ['queued', 'scheduled', 'submitted', 'none', 'body-strike-applied', 'rejected']),
+          status: code(receipt.status, ['accepted', 'rejected', 'degraded', 'cancelled', 'deferred']),
+          reason: code(receipt.reason, ['clock-unavailable', 'audio-not-ready', 'instrument-preparing', 'voice-capacity',
+            'source-sample-rate-unavailable', 'kernel-stop-pending', 'kernel-acknowledgment-pressure', 'processor-error',
+            'reserved-interval-capacity', 'workload-source-reservations', 'late', 'muted', 'output-unavailable']),
+          targetFrame: local ? integer(receipt.targetFrame) : null,
+          kernel: local && event.kind === 'begin' && receipt.status === 'accepted' ? matches.get(key) || null : null,
+          bodyAppliedFrame: isCausalBodyApplication(receipt) ? receipt.appliedFrame : null };
+      }) };
+  });
+  return { schema: 'lemmings-selected-sound/v1', buildId: hash(buildId), projectRevision: integer(revision),
+    patchDefinitionHash: hash(lane?.instrumentRef?.definitionHash), sampleRate: integer(sampleRate),
+    mode: code(lane?.mode, ['physical', 'pattern']), muted: lane?.mute === true, zeroGain: lane?.gain === 0,
+    soloSuppressed: mix?.outputState === 'solo-suppressed', engines, events, omittedEvents,
+    historyExpired: integer(evidence?.historyExpired), historyOmitted: integer(evidence?.historyOmitted),
+    coverage: events.length ? partial ? 'partial' : 'complete' : 'unrecorded',
+    scope: 'selected-lane-retained-intents;missing-kernel-evidence-is-unknown', acousticReceipt: false, pcmIncluded: false };
+}

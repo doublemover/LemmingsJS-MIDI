@@ -7,7 +7,7 @@ import { buildBrowserRuntime } from '../scripts/BrowserRuntimeBuild.js';
 import { inspectLane } from './helpers/workstationDock.js';
 import { installNativeCavityObservation, openNativeCavity, cavityEdit, enableCavity, runNativeCavity } from './helpers/nativeCavity.js';
 
-test.beforeAll(async () => { await buildBrowserRuntime({ rootDir: fileURLToPath(new URL('../', import.meta.url)) }); });
+test.beforeAll(async () => { test.setTimeout(150000); await buildBrowserRuntime({ rootDir: fileURLToPath(new URL('../', import.meta.url)) }); });
 test('all three cavity recipes preserve actual geometry work and restored body identity without output activation', { tag: ['@boundary', '@workstation-physical-music'] }, async ({ page }, testInfo) => {
   test.setTimeout(240000);
   await page.addInitScript(() => { window.__mapAudioOpens = 0; window.__mapMidiRequests = 0; const Context = window.AudioContext; window.AudioContext = class extends Context { constructor(options) { super(options); window.__mapAudioOpens++; } }; Object.defineProperty(navigator, 'requestMIDIAccess', { configurable: true, value: async () => { window.__mapMidiRequests++; throw new Error('Unexpected MIDI request.'); } }); });

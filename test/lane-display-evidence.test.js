@@ -1,4 +1,5 @@
 import { expect } from 'chai';
+import { createPhysicalSoundReport } from '../js/app/procgen/workstation/PhysicalCauseExplanation.js';
 import { createLaneDisplayEvidence } from '../js/app/procgen/workstation/LaneDisplayEvidence.js';
 import { createLaneDisplaySnapshot } from '../js/app/procgen/workstation/LaneDisplaySnapshot.js';
 import { createResourceBudget } from '../js/app/resources/ResourceBudget.js';
@@ -13,6 +14,38 @@ const snapshot = (store, options = {}) => createLaneDisplaySnapshot({ lane, evid
 const fixture = options => { const store = createLaneDisplayEvidence(options); store.setLanes([lane.id]); return store; };
 
 describe('bounded live lane display evidence', () => {
+  it('joins only an exact owner, frame, generation and voice and keeps private fields out of the sound report', () => {
+    const store = fixture(), value = input();
+    const receipt = value.receipts[0];
+    Object.assign(receipt, { targetTimeDomain: 'audio-sample-frames', sinkId: 'physical-browser-audio', outputId: 'PRIVATE DEVICE' });
+    const trace = { executionEpoch: receipt.executionEpoch, generation: 1, voiceId: 'voice-1', targetFrame: 400,
+      stage: 'render-kernel-applied', status: 'accepted', appliedFrame: 404, operation: 'begin', owner: 'PRIVATE OWNER' };
+    const renderer = { engineId: 'worklet-sine', traces: [trace], truncatedTraces: 0, capabilities: { renderAcknowledgment: true, device: 'PRIVATE DEVICE' } };
+    const report = (renderers = [renderer]) => createPhysicalSoundReport({ lane: { ...lane, name: 'PRIVATE LABEL' },
+      evidence: read(store), operational: { noteOutput: { label: 'PRIVATE MIDI ROUTE' } } }, { renderers, sampleRate: 48000 });
+    try {
+      store.observe(value);
+      const exact = report();
+      expect(exact.events[0].receipts[0].kernel).to.include({ stage: 'render-kernel-applied', appliedFrame: 404 });
+      expect(exact).to.include({ acousticReceipt: false, pcmIncluded: false, sampleRate: 48000 });
+      expect(JSON.stringify(exact)).not.to.match(/PRIVATE|voice-1|intent-1|audio:1|fact-1/);
+      for (const change of [{ generation: 2 }, { executionEpoch: 'other' }, { voiceId: 'other' }, { targetFrame: 401 }, { operation: 'update' }, { appliedFrame: null }]) {
+        expect(report([{ ...renderer, traces: [{ ...trace, ...change }] }]).events[0].receipts[0].kernel).to.equal(null);
+      }
+      expect(report([renderer, renderer]).events[0].receipts[0].kernel).to.equal(null);
+      expect(report([{ ...renderer, truncatedTraces: 3 }]).coverage).to.equal('partial');
+      expect(report([]).events[0].receipts[0].kernel).to.equal(null);
+    } finally { store.dispose(); }
+  });
+  it('limits selected sound reports to sixteen recent intents and declares discarded history', () => {
+    const event = { ...input().intents[0], sources: [], receipts: [] };
+    const history = Array.from({ length: 64 }, (_, tick) => ({ ...event, tick }));
+    const value = createPhysicalSoundReport({ lane, evidence: { record: { completeness: 'complete', events: [event] }, history } });
+    expect(value.events).to.have.length(16);
+    expect(value.events[0].tick).to.equal(48);
+    expect(value).to.include({ coverage: 'partial', omittedEvents: 48 });
+    expect(createPhysicalSoundReport({ lane }).coverage).to.equal('unrecorded');
+  });
   it('reports the admitted articulation and planned releases without copying runtime kit scope', () => {
     const store = fixture(), value = input();
     value.receipts[0].selectedSource = { schema: 'lemmings-owned-sample-selection/v1', articulationId: 'closed-hat',

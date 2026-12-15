@@ -91,8 +91,8 @@ export function createLaneInstrumentPreparation({ session, routed, getCatalog = 
           operation.backend = await session.createSampleInstrumentBackend({ gateMode: 'owned', publicationMuted: gated });
         } else operation.backend = ['worklet-sine', 'worklet-pluck', 'worklet-choir', 'worklet-spectrum', 'worklet-granular', 'worklet-sample', 'worklet-seed-layers', 'worklet-texture', 'worklet-friction', 'worklet-wind', 'worklet-warp'].includes(resolution.patch.engineId) ? await session.createWorkletInstrumentBackend({ engineId: resolution.patch.engineId, publicationMuted: gated }) : session.createInstrumentBackend({ gateMode: 'owned', engineId: resolution.patch.engineId, publicationMuted: gated }); check();
       } else operation.backend = operation.pin.backend;
-      const ready = await operation.backend.prepare(resolution, operation.material?.assets || []); check(); if (ready?.status !== 'ready') throw failure(ready?.reason || 'preparation-rejected',
-        ready?.reason === 'source-sample-rate-unavailable' ? 'This lane instrument needs a 44.1, 48 or 96 kHz audio context.' : 'Lane renderer rejected the pinned patch.');
+      const ready = await operation.backend.prepare(resolution, operation.material?.assets || []); check(); if (ready?.status !== 'ready') throw Object.assign(failure(ready?.reason || 'preparation-rejected',
+        ready?.reason === 'source-sample-rate-unavailable' ? 'This lane instrument needs a 44.1, 48 or 96 kHz audio context.' : 'Lane renderer rejected the pinned patch.'), { cleanup: ready?.cleanup });
       if (operation.material) {
         const materialRetirement = operation.material.release(); await materialRetirement.completion; check();
         if (materialRetirement.outcome !== 'complete') throw Object.assign(failure('retirement-unknown', 'Lane material retirement is unknown.'), { retirement: materialRetirement });
@@ -205,7 +205,7 @@ export function createLaneInstrumentPreparation({ session, routed, getCatalog = 
           finally { candidate.release(); }
         } catch (error) {
           const code = failureCode(error);
-          if (current() && code !== 'stale-owner') { failures.set(entry.laneId, { key: entry.key, code }); routed.block(entry.laneId, code); }
+          if (current() && code !== 'stale-owner') { failures.set(entry.laneId, { key: entry.key, code, cleanup: error.cleanup }); routed.block(entry.laneId, code); }
           results.set(entry.laneId, { laneId: entry.laneId, state: 'unavailable', code });
         }
       }
@@ -231,7 +231,7 @@ export function createLaneInstrumentPreparation({ session, routed, getCatalog = 
     },
     retry(lanes) { for (const laneId of failures.keys()) observed.delete(laneId); failures.clear(); return synchronize(lanes); },
     pendingCount: () => pending.size + queued.size,
-    diagnostics: () => Object.freeze({ pending: pending.size, queued: queued.size, maxLanes, realizations: realizations.diagnostics(), realizationReads: realizationRequests.size, metadata: metadata.receipt(), unknownRetirement: unknown.size, failures: Object.freeze([...failures].map(([laneId, value]) => ({ laneId, code: value.code }))), disposed }),
+    diagnostics: () => Object.freeze({ pending: pending.size, queued: queued.size, maxLanes, realizations: realizations.diagnostics(), realizationReads: realizationRequests.size, metadata: metadata.receipt(), unknownRetirement: unknown.size, failures: Object.freeze([...failures].map(([laneId, value]) => ({ laneId, code: value.code, ...(value.cleanup ? { cleanup: value.cleanup } : {}) }))), disposed }),
     dispose() { if (retirement.getReceipt()) return retirement.getReceipt(); disposed = true;
       const accepted = [...new Set([...pending, ...unknown])];
       queued.clear(); for (const operation of accepted) operation.controller.abort(failure('owner-retired', 'Lane instrument owner retired.'));

@@ -279,7 +279,11 @@ test('a captured phrase durably branches a fitted body, preserves a shared froze
     const studio = window.__PROCGEN_STUDIO__, api = window.__PROCGEN_LANES__;
     studio.play(); api.pause(); api.step();
   });
-  await expect.poll(readGraft, { timeout: 15000 }).toMatchObject({ enabled: true, ready: 'ready' });
+  await expect.poll(async () => {
+    const result = await readGraft();
+    if (result.failures?.some(failure => failure.code === 'preparation-retirement-unknown')) throw new Error(JSON.stringify(result.failures));
+    return result;
+  }, { timeout: 15000 }).toMatchObject({ enabled: true, ready: 'ready' });
   const liveBefore = await readGraft();
   const gate = await page.evaluate(() => {
     const studio = window.__PROCGEN_STUDIO__, world = window.__PROCGEN_LANES__.world;

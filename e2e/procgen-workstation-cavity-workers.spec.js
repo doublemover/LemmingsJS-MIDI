@@ -6,7 +6,7 @@ import { buildBrowserRuntime } from '../scripts/BrowserRuntimeBuild.js';
 import { openNativeCavity, cavityEdit, enableCavity, runNativeCavity } from './helpers/nativeCavity.js';
 import { inspectLane } from './helpers/workstationDock.js';
 
-test.beforeAll(async () => { await buildBrowserRuntime({ rootDir: fileURLToPath(new URL('../', import.meta.url)) }); });
+test.beforeAll(async () => { test.setTimeout(150000); await buildBrowserRuntime({ rootDir: fileURLToPath(new URL('../', import.meta.url)) }); });
 
 async function requestAnotherActor(page) {
   const region = page.getByRole('region', { name: 'Current physical score controls', exact: true }), input = region.getByRole('spinbutton', { name: 'Contact entry gap (ticks)', exact: true });

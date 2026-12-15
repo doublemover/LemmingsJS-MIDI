@@ -14,7 +14,7 @@ import { armActualPhysicalClock, finishActualPhysicalClock, downloadActualPhysic
 test.use({ video: 'off', trace: { mode: 'retain-on-failure', screenshots: false, snapshots: true } });
 
 installSmf(JZZ);
-test.beforeAll(async () => { await buildBrowserRuntime({ rootDir: fileURLToPath(new URL('../', import.meta.url)) }); });
+test.beforeAll(async () => { test.setTimeout(150000); await buildBrowserRuntime({ rootDir: fileURLToPath(new URL('../', import.meta.url)) }); });
 
 test('the local browser oscillator and native pitch words follow the same tuning without MIDI access @boundary',async({page},testInfo)=>{
   await page.goto('/fileformat.txt');

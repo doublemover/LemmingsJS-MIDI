@@ -511,6 +511,15 @@ function createPhysicalPlayback({ audio, getGraph, scoreTimeline, now, getScoreC
     finally { pendingStartPosition = null; }
   };
   const stop = (reason = 'owner-stop') => {
+    // A paused snapshot has no new output boundary to revoke. In particular,
+    // do not abort a saved sample patch being prepared after Undo or Redo.
+    if (reason === 'paused-snapshot' && !disposed && !armEnabled && !enableLease && previousGeneration == null &&
+        !retiringTransport && !externalEnabled() && session) {
+      const state = session.getState(), rack = session.inspectEffectGraph?.();
+      if (!state.enabled && !state.activeVoices && !state.pendingNotes && state.status !== 'unlocking' && state.status !== 'error' &&
+          (!state.audioContinuation || state.audioContinuation === 'idle') && !rack?.activeGraph && !rack?.preparing &&
+          !rack?.retiringGraphs && !rack?.unresolvedRetirement) return createProcgenRetirementScope().retire();
+    }
     const transport = reason === 'paused' || reason === 'stopped';
     const context = transport ? audio?.getAudioContext?.() : null;
     if (retiringTransport && transport && (reason === 'paused' || reason === retiringTransport.mode)) return retiringTransport.receipt;
@@ -603,6 +612,7 @@ function createPhysicalPlayback({ audio, getGraph, scoreTimeline, now, getScoreC
     preparedAssignment: laneId => !disposed && prepared && !routingUnavailable && permitted() && session?.getState().enabled
       ? routed?.preparedAssignment(laneId) ?? null : null,
     pendingInstrumentCount: () => laneInstruments?.pendingCount() || 0,
+    soundReportSources: () => routed?.soundReportSources() || [],
     operationalState: () => Object.freeze({ prepared, routingUnavailable, accepted, degraded, rejected, pendingAdmissions, leaseFailures, audioEnabled: !!session?.getState().enabled, clock: clock.diagnostics() }),
     latencyState,
     diagnostics: ({ requestHealth = false, requestSourceDiagnostics = false, includeSourceTraces = false } = {}) => Object.freeze({ prepared, routingUnavailable, enabled: externalEnabled() || !!session?.getState().enabled, audioEnabled: !!session?.getState().enabled, externalOutputs: Object.freeze(additionalOutputs.map(output => output.diagnostics?.() || null)), accepted, degraded, rejected, pendingAdmissions,

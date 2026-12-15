@@ -457,7 +457,7 @@ describe('Owned worklet host lifecycle', () => {
     nodes[0].render(256);
     const applied = backend.renderDiagnostics({ includeTraces: true }).traces.filter(trace => trace.stage === 'render-kernel-applied');
     expect(applied.map(trace => trace.executionEpoch)).to.deep.equal(['live', 'cue']);
-    expect(applied.every(trace => trace.appliedFrame === 100)).to.equal(true);
+    expect(applied.every(trace => trace.appliedFrame === 100 && trace.operation === 'begin')).to.equal(true);
     backend.dispose(); expect(preview._voices.size).to.equal(0);
   });
 

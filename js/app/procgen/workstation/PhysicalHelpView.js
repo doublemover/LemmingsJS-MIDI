@@ -1,18 +1,19 @@
 import { HELP_TOPICS, helpTopic } from '../../controls/HelpTopics.js';
-import { explainPhysicalCause } from './PhysicalCauseExplanation.js';
+import { createPhysicalSoundReport, explainPhysicalCause } from './PhysicalCauseExplanation.js';
 import { createOwnedResourceReservation } from '../../resources/OwnedResourceReservation.js';
 
 let serial = 0;
-export function createPhysicalHelpView({ document, dispatcher, displayScheduler, resourceBudget, readSelected, performAction, openLesson = null, onStatus = () => {} }) {
+export function createPhysicalHelpView({ document, dispatcher, displayScheduler, resourceBudget, readSelected, readSources = () => undefined, performAction, openLesson = null, onStatus = () => {} }) {
   const storage = createOwnedResourceReservation({ budget: resourceBudget, owner: 'physical-help-' + (++serial), kind: 'contextual-help-and-selected-cause', category: 'graphics', bytes: 262144 });
   const node = (tag, text = '') => { const el = document.createElement(tag); el.textContent = text; return el; };
   const dialog = node('dialog'); dialog.className = 'studio-dialog studio-physical-help'; dialog.setAttribute('aria-label', 'Physical music help and selected cause');
   const heading = node('h2', 'Physical music help'), search = node('input'), topics = node('div'), diagnosis = node('section'), shortcuts = node('details'), shortcutTitle = node('summary', 'Current registered shortcuts'), shortcutRows = node('dl');
   const close = node('button', 'Close help'), refresh = node('button', 'Refresh selected cause'), remedy = node('button');
-  for (const button of [close, refresh, remedy]) button.type = 'button';
+  const download = node('button', 'Download selected sound report');
+  for (const button of [close, refresh, remedy, download]) button.type = 'button';
   const resultCount = node('output'); resultCount.setAttribute('aria-live', 'polite');
   search.type = 'search'; search.maxLength = 160; search.setAttribute('aria-label', 'Search physical music concepts');
-  shortcuts.append(shortcutTitle, shortcutRows); dialog.append(heading, search, resultCount, diagnosis, refresh, remedy, topics, shortcuts, close);
+  shortcuts.append(shortcutTitle, shortcutRows); dialog.append(heading, search, resultCount, diagnosis, refresh, remedy, download, topics, shortcuts, close);
   (document.getElementById('procgenPresentationRoot') || document.body).append(dialog);
   let disposed = false, previousFocus = null, mode = 'evidence', lastKey = null, action = null, topicKey = null;
   const practiceIds = new Set(HELP_TOPICS.map(row => row.exampleFixture).filter(Boolean));
@@ -56,6 +57,26 @@ export function createPhysicalHelpView({ document, dispatcher, displayScheduler,
   const surface = displayScheduler.register({ id: 'physical-context-help-' + serial, element: dialog, intervalMs: 250, write: render });
   const invalidate = () => { lastKey = null; surface.invalidate(); };
   listen(search, 'input', invalidate); listen(refresh, 'click', invalidate); listen(close, 'click', () => dialog.close());
+  listen(download, 'click', () => {
+    if (disposed || !dialog.open) return;
+    let lease, url;
+    try {
+      const source = readSelected();
+      if (!source?.lane) throw new Error('Select a lane before saving a report.');
+      lease = createOwnedResourceReservation({ budget: resourceBudget, owner: 'selected-sound-report-' + serial,
+        kind: 'selected-sound-report', category: 'candidate', bytes: 2 * 1048576 });
+      const report = createPhysicalSoundReport(source, readSources());
+      const blob = new Blob([JSON.stringify(report)], { type: 'application/json' });
+      if (blob.size > 65536) throw new Error('This sound report exceeds its export limit.');
+      const link = node('a');
+      link.href = url = URL.createObjectURL(blob); link.download = 'selected-sound.json'; link.click();
+      resultCount.textContent = 'Download requested for ' + report.events.length + ' retained intents · coverage ' + report.coverage + '. Audio and device names excluded.';
+    } catch (error) { resultCount.textContent = error.message; }
+    finally {
+      if (url) setTimeout(() => { URL.revokeObjectURL(url); lease.release(); }, 0);
+      else lease?.release();
+    }
+  });
   listen(dialog, 'close', () => {
     if (dialog.open) return;
     lastKey = null;

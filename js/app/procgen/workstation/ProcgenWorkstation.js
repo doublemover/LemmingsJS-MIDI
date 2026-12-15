@@ -851,7 +851,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     const next = transport.getState();
     if (held && previous.bpm !== next.bpm) { pendingResume = false; if (held.length) engine.resume({ ...next, timestamp: now(), activeNotes: held }); }
   };
-  const beforeRestart = ({ suspendOwned = false } = {}) => {
+  const beforeRestart = ({ suspendOwned = false, snapshotOnly = false } = {}) => {
     if (ownedCausalArm && !['complete', 'discarded', 'failed'].includes(ownedCausalArm.state().phase)) { if (!suspendOwned) throw new Error('Finish or discard retained owned sound before replacing the world or transport.'); ownedCausalArm.cancel(); }
     midiConnectSerial++;
     toolGate.cancel();
@@ -866,7 +866,11 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
       const generation = Number.isSafeInteger(world?.generation) && world.generation >= 0 ? world.generation : 0;
       causalTake.markGap({ kind: 'all', firstTick: tick, lastTick: tick, generation, reason: 'transport-reset-during-take' });
     }
-    if (transport.getState().playing) transport.pause(); ports.flush(); physicalPlayback?.stop(); return transport.snapshot();
+    const playing = transport.getState().playing;
+    if (playing) transport.pause();
+    ports.flush();
+    physicalPlayback?.stop(snapshotOnly && !playing ? 'paused-snapshot' : 'owner-stop');
+    return transport.snapshot();
   };
   const causalBoundary = () => {
     const physical = physicalPlayback?.engine.snapshot();
@@ -1994,7 +1998,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
   const capture = (name = savedName, { resume = true } = {}) => {
     if (worldBusy) throw new Error('Wait for the world change to finish before saving.');
     if (!runtime()?.world) throw new Error('The world is not ready to save.');
-    const wasPlaying = transport.getState().playing; beforeRestart();
+    const wasPlaying = transport.getState().playing; beforeRestart({ snapshotOnly: true });
     try {
       return snapshotSession(name);
     } finally { if (resume && wasPlaying) play(); }
@@ -2654,6 +2658,8 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     laneMeterAvailable: laneId => procgenLane(project.procgen.lanes, laneId)?.mode !== 'pattern' && physicalPlayback?.operationalState().audioEnabled === true,
     readLaneMeter: laneId => physicalPlayback?.readLaneMeter(laneId),
     closeLaneMeter: () => physicalPlayback?.closeLaneMeter(),
+    selectedSoundSources: () => ({ buildId: operationalExecution.buildId,
+      sampleRate: legacy.local.audio?.getAudioContext?.()?.sampleRate, renderers: physicalPlayback?.soundReportSources() || [] }),
     laneDisplayState(laneIds) {
       laneDisplayEvidence.setLanes(laneIds);
       const operational = getOperationalSnapshot(), sourceKey = laneDisplaySource(), output = legacy.local.getOperationalState?.() || legacy.local.getState(), midi = ports.getOperationalState();

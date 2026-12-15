@@ -302,6 +302,25 @@ export function createRoutedInstrumentBackend({ defaultBackend, getContext, getG
     }
   });
   return Object.freeze({ backend: lifecycle.api, captureContinuation: continuation.capture, stageContinuation: options => lifecycle.api.stageRoutingContinuation(options),
+    soundReportSources() {
+      if (disposed) return [];
+      const roots = new Map(lifecycle.api.captureExecutionBindings().map(binding => [binding.epoch, binding]));
+      const sources = [];
+      for (const child of children.values()) {
+        if (child.retirementScope || !child.backend.captureExecutionBindings) continue;
+        const bindings = new Map(child.backend.captureExecutionBindings().map(binding => [binding.epoch, binding]));
+        const diagnostics = child.backend.renderDiagnostics({ includeTraces: true }), traces = [];
+        for (const trace of diagnostics.traces || []) {
+          if (trace.operation !== 'begin') continue;
+          const source = bindings.get(trace.executionEpoch), root = roots.get(source?.executionEpoch);
+          if (!root || root.generation !== source.generation || root.generation !== trace.generation) continue;
+          traces.push({ ...trace, executionEpoch: root.executionEpoch });
+        }
+        sources.push({ engineId: diagnostics.engineId, runtime: diagnostics.runtime, capabilities: diagnostics.capabilities,
+          counters: diagnostics.counters, truncatedTraces: diagnostics.truncatedTraces, traces });
+      }
+      return sources;
+    },
     canAssign(key) { collect(); const child = children.get(key); return !disposed && !continuation.pending() && (child ? !child.retirementScope : children.size < maxChildren); },
     assign(lane, key, renderer, { releaseSeconds = null, oneShotTailSeconds = null, bodyId = null, macroIds = [], instrumentKey = key, realization = null } = {}) {
       if (!validLane(lane) || typeof key !== 'string' || !key || key.length > 256 || key === 'default' || disposed || continuation.pending() || !renderer?.inspectExecution) throw new TypeError('Invalid lane instrument assignment.');

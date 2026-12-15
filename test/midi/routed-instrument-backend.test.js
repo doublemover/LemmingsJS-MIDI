@@ -19,7 +19,8 @@ describe('voice-owned lane instrument replacement', () => {
       end(voiceId,release,frame) { events.push({kind:'end',voiceId,release,frame}); calls.push(['end', voiceId]); return { status: 'accepted' }; },
       renewExecutionLease: renew,
       cancelGenerationWithReceipt(generation, epoch) { for (const [id, voice] of voices) if (voice.epoch === epoch) voices.delete(id); return { status: 'accepted', count: 0 }; },
-      renderDiagnostics: () => ({ voices: voices.size }),
+      renderDiagnostics: ({ includeTraces } = {}) => ({ voices: voices.size, ...(includeTraces ? { traces: [...voices.values()].map(voice => ({
+        executionEpoch: voice.epoch, voiceId: voice.voiceId, generation: 1, operation: 'begin' })) } : {}) }),
       dispose() { return createProcgenRetirementScope().retire([{ name: 'native', run: () => { disposed = true; voices.clear(); } }]); }
     }, { getContext: () => context, getGeneration: () => 0, isSettled: epoch => ![...voices.values()].some(voice => voice.epoch === epoch),
       isVoiceSettled: (voiceId, epoch) => !voices.has(key(epoch, voiceId)), forget: () => {} }).api;
@@ -28,6 +29,18 @@ describe('voice-owned lane instrument replacement', () => {
   };
   const root = (backend, options = {}) => createRoutedInstrumentBackend({ defaultBackend: backend, getContext: () => context, getGeneration: () => 0, ...options });
   const onset = voiceId => ({ generation: 1, voiceId, laneId: 'lane-1' });
+  it('maps nested renderer epochs back to the matching live owner for a requested sound report', () => {
+    const source = renderer(), router = root(source.backend);
+    try {
+      for (const executionEpoch of ['live', 'cue']) {
+        const { execution } = router.backend.registerExecution({ generation: 1, executionEpoch });
+        expect(router.backend.begin(onset('same'), 100, execution).status).to.equal('accepted');
+      }
+      expect(router.soundReportSources()[0].traces.map(row => row.executionEpoch)).to.deep.equal(['live', 'cue']);
+      router.backend.onOwnerStop();
+      expect(router.soundReportSources()[0].traces).to.deep.equal([]);
+    } finally { router.dispose(); }
+  });
   it('reports only the exact current, running and ready renderer to prepared-only search', () => {
     const clock = { state: 'suspended' }, router = root(renderer().backend, { getContext: () => clock });
     let readiness = 'audio-not-ready';

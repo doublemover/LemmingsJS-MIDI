@@ -25,6 +25,25 @@ describe('ProcGen physical playback', () => {
     } finally { await playback.dispose().completion; }
   });
 
+  it('keeps a stopped owner generation across idle snapshots and still retires active or preparing output', async () => {
+    const project = createProcgenWorkstationProject(createMidiProject());
+    let stops = 0, enabled = false, preparing = false;
+    const session = { getState: () => ({ enabled, ownerGeneration: stops, audioContinuation: 'idle' }),
+      inspectEffectGraph: () => ({ preparing }), stop() { stops++; }, dispose() {} };
+    const playback = createProcgenPhysicalPlayback({ audio: { createSession: () => session, getState: () => ({ enabled: false }) },
+      getGraph: () => project.procgen.physicalGraph, scoreTimeline: createProcgenPhysicalScoreClock(), now: () => 0 });
+    try {
+      playback.stop('paused');
+      const first = stops;
+      for (let i = 0; i < 8; i++) expect(playback.stop('paused-snapshot').outcome).to.equal('complete');
+      expect(stops).to.equal(first);
+      preparing = true; playback.stop('paused-snapshot'); preparing = false;
+      enabled = true; playback.stop('paused-snapshot'); enabled = false;
+      playback.stop();
+      expect(stops).to.equal(first + 3);
+    } finally { await playback.dispose().completion; }
+  });
+
   it('rejects invalid presentation delays before acquiring an audio owner', () => {
     let owners = 0;
     for (const presentationDelayMs of [-1, 1001, NaN, Infinity, '24', null]) {

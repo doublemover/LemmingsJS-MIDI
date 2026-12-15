@@ -295,6 +295,7 @@ export function createWorkletInstrumentBackend(preview, owner = null, { leadSeco
         voiceId: voice?.voiceId ?? original?.voiceId ?? null, executionEpoch: voice?.semanticEpoch ?? original?.epoch ?? null,
         generation: voice?.semanticGeneration ?? original?.generation ?? null, sequence: serial, appliedFrame: frame,
         targetFrame: original?.frame ?? null,
+        ...(original?.opcode === BEGIN ? { operation: 'begin' } : {}),
         ...(original?.opcode === LEASE ? { operation: 'execution-lease', requestedLeaseEndFrame: original.data[16],
           effectiveLeaseEndFrame: voice?.effectiveLeaseEndFrame ?? null, renewalSemantics: 'per-voice' } : {}), reason: reasonName });
     }
@@ -439,7 +440,13 @@ export function createWorkletInstrumentBackend(preview, owner = null, { leadSeco
       ]);
       await cleanup.completion;
       pendingInitializations.delete(cancelInitialization);
-      if (cleanup.outcome !== 'complete') { faultRetirement = cleanup; retirementContext = candidateContext; fault = 'preparation-retirement-unknown'; ready = false; preview._retirementFaults?.add(owner); return reject('preparation-retirement-unknown'); }
+      if (cleanup.outcome !== 'complete') {
+        faultRetirement = cleanup; retirementContext = candidateContext; fault = 'preparation-retirement-unknown';
+        ready = false; preview._retirementFaults?.add(owner);
+        const failed = cleanup.resources.filter(row => row.status !== 'completed').map(row => Object.freeze({ name: row.name, status: row.status, error: row.error }));
+        counters.rejected++;
+        return record({ status: 'rejected', reason: fault, stage: 'none', voiceId: null, cleanup: Object.freeze(failed) });
+      }
     }
   };
   const prepare = (...args) => {
