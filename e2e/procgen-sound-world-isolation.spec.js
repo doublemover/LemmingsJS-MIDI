@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { pauseWorkstationWhenReady } from './helpers/workstationReady.js';
 import { inspectLane } from './helpers/workstationDock.js';
 import { fileURLToPath } from 'node:url';
 import { buildBrowserRuntime } from '../scripts/BrowserRuntimeBuild.js';
@@ -8,12 +9,14 @@ test.setTimeout(180000);
 test.beforeAll(async () => { await buildBrowserRuntime({ rootDir: fileURLToPath(new URL('../', import.meta.url)) }); });
 const ready = async page => {
   await page.goto('/dist/browser/procgen.html?e2e=1&workstation=1&seed=42&lanes=1');
-  await page.waitForFunction(() => window.__PROCGEN_STUDIO__ && window.__PROCGEN_LANES__);
-  await page.evaluate(() => { window.__PROCGEN_STUDIO__.transport.pause(); window.__PROCGEN_LANES__.pause(); });
+  const startup = await pauseWorkstationWhenReady(page, { timeout: 90000, retryLoading: true });
+  await page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.configureAudioRuntime({ preferredSampleRate: 48000 }));
+  if (startup.retried) await test.info().attach('startup-recovery.json', { body: JSON.stringify(startup), contentType: 'application/json' });
 };
 
 test('six pinned native sounds preserve the actual 1000-tick world and causal event order without a legacy pattern path', { tag: '@boundary' }, async ({ page }, testInfo) => {
   await ready(page); await page.locator('#procgenListen').click();
+  await expect.poll(() => page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.audioRuntimeState().observation.actualSampleRate)).toBe(48000);
   const result = await page.evaluate(async () => {
     const root = new URL('./', location.href), { captureProcgenCheckpoint } = await import(new URL('js/app/procgen/workstation/ProcgenCheckpoint.js', root)),
       { hashProcgenPhysicsCheckpoint, projectProcgenPhysicsCheckpoint } = await import(new URL('js/app/procgen/workstation/ProcgenCheckpointProvenance.js', root)),

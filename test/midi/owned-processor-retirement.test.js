@@ -25,6 +25,29 @@ describe('owned processor state retirement (protocol fixtures awaiting the combi
       });
     }
   });
+  it('mutes a partially rendered block, reports the frame gap once and still acknowledges retirement', () => {
+    const messages = [], port = { postMessage: data => messages.push(data) };
+    const properties = [[OwnedSineProcessor.prototype, 'port', port], [globalThis, 'sampleRate', 48000], [globalThis, 'currentFrame', 256]];
+    const previous = properties.map(([target, key]) => Object.getOwnPropertyDescriptor(target, key));
+    try {
+      for (const [target, key, value] of properties) Object.defineProperty(target, key, { configurable: true, value });
+      const processor = new OwnedSineProcessor({ processorOptions: { maxVoices: 1 } });
+      processor.kernel.lastFrame = 128;
+      processor.kernel.render = () => { processor.kernel.receiptCount = 1; throw new RangeError('skipped frame'); };
+      const outputs = Array.from({ length: 3 }, () => [new Float32Array(128).fill(1), new Float32Array(128).fill(1)]);
+      expect(processor.process([], outputs)).to.equal(true);
+      expect(outputs.flat().every(channel => channel.every(sample => sample === 0))).to.equal(true);
+      processor.process([], outputs);
+      port.onmessage({ data: { type: 'retire-processor', protocol: PROTOCOL, retirementProtocol: 1, retirementId: 1 } });
+      expect(messages.map(row => row.type)).to.deep.equal(['ready', 'render-error', 'processor-retired']);
+      expect(messages[1]).to.include({ frame: 256, expectedFrame: 128, reason: 'source-frame-discontinuity' });
+      expect(processor.kernel).to.equal(null);
+    } finally {
+      properties.forEach(([target, key], i) => {
+        if (previous[i]) Object.defineProperty(target, key, previous[i]); else delete target[key];
+      });
+    }
+  });
   it('drops the real processor kernel before acknowledging and refuses further rendering', async () => {
     const saved = { port: Object.getOwnPropertyDescriptor(OwnedSineProcessor.prototype, 'port'), rate: Object.getOwnPropertyDescriptor(globalThis, 'sampleRate') };
     const main = { onmessage: null, close() { this.closed = true; }, postMessage(data) { thread.onmessage?.({ data }); } };

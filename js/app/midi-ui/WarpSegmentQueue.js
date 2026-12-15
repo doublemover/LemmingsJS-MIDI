@@ -18,14 +18,18 @@ export function createWarpSegmentQueue({ plan: raw, voiceId, onsetId, generation
     let state = anchor, hasBegun = begun, hasEnded = ended; const segments = [];
     for (const command of commands) {
       if (command.outputFrame > through) break;
+      const mapped = mapWarpSourceFrame(plan, state, command.outputFrame);
+      // A finite region can exhaust without a scheduled note-off. A
+      // later control must never restart that retired source.
+      if (hasBegun && mapped.boundary === 'exclusive-region-end;no-read') { hasEnded = true; break; }
       if (command.active && (!hasBegun && command.outputFrame !== onsetOutputFrame || hasEnded)) fail('A later rate/pitch update cannot create or revive a missing physical onset.');
       if (command.active) hasBegun = true; else hasEnded = true;
-      const mapped = mapWarpSourceFrame(plan, state, command.outputFrame);
       state = freezeData({ ...mapped, ...command, sourceFrame: command.outputFrame === onsetOutputFrame && command.active ? plan.sourceFrameRegion[0] : command.sourceFrame ?? mapped.sourceFrame, rateRatio: command.rateRatio ?? mapped.rateRatio, pitchRatio: command.pitchRatio ?? mapped.pitchRatio,
         loopIteration: command.sourceFrame === undefined ? mapped.loopIteration : 0, historyPolicy: command.sourceFrame === undefined ? mapped.historyPolicy : 'reset-and-deterministic-preroll' });
       if (collect) segments.push(state);
     }
-    return { state: mapWarpSourceFrame(plan, state, through), segments, lifecycle: { begun: hasBegun, ended: hasEnded } };
+    const finalState = mapWarpSourceFrame(plan, state, through);
+    return { state: finalState, segments, lifecycle: { begun: hasBegun, ended: hasEnded || hasBegun && finalState.boundary === 'exclusive-region-end;no-read' } };
   };
   return Object.freeze({
     upsert(rawSegment, identity) {

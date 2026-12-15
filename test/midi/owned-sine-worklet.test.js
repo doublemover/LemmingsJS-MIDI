@@ -265,7 +265,7 @@ describe('Owned worklet host lifecycle', () => {
       const report = backend.renderDiagnostics({ includeTraces: true });
       expect(report.counters.rejected).to.equal(0); expect(report.activeVoices).to.equal(0);
       const ends = report.traces.filter(row => row.stage === 'render-kernel-ended');
-      expect(ends).to.have.length(2); expect(report.counters.ended).to.equal(2);
+      expect(ends).to.have.length(2); expect(report.counters).to.include({ begun: 2, ended: 2 });
       expect(ends.map(row => row.voiceId).sort()).to.deep.equal(source.intents.filter(row => row.kind === 'begin').map(row => row.voiceId).sort());
       expect(ends.every(row => row.status === 'accepted' && Number.isSafeInteger(row.appliedFrame))).to.equal(true);
     } finally { context.state = 'closed'; source?.dispose(); await backend.dispose().completion; }
@@ -470,6 +470,15 @@ describe('Owned worklet host lifecycle', () => {
     backend.dispose();
   });
 
+  it('retains a failed render boundary without claiming voice application', async () => {
+    const { backend, nodes, patch, intent } = setupHost(); await backend.prepare(patch);
+    backend.begin(intent('broken'), 100);
+    nodes[0].port.onmessage({ data: { type: 'render-error', protocol: 1, frame: 256, expectedFrame: 128, reason: 'source-frame-discontinuity' } });
+    const report = backend.renderDiagnostics({ includeTraces: true });
+    expect(report.counters).to.include({ begun: 0, faults: 1 });
+    expect(report.traces.find(row => row.stage === 'render-kernel-error')).to.include({ frame: 256, expectedFrame: 128, appliedFrame: null });
+    await settleHostRetirement(backend); await backend.dispose().completion;
+  });
   it('contains processor failure, retains patch inspection and recovers with a new kernel', async () => {
     const { backend, nodes, patch, intent, preview } = setupHost(); await backend.prepare(patch); backend.begin(intent('a'), 100);
     nodes[0].onprocessorerror(); expect(preview._voices.size).to.equal(0); expect(nodes[0].disconnected).to.equal(true);

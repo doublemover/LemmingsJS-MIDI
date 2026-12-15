@@ -1,0 +1,850 @@
+{
+  "schema": "buffered-warp-stream/v2",
+  "name": "rook",
+  "viewport": {
+    "width": 1920,
+    "height": 1080
+  },
+  "buildId": "db96c501c5654c6f0bcadae3cbb94ce342394a7cbdbe7a0e7be0889fae94ce1b",
+  "script": "ddbf3f128bd5330c4ac6bb1adb6d6f69b95b34d1a0e3ca24e7e6db9d7437778e",
+  "scope": "Synthetic 440 Hz stereo through the installed buffered and causal input paths, including a clocked AudioBufferSourceNode, workers and AudioWorklet. Analyser before muted output. No physical device or listening measurement.",
+  "cases": [
+    {
+      "sampleRate": 44100,
+      "runs": [
+        {
+          "rateRatio": 1,
+          "pitchRatio": 1,
+          "start": 18304,
+          "end": 35944,
+          "preparation": {
+            "status": "prepared-in-domain",
+            "preparedAtOutputFrame": 5376,
+            "targetOutputFrame": 18304,
+            "requiredPreparationLeadFrames": 4096,
+            "availableLeadFrames": 12928,
+            "inputLatencyFrames": 1024,
+            "outputLatencyFrames": 1024,
+            "outputRate": 44100,
+            "preparedRate": 44100,
+            "deviceLatency": "separate-output-device-report;not-algorithmic-latency",
+            "attackRetimed": false
+          },
+          "seek": {
+            "frame": 22656,
+            "sourceFrame": 4410,
+            "status": "accepted",
+            "suffix": "accepted",
+            "stale": "stale-source",
+            "canceled": 1
+          },
+          "peakDb": -36.66653060913086,
+          "frequencyHz": 441.4306640625,
+          "startObserved": 18304,
+          "releaseObserved": 35944,
+          "endObserved": 36072,
+          "chunks": 153,
+          "historyResets": 4,
+          "phase": "ended",
+          "passed": true
+        },
+        {
+          "rateRatio": 0.75,
+          "pitchRatio": 2,
+          "start": 49152,
+          "end": 66792,
+          "preparation": {
+            "status": "prepared-in-domain",
+            "preparedAtOutputFrame": 36224,
+            "targetOutputFrame": 49152,
+            "requiredPreparationLeadFrames": 4096,
+            "availableLeadFrames": 12928,
+            "inputLatencyFrames": 1024,
+            "outputLatencyFrames": 1024,
+            "outputRate": 44100,
+            "preparedRate": 44100,
+            "deviceLatency": "separate-output-device-report;not-algorithmic-latency",
+            "attackRetimed": false
+          },
+          "seek": {
+            "frame": 53504,
+            "sourceFrame": 4410,
+            "status": "accepted",
+            "suffix": "accepted",
+            "stale": "stale-source",
+            "canceled": 1
+          },
+          "peakDb": -37.005645751953125,
+          "frequencyHz": 882.861328125,
+          "startObserved": 49152,
+          "releaseObserved": 66792,
+          "endObserved": 66920,
+          "chunks": 153,
+          "historyResets": 3,
+          "phase": "ended",
+          "passed": true
+        },
+        {
+          "rateRatio": 1.5,
+          "pitchRatio": 0.5,
+          "start": 80000,
+          "end": 97640,
+          "preparation": {
+            "status": "prepared-in-domain",
+            "preparedAtOutputFrame": 67072,
+            "targetOutputFrame": 80000,
+            "requiredPreparationLeadFrames": 4096,
+            "availableLeadFrames": 12928,
+            "inputLatencyFrames": 1024,
+            "outputLatencyFrames": 1024,
+            "outputRate": 44100,
+            "preparedRate": 44100,
+            "deviceLatency": "separate-output-device-report;not-algorithmic-latency",
+            "attackRetimed": false
+          },
+          "seek": {
+            "frame": 84352,
+            "sourceFrame": 4410,
+            "status": "accepted",
+            "suffix": "accepted",
+            "stale": "stale-source",
+            "canceled": 1
+          },
+          "peakDb": -37.16774368286133,
+          "frequencyHz": 226.0986328125,
+          "startObserved": 80000,
+          "releaseObserved": 97640,
+          "endObserved": 97768,
+          "chunks": 153,
+          "historyResets": 5,
+          "phase": "ended",
+          "passed": true
+        }
+      ],
+      "interrupted": false,
+      "material": {
+        "planHash": "91b538a2ab9cefaf6d3b9af3cfbe7b74dc3d3f5514d4271ddd451fa6d38f1dd4",
+        "loop": {
+          "endSourceFrame": 11025,
+          "firstSourceFrame": 4410,
+          "historyPolicy": "reset-and-deterministic-preroll"
+        },
+        "algorithm": {
+          "artifactHashes": [
+            "83869197b3c5ebf9fc8c517a1586aef1ecf77404842218d62b9c0e82882d8ca3",
+            "e5c48b760aac995264c12b32fc941e5ccc91eb5dc2c05cec6403ec0b5e05875f"
+          ],
+          "configurationHash": "7e46c3db7d1680f4007feb73416b73659cb91f61a3f336f3826b17257799b78d",
+          "id": "owned-signalsmith-streaming-buffered",
+          "inputLatencyFrames": 1024,
+          "outputLatencyFrames": 1024,
+          "preparedRate": 44100,
+          "qualification": "unqualified",
+          "requiredPreparationLeadFrames": 4096,
+          "restoration": "deterministicPreroll",
+          "revision": "streaming-worker-pcm-v1"
+        },
+        "method": "dedicated-worker"
+      },
+      "prepareMs": 120.5,
+      "retirement": "complete",
+      "retirementMs": 1,
+      "steps": [
+        {
+          "name": "warp-pcm-processor",
+          "status": "completed"
+        },
+        {
+          "name": "warp-processing-worker",
+          "status": "completed"
+        },
+        {
+          "name": "warp-owner-storage",
+          "status": "completed"
+        }
+      ],
+      "materialRetirement": "complete",
+      "residual": 0,
+      "passed": true
+    },
+    {
+      "sampleRate": 48000,
+      "runs": [
+        {
+          "rateRatio": 1,
+          "pitchRatio": 1,
+          "start": 19968,
+          "end": 39168,
+          "preparation": {
+            "status": "prepared-in-domain",
+            "preparedAtOutputFrame": 6272,
+            "targetOutputFrame": 19968,
+            "requiredPreparationLeadFrames": 4096,
+            "availableLeadFrames": 13696,
+            "inputLatencyFrames": 1024,
+            "outputLatencyFrames": 1024,
+            "outputRate": 48000,
+            "preparedRate": 48000,
+            "deviceLatency": "separate-output-device-report;not-algorithmic-latency",
+            "attackRetimed": false
+          },
+          "seek": {
+            "frame": 24704,
+            "sourceFrame": 4800,
+            "status": "accepted",
+            "suffix": "accepted",
+            "stale": "stale-source",
+            "canceled": 1
+          },
+          "peakDb": -37.096893310546875,
+          "frequencyHz": 445.3125,
+          "startObserved": 19968,
+          "releaseObserved": 39168,
+          "endObserved": 39296,
+          "chunks": 164,
+          "historyResets": 4,
+          "phase": "ended",
+          "passed": true
+        },
+        {
+          "rateRatio": 0.75,
+          "pitchRatio": 2,
+          "start": 53632,
+          "end": 72832,
+          "preparation": {
+            "status": "prepared-in-domain",
+            "preparedAtOutputFrame": 39936,
+            "targetOutputFrame": 53632,
+            "requiredPreparationLeadFrames": 4096,
+            "availableLeadFrames": 13696,
+            "inputLatencyFrames": 1024,
+            "outputLatencyFrames": 1024,
+            "outputRate": 48000,
+            "preparedRate": 48000,
+            "deviceLatency": "separate-output-device-report;not-algorithmic-latency",
+            "attackRetimed": false
+          },
+          "seek": {
+            "frame": 58368,
+            "sourceFrame": 4800,
+            "status": "accepted",
+            "suffix": "accepted",
+            "stale": "stale-source",
+            "canceled": 1
+          },
+          "peakDb": -37.61505126953125,
+          "frequencyHz": 890.625,
+          "startObserved": 53632,
+          "releaseObserved": 72832,
+          "endObserved": 72960,
+          "chunks": 167,
+          "historyResets": 3,
+          "phase": "ended",
+          "passed": true
+        },
+        {
+          "rateRatio": 1.5,
+          "pitchRatio": 0.5,
+          "start": 87168,
+          "end": 106368,
+          "preparation": {
+            "status": "prepared-in-domain",
+            "preparedAtOutputFrame": 73472,
+            "targetOutputFrame": 87168,
+            "requiredPreparationLeadFrames": 4096,
+            "availableLeadFrames": 13696,
+            "inputLatencyFrames": 1024,
+            "outputLatencyFrames": 1024,
+            "outputRate": 48000,
+            "preparedRate": 48000,
+            "deviceLatency": "separate-output-device-report;not-algorithmic-latency",
+            "attackRetimed": false
+          },
+          "seek": {
+            "frame": 91904,
+            "sourceFrame": 4800,
+            "status": "accepted",
+            "suffix": "accepted",
+            "stale": "stale-source",
+            "canceled": 1
+          },
+          "peakDb": -36.904903411865234,
+          "frequencyHz": 222.65625,
+          "startObserved": 87168,
+          "releaseObserved": 106368,
+          "endObserved": 106496,
+          "chunks": 164,
+          "historyResets": 5,
+          "phase": "ended",
+          "passed": true
+        }
+      ],
+      "interrupted": false,
+      "material": {
+        "planHash": "1e40a9039c519125420ca18d9e2f603d9474096a53fa7a7e12f2544f74c16a66",
+        "loop": {
+          "endSourceFrame": 12000,
+          "firstSourceFrame": 4800,
+          "historyPolicy": "reset-and-deterministic-preroll"
+        },
+        "algorithm": {
+          "artifactHashes": [
+            "83869197b3c5ebf9fc8c517a1586aef1ecf77404842218d62b9c0e82882d8ca3",
+            "e5c48b760aac995264c12b32fc941e5ccc91eb5dc2c05cec6403ec0b5e05875f"
+          ],
+          "configurationHash": "128c5baad3bcf6ff4db7cbf30362278a3e3f12ad8a522f38cea75979f214f9c4",
+          "id": "owned-signalsmith-streaming-buffered",
+          "inputLatencyFrames": 1024,
+          "outputLatencyFrames": 1024,
+          "preparedRate": 48000,
+          "qualification": "unqualified",
+          "requiredPreparationLeadFrames": 4096,
+          "restoration": "deterministicPreroll",
+          "revision": "streaming-worker-pcm-v1"
+        },
+        "method": "dedicated-worker"
+      },
+      "prepareMs": 113.40000003576279,
+      "retirement": "complete",
+      "retirementMs": 1.300000011920929,
+      "steps": [
+        {
+          "name": "warp-pcm-processor",
+          "status": "completed"
+        },
+        {
+          "name": "warp-processing-worker",
+          "status": "completed"
+        },
+        {
+          "name": "warp-owner-storage",
+          "status": "completed"
+        }
+      ],
+      "materialRetirement": "complete",
+      "residual": 0,
+      "passed": true
+    },
+    {
+      "sampleRate": 96000,
+      "runs": [
+        {
+          "rateRatio": 1,
+          "pitchRatio": 1,
+          "start": 39808,
+          "end": 78208,
+          "preparation": {
+            "status": "prepared-in-domain",
+            "preparedAtOutputFrame": 14464,
+            "targetOutputFrame": 39808,
+            "requiredPreparationLeadFrames": 6144,
+            "availableLeadFrames": 25344,
+            "inputLatencyFrames": 2048,
+            "outputLatencyFrames": 2048,
+            "outputRate": 96000,
+            "preparedRate": 96000,
+            "deviceLatency": "separate-output-device-report;not-algorithmic-latency",
+            "attackRetimed": false
+          },
+          "seek": {
+            "frame": 49408,
+            "sourceFrame": 9600,
+            "status": "accepted",
+            "suffix": "accepted",
+            "stale": "stale-source",
+            "canceled": 1
+          },
+          "peakDb": -36.773826599121094,
+          "frequencyHz": 445.3125,
+          "startObserved": 39808,
+          "releaseObserved": 78208,
+          "endObserved": 78336,
+          "chunks": 313,
+          "historyResets": 4,
+          "phase": "ended",
+          "passed": true
+        },
+        {
+          "rateRatio": 0.75,
+          "pitchRatio": 2,
+          "start": 104064,
+          "end": 142464,
+          "preparation": {
+            "status": "prepared-in-domain",
+            "preparedAtOutputFrame": 78720,
+            "targetOutputFrame": 104064,
+            "requiredPreparationLeadFrames": 6144,
+            "availableLeadFrames": 25344,
+            "inputLatencyFrames": 2048,
+            "outputLatencyFrames": 2048,
+            "outputRate": 96000,
+            "preparedRate": 96000,
+            "deviceLatency": "separate-output-device-report;not-algorithmic-latency",
+            "attackRetimed": false
+          },
+          "seek": {
+            "frame": 113664,
+            "sourceFrame": 9600,
+            "status": "accepted",
+            "suffix": "accepted",
+            "stale": "stale-source",
+            "canceled": 1
+          },
+          "peakDb": -36.9632453918457,
+          "frequencyHz": 890.625,
+          "startObserved": 104064,
+          "releaseObserved": 142464,
+          "endObserved": 142592,
+          "chunks": 313,
+          "historyResets": 3,
+          "phase": "ended",
+          "passed": true
+        },
+        {
+          "rateRatio": 1.5,
+          "pitchRatio": 0.5,
+          "start": 168448,
+          "end": 206848,
+          "preparation": {
+            "status": "prepared-in-domain",
+            "preparedAtOutputFrame": 143104,
+            "targetOutputFrame": 168448,
+            "requiredPreparationLeadFrames": 6144,
+            "availableLeadFrames": 25344,
+            "inputLatencyFrames": 2048,
+            "outputLatencyFrames": 2048,
+            "outputRate": 96000,
+            "preparedRate": 96000,
+            "deviceLatency": "separate-output-device-report;not-algorithmic-latency",
+            "attackRetimed": false
+          },
+          "seek": {
+            "frame": 178048,
+            "sourceFrame": 9600,
+            "status": "accepted",
+            "suffix": "accepted",
+            "stale": "stale-source",
+            "canceled": 1
+          },
+          "peakDb": -37.668487548828125,
+          "frequencyHz": 210.9375,
+          "startObserved": 168448,
+          "releaseObserved": 206848,
+          "endObserved": 206976,
+          "chunks": 313,
+          "historyResets": 5,
+          "phase": "ended",
+          "passed": true
+        }
+      ],
+      "interrupted": false,
+      "material": {
+        "planHash": "76a38724d41902e6cb679296b5be7456d130a3a985595ca521b182696bc5d1bb",
+        "loop": {
+          "endSourceFrame": 24000,
+          "firstSourceFrame": 9600,
+          "historyPolicy": "reset-and-deterministic-preroll"
+        },
+        "algorithm": {
+          "artifactHashes": [
+            "83869197b3c5ebf9fc8c517a1586aef1ecf77404842218d62b9c0e82882d8ca3",
+            "e5c48b760aac995264c12b32fc941e5ccc91eb5dc2c05cec6403ec0b5e05875f"
+          ],
+          "configurationHash": "2d44d223e1a023065198c777bb4dc25555e11c731baee782063ebcbf81e9a492",
+          "id": "owned-signalsmith-streaming-buffered",
+          "inputLatencyFrames": 2048,
+          "outputLatencyFrames": 2048,
+          "preparedRate": 96000,
+          "qualification": "unqualified",
+          "requiredPreparationLeadFrames": 6144,
+          "restoration": "deterministicPreroll",
+          "revision": "streaming-worker-pcm-v1"
+        },
+        "method": "dedicated-worker"
+      },
+      "prepareMs": 123.89999997615814,
+      "retirement": "complete",
+      "retirementMs": 0.800000011920929,
+      "steps": [
+        {
+          "name": "warp-pcm-processor",
+          "status": "completed"
+        },
+        {
+          "name": "warp-processing-worker",
+          "status": "completed"
+        },
+        {
+          "name": "warp-owner-storage",
+          "status": "completed"
+        }
+      ],
+      "materialRetirement": "complete",
+      "residual": 0,
+      "passed": true
+    }
+  ],
+  "browser": "153.0.8010.12",
+  "live": [
+    {
+      "sampleRate": 44100,
+      "runs": [
+        {
+          "inputFrame": 24064,
+          "endInputFrame": 68147,
+          "pipelineFrames": 1536,
+          "before": {
+            "status": "rejected",
+            "reason": "live-input-not-running"
+          },
+          "invalidEndRejected": true,
+          "duplicateRejected": true,
+          "firstTransportFrame": 25600,
+          "signalLatencyFrames": 3584,
+          "requestLimit": true,
+          "admittedControls": 64,
+          "overflow": {
+            "status": "rejected",
+            "reason": "pitch-control-outside-uncommitted-live-input",
+            "committedThroughInputFrame": -1
+          },
+          "replacement": {
+            "status": "accepted",
+            "stage": "live-input-control-queued",
+            "targetInputFrame": 24127,
+            "sequence": 66,
+            "committedThroughInputFrame": -1
+          },
+          "replay": {
+            "status": "rejected",
+            "reason": "pitch-control-outside-uncommitted-live-input",
+            "committedThroughInputFrame": -1
+          },
+          "completion": {
+            "outcome": "complete",
+            "terminalOutputFrame": 71808,
+            "processorRenderedThroughOutputFrame": 71808,
+            "capturedThroughInputFrame": 68147,
+            "sourceMode": "causal-live-input",
+            "acousticReceipt": false
+          },
+          "after": {
+            "status": "rejected",
+            "reason": "live-input-not-running"
+          },
+          "peakDb": -33.88927459716797,
+          "frequencyHz": 882.861328125,
+          "input": {
+            "type": "live-response",
+            "requestId": 73,
+            "status": "accepted",
+            "observedFrame": 72832,
+            "capturedThroughFrame": 68147,
+            "inputEndFrame": 68147,
+            "failure": null,
+            "renderedThroughOutputFrame": 71808,
+            "sourceEndOutputFrame": 71808
+          },
+          "processing": {
+            "phase": "ended",
+            "frames": 44083,
+            "padding": 77,
+            "flushed": 2048,
+            "latency": 2048,
+            "outputFrame": 71808
+          },
+          "passed": true,
+          "appliedControls": 64,
+          "lastControl": {
+            "protocol": "lemmings-live-warp-worker/v1",
+            "ownerId": "live-warp-1",
+            "ownerEpoch": 2,
+            "type": "control-applied",
+            "sequence": 66,
+            "inputFrame": 24127,
+            "targetInputFrame": 24127,
+            "outputFrame": 25663,
+            "evidence": "core-parameter-call;effective-spectral-transition-and-device-output-separate"
+          }
+        }
+      ],
+      "interrupted": false,
+      "retirement": "complete",
+      "retirementMs": 1,
+      "steps": [
+        {
+          "name": "live-input-output-processor",
+          "status": "completed"
+        },
+        {
+          "name": "live-processing-worker",
+          "status": "completed"
+        },
+        {
+          "name": "live-processing-storage",
+          "status": "completed"
+        }
+      ],
+      "materialRetirement": "complete",
+      "residual": 0,
+      "passed": true
+    },
+    {
+      "sampleRate": 48000,
+      "runs": [
+        {
+          "inputFrame": 25984,
+          "endInputFrame": 73967,
+          "pipelineFrames": 1536,
+          "before": {
+            "status": "rejected",
+            "reason": "live-input-not-running"
+          },
+          "invalidEndRejected": true,
+          "duplicateRejected": true,
+          "firstTransportFrame": 27520,
+          "signalLatencyFrames": 3584,
+          "requestLimit": true,
+          "admittedControls": 64,
+          "overflow": {
+            "status": "rejected",
+            "reason": "pitch-control-outside-uncommitted-live-input",
+            "committedThroughInputFrame": -1
+          },
+          "replacement": {
+            "status": "accepted",
+            "stage": "live-input-control-queued",
+            "targetInputFrame": 26047,
+            "sequence": 66,
+            "committedThroughInputFrame": -1
+          },
+          "replay": {
+            "status": "rejected",
+            "reason": "pitch-control-outside-uncommitted-live-input",
+            "committedThroughInputFrame": -1
+          },
+          "completion": {
+            "outcome": "complete",
+            "terminalOutputFrame": 77568,
+            "processorRenderedThroughOutputFrame": 77568,
+            "capturedThroughInputFrame": 73967,
+            "sourceMode": "causal-live-input",
+            "acousticReceipt": false
+          },
+          "after": {
+            "status": "rejected",
+            "reason": "live-input-not-running"
+          },
+          "peakDb": -34.65152359008789,
+          "frequencyHz": 878.90625,
+          "input": {
+            "type": "live-response",
+            "requestId": 73,
+            "status": "accepted",
+            "observedFrame": 79232,
+            "capturedThroughFrame": 73967,
+            "inputEndFrame": 73967,
+            "failure": null,
+            "renderedThroughOutputFrame": 77568,
+            "sourceEndOutputFrame": 77568
+          },
+          "processing": {
+            "phase": "ended",
+            "frames": 47983,
+            "padding": 17,
+            "flushed": 2048,
+            "latency": 2048,
+            "outputFrame": 77568
+          },
+          "passed": true,
+          "appliedControls": 64,
+          "lastControl": {
+            "protocol": "lemmings-live-warp-worker/v1",
+            "ownerId": "live-warp-2",
+            "ownerEpoch": 2,
+            "type": "control-applied",
+            "sequence": 66,
+            "inputFrame": 26047,
+            "targetInputFrame": 26047,
+            "outputFrame": 27583,
+            "evidence": "core-parameter-call;effective-spectral-transition-and-device-output-separate"
+          }
+        }
+      ],
+      "interrupted": false,
+      "retirement": "complete",
+      "retirementMs": 0.800000011920929,
+      "steps": [
+        {
+          "name": "live-input-output-processor",
+          "status": "completed"
+        },
+        {
+          "name": "live-processing-worker",
+          "status": "completed"
+        },
+        {
+          "name": "live-processing-storage",
+          "status": "completed"
+        }
+      ],
+      "materialRetirement": "complete",
+      "residual": 0,
+      "passed": true
+    },
+    {
+      "sampleRate": 96000,
+      "runs": [
+        {
+          "inputFrame": 53888,
+          "endInputFrame": 149871,
+          "pipelineFrames": 1536,
+          "before": {
+            "status": "rejected",
+            "reason": "live-input-not-running"
+          },
+          "invalidEndRejected": true,
+          "duplicateRejected": true,
+          "firstTransportFrame": 55424,
+          "signalLatencyFrames": 5632,
+          "requestLimit": true,
+          "admittedControls": 64,
+          "overflow": {
+            "status": "rejected",
+            "reason": "pitch-control-outside-uncommitted-live-input",
+            "committedThroughInputFrame": -1
+          },
+          "replacement": {
+            "status": "accepted",
+            "stage": "live-input-control-queued",
+            "targetInputFrame": 53951,
+            "sequence": 66,
+            "committedThroughInputFrame": -1
+          },
+          "replay": {
+            "status": "rejected",
+            "reason": "pitch-control-outside-uncommitted-live-input",
+            "committedThroughInputFrame": -1
+          },
+          "completion": {
+            "outcome": "complete",
+            "terminalOutputFrame": 155520,
+            "processorRenderedThroughOutputFrame": 155520,
+            "capturedThroughInputFrame": 149871,
+            "sourceMode": "causal-live-input",
+            "acousticReceipt": false
+          },
+          "after": {
+            "status": "rejected",
+            "reason": "live-input-not-running"
+          },
+          "peakDb": -33.9952278137207,
+          "frequencyHz": 890.625,
+          "input": {
+            "type": "live-response",
+            "requestId": 72,
+            "status": "accepted",
+            "observedFrame": 156544,
+            "capturedThroughFrame": 149871,
+            "inputEndFrame": 149871,
+            "failure": null,
+            "renderedThroughOutputFrame": 155520,
+            "sourceEndOutputFrame": 155520
+          },
+          "processing": {
+            "phase": "ended",
+            "frames": 95983,
+            "padding": 17,
+            "flushed": 4096,
+            "latency": 4096,
+            "outputFrame": 155520
+          },
+          "passed": true,
+          "appliedControls": 64,
+          "lastControl": {
+            "protocol": "lemmings-live-warp-worker/v1",
+            "ownerId": "live-warp-3",
+            "ownerEpoch": 2,
+            "type": "control-applied",
+            "sequence": 66,
+            "inputFrame": 53951,
+            "targetInputFrame": 53951,
+            "outputFrame": 55487,
+            "evidence": "core-parameter-call;effective-spectral-transition-and-device-output-separate"
+          }
+        }
+      ],
+      "interrupted": false,
+      "retirement": "complete",
+      "retirementMs": 0.800000011920929,
+      "steps": [
+        {
+          "name": "live-input-output-processor",
+          "status": "completed"
+        },
+        {
+          "name": "live-processing-worker",
+          "status": "completed"
+        },
+        {
+          "name": "live-processing-storage",
+          "status": "completed"
+        }
+      ],
+      "materialRetirement": "complete",
+      "residual": 0,
+      "passed": true
+    }
+  ],
+  "unconfirmed": {
+    "sampleRate": 48000,
+    "runs": [],
+    "interrupted": true,
+    "material": {
+      "planHash": "1e40a9039c519125420ca18d9e2f603d9474096a53fa7a7e12f2544f74c16a66",
+      "loop": {
+        "endSourceFrame": 12000,
+        "firstSourceFrame": 4800,
+        "historyPolicy": "reset-and-deterministic-preroll"
+      },
+      "algorithm": {
+        "artifactHashes": [
+          "83869197b3c5ebf9fc8c517a1586aef1ecf77404842218d62b9c0e82882d8ca3",
+          "e5c48b760aac995264c12b32fc941e5ccc91eb5dc2c05cec6403ec0b5e05875f"
+        ],
+        "configurationHash": "128c5baad3bcf6ff4db7cbf30362278a3e3f12ad8a522f38cea75979f214f9c4",
+        "id": "owned-signalsmith-streaming-buffered",
+        "inputLatencyFrames": 1024,
+        "outputLatencyFrames": 1024,
+        "preparedRate": 48000,
+        "qualification": "unqualified",
+        "requiredPreparationLeadFrames": 4096,
+        "restoration": "deterministicPreroll",
+        "revision": "streaming-worker-pcm-v1"
+      },
+      "method": "dedicated-worker"
+    },
+    "prepareMs": 112.59999996423721,
+    "retirement": "partial",
+    "retirementMs": 1.100000023841858,
+    "steps": [
+      {
+        "name": "warp-pcm-processor",
+        "status": "completed"
+      },
+      {
+        "name": "warp-processing-worker",
+        "status": "failed",
+        "error": "WarpVoice owner: Injected missing retirement confirmation"
+      },
+      {
+        "name": "warp-owner-storage",
+        "status": "failed",
+        "error": "WarpVoice owner: The streaming owner retains an unconfirmed retirement."
+      }
+    ],
+    "materialRetirement": "complete",
+    "residual": 335544320,
+    "passed": true
+  }
+}

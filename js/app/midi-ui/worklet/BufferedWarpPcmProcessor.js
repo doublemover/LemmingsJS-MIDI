@@ -3,7 +3,7 @@ const validWarpIdentity = value => value && typeof value.voiceId === 'string' &&
 class BufferedWarpPcmProcessor extends AudioWorkletProcessor {
   static get parameterDescriptors() { return [{ name: 'gain', defaultValue: 1, minValue: 0, maxValue: 1, automationRate: 'a-rate' }, { name: 'pan', defaultValue: 0, minValue: -1, maxValue: 1, automationRate: 'a-rate' }]; }
   constructor(options = {}) {
-    super(); this.liveInput = options.processorOptions?.liveInput === true; this.inputStartFrame = null; this.inputEndFrame = null; this.capturedThroughFrame = null; this.inputSerial = 0;
+    super(); this.liveInput = options.processorOptions?.liveInput === true; this.inputStartFrame = null; this.inputEndFrame = null; this.capturedThroughFrame = null; this.inputSerial = 0; this.failureReported = false;
     this.inputSlots = this.liveInput ? Array.from({ length: 8 }, (_, slot) => { const left = new Float32Array(128), right = new Float32Array(128); return { available: true, sequence: 0, buffers: [left.buffer, right.buffer], packet: { protocol: 'lemmings-live-warp-worker/v1', type: 'live-input', slot, ownerId: '', ownerEpoch: 0, sequence: 0, inputFrame: 0, frames: 128, realInputFrames: 128, terminal: false, left, right } }; }) : null; this.capacity = 16; this.left = Array.from({ length: 16 }, () => new Float32Array(128)); this.right = Array.from({ length: 16 }, () => new Float32Array(128));
     this.starts = new Float64Array(16); this.lengths = new Uint16Array(16); this.head = 0; this.size = 0; this.source = null; this.identity = null;
     this.gate = null; this.gateRenderedStart = null; this.gateRenderedEnd = null; this.gateRenderedRelease = null;
@@ -18,7 +18,7 @@ class BufferedWarpPcmProcessor extends AudioWorkletProcessor {
         if (this.retired || message.ownerId !== this.identity?.ownerId || message.ownerEpoch !== this.identity?.ownerEpoch) return;
         let receipt;
         if (message.type === 'input-inspect') receipt = { status: 'accepted', observedFrame: currentFrame, capturedThroughFrame: this.capturedThroughFrame, inputEndFrame: this.inputEndFrame, failure: this.failure, renderedThroughOutputFrame: this.renderedThrough, sourceEndOutputFrame: this.endFrame };
-        else if (!this.liveInput || this.inputStartFrame !== null || !Number.isSafeInteger(message.inputFrame) || message.inputFrame < currentFrame || !Number.isSafeInteger(message.endInputFrame) || message.endInputFrame <= message.inputFrame || message.endInputFrame > message.inputFrame + sampleRate * 30) receipt = { status: 'rejected', reason: 'input-clock-or-lifetime-invalid', observedFrame: currentFrame };
+        else if (!this.liveInput || this.inputStartFrame !== null || !Number.isSafeInteger(message.inputFrame) || message.inputFrame % 128 || message.inputFrame < currentFrame || !Number.isSafeInteger(message.endInputFrame) || message.endInputFrame <= message.inputFrame || message.endInputFrame > message.inputFrame + sampleRate * 30) receipt = { status: 'rejected', reason: 'input-clock-or-lifetime-invalid', observedFrame: currentFrame };
         else { this.inputStartFrame = message.inputFrame; this.inputEndFrame = message.endInputFrame; receipt = { status: 'accepted', observedFrame: currentFrame, firstInputFrame: this.inputStartFrame, endInputFrame: this.inputEndFrame, evidence: 'capture-window-admitted;no-future-input-captured' }; }
         this.port.postMessage({ type: 'live-response', requestId: message.requestId, ...receipt });
       } else if (['gate-start', 'gate-end', 'gate-inspect', 'reset-source'].includes(message?.type)) {
@@ -72,7 +72,7 @@ class BufferedWarpPcmProcessor extends AudioWorkletProcessor {
     if (message.type !== 'pcm') return;
     const chunk = message.chunk, l = chunk?.left, r = chunk?.right, buffers = l instanceof Float32Array && r instanceof Float32Array ? [l.buffer, r.buffer] : [],
       identity = this.identity, respond = (accepted, reason = null) => this.source.postMessage({ ...identity, type: 'pcm-ack', sequence: message.sequence, accepted, reason,
-        returnedBuffers: buffers, appliedFrame: null, evidence: 'bounded-processor-input-queue;applied-frontier-observed-separately' }, buffers);
+        returnedBuffers: buffers, currentFrame, sampleRate, freeChunks: this.capacity - this.size, renderedThroughOutputFrame: this.renderedThrough, appliedFrame: null, evidence: 'bounded-processor-input-queue;applied-frontier-observed-separately' }, buffers);
     if (this.retired || this.sourceStopped || this.failure || this.size === this.capacity || chunk?.schema !== 'lemmings-buffered-warp-pcm-chunk/v1' || chunk.sampleRate !== sampleRate ||
         !Number.isSafeInteger(chunk.outputFrame) || chunk.outputFrame < currentFrame || chunk.outputFrame > currentFrame + sampleRate * 2 ||
         !Number.isSafeInteger(chunk.frames) || chunk.frames < 1 || chunk.frames > 128 || !(l instanceof Float32Array) || !(r instanceof Float32Array) ||
@@ -98,6 +98,10 @@ class BufferedWarpPcmProcessor extends AudioWorkletProcessor {
   process(inputs, outputs, parameters) {
     const channels = outputs[0]; if (!channels?.length) return !this.retired;
     for (let channel = 0; channel < channels.length; channel++) channels[channel].fill(0);
+    if (this.liveInput && this.failure && !this.failureReported && !this.retired) {
+      this.failureReported = true;
+      this.port.postMessage({ type: 'failed', reason: this.failure });
+    }
     if (this.retired || this.sourceStopped || this.failure) return !this.retired;
     const count = channels[0].length; this.captureInput(inputs, count); if (this.failure) return true;
     for (let index = 0; index < count; index++) {

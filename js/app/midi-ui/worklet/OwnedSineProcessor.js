@@ -412,7 +412,7 @@ class OwnedSineProcessor extends ProcessorBase {
     // process(). Its ten-second horizon starts at the current context frame,
     // even when the AudioContext has already been running for minutes.
     if (Number.isSafeInteger(globalThis.currentFrame) && globalThis.currentFrame >= 0) this.kernel.lastFrame = globalThis.currentFrame;
-    this.retired = false; this.stateCut = null; this.stateRestore = null; this.sourceFrameOffset = 0; this.sourceTransport = null;
+    this.renderFailed = false; this.retired = false; this.stateCut = null; this.stateRestore = null; this.sourceFrameOffset = 0; this.sourceTransport = null;
     this.laneTapBindings = new Array(LIVE_LANE_TAP_LIMIT).fill(null); this.laneRouteCount = 0; this.laneTapEnabled = new Uint8Array(LIVE_LANE_TAP_LIMIT); this.routeBarriers = new Float64Array(LIVE_LANE_TAP_LIMIT); this.routeBarrierCount = 0;
     this.laneTaps = options?.processorOptions?.laneTapProtocol === LIVE_LANE_TAP_PROTOCOL ? { routeMode: 'mask', routes: new Uint16Array(MAX_VOICES), tokens: new Uint32Array(MAX_VOICES), laneTokens: new Uint32Array(LIVE_LANE_TAP_LIMIT),
       channels: Array.from({ length: LIVE_LANE_TAP_LIMIT }, () => [null, null]), preChannels: Array.from({ length: LIVE_LANE_TAP_LIMIT }, () => [null, null]) } : null;
@@ -426,6 +426,7 @@ class OwnedSineProcessor extends ProcessorBase {
         const frame = this.kernel.lastFrame; releaseOwnedStateCopy(this.stateCut); releaseOwnedStateCopy(this.stateRestore); this.retired = true; this.stateCut = this.stateRestore = null; this.kernel = null; this.laneTaps = null; this.port.onmessage = null;
         this.port.postMessage({ type: 'processor-retired', protocol: PROTOCOL, retirementProtocol: 1, retirementId: data.retirementId, stage: 'processor-state-released', frame, renderingContinues: false }); return;
       }
+      if (this.renderFailed) return;
       if (data?.type === 'source-transport-observe' && Number.isSafeInteger(data.captureId) && data.captureId > 0 && Number.isSafeInteger(data.audioFrame) && data.audioFrame >= globalThis.currentFrame && !this.sourceTransport) {
         this.sourceTransport = { id: data.captureId, audioFrame: data.audioFrame, sequence: 0, acknowledged: 0, overflow: false, blockFrames: this.lastAudioBlockFrames };
         this.port.postMessage({ type: 'source-transport-started', captureId: data.captureId, frame: this.kernel.lastFrame, audioFrame: globalThis.currentFrame, startAudioFrame: data.audioFrame, lastPacket: this.kernel.lastPacket, blockFrames: this.lastAudioBlockFrames, tapInventoryVersion: 1, taps: Array.from(this.laneTapEnabled, (enabled, index) => ({ index, enabled: Boolean(enabled), laneToken: this.laneTaps?.laneTokens[index] || 0, sourceBinding: this.laneTapBindings[index] })), routes: this.laneTaps ? Array.from(this.laneTaps.routes.subarray(0, this.kernel.maxVoices)) : [], tokens: this.laneTaps ? Array.from(this.laneTaps.tokens.subarray(0, this.kernel.maxVoices)) : [] }); return;
@@ -536,6 +537,10 @@ class OwnedSineProcessor extends ProcessorBase {
     this.lastAudioBlockFrame = globalThis.currentFrame; this.lastAudioBlockFrames = outputs[0]?.[0]?.length || 0;
     const transport = this.sourceTransport; if (transport && !transport.overflow && globalThis.currentFrame >= transport.audioFrame && transport.blockFrames !== this.lastAudioBlockFrames) { transport.overflow = true; this.port.postMessage({ type: 'source-transport-overflow', captureId: transport.id, reason: 'render-quantum-size-changed', frame: this.kernel.lastFrame, audioFrame: globalThis.currentFrame, sequence: transport.sequence }); }
     if (this.retired) { for (const output of outputs) for (const channel of output) channel.fill(0); return false; }
+    if (this.renderFailed) {
+      for (const output of outputs) for (const channel of output) channel.fill(0);
+      return true;
+    }
     if (this.stateRestore) {
       const restore = this.stateRestore;
       if (restore.phase === 'armed' && globalThis.currentFrame >= restore.startAfterFrame) {
@@ -590,7 +595,20 @@ class OwnedSineProcessor extends ProcessorBase {
       if (!pre?.[0] || !pre[1] || !post?.[0] || !post[1] || pre[0].length !== output[0].length || post[0].length !== output[0].length) { this.kernel.panicPending = true; return false; }
       this.laneTaps.preChannels[index][0] = pre[0]; this.laneTaps.preChannels[index][1] = pre[1]; this.laneTaps.channels[index][0] = post[0]; this.laneTaps.channels[index][1] = post[1];
     }
-    this.kernel.render(output[0], output[1], globalThis.currentFrame + this.sourceFrameOffset, this.laneRouteCount ? this.laneTaps : null); this.flushReceipts(); this.flushDisplay();
+    const frame = globalThis.currentFrame + this.sourceFrameOffset, expectedFrame = this.kernel.lastFrame;
+    try {
+      this.kernel.render(output[0], output[1], frame, this.laneRouteCount ? this.laneTaps : null);
+    } catch (error) {
+      // A failed block may have partially written several taps and consumed
+      // commands. Publish none of it. Keep the port alive for retirement.
+      this.renderFailed = true;
+      for (const output of outputs) for (const channel of output) channel.fill(0);
+      this.kernel.receiptCount = 0; this.kernel.displayReady = false;
+      this.port.postMessage({ type: 'render-error', protocol: PROTOCOL, frame, expectedFrame,
+        reason: frame !== expectedFrame ? 'source-frame-discontinuity' : error instanceof RangeError ? 'source-render-range' : 'source-render-failed' });
+      return true;
+    }
+    this.flushReceipts(); this.flushDisplay();
     if (this.routeBarrierCount) for (let index = 0; index < LIVE_LANE_TAP_LIMIT; index++) if (this.routeBarriers[index]) { const barrierId = this.routeBarriers[index]; this.routeBarriers[index] = 0; this.routeBarrierCount--; this.port.postMessage({ type: 'lane-route-ready', protocol: LIVE_LANE_TAP_PROTOCOL, stage: 'rendered-source-routing', barrierId, frame: globalThis.currentFrame + output[0].length }); }
     return true;
   }

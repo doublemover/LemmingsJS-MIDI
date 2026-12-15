@@ -1,4 +1,6 @@
 import { expect } from 'chai';
+import { createResourceBudget } from '../../js/app/resources/ResourceBudget.js';
+import { createBufferedWarpVoice } from '../../js/app/resources/BufferedWarpVoice.js';
 import { prepareBufferedWarpPlan, validateBufferedWarpPlan, warpPreparationBoundary, mapWarpSourceFrame } from '../../js/midi/content/BufferedWarpPlan.js';
 import { createWarpSegmentQueue } from '../../js/app/midi-ui/WarpSegmentQueue.js';
 
@@ -7,6 +9,27 @@ const h = value => value.repeat(64), plan = () => ({ schema: 'lemmings-buffered-
 const setup = (overrides = {}) => { let sequence = 0; const identity = { voiceId: 'actor-a', onsetId: 'actual-contact-a', generation: 3, epoch: 'execution-a' }, queue = createWarpSegmentQueue({ plan: plan(), ...identity, onsetOutputFrame: 96000, ...overrides }); return { queue, identity, update: segment => queue.upsert(segment, { ...identity, sequence: ++sequence }), cancel: frame => queue.cancelFrom(frame, { ...identity, sequence: ++sequence }) }; };
 
 describe('buffered warp coordinate plans and canonical committed prefixes (DSP qualification pending)', () => {
+  it('resets a seek on the exact chunk boundary and flushes finite input once without an explicit end', async () => {
+    const raw = { ...plan(), sourceRate: 48000, rateRatio: 1, sourceFrameRegion: [100, 1100] };
+    const configuration = { outputLatencyFrames: 128, inputLatencyFrames: 256, bufferFrames: 512 };
+    const calls = [], chunks = [], budget = createResourceBudget();
+    const core = { configuration, configurationHash: h('d'), resetSpectralHistory() { calls.push('reset'); }, flush() {} };
+    const history = { configuration, configurationHash: core.configurationHash, plan: validateBufferedWarpPlan(raw),
+      process(_, sourceFrame) { calls.push(sourceFrame); } };
+    const { identity } = setup();
+    const voice = createBufferedWarpVoice({ core, history, ...identity, onsetOutputFrame: 1024, preparedAtOutputFrame: 0,
+      resourceBudget: budget, publish: chunk => { chunks.push(chunk.terminal); return { accepted: true }; } });
+    try {
+      for (const [sequence, segment] of [[1, { outputFrame: 1024 }], [2, { outputFrame: 1152, sourceFrame: 972 }], [3, { outputFrame: 1281, sourceFrame: 100 }]])
+        voice.schedule({ ...segment, active: true }, { ...identity, sequence });
+      for (let i = 0; i < 5; i++) await voice.processChunk();
+      expect(calls).to.deep.equal(['reset', 228, 'reset', 1100]);
+      expect(chunks).to.deep.equal([false, false, false, false, true]);
+      expect(voice.diagnostics()).to.include({ bodyOutputFrames: 256, tailFrames: 384, historyResets: 2 });
+      expect(voice.diagnostics().schedule.ended).to.equal(true);
+    } finally { voice.dispose({ producerRetired: true }); }
+    expect(budget.diagnostics().accountedBytes).to.equal(0);
+  });
   it('binds source/output rates, root, independent pitch/rate and actual artifact/configuration identities', async () => {
     const original = plan(), result = await prepareBufferedWarpPlan(original), hash = result.planHash; expect(result.plan.sourceRate).to.equal(44100); expect(result.plan.algorithm.preparedRate).to.equal(48000); expect(result.backendEvidence).to.include('not-established'); original.rootPitch.cents = 7200; expect(result.plan.rootPitch.cents).to.equal(6000); expect((await prepareBufferedWarpPlan(original)).planHash).not.to.equal(hash); expect(result.plan.algorithm.qualification).to.equal('unqualified');
   });

@@ -13,11 +13,11 @@ export async function prepareLiveInputWarpOwner({ context, destination, sourceNo
   if (execution.activeExecution !== 'bound' || context?.state !== 'running' || ![44100, 48000, 96000].includes(context.sampleRate) || !context.audioWorklet || !destination || sourceNode?.context !== context || typeof sourceNode.connect !== 'function' || typeof sourceNode.disconnect !== 'function' || !resourceBudget || !Number.isSafeInteger(contextEpoch) || contextEpoch < 0 || !acceptsWarpPitch(pitchRatio) || rateRatio !== 1 || !Number.isSafeInteger(pipelineFrames) || pipelineFrames < 256 || pipelineFrames > 1536 || pipelineFrames % 128 || typeof Worker !== 'function' || typeof AudioWorkletNode !== 'function' || typeof MessageChannel !== 'function' || active >= 1) throw fail('Live input needs its current explicitly owned source/context, rate one, bounded positive pipeline and exact application build.');
   signal?.throwIfAborted(); if (!isCurrent()) throw fail('The live input owner changed.');
   const identity = { ownerId: 'live-warp-' + (++serialOwner), ownerEpoch: contextEpoch + 1 }, scope = createProcgenRetirementScope({ deadlineMs: 15000 }), reservation = createOwnedResourceReservation({ budget: resourceBudget, owner: identity.ownerId, generation: contextEpoch, kind: 'causal-live-pitch-worker-and-fixed-input-output-pools', category: 'candidate', bytes: 256 * 1048576 }), controller = new AbortController(), workerRequests = new Map(), nodeRequests = new Map(); active++;
-  let worker = null, node = null, connected = false, producer = null, moduleWork = null, readyMetadata = null, fault = null, disposed = false, bound = false, terminalOutputFrame = null, inputAck = null, requestId = 0, fence = null, polling = false, completed = false,
+  let worker = null, node = null, connected = false, producer = null, moduleWork = null, readyMetadata = null, fault = null, disposed = false, starting = false, bound = false, terminalOutputFrame = null, inputAck = null, requestId = 0, fence = null, polling = false, completed = false,
     resolveReady, rejectReady, resolveWorkerRetired, resolveNodeRetired, resolveCompletion, rejectCompletion;
   const ready = new Promise((resolve, reject) => { resolveReady = resolve; rejectReady = reject; }); ready.catch(() => {});
   const workerRetired = new Promise(resolve => { resolveWorkerRetired = resolve; }), nodeRetired = new Promise(resolve => { resolveNodeRetired = resolve; }), completion = new Promise((resolve, reject) => { resolveCompletion = resolve; rejectCompletion = reject; }); completion.catch(() => {});
-  const state = () => Object.freeze({ ownerId: identity.ownerId, contextEpoch, disposed, bound, completed, prepared: !!readyMetadata, fault: fault?.message || null, pendingRequests: workerRequests.size + nodeRequests.size,
+  const state = () => Object.freeze({ ownerId: identity.ownerId, contextEpoch, disposed, starting, bound, completed, prepared: !!readyMetadata, fault: fault?.message || null, pendingRequests: workerRequests.size + nodeRequests.size,
     sourceMode: 'causal-live-input', rateRatio: 1, configuration: readyMetadata?.configuration || null, pipelineFrames, reportedAlgorithmLatencyFrames: readyMetadata?.reportedAlgorithmLatencyFrames ?? null, declaredSignalLatencyFrames: readyMetadata?.declaredSignalLatencyFrames ?? null,
     latencyEvidence: 'positive-transport-and-reported-algorithm-delay;not-device-or-impulse-measurement', restoration: 'semanticResume', qualification: 'experimental-live-input;final-PCM-stereo-and-device-evidence-pending' });
   const report = () => { try { onState(state()); } catch {} }, envelope = (type, fields = {}) => ({ protocol, ...identity, type, ...fields });
@@ -96,8 +96,38 @@ export async function prepareLiveInputWarpOwner({ context, destination, sourceNo
       check(); material = null; send('prepare-end', { sequence }); })(); await producer; await wait(ready, 180000, 'The actual-input pitch processor did not finish preparation.'); check();
     fence = setInterval(() => { try { check(); } catch (error) { failed(error); return; } if (terminalOutputFrame !== null && !completed && !polling) { polling = true; request('node', 'input-inspect').then(value => { if (value.failure) throw fail(value.failure); if (value.renderedThroughOutputFrame >= terminalOutputFrame) { completed = true; bound = false; resolveCompletion(Object.freeze({ outcome: 'complete', terminalOutputFrame, processorRenderedThroughOutputFrame: value.renderedThroughOutputFrame, capturedThroughInputFrame: value.capturedThroughFrame, sourceMode: 'causal-live-input', acousticReceipt: false })); report(); } }).catch(failed).finally(() => { polling = false; }); } }, 50);
     return Object.freeze({ state, completion, configuration: readyMetadata.configuration,
-      async start({ inputFrame, endInputFrame }) { check(); if (bound || completed || !Number.isSafeInteger(inputFrame) || inputFrame % 128 || inputFrame < Math.ceil(context.currentTime * context.sampleRate) + 256) throw fail('Start one explicit future aligned input interval; no historical or future live samples can be invented.'); const begun = await request('worker', 'start', { inputFrame, endInputFrame }); const capture = await request('node', 'input-start', { inputFrame, endInputFrame }); if (capture.status !== 'accepted') { const error = fail(capture.reason); failed(error); throw error; } bound = true; report(); return Object.freeze({ ...begun, capture, physicalOnsetRetimed: false, firstTransportOutputFrame: inputFrame + pipelineFrames, declaredSignalLatencyFrames: readyMetadata.declaredSignalLatencyFrames }); },
-      schedulePitch: ({ inputFrame, pitchRatio: value, sequence }) => request('worker', 'pitch', { inputFrame, pitchRatio: value, sequence }),
+      async start({ inputFrame, endInputFrame }) {
+        check();
+        if (starting || bound || completed || !Number.isSafeInteger(inputFrame) || inputFrame % 128 ||
+            inputFrame < Math.ceil(context.currentTime * context.sampleRate) + 256 ||
+            !Number.isSafeInteger(endInputFrame) || endInputFrame <= inputFrame || endInputFrame > inputFrame + context.sampleRate * 30)
+          throw fail('Start one future aligned input interval of at most thirty seconds.');
+        // Claim the interval before yielding. Once the producer starts there
+        // is no safe rollback to ready if the consumer misses admission.
+        starting = true;
+        try {
+          const begun = await request('worker', 'start', { inputFrame, endInputFrame });
+          check();
+          if (begun.status !== 'accepted' || begun.firstInputFrame !== inputFrame || begun.endInputFrame !== endInputFrame)
+            throw fail('The producer did not accept the requested input interval.');
+          const capture = await request('node', 'input-start', { inputFrame, endInputFrame });
+          check();
+          if (capture.status !== 'accepted' || capture.firstInputFrame !== inputFrame || capture.endInputFrame !== endInputFrame)
+            throw fail(capture.reason || 'The processor did not accept the requested input interval.');
+          bound = true; starting = false; report();
+          return Object.freeze({ ...begun, capture, physicalOnsetRetimed: false, firstTransportOutputFrame: inputFrame + pipelineFrames,
+            declaredSignalLatencyFrames: readyMetadata.declaredSignalLatencyFrames });
+        } catch (error) {
+          starting = false;
+          if (!disposed && !fault) failed(error);
+          throw error;
+        }
+      },
+      async schedulePitch({ inputFrame, pitchRatio: value, sequence }) {
+        check();
+        if (!bound || completed || terminalOutputFrame !== null) return { status: 'rejected', reason: 'live-input-not-running' };
+        return request('worker', 'pitch', { inputFrame, pitchRatio: value, sequence });
+      },
       async inspect() { const [processing, input] = await Promise.all([request('worker', 'inspect'), request('node', 'input-inspect')]); return Object.freeze({ processing, input, acousticReceipt: false }); }, dispose });
   } catch (error) { const receipt = dispose(); await receipt.completion; if (receipt.outcome !== 'complete') error.retirement = receipt; throw error; }
 }

@@ -60,9 +60,13 @@ export function createBufferedWarpVoice({ core, history, voiceId, onsetId, gener
           }
           const count = end - cursor, offset = cursor - frame;
           if (state.active) {
-            if (!begun || state.loopIteration !== lastLoop || segments.some(segment => segment.outputFrame === cursor && segment.historyPolicy === 'reset-and-deterministic-preroll')) resetAt(state, cursor);
+            if (!begun || state.loopIteration !== lastLoop || state.historyPolicy === 'reset-and-deterministic-preroll') resetAt(state, cursor);
             begun = true; tailRemaining = Math.ceil(core.configuration.inputLatencyFrames / state.rateRatio + core.configuration.outputLatencyFrames);
-            const future = stateAt(cursor + lookahead);
+            // A future seek belongs to the next independent history. Do
+            // not feed its destination into the source before the cut.
+            const crossesSeek = segments.some(segment => segment.outputFrame > cursor && segment.outputFrame <= cursor + lookahead &&
+              segment.historyPolicy === 'reset-and-deterministic-preroll');
+            const future = crossesSeek ? mapWarpSourceFrame(plan, state, cursor + lookahead) : stateAt(cursor + lookahead);
             history.process(core, future.sourceFrame, state.rateRatio, state.pitchRatio, scratchLeft, scratchRight, 0, count, future.loopIteration);
             left.set(scratchLeft.subarray(0, count), offset); right.set(scratchRight.subarray(0, count), offset); bodyOutputFrames += count;
           } else if (begun && tailRemaining) {

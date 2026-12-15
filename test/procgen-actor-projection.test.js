@@ -12,6 +12,32 @@ import { createCausalMusicEngine } from '../js/app/procgen/workstation/CausalMus
 const fixture = () => ({ laneCount: 2, laneHeight: 96, worldId: 'world:test', generation: 1, tickIndex: 1,
   soundEvents: { pendingBatchIdentity: () => 'world:test:1:1:0' }, actors: [{ id: 1, x: 20, y: 32, laneIndex: 1, action: {} }], actions: {} });
 describe('leased completed actor projections', () => {
+  it('keeps publishing 6,144 actors without an extra frame of overlap or a stale draw cache', () => {
+    const world = fixture(); world.laneCount = 1024;
+    world.actors = Array.from({ length: 6144 }, (_, id) => ({ id, x: id, y: (id % 1024) * 96 + 48, laneIndex: id % 1024, action: {} }));
+    const budget = createResourceBudget(), index = new ProcgenActorVisibility(world, { budgetAdapter: budget });
+    expect(index.query(0, 95)).to.have.length(6);
+    const first = index.acquireSnapshot(); world.tickIndex++; world.actors[0].x = 10000;
+    expect(index.publish()).to.equal(false); expect(first.frame.actors[0].x).to.equal(0);
+    first.release();
+    expect(index.publish()).to.equal(true); expect(index.rows).to.be.empty;
+    expect(index.semanticLeader(0).x).to.equal(10000);
+    world.tickIndex++; world.actors[0].y = 144;
+    expect(index.query(0, 95)).to.have.length(5);
+    const stats = index.projections.stats();
+    expect(stats).to.include({ leases: 0, versions: 1, allocations: 3, dropped: 1 });
+    expect(stats.peakBytes).to.equal(stats.estimatedBytes);
+    index.dispose(); expect(budget.diagnostics().accountedBytes).to.equal(0);
+  });
+  it('invalidates cached lookups if a memory-limited replacement fails and permits a fresh retry', () => {
+    const world = fixture(), index = new ProcgenActorVisibility(world, { maxBytes: 5000 });
+    index.query(0, 96);
+    world.actors[0].action = { spriteProvider: { getActorDrawBounds() { throw new Error('bounds unavailable'); } } };
+    expect(index.publish(true)).to.equal(false); expect(index.isCurrent()).to.equal(false);
+    expect(index.renderActor(1)).to.equal(null); expect(index.projections.stats().estimatedBytes).to.equal(0);
+    world.actors[0].action = {}; expect(index.query(0, 96)).to.deep.equal(world.actors);
+    index.dispose();
+  });
   it('pins immutable physical and semantic facts across subsequent simulation mutation', () => {
     const world = fixture(), index = new ProcgenActorVisibility(world); index.publish();
     const lease = index.acquireSnapshot({ batchId: 'world:test:1:1:0' }), first = lease.frame;

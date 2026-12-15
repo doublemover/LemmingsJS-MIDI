@@ -12,10 +12,22 @@ export class ProcgenActorProjection {
     this.budget = budgetAdapter; this.maxBytes = maxBytes; this.maxVersions = maxVersions; this.maxLeases = maxLeases;
     this.versions = new Set(); this.current = null; this.bytes = 0; this.peakBytes = 0; this.leases = 0; this.serial = 0; this.dropped = 0; this.allocations = 0; this.disposed = false;
   }
-  publish(world) {
+  publish(world, beforeEviction = null) {
     if (this.disposed) return null;
     const bytes = 1024 + world.actors.length * (1536 + 8 * 8) + world.laneCount * (320 + PROCGEN_ACTION_LABELS.length * 8), token = {};
-    if (this.versions.size >= this.maxVersions || this.bytes + bytes > this.maxBytes) { this.dropped++; return null; }
+    if (this.versions.size >= this.maxVersions) { this.dropped++; return null; }
+    if (this.bytes + bytes > this.maxBytes) {
+      const prior = this.current;
+      // Never strand a stale full-size frame behind the overlap limit. Only
+      // evict when that one release suffices and no reader owns the frame.
+      if (!prior || prior.readers || this.bytes - prior.bytes + bytes > this.maxBytes) {
+        this.dropped++; return null;
+      }
+      beforeEviction?.();
+      this.current = null;
+      this.retire(prior);
+      if (this.versions.has(prior)) { this.current = prior; this.dropped++; return null; }
+    }
     try { this.budget?.reserve({ token, owner: 'actor-projection', generation: world.generation, category: 'live', bytes, pinned: true, reloadable: false }); }
     catch { this.dropped++; return null; }
     try {

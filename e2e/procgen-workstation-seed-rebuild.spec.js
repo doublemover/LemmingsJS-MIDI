@@ -3,13 +3,20 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { buildBrowserRuntime } from '../scripts/BrowserRuntimeBuild.js';
 import { revealWorkstationControl } from './helpers/workstationChrome.js';
+import { pauseWorkstationWhenReady } from './helpers/workstationReady.js';
 import { inspectLane } from './helpers/workstationDock.js';
 
 test.use({ permissions: [] });
 test.setTimeout(180000);
 test.beforeAll(async () => { await buildBrowserRuntime({ rootDir: fileURLToPath(new URL('../', import.meta.url)) }); });
 test.afterEach(async ({ page }, testInfo) => { if (testInfo.status !== testInfo.expectedStatus && !page.isClosed()) {
-  const diagnostic = await page.evaluate(() => window.__PROCGEN_STUDIO__?.getSoundSeedState()).catch(() => null);
+  const diagnostic = await page.evaluate(() => {
+    const studio = window.__PROCGEN_STUDIO__, status = studio?.getPhysicalOutputDiagnostics({ includeSourceTraces: true });
+    return { seed: studio?.getSoundSeedState(), clock: status?.clock, failures: status?.instruments?.failures,
+      sources: status?.sourceRender?.renderers?.filter(row => row.assignedLanes).map(({ diagnostics }) => ({
+        engineId: diagnostics.engineId, ready: diagnostics.readiness, counters: diagnostics.counters, traces: diagnostics.traces?.slice(-32)
+      })) };
+  }).catch(() => null);
   await testInfo.attach('seed-rebuild-failure-state', { body: JSON.stringify(diagnostic), contentType: 'application/json' });
 } });
 const state = page => page.evaluate(() => window.__PROCGEN_STUDIO__.getSoundSeedState());
@@ -39,9 +46,16 @@ const changeBudget = async (page, profile) => {
 };
 
 async function prepareBodyTake(page, { builder = false } = {}) {
-  await page.goto('/dist/browser/procgen.html?e2e=1&workstation=1&seed=42&lanes=1');
-  await page.waitForFunction(() => window.__PROCGEN_STUDIO__ && window.__PROCGEN_LANES__, null, { timeout: 90000 });
-  await page.evaluate(() => { window.__PROCGEN_STUDIO__.transport.pause(); window.__PROCGEN_LANES__.pause(); window.__seedRebuildWorld = window.__PROCGEN_LANES__.world; });
+  // Isolate seed playback from the low-latency deadline benchmark. The
+  // shared live audio/MIDI clock still rejects late commands.
+  await page.goto('/dist/browser/procgen.html?e2e=1&workstation=1&seed=42&lanes=1&presentation=buffered');
+  const startup = await pauseWorkstationWhenReady(page, { timeout: 90000, retryLoading: true });
+  if (startup.retried) await test.info().attach('startup-recovery.json', { body: JSON.stringify(startup), contentType: 'application/json' });
+  const delay = await page.evaluate(() => {
+    window.__seedRebuildWorld = window.__PROCGEN_LANES__.world;
+    return window.__PROCGEN_STUDIO__.getPhysicalOutputDiagnostics().clock.presentationDelayMs;
+  });
+  expect(delay).toBe(128);
   // Exercise the sampler's declared rate domain even when the desktop
   // default is 192 kHz. A rate rejection would never reach cost admission.
   await page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.configureAudioRuntime({ preferredSampleRate: 48000 }));
@@ -413,14 +427,14 @@ test('a frozen builder contact reopens on Palimpsest Walk and follows a committe
     if (status.instruments.failures.length) return { failures: status.instruments.failures };
     return Object.fromEntries(status.sourceRender.renderers.filter(row => row.assignedLanes).map(({ diagnostics }) => [diagnostics.engineId, {
       ready: diagnostics.readiness, faults: diagnostics.counters?.faults,
-      applied: diagnostics.traces?.some(row => row.stage === 'render-kernel-applied' && !!row.voiceId)
+      begun: diagnostics.counters?.begun, applied: diagnostics.counters?.begun > 0, late: diagnostics.counters?.late
     }]));
   });
   await page.evaluate(() => {
     const studio = window.__PROCGEN_STUDIO__, lanes = window.__PROCGEN_LANES__;
     studio.play(); lanes.pause(); lanes.step();
   });
-  const lane = { ready: 'ready', faults: 0 };
+  const lane = { ready: 'ready', faults: 0, applied: false };
   await expect.poll(duet, { timeout: 15000 }).toMatchObject({ 'worklet-sample': lane, 'worklet-friction': lane });
   const turn = await page.evaluate(async () => {
     const studio = window.__PROCGEN_STUDIO__, lanes = window.__PROCGEN_LANES__, world = lanes.world;

@@ -124,7 +124,7 @@ function rollbackWorldProject(previous, staged, current) {
 
 export function createProcgenWorkstation({ document, window, legacy, getRuntime, restart,
   createView = createProcgenWorkstationView, storage = createProcgenSessionStorage(window.indexedDB),
-  captureCheckpoint = captureProcgenCheckpoint, continuationScheduler = createContinuationYield, transportOptions = {}, historyBytesLimit = 32 * 1024 * 1024,
+  captureCheckpoint = captureProcgenCheckpoint, continuationScheduler = createContinuationYield, transportOptions = {}, presentationDelayMs = 24, historyBytesLimit = 32 * 1024 * 1024,
   resourceBudget = null, startupIntent, startupSource = null, savedPreferences, backgroundJobs = backgroundJobService, prepareInspectionWorld = null, prepareSceneWorld = null, getInstrumentCatalog }) {
   if (!Number.isSafeInteger(historyBytesLimit) || historyBytesLimit < 1024) throw new Error('Invalid history byte limit.');
   /** @returns {import('./AudioClockContracts.js').HostMilliseconds} */
@@ -1486,10 +1486,10 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
         if (!physicalReceiptBuffer) { try { if (laneDisplayEvidence.receipt(laneDisplaySource(next.world), receipt)) view?.refreshLaneDisplays?.(); } catch {} }
       };
       const createPhysicalOwner = ({ staging = false } = {}) => {
-        const physicalMidi = createCausalMidiSink({ ports, now, getLanes: () => effectiveSoundLanes(playbackProject().procgen.lanes),
+        const physicalMidi = createCausalMidiSink({ ports, now, delayMs: presentationDelayMs, getLanes: () => effectiveSoundLanes(playbackProject().procgen.lanes),
           isEnabled: () => { const output = legacy.local.getState(); return output.selectedBackend === 'midi' && output.enabled; }, onReceipt: onPhysicalReceipt });
         let nextPlayback;
-        const fresh = nextPlayback = createProcgenPhysicalPlayback({ continuationStaging: staging, initialMorphMechanism: boundProject.procgen.sceneOrigin?.recipe.initialMorphMechanism || null, initialCavityBody: boundProject.procgen.sceneOrigin?.recipe.initialCavityBody || null, initialPreparedSurface: boundProject.procgen.sceneOrigin?.recipe.initialPreparedSurface || null, initialSympatheticBody: boundProject.procgen.sceneOrigin?.recipe.initialSympatheticBody || null, documentEpoch: 'procgen-document-' + documentGeneration + ':audio-' + (++physicalAudioIncarnation), isEffectCaptureEnabled: () => !!causalTake, world: next.world, audio: legacy.local.audio, getInstrumentCatalog, renderer: next.lanes?.renderer, resourceBudget,
+        const fresh = nextPlayback = createProcgenPhysicalPlayback({ presentationDelayMs, continuationStaging: staging, initialMorphMechanism: boundProject.procgen.sceneOrigin?.recipe.initialMorphMechanism || null, initialCavityBody: boundProject.procgen.sceneOrigin?.recipe.initialCavityBody || null, initialPreparedSurface: boundProject.procgen.sceneOrigin?.recipe.initialPreparedSurface || null, initialSympatheticBody: boundProject.procgen.sceneOrigin?.recipe.initialSympatheticBody || null, documentEpoch: 'procgen-document-' + documentGeneration + ':audio-' + (++physicalAudioIncarnation), isEffectCaptureEnabled: () => !!causalTake, world: next.world, audio: legacy.local.audio, getInstrumentCatalog, renderer: next.lanes?.renderer, resourceBudget,
           additionalOutputs: [physicalMidi, nativeMidiRoutes.output({ now, getLanes: () => effectiveSoundLanes(playbackProject().procgen.lanes), onReceipt: onPhysicalReceipt }),
             nativeMidiRoutes.output({ mode: 'auxiliary', now, getLanes: () => effectiveSoundLanes(playbackProject().procgen.lanes), onReceipt: onPhysicalReceipt })],
           onIntentProvenance: value => {

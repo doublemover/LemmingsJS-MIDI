@@ -79,7 +79,7 @@ export function createWorkletInstrumentBackend(preview, owner = null, { leadSeco
   const commandObservers = new Set(); let commandObservationFailures = 0, commandObserverSequence = 0;
   const kernelQueued = new Set();
   const slots = new Array(MAX_VOICES).fill(null), slotTokens = new Uint32Array(MAX_VOICES);
-  const counters = { queued: 0, applied: 0, late: 0, rejected: 0, faults: 0, ended: 0, producerCancelled: 0, kernelCancelled: 0, stopRequests: 0, stopQueued: 0 };
+  const counters = { queued: 0, applied: 0, begun: 0, late: 0, rejected: 0, faults: 0, ended: 0, producerCancelled: 0, kernelCancelled: 0, stopRequests: 0, stopQueued: 0 };
   const display = createAudioDisplayTelemetry({ owner, engineId, getContext: () => context || preview.getAudioContext(), getContextEpoch: () => preview._contextEpoch ?? 0,
     getRouteState: () => ({ muted: !preview._ownerReady(owner) || preview.getState().masterVolume === 0, evidenceClass: 'owner-routing-state' }),
     getVoices: () => voices.values(), resources: preview._audioResources, send: message => { if (!node || disposed) return false; node.port.postMessage(message); return true; } });
@@ -264,7 +264,7 @@ export function createWorkletInstrumentBackend(preview, owner = null, { leadSeco
         counters.applied++; inFlight.delete(serial);
         if (voice) {
           voice.appliedFrame = frame; voice.lastAppliedSequence = serial;
-          if (original?.opcode === BEGIN) voice.appliedBeginFrame = frame;
+          if (original?.opcode === BEGIN) { voice.appliedBeginFrame = frame; counters.begun++; }
           if (original?.opcode === BEGIN || original?.opcode === LEASE) {
             voice.effectiveLeaseEndFrame = Math.max(voice.effectiveLeaseEndFrame || 0, original.data[16]);
             voice.pendingLeases.delete(serial); reconcileLease(voice);
@@ -287,7 +287,7 @@ export function createWorkletInstrumentBackend(preview, owner = null, { leadSeco
         }
         inFlight.delete(serial);
         if (code === REJECTED && original?.opcode === MIX && original.data[6]) markFault('source-lane-transfer-rejected');
-        if (code === REJECTED && voice?.circularTravel && original?.opcode === UPDATE && original.data[15] & 64) markFault('circular-travel-control-rejected');
+        if (code === REJECTED && voice?.circularTravel && original?.opcode === UPDATE && original.data[15] & 64) markFault(source.travelDomain + '-travel-control-rejected');
         if (code === REJECTED && isSampler && original?.opcode === UPDATE && original.data[15] & 8) markFault('source-position-control-rejected');
       }
       record({ status: code === REJECTED ? 'rejected' : code === FAULTED ? 'faulted' : code === CANCELLED ? 'cancelled' : 'accepted',
@@ -296,6 +296,7 @@ export function createWorkletInstrumentBackend(preview, owner = null, { leadSeco
         generation: voice?.semanticGeneration ?? original?.generation ?? null, sequence: serial, appliedFrame: frame,
         targetFrame: original?.frame ?? null,
         ...(original?.opcode === BEGIN ? { operation: 'begin' } : {}),
+        ...(original?.opcode === UPDATE && voice?.circularTravel && original.data[15] & 64 ? { operation: source.travelDomain + '-travel' } : {}),
         ...(original?.opcode === LEASE ? { operation: 'execution-lease', requestedLeaseEndFrame: original.data[16],
           effectiveLeaseEndFrame: voice?.effectiveLeaseEndFrame ?? null, renewalSemantics: 'per-voice' } : {}), reason: reasonName });
     }
@@ -416,6 +417,14 @@ export function createWorkletInstrumentBackend(preview, owner = null, { leadSeco
               let count = 0; const data = event.data.data;
               for (let index = 0; index < event.data.count; index++) { const at = index * DISPLAY_WIDTH; if (data[at + 7] - sourceFrameOffset < 0) continue; for (const field of [4, 5, 7, 16]) data[at + field] -= sourceFrameOffset; if (count !== index) data.copyWithin(count * DISPLAY_WIDTH, at, at + DISPLAY_WIDTH); count++; } event.data.count = count;
             } display.consume(event.data);
+          }
+          else if (event.data?.type === 'render-error' && event.data.protocol === PROTOCOL) {
+            const { reason, frame, expectedFrame } = event.data;
+            if (['source-frame-discontinuity', 'source-render-range', 'source-render-failed'].includes(reason) &&
+                Number.isSafeInteger(frame) && Number.isSafeInteger(expectedFrame)) {
+              record({ status: 'faulted', stage: 'render-kernel-error', reason, frame, expectedFrame, appliedFrame: null });
+              markFault(reason);
+            } else markFault('kernel-protocol-error');
           }
           else if (event.data?.type === 'protocol-error') markFault('kernel-protocol-error');
         };

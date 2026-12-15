@@ -68,6 +68,11 @@ observation and drawing readers use explicit leases. A retired version stays
 charged until its last lease releases, including renderer disposal. Four versions,
 16 readers and a 16 MiB local ceiling bound retention; admission failures are
 reported as dropped publications, never as a partially updated frame.
+When two versions would exceed the limit but the replacement fits alone,
+the publisher can release an unleased current version before building the next.
+Cached lookups stay unavailable if that build fails. A leased frame retains
+its reservation until release. A single frame larger than the limit still
+requires a smaller scene or a different projection representation.
 
 `scripts/bench-actor-projections.js` contains deterministic 8/128/1024-lane
 reference/indexed comparisons and a dirty-row candidate measurement. It reports

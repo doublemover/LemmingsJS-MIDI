@@ -18,7 +18,11 @@ class ProcgenActorVisibility {
     if (world._stepping && world._musicCompletedTick !== world.tickIndex) { this.deferredPublications = (this.deferredPublications || 0) + 1; return false; }
     const appearance = world.sprites?.activePreference || world.sprites?.getPreference?.();
     if (!force && this.isCurrent()) return false;
-    const frame = this.projections.publish(world); if (!frame) return false;
+    const frame = this.projections.publish(world, () => this.clearProjection());
+    if (!frame) return false;
+    // Drawing can lag publication by many ticks. Do not pin the previous
+    // immutable buckets in the visibility cache after its charge is released.
+    this.rows = []; this.wide = []; this.bounds.clear(); this.seen.clear(); this.candidates.length = 0;
     for (const key of ['physicalRows', 'semanticLanes', 'physicalLeaders', 'semanticLeaders', 'observationLeaders', 'actionMasks', 'actionOrders', 'actionCounts']) this[key] = frame[key];
     this.actorIds = this.projections.current.actorIds;
     this.liveActors = this.projections.current.liveActors; this.actorScans += world.actors.length; this.retainedActorCount = frame.semanticActorCount;
@@ -82,10 +86,15 @@ class ProcgenActorVisibility {
     actorScans: this.actorScans, drawScans: this.drawScans || 0, queryVisits: this.queryVisits, deferredPublications: this.deferredPublications || 0,
     actionIndexBytes: this.actionMasks.length * 2 + this.actionOrders.length * 8 + this.actionCounts.length * 4, projection: this.projections.stats(),
     retainedActors: this.retainedActorCount }; }
-  dispose() { if (registered.get(this.world) === this) registered.delete(this.world);
-    this.projections.dispose(); this.liveActors = new Map();
+  dispose() {
+    if (registered.get(this.world) === this) registered.delete(this.world);
+    this.clearProjection(); this.world = null; this.projections.dispose();
+  }
+  clearProjection() {
+    this.tick = this.displayTick = this.revision = null; this.projectionSprites = null; this.liveActors = new Map();
     this.rows = []; this.physicalRows = []; this.semanticLanes = []; this.physicalLeaders = []; this.semanticLeaders = []; this.retainedActorCount = 0;
     this.observationLeaders = []; this.actionMasks = []; this.actionOrders = []; this.actionCounts = []; this.actionOwner = null; this.actorIds = new Map();
-    this.wide = []; this.candidates.length = 0; this.bounds.clear(); this.seen.clear(); this.actors = this.world = this.sprites = this.appearance = null; }
+    this.wide = []; this.candidates.length = 0; this.bounds.clear(); this.seen.clear(); this.actors = this.sprites = this.appearance = null;
+  }
 }
 export { ProcgenActorVisibility, registerProcgenActorVisibility, getProcgenActorVisibility, publishProcgenActorVisibility };
