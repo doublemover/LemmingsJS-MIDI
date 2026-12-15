@@ -22,6 +22,21 @@ describe('bounded demand-driven instrument display scheduler', () => {
     const state = f.scheduler.diagnostics(); expect(state.surfaces[0].coalesced).to.equal(2047); expect(state.totalFrames).to.equal(1);
     expect(f.frames.size + f.timers.size).to.equal(0); surface.dispose(); f.scheduler.dispose(); expect(f.budget.diagnostics().accountedBytes).to.equal(0);
   });
+  it('isolates a measurement interval across ring wrap without consuming earlier diagnostics', () => {
+    const f = fixture({ sampleCapacity: 8 });
+    let cost = 9;
+    const surface = f.scheduler.register({ id: 'drag', intervalMs: 0, write() { f.advance(cost); } });
+    for (let index = 0; index < 7; index++) { surface.invalidate(); f.frame(); }
+    const sinceFrame = f.scheduler.diagnostics().totalFrames;
+    for (cost = 1; cost <= 4; cost++) { surface.invalidate(); f.frame(); }
+    const active = f.scheduler.diagnostics({ sinceFrame });
+    expect(active).to.include({ totalFrames: 11, measuredFrames: 4, omittedFrames: 0 });
+    expect(active.costMs).to.deep.equal({ p50: 2, p95: 3, p99: 3 });
+    expect(f.scheduler.diagnostics()).to.include({ measuredFrames: 8, omittedFrames: 3 });
+    expect(f.scheduler.diagnostics({ sinceFrame: 11 }).costMs.p95).to.equal(null);
+    expect(() => f.scheduler.diagnostics({ sinceFrame: 12 })).to.throw(RangeError);
+    f.scheduler.dispose();
+  });
   it('reads all layout inputs before any write and isolates a failing display', () => {
     const f = fixture(), order = [];
     f.scheduler.register({ id: 'broken', read: () => { order.push('read:broken'); throw new Error('canvas unavailable'); }, write: () => order.push('write:broken') }).invalidate();

@@ -1790,15 +1790,16 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
     read: () => ({ width: stage.clientWidth, height: stage.clientHeight }), write: measured => { if (layout(measured)) renderRows(); },
     onError: message => { displayStatus.classList.remove('visually-hidden'); displayStatus.textContent = message; } });
   const playheadSurface = displayScheduler.register({ id: 'workstation-playheads', element: grid, intervalMs: 32, write: paintPlayheads });
-  function focusedDisplayControl(laneId) {
+  function focusedDisplayControl() {
     const active = document.activeElement, knob = /** @type {HTMLElement | null} */ (active?.closest?.('[data-parameter-id]'));
-    if (knob && (elementData(knob.closest('[data-lane-id]'))?.laneId || state.laneId) === laneId) {
+    if (knob) {
+      const laneId = elementData(knob.closest('[data-lane-id]'))?.laneId || state.laneId;
       const name = knob.dataset.parameterName || knob.querySelector('.parameter-knob-label')?.textContent || 'Parameter';
-      return { name, value: active.matches('input') ? controlValue(active) : knob.querySelector('.parameter-knob-value')?.textContent || controlValue(knob.querySelector('.parameter-knob-number')),
+      return { laneId, name, value: active.matches('input') ? controlValue(active) : knob.querySelector('.parameter-knob-value')?.textContent || controlValue(knob.querySelector('.parameter-knob-number')),
         error: active.getAttribute('aria-invalid') === 'true' ? knob.querySelector('.parameter-knob-error')?.textContent || 'Invalid parameter draft' : null };
     }
     const field = active?.closest?.('.studio-field'), name = field?.querySelector('span')?.textContent;
-    return laneId === state.laneId && active?.matches?.('input') && ['Sustain', 'Pitch bend', 'Pressure'].includes(name) ? { name, value: controlValue(active) } : null;
+    return active?.matches?.('input') && ['Sustain', 'Pitch bend', 'Pressure'].includes(name) ? { laneId: state.laneId, name, value: controlValue(active) } : null;
   }
   function readLaneDisplayValues() {
     const ids = [...laneDisplays.keys()]; if (!ids.includes(state.laneId)) ids.push(state.laneId);
@@ -1818,27 +1819,27 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
       } });
     return physicalHelp.open(topic);
   };
-  function paintLaneDisplays() {
+  function paintLaneDisplays(syncControls = false) {
     if (disposed || !projection) return;
     if (state.tab === 'Harmony' && dock.visible() && harmonyView?.element.isConnected) harmonyView.render();
-    const values = readLaneDisplayValues();
+    const values = readLaneDisplayValues(), focused = focusedDisplayControl();
     controlTree.update(displayPage, laneDisplayPages.get(state.laneId) || 'identity', { identity: getDocumentIdentity() });
     for (const value of values) {
-      const snapshot = createLaneDisplaySnapshot({ ...value, page: laneDisplayPages.get(value.lane.id) || 'identity', activeControl: focusedDisplayControl(value.lane.id) });
+      const { lane, mix } = value;
+      if (syncControls) {
+        const level = laneMixControls.get(lane.id), pan = lanePanControls.get(lane.id);
+        if (level && mix && level.inspect().gestureId == null) level.setState({ value: lane.gain, effectiveValue: mix.effectiveGain });
+        if (pan && pan.inspect().gestureId == null) pan.setState({ value: lane.pan });
+      }
+      const snapshot = createLaneDisplaySnapshot({ ...value, page: laneDisplayPages.get(lane.id) || 'identity', activeControl: focused?.laneId === lane.id ? focused : null });
       laneDisplays.get(value.lane.id)?.update(snapshot);
       if (value.lane.id === state.laneId && laneDisplayDetails.textContent !== snapshot.detail) laneDisplayDetails.textContent = snapshot.detail;
     }
     causalView.render(values);
   }
-  const laneMixSurface = displayScheduler.register({ id: 'workstation-lane-mix', element: lanes, intervalMs: 100, write: () => {
-    for (const [id, control] of laneMixControls) {
-      const mix = handlers.laneMixView?.(id), lane = procgenLane(getProject().procgen.lanes, id); if (!mix || !lane) continue;
-      if (control.inspect().gestureId == null) control.setState({ value: lane.gain, effectiveValue: mix.effectiveGain });
-    }
-    for (const [id, control] of lanePanControls) { const lane = procgenLane(getProject().procgen.lanes, id); if (lane && control.inspect().gestureId == null) control.setState({ value: lane.pan }); }
-    paintLaneDisplays();
-  } });
-  for (const type of ['focusin', 'focusout', 'input', 'keydown', 'pointermove', 'pointerup', 'pointercancel']) on(shell, type, () => laneMixSurface.invalidate());
+  const laneMixSurface = displayScheduler.register({ id: 'workstation-lane-mix', element: lanes, intervalMs: 100, write: () => paintLaneDisplays(true) });
+  for (const type of ['focusin', 'focusout', 'input', 'keydown', 'pointerup', 'pointercancel']) on(shell, type, () => laneMixSurface.invalidate());
+  on(shell, 'pointermove', event => { if (event.buttons) laneMixSurface.invalidate(); });
   const macroSurface = displayScheduler.register({ id: 'workstation-macro-pickup', element: fields, intervalMs: 50, write: refreshMacroState });
   function refreshMidiRoute() {
     if (!midiRouteView) return;

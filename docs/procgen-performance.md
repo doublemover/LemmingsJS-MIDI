@@ -301,3 +301,15 @@ multi-stripe movement publishes one synchronized destination, not inferred swept
 stripe crossings. Native transition behavior is implemented but unqualified;
 external endpoint capability negotiation and the full mix/visual controls remain
 separate work.
+
+### Pan control during native desktop zoom
+
+Run `node scripts/profile-workstation-drag.mjs --name=rook --out=.tmp/pan-drag.json` with a fresh output path. Each drag sends 240 trusted pointer moves over four seconds. Escape cancels the gesture. The [Chromium report](validation/workstation-active-drag.json) records eight mounted lanes and ten registered display surfaces with 8, 64 and 1,024 total lanes. Browser zoom changed the viewport from 3,984 × 2,305 to 1,992 × 1,152. Every move retained pointer capture and all six cancellations preserved the project and paused world tick. No MIDI access or output occurred.
+
+| Total lanes | Scheduler p95 at 100% | Scheduler p95 at 200% | Pointer to next callback p95 at 100% | Pointer to next callback p95 at 200% |
+| --- | ---: | ---: | ---: | ---: |
+| 8 | 1.2 ms | 0.9 ms | 0.9 ms | 0.5 ms |
+| 64 | 0.9 ms | 0.8 ms | 0.5 ms | 0.4 ms |
+| 1,024 | 0.9 ms | 0.9 ms | 0.5 ms | 0.6 ms |
+
+The scheduler reported 39–41 frames per case after excluding startup. No entries fell out of its ring during measurement. The pointer interval begins inside event delivery and ends in the next animation callback. It excludes input queueing, compositor work and physical presentation. These paused editing cases met the proposed scheduler target. The [moving actor workload](validation/desktop-actor-output-parity.json) uses a separate protocol and still has slower cases.

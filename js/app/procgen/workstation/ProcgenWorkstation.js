@@ -2587,8 +2587,8 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
   const ensureSoundSeedLab = createSoundSeedLabView => { if (disposed || !resourceBudget || !legacy.local.audio) throw new Error('Sound authoring ownership is unavailable.'); return soundSeedLab ||= createSoundSeedLabView({ document, window, audio: legacy.local.audio, getPlayback: () => physicalPlayback, resourceBudget, jobs: backgroundJobs,
     displayScheduler: view?.displayScheduler, getTargetIdentity: () => ({ documentGeneration, projectRevision, laneId: selected().id }), onOfferTimbreTuningFit: (fit, options) => handlers.offerTimbreTuningFit(fit, options), onPrepareFoundBell: (prepared, options) => handlers.prepareFoundBell(prepared, options), onPrepareGlacierWeather: (prepared, options) => handlers.prepareGlacierWeather(prepared, options),
     getTravelMappings: () => { const lane = project.procgen.lanes.findIndex(value => value.id === selected().id); return (runtime()?.world.physicalAuthoring?.graph?.instruments || []).filter(value => { const a = value.articulation; return value.route === 'local' && (!value.sourceLanes || value.sourceLanes.includes(lane)) && (value.sourceKind === 'ContactSpanBegan' && value.causeKind === 'support' && value.contactTravel?.lifetimeScope === 'contactSpan' || value.sourceKind === 'MotionCommitted' && a?.sustain && a.lifetimeScope === 'actorJourney' && a.metric === 'axis-projection' && ['signedX', 'signedY'].includes(a.orientation) && a.phaseMode === 'direction-reversing'); }); }, onApply: (candidate, options) => handlers.applyInstalledInstrument(candidate, options), onStatus: status }); };
-  const getOperationalSnapshot = () => {
-    const world = runtime()?.world, laneRuntime = runtime()?.lanes?.getOperationalState?.(), output = legacy.local.getOperationalState?.() || legacy.local.getState(), midi = ports.getOperationalState(), position = transport.getState(), metrics = legacy.getOperationalMetrics?.();
+  const getOperationalSnapshot = (output = legacy.local.getOperationalState?.() || legacy.local.getState(), midi = ports.getOperationalState()) => {
+    const world = runtime()?.world, laneRuntime = runtime()?.lanes?.getOperationalState?.(), position = transport.getState(), metrics = legacy.getOperationalMetrics?.();
     const identity = JSON.stringify([documentGeneration, projectRevision, editRevision, world?.worldId || null, world?.generation, outputEpoch, midi.routeRevision,
       output.selectedOutputId || output.outputId || null, output.enabled, output.status, position.clockSource, position.clockStatus, state.laneId, !!currentStorageError(), recoveryState, !!stageSession?.active(), startupFailure]);
     const operations = [];
@@ -2673,15 +2673,20 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
       sampleRate: legacy.local.audio?.getAudioContext?.()?.sampleRate, renderers: physicalPlayback?.soundReportSources() || [] }),
     laneDisplayState(laneIds) {
       laneDisplayEvidence.setLanes(laneIds);
-      const operational = getOperationalSnapshot(), sourceKey = laneDisplaySource(), output = legacy.local.getOperationalState?.() || legacy.local.getState(), midi = ports.getOperationalState();
+      const output = legacy.local.getOperationalState?.() || legacy.local.getState(), midi = ports.getOperationalState();
+      const operational = getOperationalSnapshot(output, midi), sourceKey = laneDisplaySource(), hasParameters = midiParameterEvidence.hasRecords();
       return laneIds.map(laneId => {
         const lane = procgenLane(project.procgen.lanes, laneId); if (!lane) return null;
-        const parameters = ['sustain', 'bend', 'pressure'].map(type => { const target = expressionTarget({ type, laneId, channel: lane.channel, outputId: lane.outputId }, { requireSelected: false, output, midi }); return target && midiParameterEvidence.read(target); }).filter(value => value?.revision);
-        const parameter = parameters.reduce((latest, value) => !latest || value.revision > latest.revision ? value : latest, null);
+        let parameter = null;
+        if (hasParameters) for (const type of ['sustain', 'bend', 'pressure']) {
+          const target = expressionTarget({ type, laneId, channel: lane.channel, outputId: lane.outputId }, { requireSelected: false, output, midi });
+          const value = target && midiParameterEvidence.read(target);
+          if (value?.revision && (!parameter || value.revision > parameter.revision)) parameter = value;
+        }
         return { lane, revision: projectRevision, simulation: operational.simulation, operational, mix: physicalPlayback?.laneMixView(laneId) || null, evidence: laneDisplayEvidence.read(laneId, sourceKey), parameter };
       }).filter(Boolean);
     },
-    operationalState: getOperationalSnapshot,
+    operationalState: () => getOperationalSnapshot(),
     audioRuntimeState: () => {
       const snapshot = legacy.local.audio?.getAudioRuntimeSettingsState?.(); if (!snapshot) return null;
       const world = runtime()?.world, physical = physicalPlayback?.latencyState({ contextEpoch: snapshot.observation?.contextEpoch ?? null, correlate: document.visibilityState === 'visible' }) || null;
@@ -3945,7 +3950,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     getMidiRecordingState: () => Object.freeze(recordingViewState(ports.getState())),
     getExportState: () => Object.freeze({ artifact: preparedExport?.metadata() || null, manifest: preparedManifest?.metadata() || null, delivery: lastDelivery, preparation: exportPreparationState(),
       preparationReceipt: lastMidiExportReceipt?.artifactId === preparedExport?.artifactId ? lastMidiExportReceipt?.receipt || null : null }),
-    getDisplayDiagnostics: () => view.displayScheduler?.diagnostics() || null,
+    getDisplayDiagnostics: options => view.displayScheduler?.diagnostics(options) || null,
     getNoticeState: () => view.noticeState?.() || null,
     getCausalAudioRenderState: () => causalAudioRender?.state() || null,
     getNavigationDiagnostics: () => view.navigationDiagnostics?.() || null,

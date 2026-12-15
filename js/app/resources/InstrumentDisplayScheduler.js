@@ -90,11 +90,13 @@ export function createInstrumentDisplayScheduler({ document, window = document?.
         }
       });
     },
-    diagnostics() {
-      const ordered = Array.from(samples.subarray(0, sampleCount)).sort((left, right) => left - right);
+    diagnostics({ sinceFrame = 0 } = {}) {
+      if (!Number.isSafeInteger(sinceFrame) || sinceFrame < 0 || sinceFrame > totalFrames) throw new RangeError('Invalid display observation boundary.');
+      const count = Math.min(sampleCount, totalFrames - sinceFrame);
+      const ordered = Array.from({ length: count }, (_, i) => samples[(totalFrames - count + i) % sampleCapacity]).sort((left, right) => left - right);
       const quantile = q => ordered.length ? ordered[Math.min(ordered.length - 1, Math.floor((ordered.length - 1) * q))] : null;
       return Object.freeze({ schema: 'lemmings-instrument-display/v1', disposed, hidden: hidden(), registered: surfaces.size, maxSurfaces,
-        pendingFrames: Number(frame != null), pendingTimers: Number(timer != null), totalFrames, measuredFrames: sampleCount, sampleCapacity,
+        pendingFrames: Number(frame != null), pendingTimers: Number(timer != null), totalFrames, measuredFrames: count, sampleCapacity, omittedFrames: totalFrames - sinceFrame - count,
         costMs: Object.freeze({ p50: quantile(0.5), p95: quantile(0.95), p99: quantile(0.99) }),
         surfaces: Object.freeze([...surfaces.values()].map(surface => Object.freeze({ id: surface.id, dirty: surface.dirty, visible: visible(surface),
           writes: surface.writes, coalesced: surface.coalesced, skipped: surface.skipped, errors: surface.errors, lastError: surface.lastError, ageMs: surface.lastAgeMs }))) });

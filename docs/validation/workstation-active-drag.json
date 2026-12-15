@@ -1,0 +1,271 @@
+{
+  "schema": "workstation-desktop-drag/v1",
+  "name": "rook",
+  "cpu": "AMD Ryzen 7 5800X3D 8-Core Processor           ",
+  "harness": "ff0b6351ce175b1fa6a407e32ef01de3d274a01d37d5368d493504681a994fc7",
+  "provenance": "d364ffd4ef0236fa41e0ece174a5d263bdcfdbc116a2423fb3dea78fffdc8658",
+  "scope": "Production CSS, paused world, trusted Chromium Pan drag and Escape. Scheduler work and pointer handler start to next animation callback are separate. No compositor, audio or device timing.",
+  "cases": [
+    {
+      "lanes": 8,
+      "zoom": 1,
+      "viewport": {
+        "width": 3984,
+        "height": 2305,
+        "dpr": 1
+      },
+      "moves": 240,
+      "durationMs": 3980.399999976158,
+      "captured": 240,
+      "pending": 0,
+      "editFrames": 240,
+      "uniqueValues": 31,
+      "authored": "0",
+      "restored": true,
+      "projectUnchanged": true,
+      "worldUnchanged": true,
+      "outputEnabled": false,
+      "midiSent": 0,
+      "midiRequests": 0,
+      "mounted": 8,
+      "registered": 10,
+      "laneWrites": 39,
+      "frames": 40,
+      "omitted": 0,
+      "schedulerMs": {
+        "p50": 0.800000011920929,
+        "p95": 1.2000000476837158,
+        "p99": 1.300000011920929
+      },
+      "errors": [],
+      "nextFrameMs": {
+        "count": 240,
+        "p50": 0.30000001192092896,
+        "p95": 0.8999999761581421,
+        "p99": 1.2999999523162842,
+        "max": 1.5999999642372131
+      },
+      "passed": true,
+      "meetsProposedDisplayBudget": true
+    },
+    {
+      "lanes": 8,
+      "zoom": 2,
+      "viewport": {
+        "width": 1992,
+        "height": 1152,
+        "dpr": 2
+      },
+      "moves": 240,
+      "durationMs": 3980.399999976158,
+      "captured": 240,
+      "pending": 0,
+      "editFrames": 240,
+      "uniqueValues": 31,
+      "authored": "0",
+      "restored": true,
+      "projectUnchanged": true,
+      "worldUnchanged": true,
+      "outputEnabled": false,
+      "midiSent": 0,
+      "midiRequests": 0,
+      "mounted": 8,
+      "registered": 10,
+      "laneWrites": 38,
+      "frames": 39,
+      "omitted": 0,
+      "schedulerMs": {
+        "p50": 0.699999988079071,
+        "p95": 0.9000000357627869,
+        "p99": 1
+      },
+      "errors": [],
+      "nextFrameMs": {
+        "count": 240,
+        "p50": 0.30000001192092896,
+        "p95": 0.5,
+        "p99": 1,
+        "max": 1.199999988079071
+      },
+      "passed": true,
+      "meetsProposedDisplayBudget": true
+    },
+    {
+      "lanes": 64,
+      "zoom": 1,
+      "viewport": {
+        "width": 3984,
+        "height": 2305,
+        "dpr": 1
+      },
+      "moves": 240,
+      "durationMs": 3976.7999999523163,
+      "captured": 240,
+      "pending": 0,
+      "editFrames": 237,
+      "uniqueValues": 31,
+      "authored": "0",
+      "restored": true,
+      "projectUnchanged": true,
+      "worldUnchanged": true,
+      "outputEnabled": false,
+      "midiSent": 0,
+      "midiRequests": 0,
+      "mounted": 8,
+      "registered": 10,
+      "laneWrites": 38,
+      "frames": 40,
+      "omitted": 0,
+      "schedulerMs": {
+        "p50": 0.6000000238418579,
+        "p95": 0.9000000357627869,
+        "p99": 0.9000000357627869
+      },
+      "errors": [],
+      "nextFrameMs": {
+        "count": 240,
+        "p50": 0.30000001192092896,
+        "p95": 0.5,
+        "p99": 1,
+        "max": 1.100000023841858
+      },
+      "passed": true,
+      "meetsProposedDisplayBudget": true
+    },
+    {
+      "lanes": 64,
+      "zoom": 2,
+      "viewport": {
+        "width": 1992,
+        "height": 1152,
+        "dpr": 2
+      },
+      "moves": 240,
+      "durationMs": 3991.600000023842,
+      "captured": 240,
+      "pending": 0,
+      "editFrames": 240,
+      "uniqueValues": 31,
+      "authored": "0",
+      "restored": true,
+      "projectUnchanged": true,
+      "worldUnchanged": true,
+      "outputEnabled": false,
+      "midiSent": 0,
+      "midiRequests": 0,
+      "mounted": 8,
+      "registered": 10,
+      "laneWrites": 39,
+      "frames": 40,
+      "omitted": 0,
+      "schedulerMs": {
+        "p50": 0.6000000238418579,
+        "p95": 0.800000011920929,
+        "p99": 0.800000011920929
+      },
+      "errors": [],
+      "nextFrameMs": {
+        "count": 240,
+        "p50": 0.2999999523162842,
+        "p95": 0.40000003576278687,
+        "p99": 1,
+        "max": 1.100000023841858
+      },
+      "passed": true,
+      "meetsProposedDisplayBudget": true
+    },
+    {
+      "lanes": 1024,
+      "zoom": 1,
+      "viewport": {
+        "width": 3984,
+        "height": 2305,
+        "dpr": 1
+      },
+      "moves": 240,
+      "durationMs": 3980.800000011921,
+      "captured": 240,
+      "pending": 0,
+      "editFrames": 236,
+      "uniqueValues": 31,
+      "authored": "0",
+      "restored": true,
+      "projectUnchanged": true,
+      "worldUnchanged": true,
+      "outputEnabled": false,
+      "midiSent": 0,
+      "midiRequests": 0,
+      "mounted": 8,
+      "registered": 10,
+      "laneWrites": 39,
+      "frames": 41,
+      "omitted": 0,
+      "schedulerMs": {
+        "p50": 0.699999988079071,
+        "p95": 0.9000000357627869,
+        "p99": 1
+      },
+      "errors": [],
+      "nextFrameMs": {
+        "count": 240,
+        "p50": 0.3999999761581421,
+        "p95": 0.5,
+        "p99": 0.8999999761581421,
+        "max": 1.100000023841858
+      },
+      "passed": true,
+      "meetsProposedDisplayBudget": true
+    },
+    {
+      "lanes": 1024,
+      "zoom": 2,
+      "viewport": {
+        "width": 1992,
+        "height": 1152,
+        "dpr": 2
+      },
+      "moves": 240,
+      "durationMs": 3982.400000035763,
+      "captured": 240,
+      "pending": 0,
+      "editFrames": 240,
+      "uniqueValues": 31,
+      "authored": "0",
+      "restored": true,
+      "projectUnchanged": true,
+      "worldUnchanged": true,
+      "outputEnabled": false,
+      "midiSent": 0,
+      "midiRequests": 0,
+      "mounted": 8,
+      "registered": 10,
+      "laneWrites": 39,
+      "frames": 40,
+      "omitted": 0,
+      "schedulerMs": {
+        "p50": 0.699999988079071,
+        "p95": 0.9000000357627869,
+        "p99": 1
+      },
+      "errors": [],
+      "nextFrameMs": {
+        "count": 240,
+        "p50": 0.3999999761581421,
+        "p95": 0.5999999642372131,
+        "p99": 1,
+        "max": 1.199999988079071
+      },
+      "passed": true,
+      "meetsProposedDisplayBudget": true
+    }
+  ],
+  "browser": "153.0.8010.12",
+  "sourceHashes": {
+    "js/app/procgen/workstation/ProcgenWorkstation.js": "335864b761825ae1becf0ccaff30e093c97ba7b4f8cc4accd2da6e0316dfb292",
+    "js/app/procgen/workstation/ProcgenWorkstationView.js": "4e05eba9fa27b6e0322f26dbd9b88a56a34881775b4ab1e8fda4e44a769c6260",
+    "js/app/procgen/workstation/MidiParameterEvidence.js": "99cfdad2a840d133392e5a9a555c56740e586c6f317d3949b995e5375a5c691d",
+    "js/app/resources/InstrumentDisplayScheduler.js": "3a697cd8d850d2fdee3877cbd890034c225e73fad80b5df84215874578a05ed5",
+    "e2e/helpers/nativeDesktopZoom.js": "e9a1305457ab1e50604222bd5941dd1028c3227a3ba2dbf7bc02680911ee800f",
+    "js/app/controls/ParameterKnob.js": "9b8082496ee7f582e0317c2cdbb60d8cc77c540aac04ec7edf43b3aca9c72d70"
+  }
+}

@@ -13,7 +13,7 @@ export function createMidiParameterEvidence({ resourceBudget = null, maximumEntr
     const current = !disposed && valid(target) && records.get(target.key);
     return current && current.parameter === target.parameter ? current : unknown(target);
   };
-  return Object.freeze({ read,
+  return Object.freeze({ read, hasRecords: () => records.size > 0,
     request(target, value, timestamp) {
       if (disposed || !valid(target)) throw new Error('The MIDI expression target is unavailable.');
       const [minimum, maximum] = bounds[target.parameter];
