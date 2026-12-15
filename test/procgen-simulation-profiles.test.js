@@ -43,6 +43,19 @@ describe('bounded single-lane independent simulation profile (#1291)', () => {
       expect(invalid('procgen-snapshot-rows/v1', change)).to.throw('fixed-width');
     expect(invalid('procgen-snapshot-rows/v1', { lanes: Array(1025).fill(null) })).to.throw('inventory');
   });
+  it('refuses truncated fact rows, unknown tags and oversized common inventories', () => {
+    const size = procgenSimulationProfile('ensemble-v1').packetBytes, buffer = new ArrayBuffer(size);
+    const decode = facts => {
+      const snapshot = { tick: 3, generation: 1, lanes: [], actors: [], cohorts: [] };
+      const batch = { version: 1, tick: 3, generation: 1, batchId: 'b', worldId: 'w', snapshot, facts };
+      const text = JSON.stringify(['procgen-snapshot-rows/v2', { batch, sequence: 1, intents: [] }]);
+      const { written } = new TextEncoder().encodeInto(text, new Uint8Array(buffer));
+      return decodeSimulationPacket(buffer, written, size);
+    };
+    for (const row of [[0], [1], [2], [3, ...Array(14).fill(null)], [0, ...Array(18).fill(null)]])
+      expect(() => decode([row])).to.throw('fact row');
+    expect(() => decode(Array(8193).fill(null))).to.throw('fact inventory');
+  });
   it('freezes decoded snapshots and enforces structural limits without a second serialization', () => {
     const size = procgenSimulationProfile('ensemble-v1').packetBytes, buffer = new ArrayBuffer(size);
     const packet = { sequence: 1, intents: [], batch: { version: 1, tick: 2, generation: 1, facts: [{ actor: 2 }], snapshot: { tick: 2, generation: 1 } } };

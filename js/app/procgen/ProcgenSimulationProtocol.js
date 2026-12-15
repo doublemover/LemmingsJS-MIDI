@@ -32,6 +32,75 @@ const actorKeys = ['actorId', 'laneId', 'x', 'y', 'action', 'actionInstanceId', 
   'direction', 'birthCohortId', 'crewOriginIds', 'crewOriginComplete', 'terrainProvenance', 'abilities'];
 const slotKeys = ['laneId', 'tick', 'actorId', 'status', 'reason'];
 
+const FACT_ROWS = 'procgen-snapshot-rows/v2';
+const suffix = ['causalSequence', 'eventId', 'worldId', 'generation', 'batchId', 'simTick', 'subTick'];
+const motionKeys = ['kind', 'contactSpanId', 'actorId', 'laneId', 'actionPhase', 'action', 'actionInstanceId',
+  'parentCauseIds', 'positionBefore', 'positionAfter', 'precision', 'physicalPayload', ...suffix];
+const supportKeys = ['kind', 'spanId', 'actorId', 'laneId', 'action', 'actionInstanceId', 'causeKind', 'contactRole',
+  'positionAfter', 'anchor', 'surfaceRevision', 'observedTick', 'precision', 'physicalPayload', ...suffix];
+const motionPayload = ['displacementPixels', 'pathEvidence', 'contactObserved', 'contactEvidence'];
+const observedPayload = [...motionPayload, 'contactSurfaceRevision', 'contactObservedTick'];
+const supportPayload = ['evidence', 'contactContinuity', 'terrainProvenance', 'surfaceCell', 'terrainFeatureId', 'pressure', 'normal'];
+const pointKeys = ['x', 'y'];
+
+function exactKeys(value, keys) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const actual = Object.keys(value);
+  if (actual.length !== keys.length) return false;
+  for (let i = 0; i < keys.length; i++) if (actual[i] !== keys[i] || value[keys[i]] === undefined) return false;
+  return true;
+}
+const commonBatch = batch => typeof batch.worldId === 'string' && batch.worldId.length <= 512 &&
+  typeof batch.batchId === 'string' && batch.batchId.length <= 512 && Number.isSafeInteger(batch.generation) && Number.isSafeInteger(batch.tick);
+
+function packFact(fact, batch) {
+  const motion = fact?.kind === 'MotionCommitted';
+  if (!motion && fact?.kind !== 'ContactSpanUpdated' && fact?.kind !== 'ContactSpanBegan') return fact;
+  if (!exactKeys(fact, motion ? motionKeys : supportKeys) || fact.precision !== 'tick' || fact.subTick !== 0 ||
+      fact.worldId !== batch.worldId || fact.generation !== batch.generation || fact.batchId !== batch.batchId ||
+      fact.simTick !== batch.tick || !Number.isSafeInteger(fact.causalSequence) || !exactKeys(fact.positionAfter, pointKeys)) return fact;
+  const p = fact.physicalPayload, after = fact.positionAfter;
+  if (motion) {
+    const observed = Object.hasOwn(p || {}, 'contactSurfaceRevision');
+    if (!exactKeys(fact.positionBefore, pointKeys) || !exactKeys(p, observed ? observedPayload : motionPayload)) return fact;
+    const row = [0, fact.contactSpanId, fact.actorId, fact.laneId, fact.actionPhase, fact.action, fact.actionInstanceId,
+      fact.parentCauseIds, fact.positionBefore.x, fact.positionBefore.y, after.x, after.y,
+      p.displacementPixels, p.pathEvidence, p.contactObserved, p.contactEvidence, fact.causalSequence, fact.eventId];
+    if (observed) row.push(p.contactSurfaceRevision, p.contactObservedTick);
+    return row;
+  }
+  if (!exactKeys(fact.anchor, pointKeys) || !exactKeys(p, supportPayload) || !exactKeys(p.surfaceCell, pointKeys) ||
+      fact.causeKind !== 'support' || fact.contactRole !== 'supported-body' || p.evidence !== 'completed-support-cell' ||
+      p.contactContinuity !== 'consecutive-discrete-observations' || p.terrainFeatureId !== null || p.pressure !== null || p.normal !== null ||
+      p.surfaceCell.x !== fact.anchor.x || p.surfaceCell.y !== fact.anchor.y) return fact;
+  return [fact.kind === 'ContactSpanUpdated' ? 1 : 2, fact.spanId, fact.actorId, fact.laneId, fact.action, fact.actionInstanceId,
+    after.x, after.y, fact.anchor.x, fact.anchor.y, fact.surfaceRevision, fact.observedTick, p.terrainProvenance, fact.causalSequence, fact.eventId];
+}
+
+function unpackFact(row, batch) {
+  if (!Array.isArray(row)) return row;
+  if (row[0] === 0 && (row.length === 18 || row.length === 20)) {
+    const physicalPayload = { displacementPixels: row[12], pathEvidence: row[13], contactObserved: row[14], contactEvidence: row[15] };
+    if (row.length === 20) {
+      physicalPayload.contactSurfaceRevision = row[18];
+      physicalPayload.contactObservedTick = row[19];
+    }
+    return { kind: 'MotionCommitted', contactSpanId: row[1], actorId: row[2], laneId: row[3], actionPhase: row[4], action: row[5],
+      actionInstanceId: row[6], parentCauseIds: row[7], positionBefore: { x: row[8], y: row[9] }, positionAfter: { x: row[10], y: row[11] },
+      precision: 'tick', physicalPayload, causalSequence: row[16], eventId: row[17], worldId: batch.worldId, generation: batch.generation,
+      batchId: batch.batchId, simTick: batch.tick, subTick: 0 };
+  }
+  if ((row[0] === 1 || row[0] === 2) && row.length === 15) {
+    return { kind: row[0] === 1 ? 'ContactSpanUpdated' : 'ContactSpanBegan', spanId: row[1], actorId: row[2], laneId: row[3],
+      action: row[4], actionInstanceId: row[5], causeKind: 'support', contactRole: 'supported-body',
+      positionAfter: { x: row[6], y: row[7] }, anchor: { x: row[8], y: row[9] }, surfaceRevision: row[10], observedTick: row[11],
+      precision: 'tick', physicalPayload: { evidence: 'completed-support-cell', contactContinuity: 'consecutive-discrete-observations',
+        terrainProvenance: row[12], surfaceCell: { x: row[8], y: row[9] }, terrainFeatureId: null, pressure: null, normal: null },
+      causalSequence: row[13], eventId: row[14], worldId: batch.worldId, generation: batch.generation, batchId: batch.batchId, simTick: batch.tick, subTick: 0 };
+  }
+  throw simulationFailure('packet-invalid', 'Invalid simulation fact row.');
+}
+
 function packRow(row, keys) {
   if (!row || typeof row !== 'object' || Array.isArray(row)) return null;
   const result = new Array(keys.length);
@@ -69,7 +138,12 @@ function packSnapshot(value) {
     }
     cohorts.push({ ...cohort, slots });
   }
-  return [SNAPSHOT_ROWS, { ...value, batch: { ...batch, snapshot: { ...snapshot, lanes, actors, cohorts } } }];
+  const compactBatch = { ...batch, snapshot: { ...snapshot, lanes, actors, cohorts } };
+  if (commonBatch(batch) && Array.isArray(batch.facts) && batch.facts.length <= 8192 && !batch.facts.some(Array.isArray)) {
+    compactBatch.facts = batch.facts.map(fact => packFact(fact, batch));
+    return [FACT_ROWS, { ...value, batch: compactBatch }];
+  }
+  return [SNAPSHOT_ROWS, { ...value, batch: compactBatch }];
 }
 
 function checkRow(row, keys) {
@@ -79,9 +153,15 @@ function checkRow(row, keys) {
 function unpackSnapshot(packet) {
   if (!Array.isArray(packet)) return packet;
   const snapshot = packet[1]?.batch?.snapshot;
-  if (packet.length !== 2 || packet[0] !== SNAPSHOT_ROWS || !Array.isArray(snapshot?.lanes) || snapshot.lanes.length > 1024 ||
+  if (packet.length !== 2 || (packet[0] !== SNAPSHOT_ROWS && packet[0] !== FACT_ROWS) || !Array.isArray(snapshot?.lanes) || snapshot.lanes.length > 1024 ||
       !Array.isArray(snapshot.actors) || snapshot.actors.length > 16384 || !Array.isArray(snapshot.cohorts) || snapshot.cohorts.length > 32)
     throw simulationFailure('packet-invalid', 'Invalid simulation snapshot row inventory.');
+  if (packet[0] === FACT_ROWS) {
+    const { batch } = packet[1];
+    if (!commonBatch(batch) || !Array.isArray(batch.facts) || batch.facts.length > 8192)
+      throw simulationFailure('packet-invalid', 'Invalid simulation fact inventory.');
+    for (let i = 0; i < batch.facts.length; i++) batch.facts[i] = unpackFact(batch.facts[i], batch);
+  }
   for (let i = 0; i < snapshot.lanes.length; i++) {
     const lane = checkRow(snapshot.lanes[i], laneKeys), crew = checkRow(lane[8], crewKeys);
     snapshot.lanes[i] = { laneId: lane[0], alive: lane[1], buildingCount: lane[2], bashingCount: lane[3], diggingCount: lane[4],

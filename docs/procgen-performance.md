@@ -357,3 +357,29 @@ Those timings illustrate host variability. Use
 and `node scripts/profile-authoritative-delivery.mjs --name=rook --output=.tmp/delivery.json`
 with new file paths. The browser command reports a nonzero exit when the
 default ledger cannot admit every case.
+
+### Compact motion and support facts
+
+The second packet format also encodes ordinary completed motion and support
+facts by position. It shares batch identity and preserves each event ID,
+sequence, coordinate and contact qualification. A command ID, a new field,
+a nonstandard surface cell or a different batch identity keeps that fact in
+its original form. Other facts in the same batch can still use compact rows.
+The consumer accepts both row versions and plain packets, then validates
+and freezes each complete decoded tree.
+
+The [paired fact comparison](validation/simulation-fact-packet-comparison.json)
+alternated plain and compact encoding on 40 measured snapshots per workload.
+All three physical hashes match the earlier snapshot comparison. The times
+below include encoding and immutable decoding in Node 20. They exclude
+simulation, worker scheduling, delivery, rendering and audio.
+
+| Lanes | Plain bytes | Compact bytes | Plain median / p95 / p99 (ms) | Compact median / p95 / p99 (ms) |
+| ---: | ---: | ---: | ---: | ---: |
+| 8 | 685,384 | 685,384 | 0.24 / 0.41 / 3.56 | 0.26 / 0.86 / 20.68 |
+| 128 | 10,709,663 | 4,327,338 | 4.27 / 24.69 / 37.48 | 2.75 / 17.42 / 39.83 |
+| 1,024 | 86,316,518 | 35,253,775 | 37.55 / 66.82 / 74.49 | 22.82 / 44.67 / 48.98 |
+
+The identical 8-lane encodings illustrate timing noise. The 128-lane p99
+increased in this sample. The 1,024-lane median alone exceeds a 20 ms step.
+The compact format leaves the allocation limits and opt-in policy unchanged.

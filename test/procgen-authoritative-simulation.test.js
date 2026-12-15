@@ -156,6 +156,25 @@ describe('real-world authoritative realm continuation', function() {
         previous = batch.snapshot;
       }
       expect(saved).to.be.greaterThan(0); expect(reused).to.be.greaterThan(0);
+      const mixed = structuredClone(batch);
+      const motion = mixed.facts.find(fact => fact.kind === 'MotionCommitted');
+      const support = mixed.facts.find(fact => fact.kind === 'ContactSpanUpdated');
+      expect(motion).to.exist;
+      expect(support).to.exist;
+      motion.physicalPayload.future = 'preserve nested evidence';
+      support.physicalPayload.surfaceCell.x++;
+      mixed.facts[1].commandId = 'intervention';
+      mixed.facts[2].batchId = 'different';
+      const original = { sequence: 25, batch: mixed, intents: [] };
+      const length = encodeSimulationPacket(original, buffer);
+      const wire = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 0, length)));
+      expect(wire[0]).to.equal('procgen-snapshot-rows/v2');
+      expect(wire[1].batch.facts.filter(Array.isArray).length).to.be.greaterThan(100);
+      const decoded = decodeSimulationPacket(buffer, length);
+      expect(JSON.stringify(decoded)).to.equal(JSON.stringify(original));
+      const contact = decoded.batch.facts.find(fact => fact.kind === 'ContactSpanUpdated' && fact.anchor.x === fact.physicalPayload.surfaceCell.x);
+      expect(contact.anchor).not.to.equal(contact.physicalPayload.surfaceCell);
+      expect(Object.isFrozen(contact.physicalPayload.surfaceCell)).to.equal(true);
       const other = structuredClone(batch);
       other.snapshot.lanes[0].futureField = 'preserved';
       const size = encodeSimulationPacket({ sequence: 25, batch: other, intents: [] }, buffer);
