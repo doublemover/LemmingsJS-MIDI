@@ -17,6 +17,9 @@ import { createSealedBodyGraftRecipe, createSealedFrictionBodyTravelBinding } fr
 import { createTextureBodyGraftRecipe, createTextureBodyTravelBinding } from '../js/midi/content/TextureBodyGraftRecipe.js';
 import { prepareGraftComparison } from '../js/midi/content/GraftComparison.js';
 import { compileSoundContent } from '../js/midi/content/SoundContentCompiler.js';
+import { createResonatorMorphGraph } from '../js/midi/content/ResonatorMorphGraph.js';
+import { createResonatorMorphMap } from '../js/midi/content/ResonatorMorph.js';
+import { prepareSoundContentPack } from '../js/midi/content/SoundContentPack.js';
 import { sampleTravelGraph } from '../test/helpers/sampleTraversal.js';
 
 const args = {};
@@ -66,11 +69,89 @@ const recipes = [
   await createSealedBodyGraftRecipe({ originalBody: 'wood', graftBody: 'wood', pitch, transform: 'sealed-friction-body-graft',
     traversalBinding: createSealedFrictionBodyTravelBinding(mapping) })
 ];
+const { input: bodies } = JSON.parse(await readFile(new URL('../content/morphs/dry-bright-proof.json', import.meta.url), 'utf8'));
+const map = await createResonatorMorphMap({ a: bodies.a, b: bodies.b, pairs: bodies.anchors, siteCorrespondence: bodies.siteCorrespondence,
+  reviewed: true, transitionPolicy: 'paired-synthetic-held' });
+const laneIds = [...new Set(starts.map(intent => String(intent.laneId)))];
+assert.equal(laneIds.length, 2);
+const shared = new Map();
+report.sharedBodies = [];
+function reopenFile(file) {
+  const bytes = Buffer.from(file.bytes), wav = decodeQualificationFloatWav(new Uint8Array(bytes));
+  assert.equal(bytes.readUInt32LE(4) + 8, bytes.length);
+  let manifest, pcm;
+  for (let at = 12; at < bytes.length;) {
+    const size = bytes.readUInt32LE(at + 4), id = bytes.toString('ascii', at, at + 4), end = at + 8 + size;
+    assert.ok(end <= bytes.length);
+    if (id === 'lmjs') { assert.equal(manifest, undefined); manifest = JSON.parse(bytes.toString('utf8', at + 8, end)); }
+    if (id === 'data') pcm = bytes.subarray(at + 8, end);
+    at = end + (size & 1);
+  }
+  assert.equal(manifest.pcmHash, digest(pcm));
+  assert.equal(manifest.frames, wav.frames);
+  assert.equal(manifest.sampleRate, wav.sampleRate);
+  assert.equal(manifest.sourceCanonicalHash, sourceCanonicalHash);
+  assert.equal(manifest.commands.capturedBegins, 2);
+  assert.equal(manifest.stems.allCapturedLanesIncluded, true);
+  assert.ok(manifest.statistics.peak > 0 && manifest.statistics.peak < 1);
+  return { manifest, wav, fileHash: digest(bytes) };
+}
+async function verifySharedBody({ compiled, descriptor, pcm, sampleRate, sourceWindow, recipe }) {
+  const reopened = await prepareSoundContentPack(JSON.parse(JSON.stringify(compiled.prepared.pack)), { engineDescriptors: descriptors });
+  assert.equal(reopened.contentHash, compiled.prepared.contentHash);
+  const patch = reopened.patches[0];
+  assert.equal(digest(recipe.contractText), recipe.contractHash);
+  assert.ok(reopened.pack.files.some(file => file.sha256 === recipe.contractHash));
+  const contract = JSON.parse(recipe.contractText);
+  assert.deepEqual(contract.graft.excitationCalibration, recipe.contract.graft.excitationCalibration);
+  for (const asset of pcm.descriptor.assetHashes) assert.ok(reopened.pack.files.some(file => file.sha256 === asset));
+  assert.equal(patch.definitionHash, compiled.prepared.patches[0].definitionHash);
+  if (!shared.has(sampleRate)) shared.set(sampleRate, await createResonatorMorphGraph({
+    a: bodies.a, b: bodies.b, map, morph01: 0.5, wet01: 0.2 }, sampleRate));
+  const model = shared.get(sampleRate);
+  const request = { revoice, definition: patch.definition, descriptor, pcm, sampleRate, startSeconds: 0, endSeconds: endMs / 1000,
+    stemLaneIds: laneIds, effectGraph: model.graph, effectReturnNodeIds: ['return'], tail: { mode: 'boundary-release', maxSeconds: 1 } };
+  const render = input => renderCausalOwnedTake(input, { yieldControl: async () => {} });
+  const result = await render(request);
+  assert.equal(result.files.length, 4);
+  const files = result.files.map(reopenFile);
+  const [master, first, second, body] = files;
+  assert.deepEqual([first.manifest.laneId, second.manifest.laneId], laneIds);
+  assert.equal(body.manifest.returnNodeId, 'return');
+  const replay = await render({ ...request, effectGraph: master.manifest.effectGraph.definition, revoice: structuredClone(revoice) });
+  assert.deepEqual(replay.files.map(file => digest(file.bytes)), files.map(file => file.fileHash));
+  let difference = 0;
+  for (const file of files) {
+    assert.equal(file.wav.frames, master.wav.frames); assert.equal(file.wav.sampleRate, sampleRate);
+    assert.equal(file.manifest.definitionHash, patch.definitionHash);
+    assert.equal(file.manifest.engineRequirement.artifactHash, descriptor.artifactHash);
+    assert.equal(file.manifest.effectGraph.hash, master.manifest.effectGraph.hash);
+  }
+  for (let channel = 0; channel < 2; channel++) for (let i = 0; i < master.wav.frames; i++) {
+    const dry = first.wav.planes[channel][i] + second.wav.planes[channel][i];
+    const residual = master.wav.planes[channel][i] - (0.8 * dry + body.wav.planes[channel][i]);
+    difference = Math.max(difference, Math.abs(residual));
+  }
+  assert.ok(difference < 1e-6, 'Shared return differs from the aligned pre-master sum by ' + difference);
+  report.sharedBodies.push({ patch: patch.definition.id, sampleRate, frames: master.wav.frames, packHash: reopened.contentHash,
+    definitionHash: patch.definitionHash, sourceWindow, assetHashes: pcm.descriptor.assetHashes, rightsHash: patch.rightsHash,
+    sourceBank: pcm.descriptor.bankHash, engine: master.manifest.engineRequirement, contractHash: recipe.contractHash,
+    calibration: contract.graft.excitationCalibration, compilerRevision: compiled.compilerRevision, templateRevision: recipe.templateRevision,
+    units: 'source-window-in-frames-at-48000-Hz', pitch: contract.pitchDeclaration,
+    mapHash: model.mapHash, graphHash: master.manifest.effectGraph.hash, bodyProfile: model.profileIdentity,
+    replayBytesIdentical: true, dryGain: 0.8, maximumResidual: difference,
+    files: files.map(({ manifest, fileHash }) => ({ tap: manifest.tap, laneId: manifest.laneId, returnNodeId: manifest.returnNodeId,
+      fileHash, pcmHash: manifest.pcmHash, peak: manifest.statistics.peak, root: manifest.sourceCanonicalHash })) });
+}
 const runs = recipes.map(recipe => ({ recipe, pcm: null }));
 report.seedAdapter = digest(await readFile(new URL('./GraftSeedReadouts.js', import.meta.url)));
 for (const { recipe, pcm, sourceWindow } of runs) {
   const compiled = await compileSoundContent(recipe.source, { targets });
   const patch = compiled.prepared.patches[0].definition, descriptor = descriptors.find(d => d.engineId === patch.engineId);
+  const shuffled = await compileSoundContent({ ...recipe.source, files: [...recipe.source.files].reverse(), recipes: [...recipe.source.recipes].reverse() },
+    { targets: [...targets].reverse() });
+  assert.equal(shuffled.sourceHash, compiled.sourceHash);
+  assert.equal(shuffled.prepared.contentHash, compiled.prepared.contentHash);
   const original = await hashData(patch);
   const variants = [patch, ...await Promise.all(['exciter-only', 'body-only'].map(async mode => {
     const prepared = await prepareGraftComparison(patch, mode);
@@ -78,6 +159,7 @@ for (const { recipe, pcm, sourceWindow } of runs) {
     return prepared.definition;
   }))];
   for (const sampleRate of [44100, 48000, 96000]) {
+    if (pcm) await verifySharedBody({ compiled, descriptor, pcm, sampleRate, sourceWindow, recipe });
     const results = [];
     for (const definition of variants) {
       const output = await renderCausalOwnedTake({ revoice, definition, descriptor, pcm, startSeconds: 0, endSeconds: endMs / 1000,
@@ -101,6 +183,7 @@ for (const { recipe, pcm, sourceWindow } of runs) {
   assert.equal(await hashData(patch), original);
 }
 assert.equal(await hashData({ graph, batches, intents }, { maxBytes: 4 * 1048576, maxNodes: 200000 }), sourceCanonicalHash);
+assert.equal(report.sharedBodies.length, 9);
 const json = JSON.stringify(report, null, 2) + '\n';
 if (args.out) await writeFile(args.out, json, { flag: 'wx' });
 else process.stdout.write(json);
