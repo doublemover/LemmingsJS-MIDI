@@ -12,7 +12,11 @@ describe('typed parameter control transactions', () => {
     const document = new TestDocument(), knob = createParameterKnob({ document, window: {}, descriptor, value: 0, commit() {} });
     const help = knob.element.children.find(child => child.className === 'parameter-knob-help'); let text = help.textContent, writes = 0;
     Object.defineProperty(help, 'textContent', { configurable: true, get: () => text, set(value) { text = value; writes++; } });
+    const cap = knob.element.children.find(child => child.className === 'parameter-knob-cap');
+    const setAttribute = cap.setAttribute.bind(cap); let attributes = 0;
+    cap.setAttribute = (...args) => { attributes++; setAttribute(...args); };
     for (let frame = 0; frame < 60; frame++) knob.setState({ value: 0 });
+    expect(attributes).to.equal(0);
     expect(writes).to.equal(0); const before = text;
     knob.setObservations({ effectiveValue: 300, pickupValue: 50 }); expect(text).not.to.equal(before); expect(writes).to.equal(1);
     for (let frame = 0; frame < 60; frame++) knob.setObservations({ effectiveValue: 300, pickupValue: 50 });

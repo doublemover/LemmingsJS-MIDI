@@ -7,7 +7,7 @@ export function createCausalVisualView({ document, stage, actions, parent, resou
   const layer = document.createElement('div'); layer.className = 'studio-causal-layer'; layer.setAttribute('aria-label', 'Observed past physical causes'); stage.append(layer);
   const rulerLayer = document.createElement('div'); rulerLayer.className = 'studio-world-axis'; rulerLayer.setAttribute('aria-label', 'World distance ruler'); layer.append(rulerLayer);
   const rulerTicks = Array.from({ length: 5 }, () => { const tick = document.createElement('span'); rulerLayer.append(tick); return tick; });
-  const summary = document.createElement('output'); summary.className = 'studio-causal-summary'; layer.append(summary);
+  const summary = document.createElement('output'); summary.tabIndex = 0; summary.className = 'studio-causal-summary'; layer.append(summary);
   const historyButton = document.createElement('button'); historyButton.type = 'button'; historyButton.textContent = 'Cause history'; actions.append(historyButton);
   const dialog = document.createElement('dialog'); dialog.className = 'studio-dialog studio-causal-dialog'; dialog.setAttribute('aria-label', 'Physical cause explanation'); parent.append(dialog);
   const heading = document.createElement('h2'); heading.textContent = 'Observed physical cause';
@@ -72,17 +72,20 @@ export function createCausalVisualView({ document, stage, actions, parent, resou
       if (sourceIdentity !== getDocumentIdentity()) { reset(); sourceIdentity = getDocumentIdentity(); }
       const model = current(values), snapshot = renderer?.presentation?.getSnapshot?.(), stageRect = stage.getBoundingClientRect();
       const accepted = !!snapshot && renderer.presentation.valid(snapshot);
+      const stageX = stageRect.left + stage.clientLeft, stageY = stageRect.top + stage.clientTop;
       projectionRevision = model.projectionRevision;
       text(historyButton, `Cause history (${model.causes.length})`);
       const s = model.summary, message = `${model.causes.length} retained references · ${s.unrooted} unrooted intents · ${s.unlocated} unlocated · ${s.outside} outside view · ${s.pending} awaiting projection · ${s.sourceMismatch} wrong source · ${s.conflicts} conflicting · ${s.omitted} entry omissions · ${s.historyOmitted} evicted · ${s.expired} expired`;
       const axis = accepted ? createAxisDescriptor({ domain: 'world-distance', origin: snapshot.originX, extent: snapshot.viewWidth, authorityId: 'Accepted world viewport', generation: snapshot.generation, confidence: 'authoritative', revision: String(snapshot.projectionRevision) }) : null;
       const ruler = axis ? formatAxisDescriptor(axis) : null;
-      text(summary, (ruler ? ruler.compact + ' · ' : '') + message); summary.title = (ruler ? ruler.details + '. ' : '') + message; summary.tabIndex = 0;
-      summary.dataset.axisDomain = axis?.domain || 'unavailable'; summary.setAttribute('aria-label', summary.title);
-      rulerLayer.hidden = !axis;
+      text(summary, (ruler ? ruler.compact + ' · ' : '') + message);
+      const title = (ruler ? ruler.details + '. ' : '') + message, domain = axis?.domain || 'unavailable';
+      if (summary.title !== title) { summary.title = title; summary.setAttribute('aria-label', title); }
+      if (summary.dataset.axisDomain !== domain) summary.dataset.axisDomain = domain;
+      if (rulerLayer.hidden !== !axis) rulerLayer.hidden = !axis;
       if (axis) {
-        rulerLayer.style.left = (snapshot.rect.left - stageRect.left - stage.clientLeft) + 'px'; rulerLayer.style.top = (snapshot.rect.top - stageRect.top - stage.clientTop) + 'px'; rulerLayer.style.width = snapshot.rect.width + 'px';
-        const ticks = axisTickMarks(axis); for (let index = 0; index < rulerTicks.length; index++) { const tick = rulerTicks[index], value = ticks[index]; tick.hidden = !value; if (!value) continue; text(tick, value.label); tick.dataset.axisValue = String(value.value); tick.style.left = value.fraction * 100 + '%'; }
+        rulerLayer.style.left = (snapshot.rect.left - stageX) + 'px'; rulerLayer.style.top = (snapshot.rect.top - stageY) + 'px'; rulerLayer.style.width = snapshot.rect.width + 'px';
+        const ticks = axisTickMarks(axis); for (let index = 0; index < rulerTicks.length; index++) { const tick = rulerTicks[index], value = ticks[index]; if (tick.hidden !== !value) tick.hidden = !value; if (!value) continue; text(tick, value.label); if (tick.dataset.axisValue !== String(value.value)) tick.dataset.axisValue = String(value.value); tick.style.left = value.fraction * 100 + '%'; }
       }
       const retained = new Set();
       for (const mark of model.marks) {
@@ -99,7 +102,7 @@ export function createCausalVisualView({ document, stage, actions, parent, resou
         text(button, `${glyph}${mark.count > 1 ? '\n' + mark.count : ''}`);
         const label = `${mark.count} observed past ${mark.count === 1 ? 'cause' : 'causes'}; ${first.action || first.kind}; ${mark.causes.map(cause => cause.outcome).join(', ')}${suppressed ? '; producer source suppression reported' : ''}. Open exact cause evidence.`;
         button.setAttribute('aria-label', label); button.dataset.eventId = first.eventId; button.dataset.outcome = outcome; button.dataset.count = String(mark.count); button.dataset.projectionRevision = String(model.projectionRevision);
-        button.style.left = (mark.x - stageRect.left - stage.clientLeft) + 'px'; button.style.top = (mark.y - stageRect.top - stage.clientTop) + 'px';
+        button.style.left = (mark.x - stageX) + 'px'; button.style.top = (mark.y - stageY) + 'px';
         const row = snapshot?.rows.find(value => value.lane === mark.laneIndex);
         if (row) {
           const top = snapshot.rect.top + row.destinationY / snapshot.logicalSize.height * snapshot.rect.height, bottom = top + row.destinationHeight / snapshot.logicalSize.height * snapshot.rect.height;

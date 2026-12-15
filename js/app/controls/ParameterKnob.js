@@ -182,6 +182,9 @@ export function createParameterKnob({ document, window = document.defaultView, d
     setState({ value: next = authored, effectiveValue = null, pickupValue = null, isReadOnly = readOnly, isPending = pending } = {}) {
       if (disposed) return;
       const incoming = next == null ? null : quantizeParameter(descriptor, next, true), unavailable = isReadOnly && !readOnly || isPending && !pending, conflict = entryDirty && (incoming !== authored || unavailable);
+      if (!gesture && !entryDirty && !entryConflict && !entryComposing && incoming === authored && draft === authored &&
+          readOnly === isReadOnly && pending === isPending && observedEffective === effectiveValue && observedPickup === pickupValue &&
+          (document.activeElement === entry || entry.value === acceptedText())) return;
       if (gesture && (getIdentity() !== gesture.lease.identity || incoming !== authored || unavailable)) gesture.lease.cancel(unavailable ? 'unavailable' : 'external-edit');
       if (unavailable) entryComposing = false;
       readOnly = isReadOnly; pending = isPending; authored = incoming;
