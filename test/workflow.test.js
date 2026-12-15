@@ -58,9 +58,11 @@ describe('parallel pull-request validation responsibilities', () => {
   });
   it('builds the shipping MIDI backends separately from the transport-free codec probe', () => {
     const job = jobs['native-midi-platform'];
-    expect(job.strategy.matrix.os).to.deep.equal(['ubuntu-24.04', 'macos-latest', 'windows-2022']);
+    expect(job.strategy.matrix.os).to.deep.equal(['ubuntu-24.04', 'macos-15-intel', 'windows-2022']);
     expect(job.strategy['fail-fast']).to.equal(false);
-    expect(commands(job)).to.include('npm run build:native-midi');
+    const build = job.steps.find(step => step.run === 'npm run build:native-midi');
+    expect(build.env.CMAKE_OSX_ARCHITECTURES).to.equal('x86_64;arm64');
+    expect(commands(job).some(run => run.includes('lipo -verify_arch x86_64 arm64'))).to.equal(true);
     expect(commands(job).some(run => run.includes('libasound2-dev') && run.includes('libpipewire-0.3-dev'))).to.equal(true);
     expect(jobs.test.needs).to.include('native-midi-platform');
   });

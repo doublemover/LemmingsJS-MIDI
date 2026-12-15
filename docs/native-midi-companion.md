@@ -376,7 +376,7 @@ Browser-to-companion correlation now carries an affine rate estimate and a valid
 The stopped-performance timing control chooses100–25000µs maximum uncertainty and25–1950ms maximum native lookahead. Browser batches beyond that lookahead remain owned and cancellable until admission; the companion still owns the actual deadline queue. Every submission binds the source target, native deadline, mapping epoch/revision, rate and uncertainty. The status view displays estimated drift and the selected budget. A tighter budget may refuse output until sufficient correlation exists. No catch-up musical onsets or acoustic receipt are inferred.
 
 
-The route panel can explicitly remember a lane’s destination separately from its current grant. Projects retain only a SHA-256 fingerprint, a display label, requested group/channel/protocol/sharing and allocation kind. Windows inventory supplies its private OS endpoint key over the paired connection; it is hashed before project persistence. Other backends require observed Endpoint Identity and Product Instance ID. A name alone never establishes identity, and a fingerprint remains a matching hint that requires current explicit grant review.
+The route panel can explicitly remember a lane’s destination separately from its current grant. Projects retain only a SHA-256 fingerprint, a display label, requested group/channel/protocol/sharing and allocation kind. Windows supplies the complete OS endpoint key. CoreMIDI supplies the unique ID and direction. The client hashes those keys before project persistence. Other backends require observed Endpoint Identity and Product Instance ID. A name alone never establishes identity, and a fingerprint remains a matching hint that requires current explicit grant review.
 
 Reconnect review reads the selected already-owned output and reports every saved lane as ready, conflicting, different-device or requiring fresh profile routing. Paged rows preserve all1024 lane outcomes. Applying a reviewed batch rechecks identity, metadata, authored intent and a stopped boundary, validates the whole batch, then publishes its project/live routes together. It opens no device automatically. Same-name devices remain distinct choices; profiles, patches and physical device mappings require their existing explicit reactivation. A remembered MPE route never turns its manager into an ordinary note channel. Retired live handles are pruned independently of saved intent.
 
@@ -424,7 +424,9 @@ budget or 16 entries, whichever comes first. The browser fingerprints the
 complete key and requires explicit review before restoring routes.
 
 The native platform CI matrix compiles the shipping companion separately
-from the transport-free codec probe. Compilation alone provides no physical
+from the transport-free codec probe. The macOS job requests a universal
+Intel and Apple Silicon build and checks both slices with `lipo`.
+Compilation alone provides no physical
 receiver, loopback, timestamp or device lifecycle evidence.
 
 Selection applies to all paired clients of one companion. Close grants before

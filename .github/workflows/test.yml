@@ -295,7 +295,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-latest, windows-2022]
+        os: [ubuntu-24.04, macos-15-intel, windows-2022]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -308,7 +308,14 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ninja-build libasound2-dev libudev-dev libpipewire-0.3-dev
       - name: Compile shipping OS adapters
+        env:
+          CMAKE_OSX_ARCHITECTURES: "x86_64;arm64"
         run: npm run build:native-midi
+      - name: Verify both CoreMIDI binary architectures
+        if: runner.os == 'macOS'
+        run: |
+          xcrun --sdk macosx --show-sdk-version
+          xcrun lipo -verify_arch x86_64 arm64 node_modules/.cache/lemmings-midi-companion/darwin-x64/lemmings-midi-companion
 
   native-midi-codec:
     strategy:

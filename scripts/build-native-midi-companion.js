@@ -32,6 +32,8 @@ function windowsCompiler(command) {
 export async function buildNativeMidiCompanion() {
   await fs.mkdir(nativeMidiBuildDirectory, { recursive: true });
   const options = ['-S', path.join(root, 'native/midi-companion'), '-B', nativeMidiBuildDirectory, '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release'];
+  if (process.platform === 'darwin' && process.env.CMAKE_OSX_ARCHITECTURES)
+    options.push('-DCMAKE_OSX_ARCHITECTURES=' + process.env.CMAKE_OSX_ARCHITECTURES);
   if (process.env.CXX) options.push('-DCMAKE_CXX_COMPILER=' + process.env.CXX);
   else if (process.platform === 'win32') options.push('-DCMAKE_CXX_COMPILER=' + windowsCompiler('clang++'), '-DCMAKE_C_COMPILER=' + windowsCompiler('clang'));
   if (process.platform === 'win32') options.push('-DLIBREMIDI_WINMIDI_HEADERS_ZIP=' + await sdkArchive());
