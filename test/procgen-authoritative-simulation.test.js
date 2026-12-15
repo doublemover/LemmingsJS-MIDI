@@ -165,10 +165,17 @@ describe('real-world authoritative realm continuation', function() {
       support.physicalPayload.surfaceCell.x++;
       mixed.facts[1].commandId = 'intervention';
       mixed.facts[2].batchId = 'different';
+      mixed.facts[3].eventId = 'noncanonical-event';
+      mixed.snapshot.actors[0].terrainProvenance = { ...mixed.snapshot.actors[0].terrainProvenance, sourceCell: { x: 4, y: 9 } };
+      mixed.snapshot.actors[1].abilities = { climb: true, parachute: true, extension: 17 };
+      for (let i = 0; i < 4; i++) mixed.snapshot.actors[2 + i].abilities = { climb: !!(i & 1), parachute: !!(i & 2) };
       const original = { sequence: 25, batch: mixed, intents: [] };
       const length = encodeSimulationPacket(original, buffer);
       const wire = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 0, length)));
-      expect(wire[0]).to.equal('procgen-snapshot-rows/v2');
+      expect(wire[0]).to.equal('procgen-snapshot-rows/v3');
+      expect(wire[1].batch.facts.some(row => row[0] === 3)).to.equal(true);
+      expect(wire[1].batch.facts.some(row => row[0] === 4)).to.equal(true);
+      expect(wire[1].batch.snapshot.actors.slice(0, 6).map(row => row.length)).to.deep.equal([15, 15, 16, 16, 16, 16]);
       expect(wire[1].batch.facts.filter(Array.isArray).length).to.be.greaterThan(100);
       const decoded = decodeSimulationPacket(buffer, length);
       expect(JSON.stringify(decoded)).to.equal(JSON.stringify(original));

@@ -56,6 +56,25 @@ describe('bounded single-lane independent simulation profile (#1291)', () => {
       expect(() => decode([row])).to.throw('fact row');
     expect(() => decode(Array(8193).fill(null))).to.throw('fact inventory');
   });
+  it('decodes legacy facts and rejects ambiguous compressed identities and invalid ability flags', () => {
+    const size = procgenSimulationProfile('ensemble-v1').packetBytes, buffer = new ArrayBuffer(size);
+    const decode = (version, facts, actors = []) => {
+      const snapshot = { tick: 2, generation: 1, actors, lanes: [], cohorts: [] };
+      const batch = { version: 1, tick: 2, generation: 1, batchId: 'b', worldId: 'w', snapshot, facts };
+      const text = JSON.stringify(['procgen-snapshot-rows/v' + version, { batch, sequence: 1, intents: [] }]);
+      const { written } = new TextEncoder().encodeInto(text, new Uint8Array(buffer));
+      return decodeSimulationPacket(buffer, written, size);
+    };
+    const old = [1, 'span', 3, 0, 'walk', 'w', 5, 6, 5, 7, 0, 2, { status: 'unknown' }, 92, 'custom'];
+    for (const version of [2, 3]) expect(decode(version, [old]).batch.facts[0].eventId).to.equal('custom');
+    expect(() => decode(2, [[4, ...Array(11).fill(1)]])).to.throw('fact row');
+    for (const row of [[3, ...Array(13).fill(1.5)], [4, ...Array(11).fill(null)], [5, 1, 2]])
+      expect(() => decode(3, [row])).to.throw('fact row');
+    const actor = Array(13).fill(0);
+    expect(() => decode(3, [], [[...actor, -1, 1, 1]])).to.throw('terrain revision');
+    expect(() => decode(3, [], [[...actor, 0, 4, 1]])).to.throw('abilities');
+    expect(() => decode(3, [], [[...actor, 0, 1, 2]])).to.throw('fixed-width');
+  });
   it('freezes decoded snapshots and enforces structural limits without a second serialization', () => {
     const size = procgenSimulationProfile('ensemble-v1').packetBytes, buffer = new ArrayBuffer(size);
     const packet = { sequence: 1, intents: [], batch: { version: 1, tick: 2, generation: 1, facts: [{ actor: 2 }], snapshot: { tick: 2, generation: 1 } } };

@@ -383,3 +383,35 @@ simulation, worker scheduling, delivery, rendering and audio.
 The identical 8-lane encodings illustrate timing noise. The 128-lane p99
 increased in this sample. The 1,024-lane median alone exceeds a 20 ms step.
 The compact format leaves the allocation limits and opt-in policy unchanged.
+
+### Dense worker packets
+
+Version 3 represents ordinary untagged terrain by revision and the two actor
+abilities by flags. Common motion and support rows omit an event ID only
+when it exactly matches the batch ID plus sequence. Tagged terrain, custom
+IDs and unknown evidence keep their original values. Each packet still
+decodes independently. The decoder accepts plain packets and both earlier
+row versions, and enforces the same structural budget after expansion.
+
+The [paired Node 20 run](validation/simulation-dense-packet-comparison.json)
+checked every decoded snapshot and reproduced all three previous physical
+hashes. Times include encoding and immutable decode across 40 measured ticks.
+The comparison uses the plain encoder on the same inputs within this run.
+
+| Lanes | Plain bytes | Packed bytes | Plain median / p95 / p99 (ms) | Packed median / p95 / p99 (ms) |
+| ---: | ---: | ---: | ---: | ---: |
+| 8 | 685,384 | 685,384 | 0.21 / 0.32 / 0.39 | 0.20 / 0.32 / 0.38 |
+| 128 | 10,709,663 | 2,879,823 | 3.37 / 4.36 / 4.52 | 1.95 / 3.49 / 3.78 |
+| 1,024 | 86,316,518 | 23,630,373 | 22.59 / 32.99 / 34.48 | 13.06 / 19.59 / 26.36 |
+
+In the [installed desktop run](validation/authoritative-worker-dense-delivery.json)
+both 8 and 128 lanes missed zero simulation step deadlines. Their ordinary
+round-trip p99 was 15.3 and 13.4 ms respectively. The 512 MiB shared budget
+refused the 1,024-lane candidate before replacement, preserving the source.
+The command therefore exits with status 1. The separate 1 GiB benchmark
+delivered 59,812 facts and 2,058 intents in 25,764,080 bytes. It acknowledged
+32 batches, rejected a conflicting retry, recognized an exact duplicate
+and released all reservations. It missed 11 of 32 simulation step deadlines.
+Ordinary round-trip median, p95 and p99 were 29.9, 58.5 and 59.5 ms. These
+exclude one deliberate 100 ms main-thread stall. The consumer acknowledged
+that batch after 107.1 ms. Dense default playback remains unqualified.
