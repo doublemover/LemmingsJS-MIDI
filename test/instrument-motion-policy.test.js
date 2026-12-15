@@ -132,7 +132,14 @@ describe('motion policy consumes qualified actor presentation, not physical or a
   it('does not let a dense secondary view repeatedly restart the main actor transition', () => {
     const f = fixture(), display = actor(f); try {
       f.setTime(100); display.evaluate(2, 100); f.setTime(150); expect(display.evaluate(2, 150, { dense: true }).x).to.equal(0); expect(display.evaluate(2, 150).x).to.be.closeTo(1.5, 1e-12);
-      f.setTime(200); expect(display.evaluate(2, 200, { dense: true }).x).to.equal(0); expect(display.evaluate(2, 200).x).to.equal(3);
+      f.setTime(200); const marker = display.evaluate(2, 200, { dense: true });
+      expect(marker.x).to.equal(0); expect(display.presented(2)).to.equal(marker);
+      expect(display.frameKey(200)).to.include('quiet');
+      expect(display.getDiagnostics()).to.include({ denseActors: 1, staticMarkers: 1 });
+      const main = display.evaluate(2, 200); expect(main.x).to.equal(3);
+      expect(display.presented(2)).to.equal(main);
+      display.evaluate(2, 200, { dense: true }); expect(display.evaluate(2, 200)).to.equal(main);
+      expect(display.presented(2)).to.equal(main);
     } finally { display.dispose(); f.policy.dispose(); }
   });
 });

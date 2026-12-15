@@ -146,17 +146,34 @@ class ProcgenActorEffectDisplay {
   }
   // Inspect only a frame already evaluated by presentation. Re-evaluating
   // with reduced motion here would reset smoothing on the next live frame.
-  presented(actorId) { return this.mailboxes.get(actorId)?.result || EMPTY; }
+  presented(actorId) {
+    const box = this.mailboxes.get(actorId);
+    return box?.presented || box?.result || EMPTY;
+  }
+  prune(visibility) {
+    if (!this.mailboxes.size && !this.actorProfiles.size) return;
+    visibility.publish();
+    if (!visibility.isCurrent()) return;
+    for (const id of this.mailboxes.keys()) if (!visibility.actorIds.has(id)) this.removeActor(id);
+    let changed = false;
+    for (const id of this.actorProfiles.keys()) if (!visibility.actorIds.has(id)) {
+      this.actorProfiles.delete(id); changed = true;
+    }
+    if (changed) { this._shrinkProfiles(); this._changed(); }
+  }
   evaluate(actorId, now, { reducedMotion = false, dense = false, patchId = null } = {}) {
     const box = this.mailboxes.get(actorId), profile = this.getProfile(actorId, patchId);
     if (!box || !Number.isFinite(now)) return EMPTY;
     if (!profile.enabled) {
       for (const key of box.motionKeys || []) this.motionPolicy?.release(key);
       for (const channel of TARGET_CHANNELS) box.smooth[channel] = EMPTY[channel];
-      box.policyStatic = true; box.result = EMPTY; box.resultMs = null; return EMPTY;
+      box.policyStatic = true; box.presented = box.result = EMPTY; box.resultMs = null; return EMPTY;
     }
     reducedMotion ||= this.motionPolicy?.matches === true;
-    if (box.resultMs === now && box.profile === profile && box.reduced === reducedMotion && box.dense === dense) return box.result;
+    if (box.resultMs === now && box.profile === profile && box.reduced === reducedMotion && box.dense === dense) {
+      box.presented = box.result;
+      return box.result;
+    }
     const still = reducedMotion || dense;
     if (box.policyStatic && !reducedMotion && !dense) {
       for (const channel of TARGET_CHANNELS) box.smooth[channel] = box.result[channel];
@@ -209,7 +226,10 @@ class ProcgenActorEffectDisplay {
       }
     }
     // A dense view samples the same sources without owning the main view's transition.
-    if (dense && !reducedMotion) return Object.freeze({ ...EMPTY, state, outer: staticOuter ? 0.5 : 0, sources: Object.freeze(sources) });
+    if (dense && !reducedMotion) {
+      box.presented = Object.freeze({ ...EMPTY, state, outer: staticOuter ? 0.5 : 0, sources: Object.freeze(sources) });
+      return box.presented;
+    }
     if (this.motionPolicy && (reducedMotion || !profile.smoothingMs)) {
       if (box.motionKeys) {
         for (const key of box.motionKeys) this.motionPolicy.release(key);
@@ -228,23 +248,28 @@ class ProcgenActorEffectDisplay {
       for (const channel of TARGET_CHANNELS) box.smooth[channel] += (target[channel] - box.smooth[channel]) * alpha;
     }
     box.smoothMs = Math.max(box.smoothMs ?? now, now); box.resultMs = now; box.profile = profile; box.reduced = reducedMotion; box.dense = dense;
-    box.result = Object.freeze({ state, x: still ? 0 : Math.max(-3, Math.min(3, box.smooth.x)), y: still ? 0 : Math.max(-3, Math.min(3, box.smooth.y)), scale: still ? 1 : Math.max(0.96, Math.min(1.08, box.smooth.scale)),
+    box.presented = box.result = Object.freeze({ state, x: still ? 0 : Math.max(-3, Math.min(3, box.smooth.x)), y: still ? 0 : Math.max(-3, Math.min(3, box.smooth.y)), scale: still ? 1 : Math.max(0.96, Math.min(1.08, box.smooth.scale)),
       inner: still ? staticInner ? 0.5 : 0 : Math.max(0, Math.min(1, box.smooth.inner)), outer: still ? staticOuter ? 0.5 : 0 : Math.max(0, Math.min(1, box.smooth.outer)),
       trails: Object.freeze(still ? [] : trails.slice(-MAX_TRAILS)), sources: Object.freeze(sources) }); return box.result;
   }
   frameKey(now, visibleActors = null) {
-    let active = false, fresh = 0;
+    let active = false, fresh = 0, dense = 0, staticMarkers = 0;
     for (const [actorId, box] of this.mailboxes) {
       const profile = this.getProfile(actorId);
       let last = -Infinity; for (const source of box.sources.values()) { last = Math.max(last, source.presentationMs); if (now >= source.presentationMs - 50 && now <= Math.min(source.validUntilMs, source.presentationMs + profile.holdMs + profile.decayMs)) fresh++; }
       if (now > last + profile.holdMs + profile.decayMs + 1000) { this.removeActor(actorId); continue; }
-      if (profile.enabled && (!visibleActors || visibleActors.has(actorId)) && now <= last + profile.holdMs + profile.decayMs + 1000) active = true;
+      if (!profile.enabled || visibleActors && !visibleActors.has(actorId)) continue;
+      if (box.presented && (box.presented !== box.result || box.dense)) {
+        dense++;
+        if (box.presented.outer > 0) staticMarkers++;
+      } else active = true;
     }
+    this.denseActors = dense; this.staticMarkers = staticMarkers;
     return `${this.revision}:${this.motionPolicy?.revision ?? 0}:${fresh}:${active && !this.motionPolicy?.matches ? Math.floor(now / (this.motionPolicy?.frameIntervalMs ?? 16)) : 'quiet'}`;
   }
   removeActor(actorId, { profile = false } = {}) { const box = this.mailboxes.get(actorId); if (box) { for (const key of box.motionKeys || []) this.motionPolicy?.release(key); this.budget?.release(box.reservation); this.mailboxes.delete(actorId); this.revision++; } if (profile && this.actorProfiles.delete(actorId)) this._shrinkProfiles(); }
-  clear({ profiles = true } = {}) { for (const actorId of this.mailboxes.keys()) this.removeActor(actorId); if (profiles) { this.actorProfiles.clear(); this._shrinkProfiles(); } }
-  getDiagnostics() { return Object.freeze({ epoch: this.epoch, visible: this.visible, revision: this.revision, actors: this.mailboxes.size, maxActors: this.maxActors, sources: [...this.mailboxes.values()].reduce((count, box) => count + box.sources.size, 0), skipped: this.skipped, rejected: this.rejected, aggregateSamples: this.aggregateSamples, estimatedHistoryBytes: this.mailboxes.size * MAILBOX_BYTES, profileEstimatedBytes: this.profileEstimatedBytes, acousticReceipt: false }); }
+  clear({ profiles = true } = {}) { this.denseActors = this.staticMarkers = 0; for (const actorId of this.mailboxes.keys()) this.removeActor(actorId); if (profiles) { this.actorProfiles.clear(); this._shrinkProfiles(); } }
+  getDiagnostics() { return Object.freeze({ epoch: this.epoch, visible: this.visible, revision: this.revision, actors: this.mailboxes.size, maxActors: this.maxActors, sources: [...this.mailboxes.values()].reduce((count, box) => count + box.sources.size, 0), skipped: this.skipped, rejected: this.rejected, aggregateSamples: this.aggregateSamples, denseActors: this.denseActors || 0, staticMarkers: this.staticMarkers || 0, estimatedHistoryBytes: this.mailboxes.size * MAILBOX_BYTES, profileEstimatedBytes: this.profileEstimatedBytes, acousticReceipt: false }); }
   dispose() { if (this.retired) return; this.subscription?.(); this.subscription = null; this.clear(); this.patchProfiles.clear(); this.budget?.release(this.profileToken); this.profileEstimatedBytes = 0; this.retired = true; this.motionPolicy = this.budget = this.onChange = this.epoch = null; }
 }
 export { ProcgenActorEffectDisplay, EMPTY as EMPTY_ACTOR_EFFECT_VISUAL };

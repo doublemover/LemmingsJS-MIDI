@@ -463,7 +463,7 @@ class ProcgenLaneRenderer {
     const start = this.window.performance?.now?.() ?? Date.now();
     this._effectPresentationMs = start;
     if (this.actorEffects.epoch && (this.actorEffects.epoch.generation !== this.world.generation || this.actorEffects.epoch.worldId !== this.world.worldId)) this.actorEffects.invalidateEpoch();
-    for (const actorId of this.actorEffects.mailboxes.keys()) if (!this.actorVisibility.actorById(actorId)) this.actorEffects.removeActor(actorId, { profile: true });
+    this.actorEffects.prune(this.actorVisibility);
     if (!this.requestedSurface && this.canvas.width > 0 && this.canvas.height > 0 && (this.canvas.width !== this.managedWidth || this.canvas.height !== this.managedHeight)) { this.surfaceWidth = this.canvas.width; this.surfaceHeight = this.canvas.height; }
     if (!this.surfaceWidth || !this.surfaceHeight) return false;
     const mainLimit = Math.min(MAX_RENDER_DIMENSION / this.surfaceWidth, MAX_RENDER_DIMENSION / this.surfaceHeight,

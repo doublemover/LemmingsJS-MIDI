@@ -55,10 +55,17 @@ class ProcgenActorEffectPass {
     draw(bitmap, left, top, width, height);
     if (visual.inner && !dense) { const outline = this._outline(frame, false); if (outline) draw(outline, left, top, width, height, Math.min(0.3, visual.inner * 0.3)); }
     if (Math.abs(dx * cssX) + Math.abs(dy * cssY) > 0.35 || Math.abs(visual.scale - 1) > 0.025) {
-      const previous = context.globalAlpha; context.globalAlpha = 0.8; context.fillStyle = '#dce6e7';
-      context.fillRect((actor.x - renderer.originX) / step - 1 / cssX / step, (actor.y - renderer.originY) / step, 2 / cssX / step, 1 / cssY / step); context.globalAlpha = previous;
-      if (Math.hypot(dx * cssX, dy * cssY) > 1) {
-        context.beginPath(); context.moveTo((actor.x - renderer.originX) / step, (actor.y - renderer.originY) / step); context.lineTo((actor.x + dx - renderer.originX) / step, (actor.y + dy - renderer.originY) / step); context.strokeStyle = '#9eaeb4'; context.lineWidth = 0.5 / cssX / step; context.stroke();
+      const previous = context.globalAlpha, fill = context.fillStyle, stroke = context.strokeStyle, line = context.lineWidth;
+      const ax = (actor.x - renderer.originX) / step, ay = (actor.y - renderer.originY) / step;
+      try {
+        context.globalAlpha = previous * 0.8; context.fillStyle = '#dce6e7';
+        context.fillRect(ax - 1 / cssX / step, ay, 2 / cssX / step, 1 / cssY / step);
+        if (Math.hypot(dx * cssX, dy * cssY) > 1) {
+          context.beginPath(); context.moveTo(ax, ay); context.lineTo(ax + dx / step, ay + dy / step);
+          context.strokeStyle = '#9eaeb4'; context.lineWidth = 0.5 / cssX / step; context.stroke();
+        }
+      } finally {
+        context.globalAlpha = previous; context.fillStyle = fill; context.strokeStyle = stroke; context.lineWidth = line;
       }
     }
     return true;

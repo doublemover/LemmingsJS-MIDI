@@ -239,6 +239,32 @@ describe('actor effect evidence and profiles', () => {
 });
 
 describe('actual Lemming action effect scope and picking', () => {
+  it('restores the current drawing style after a failing foot marker or tether', () => {
+    for (const method of ['fillRect', 'stroke']) {
+      const f = drawFixture(), context = f.renderer.bufferContext;
+      const prior = { globalAlpha: 0.45, fillStyle: 'red', strokeStyle: 'blue', lineWidth: 4 };
+      Object.assign(context, prior); context[method] = () => { throw new Error('Presentation interrupted'); };
+      try {
+        f.renderer.actorEffects.ingest(sample(), correlation); f.actor.render(f.renderer);
+        expect(f.renderer.actorEffectPass.failures).to.equal(1);
+        expect(context).to.include(prior);
+      } finally { f.dispose(); }
+    }
+  });
+  it('removes orphan profile reservations even after telemetry expired and defers pruning on incomplete ticks', () => {
+    const display = managerFixture();
+    const visibility = { publish() {}, isCurrent: () => false, actorIds: new Map([[3, {}]]) };
+    try {
+      for (const actorId of [2, 3]) display.setProfile({ version: 1 }, { actorId });
+      display.ingest(sample(), correlation); display.frameKey(9999);
+      expect(display.mailboxes.size).to.equal(0);
+      display.prune(visibility);
+      expect(display.actorProfiles.size).to.equal(2);
+      visibility.isCurrent = () => true; display.prune(visibility);
+      expect([...display.actorProfiles.keys()]).to.deep.equal([3]);
+      expect(display.getDiagnostics().profileEstimatedBytes).to.equal(8192);
+    } finally { display.dispose(); }
+  });
   it('displaces only the action art, preserves countdown coordinates, shared pixels and actual getClickDistance', () => {
     const f = drawFixture(), before = f.body.getData().slice(), distances = [45, 50, 55, 60].map(x => f.actor.getClickDistance(x, 35));
     f.renderer.actorEffects.ingest(sample(), correlation); f.actor.render(f.renderer);

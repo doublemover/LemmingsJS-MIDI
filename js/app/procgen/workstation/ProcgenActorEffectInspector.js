@@ -189,7 +189,9 @@ export function createProcgenActorEffectInspector({ renderer, document, parent }
     const effectiveText = state?.sources.length ? 'Displayed · X ' + state.x.toFixed(2) + ' px · Y ' + state.y.toFixed(2) +
       ' px · size ' + (100 * state.scale).toFixed(1) + '% · inner ' + state.inner.toFixed(2) + ' · outer ' + state.outer.toFixed(2) +
       ' · trails ' + state.trails.length : 'No displayed actor measurement.';
-    if (effective.textContent !== effectiveText) effective.textContent = effectiveText;
+    const readout = manager.denseActors ? effectiveText + ' · Previous dense view showed ' + manager.staticMarkers +
+      ' static marker requests among ' + manager.denseActors + ' actors with telemetry. Other actors are outside this count.' : effectiveText;
+    if (effective.textContent !== readout) effective.textContent = readout;
     const described = state?.sources.length ? state.sources : records.map(record => ({ ...record, state: record.rejected ? 'rejected' : record.pending ? 'pending' : record.muted ? 'muted' : record.bypassed && !record.tail ? 'bypassed' : now > record.validUntilMs || now > record.presentationMs + profile.holdMs + profile.decayMs ? 'stale' : record.evidenceClass === 'configured-parameter' ? 'configured' : 'received; no active visual binding' }));
     const key = JSON.stringify(described.map(record => [record.effectId, record.quantity, record.value, record.units, record.evidenceClass, record.state, record.voiceId, record.onsetId, record.tapId, record.windowLastFrame]));
     if (key !== evidenceKey) {
