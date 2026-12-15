@@ -2,6 +2,7 @@ import { actorEffectStrength, normalizeActorEffectVisualProfile } from './ActorE
 
 const MAX_ACTORS = 256, MAX_SOURCES = 12, MAX_TRAILS = 3, MAILBOX_BYTES = 65536;
 const TARGET_CHANNELS = Object.freeze(['x', 'y', 'scale', 'inner', 'outer']);
+const CHANNEL_BITS = Object.freeze({ x: 1, y: 2, scale: 4, inner: 8, outer: 16, trail: 0 });
 const EMPTY = Object.freeze({ state: 'unknown', x: 0, y: 0, scale: 1, inner: 0, outer: 0, trails: Object.freeze([]), sources: Object.freeze([]) });
 const string = value => typeof value === 'string' && value.length > 0 && value.length <= 160;
 const natural = value => Number.isSafeInteger(value) && value >= 0;
@@ -129,7 +130,10 @@ class ProcgenActorEffectDisplay {
       const profile = this.getProfile(sample.actorId);
       for (const [id, prior] of box.sources) {
         if (correlation?.presentationMs > Math.min(prior.validUntilMs, prior.presentationMs + profile.holdMs + profile.decayMs)) {
-          box.sources.delete(id); break;
+          box.sources.delete(id);
+          const trail = box.trails.indexOf(prior);
+          if (trail >= 0) box.trails.splice(trail, 1);
+          break;
         }
       }
       if (box.sources.size >= MAX_SOURCES) { this.skipped++; return false; }
@@ -181,7 +185,8 @@ class ProcgenActorEffectDisplay {
       box.smoothMs = now;
     }
     if (!dense || reducedMotion) box.policyStatic = reducedMotion;
-    const target = { x: 0, y: 0, scale: 1, inner: 0, outer: 0 }, sources = [], trails = []; let state = 'unknown', staticInner = false, staticOuter = false;
+    const target = { x: 0, y: 0, scale: 1, inner: 0, outer: 0 }, sources = [], trails = [];
+    let state = 'unknown', staticInner = false, staticOuter = false, supportedChannels = 0;
     for (const binding of profile.bindings) {
       let source = null, contributors = 0, rank = -1, strength = 0, blocked = false, qualified = false;
       for (const candidate of box.sources.values()) {
@@ -215,6 +220,7 @@ class ProcgenActorEffectDisplay {
         }
         continue;
       }
+      supportedChannels |= CHANNEL_BITS[binding.channel];
       const amount = actorEffectStrength(binding, source.value) * strength * profile.intensity;
       if (binding.channel === 'x' || binding.channel === 'y') target[binding.channel] += Math.max(-binding.cap, Math.min(binding.cap, amount * 3));
       else if (binding.channel === 'scale') target.scale += Math.max(-0.04, Math.min(0.08, amount * binding.cap * 0.08));
@@ -241,11 +247,17 @@ class ProcgenActorEffectDisplay {
       box.motionOptions ||= { from: 0, durationMs: 0, timestamp: 0 }; box.motionOptions.durationMs = profile.smoothingMs; box.motionOptions.timestamp = now;
       for (let index = 0; index < TARGET_CHANNELS.length; index++) {
         const channel = TARGET_CHANNELS[index], key = box.motionKeys[index];
+        // Smooth changes between qualified values only. Muting or losing
+        // the last owner must not leave an audible-looking transition.
+        if (!(supportedChannels & CHANNEL_BITS[channel])) {
+          this.motionPolicy.release(key); box.smooth[channel] = EMPTY[channel]; continue;
+        }
         box.motionOptions.from = box.smooth[channel]; box.smooth[channel] = this.motionPolicy.retarget(key, target[channel], box.motionOptions);
       }
     } else {
       const delta = box.smoothMs == null ? Infinity : Math.max(0, Math.min(50, now - box.smoothMs)), alpha = profile.smoothingMs ? 1 - Math.exp(-delta / profile.smoothingMs) : 1;
-      for (const channel of TARGET_CHANNELS) box.smooth[channel] += (target[channel] - box.smooth[channel]) * alpha;
+      for (const channel of TARGET_CHANNELS) box.smooth[channel] = supportedChannels & CHANNEL_BITS[channel]
+        ? box.smooth[channel] + (target[channel] - box.smooth[channel]) * alpha : EMPTY[channel];
     }
     box.smoothMs = Math.max(box.smoothMs ?? now, now); box.resultMs = now; box.profile = profile; box.reduced = reducedMotion; box.dense = dense;
     box.presented = box.result = Object.freeze({ state, x: still ? 0 : Math.max(-3, Math.min(3, box.smooth.x)), y: still ? 0 : Math.max(-3, Math.min(3, box.smooth.y)), scale: still ? 1 : Math.max(0.96, Math.min(1.08, box.smooth.scale)),
@@ -256,13 +268,19 @@ class ProcgenActorEffectDisplay {
     let active = false, fresh = 0, dense = 0, staticMarkers = 0;
     for (const [actorId, box] of this.mailboxes) {
       const profile = this.getProfile(actorId);
-      let last = -Infinity; for (const source of box.sources.values()) { last = Math.max(last, source.presentationMs); if (now >= source.presentationMs - 50 && now <= Math.min(source.validUntilMs, source.presentationMs + profile.holdMs + profile.decayMs)) fresh++; }
+      let last = -Infinity, live = false;
+      for (const source of box.sources.values()) {
+        last = Math.max(last, source.presentationMs);
+        if (now < source.presentationMs - 50 || now > source.validUntilMs || now >= source.presentationMs + profile.holdMs + profile.decayMs) continue;
+        fresh++;
+        if (!source.pending && !source.rejected && !source.muted && (!source.bypassed || source.tail) && source.coverage === 'complete') live = true;
+      }
       if (now > last + profile.holdMs + profile.decayMs + 1000) { this.removeActor(actorId); continue; }
       if (!profile.enabled || visibleActors && !visibleActors.has(actorId)) continue;
       if (box.presented && (box.presented !== box.result || box.dense)) {
         dense++;
         if (box.presented.outer > 0) staticMarkers++;
-      } else active = true;
+      } else if (live) active = true;
     }
     this.denseActors = dense; this.staticMarkers = staticMarkers;
     return `${this.revision}:${this.motionPolicy?.revision ?? 0}:${fresh}:${active && !this.motionPolicy?.matches ? Math.floor(now / (this.motionPolicy?.frameIntervalMs ?? 16)) : 'quiet'}`;

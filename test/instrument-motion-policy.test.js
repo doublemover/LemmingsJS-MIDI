@@ -112,6 +112,21 @@ describe('motion policy consumes qualified actor presentation, not physical or a
       const before = display.frameKey(100); f.setTime(10000); expect(display.evaluate(2, 10000)).to.include({ x: 0, y: 0, scale: 1, inner: 0, outer: 0 }); expect(display.frameKey(10000)).not.to.equal(before);
     } finally { display.dispose(); f.policy.dispose(); }
   });
+  it('releases smoothed motion immediately on mute, bypass or stale ownership and resumes from rest', () => {
+    for (const [patch, status] of [[{ muted: true }, 'muted'], [{ bypassed: true }, 'bypassed'], [{ pending: true }, 'pending'], [{ rejected: true }, 'rejected'], [{ validUntilMs: 150 }, 'stale']]) {
+      const f = fixture(), display = actor(f);
+      try {
+        display.evaluate(2, 100); f.setTime(150); expect(display.evaluate(2, 150).x).to.be.greaterThan(0);
+        f.setTime(151); display.ingest({ ...sample, ...patch, sequence: 2 }, { ...correlation, presentationMs: 151 });
+        expect(display.evaluate(2, 151)).to.include({ state: status, x: 0, inner: 0 });
+        expect(f.policy.getState().activeTransitions).to.equal(0);
+        expect(display.frameKey(151)).to.include('quiet');
+        f.setTime(152); display.ingest({ ...sample, sequence: 3 }, { ...correlation, presentationMs: 152 });
+        expect(display.evaluate(2, 152).x).to.equal(0);
+        f.setTime(202); expect(display.evaluate(2, 202).x).to.be.closeTo(1.5, 1e-12);
+      } finally { display.dispose(); f.policy.dispose(); }
+    }
+  });
   it('resumes from the actual static pose and releases transition keys on actor retirement', () => {
     const f = fixture(), display = actor(f); try {
       f.setTime(100); f.policy.configure({ mode: 'reduce' }); display.evaluate(2, 100); f.policy.configure({ mode: 'system' }); expect(display.evaluate(2, 100).x).to.equal(0);

@@ -111,6 +111,21 @@ describe('actor effect evidence and profiles', () => {
     display.ingest(sample({ quantity: 'amplitude-envelope', value: 1, units: 'normalized', bypassed: true, tail: true }), correlation);
     expect(display.evaluate(2, 100)).to.include({ scale: 1.08, state: 'tail' }); display.dispose();
   });
+  it('removes only the muted channel while a separately measured bypass tail continues to decay', () => {
+    const display = managerFixture();
+    display.setProfile({ version: 1, enabled: true, intensity: 1, smoothingMs: 120, bindings: [
+      { channel: 'x', quantity: 'pitch-modulation', effectId: 'fx1' },
+      { channel: 'outer', quantity: 'wet-tail-envelope', effectId: 'old' }
+    ] });
+    display.ingest(sample(), correlation);
+    display.ingest(sample({ effectId: 'old', quantity: 'wet-tail-envelope', units: 'normalized', tail: true, bypassed: true }), correlation);
+    expect(display.evaluate(2, 100)).to.include({ x: 3, outer: 1 });
+    display.ingest(sample({ muted: true }), { ...correlation, presentationMs: 110 });
+    expect(display.evaluate(2, 110)).to.include({ x: 0, outer: 1, state: 'tail' });
+    expect(display.evaluate(2, 380)).to.include({ x: 0, outer: 0 });
+    expect(display.frameKey(380)).to.include('quiet');
+    display.dispose();
+  });
   it('coalesces late samples, bounds future windows and fades stale evidence without an oscillator', () => {
     const display = managerFixture(); display.ingest(sample(), correlation);
     expect(display.evaluate(2, 100).x).to.equal(3); expect(display.evaluate(2, 200).x).to.equal(3);
