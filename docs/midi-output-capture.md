@@ -172,9 +172,13 @@ original UMP as an empty successful file. Direct note balancing also respects
 known connection epochs and route revisions.
 
 The Project menu offers **MIDI2 Clip**, **MIDI** (compatible MIDI1), and project
-export. Clip export selects original authored UMP intent only; submitted UMP
-recording is unavailable and is explicitly refused rather than reconstructed from
-MIDI1 observations. `createRecordingExportSource({protocol: 'ump'})` yields a
+export. The Project Clip action selects original authored UMP intent only.
+For submitted calls, use **Record submitted native output** on the native MIDI
+panel. A stopped SDK recording can produce a MIDI2 Clip or a single-group
+SMF1 file with a timing and loss report. Changing the draft settings leaves
+the last successful file and its report available under their original format
+and group. Canceling preparation or encountering a capacity error preserves
+that pair. Discarding the recording also discards the prepared pair. `createRecordingExportSource({protocol: 'ump'})` yields a
 bounded owned prefix containing original words, attribution and captured tempo.
 The worker independently validates rows, output/connection/route identity, clock
 order and the selected route. Each Clip contains one endpoint connection; equal
@@ -183,11 +187,13 @@ a separate clock segment, and unmapped times refuse export. This source is an
 authored score recording, not the physical-take timeline projection.
 
 Choose retained beat positions or recording-boundary rebasing using **MIDI file
-timing**. Clip uses960PPQ and reports nearest-tick quantization. Choose either
+timing**. Clip uses 960 PPQ and reports nearest-tick quantization. Choose either
 captured transport tempo or original Flex tempo at the file origin. Captured
 transport boundaries create labelled derived Flex tempo packets, rounded to the
-format's10ns-per-quarter unit; the current UI BPM is never substituted. Original
-Flex tempo is preserved exactly and refuses a conflicting transport overlay.
+format's 10 ns per quarter unit. Original Flex tempo must be the first selected
+packet at the exact origin beat. A later beat that rounds to tick zero cannot
+supply that declaration. The report counts quantized tempo rows and distinct
+source times that collapse to the same tick.
 Initial meter and trailing duration remain unobserved unless retained in the
 source; no meter or release packets are invented to repair note boundaries.
 

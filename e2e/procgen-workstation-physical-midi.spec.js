@@ -2,6 +2,7 @@ import { pauseWorkstationWhenReady } from './helpers/workstationReady.js';
 import { expect, test } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 import { readFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import JZZ from 'jzz';
 import installSmf from 'jzz-midi-smf';
 import { buildBrowserRuntime } from '../scripts/BrowserRuntimeBuild.js';
@@ -268,6 +269,61 @@ test('native physical take MIDI revoice uses recorded clocks and independent mel
   await testInfo.attach('actual-physical-take-midi-revoice', { body: JSON.stringify({ before, after, manifest, legacyManifest, independentReader: 'jzz-midi-smf@1.9.9/jzz@1.9.6',
     scope: 'Actual captured desktop physical phrase projected from verified semantic journal, captured clock, owned worker and MIDI1 revoice. Independent-channel and legacy MPE files only. No historical submitted trace, CI Profile receiver or physical playback qualification.' }), contentType: 'application/json' });
 });
+test('submitted native files retain the last prepared pair through replacement failure @boundary', async ({ page }) => {
+  test.setTimeout(90000);
+  await page.goto('/fileformat.txt');
+  await page.evaluate(async () => {
+    const [{ createNativeMidiRoutes }, { createNativeMidiCaptureView }, { createResourceBudget }] = await Promise.all([
+      import('/js/midi/native/NativeMidiRoutes.js'), import('/js/app/midi-ui/NativeMidiCaptureView.js'), import('/js/app/resources/ResourceBudget.js')
+    ]);
+    const budget = createResourceBudget(), routes = createNativeMidiRoutes({ resourceBudget: budget });
+    const source = routes.outputCapture, boundary = 'empty-at-quiescent-boundary';
+    source.start({ session: 1, grant: 3, outputId: 'synthetic', groupMask: 3, initialOwnedNotes: boundary, hostTimeMs: 0 });
+    for (const [index, header] of [0x41933c00, 0x41833c00].entries()) {
+      if (!source.record({ session: 1, grant: 3, execution: 2, nativeBatchId: 4, driverSequence: index + 1,
+        kind: 'batch-packet', words: [header, 0x80000000], accepted: true, beginMonoUs: index * 500000, endMonoUs: index * 500000 + 1 }))
+        throw new Error('Fixture capture refused');
+    }
+    source.stop({ finalOwnedNotes: boundary });
+    const container = document.createElement('main'), status = document.createElement('p');
+    document.body.replaceChildren(container, status);
+    let group = 1;
+    const view = createNativeMidiCaptureView({ document, container, routes, getGrant: () => 3, getGroup: () => group,
+      onStatus: message => { status.textContent = message; } });
+    window.nativeFileFixture = {
+      choose(value) { group = value; view.render(); },
+      async close() { view.dispose(); await routes.dispose(); return budget.diagnostics().accountedBytes; }
+    };
+  });
+  const action = name => page.getByRole('button', { name, exact: true });
+  const download = async name => {
+    const pending = page.waitForEvent('download');
+    await action(name).click();
+    const file = await pending;
+    return readFile(await file.path());
+  };
+  try {
+    await page.getByText('Record submitted native output', { exact: true }).click();
+    await action('Prepare submitted MIDI2 Clip').click();
+    const clip = await download('Save prepared MIDI2 Clip');
+    expect(new JZZ.MIDI.Clip(clip).player().durationMS()).toBeCloseTo(500, 2);
+    await page.getByLabel('Submitted recording file format').selectOption('smf1');
+    await page.evaluate(() => window.nativeFileFixture.choose(2));
+    await action('Prepare submitted MIDI1 file').click();
+    await expect(page.getByText(/outside the captured native grant/)).toBeVisible();
+    expect((await download('Save prepared MIDI2 Clip')).equals(clip)).toBe(true);
+    const manifest = JSON.parse((await download('Save Clip attribution and loss report')).toString());
+    expect(manifest.clipSha256).toBe(createHash('sha256').update(clip).digest('hex'));
+    await page.evaluate(() => window.nativeFileFixture.choose(1));
+    await action('Prepare submitted MIDI1 file').click();
+    const smf = await download('Save prepared MIDI1 file');
+    expect(new JZZ.MIDI.SMF(smf).type).toBe(1);
+    const next = JSON.parse((await download('Save Clip attribution and loss report')).toString());
+    expect(next.smfSha256).toBe(createHash('sha256').update(smf).digest('hex'));
+    expect(next.captureId).toBe(manifest.captureId);
+  } finally { expect(await page.evaluate(() => window.nativeFileFixture.close())).toBe(0); }
+});
+
 test('native captured epoch chooser exports one closed score origin and cancels without replacing its prior file @boundary', async ({ page }, testInfo) => {
   test.setTimeout(120000);
   await page.goto('/dist/browser/procgen.html?e2e=1&workstation=1&seed=42&lanes=1');

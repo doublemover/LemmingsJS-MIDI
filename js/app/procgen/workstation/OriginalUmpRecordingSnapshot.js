@@ -29,7 +29,7 @@ export function originalUmpAttribution(event) {
 }
 /** @param {OriginalUmpSnapshot} snapshot @param {OriginalClipOptions} [options] */
 export function planOriginalUmpClip(snapshot, options = {}, counts = snapshot?.routeCounts, boundary = snapshot?.firstTempoBeat) {
-  if (options.sourceLayer !== undefined && options.sourceLayer !== 'authored-intent') throw Object.assign(new Error('Original UMP Clip export currently captures authored intent only; no submitted UMP backend is recorded.'), { code: 'clip-submitted-source-unavailable' });
+  if (options.sourceLayer !== undefined && options.sourceLayer !== 'authored-intent') throw Object.assign(new Error('This Clip source contains authored intent only. Use the native output recording for submitted SDK calls.'), { code: 'clip-submitted-source-unavailable' });
   if (!['captured-transport', 'original-flex'].includes(options.tempoSource)) throw new RangeError('Choose captured transport tempo or original Flex tempo for this Clip.');
   const plan = planRecordedMidiExport(snapshot, { ...options, sourceLayer: 'intent-render' }, counts, boundary);
   if (!plan.includedMessages) throw new Error('No original UMP intent is retained for the selected output.');

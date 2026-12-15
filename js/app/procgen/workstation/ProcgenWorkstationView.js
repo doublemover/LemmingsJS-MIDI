@@ -487,7 +487,7 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
   for (const [value, text] of [['captured-transport', 'Captured transport tempo'], ['original-flex', 'Original Flex tempo at file start']]) {
     const option = node('option', text); option.value = value; clipExportTempo.append(option);
   }
-  clipTempoLabel.append(clipExportTempo); clipExportChoices.append(clipTempoLabel, node('p', 'Original authored UMP intent only; submitted UMP recording is unavailable. Keeps groups and precise values for one output connection. Uses the MIDI file timing choice above. Note boundaries remain unverified. The optional manifest contains attribution, coverage and source identities.'));
+  clipTempoLabel.append(clipExportTempo); clipExportChoices.append(clipTempoLabel, node('p', 'This Clip contains authored UMP intent for one recorded connection. It preserves groups and original values using the timing choice above. Note boundaries remain unverified. For accepted SDK calls, use Record submitted native output in the native MIDI panel.'));
   const inspectClipInput = node('input'); inspectClipInput.type = 'file'; inspectClipInput.accept = '.midi2,.clip'; inspectClipInput.hidden = true; inspectClipInput.setAttribute('aria-label', 'Inspect MIDI2 Clip file');
   on(inspectClipInput, 'change', () => { const file = inspectClipInput.files?.[0]; inspectClipInput.value = ''; if (file) handlers.inspectMidiClip?.(file); });
   clipExportChoices.append(inspectClipInput);
