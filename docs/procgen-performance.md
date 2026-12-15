@@ -313,3 +313,11 @@ Run `node scripts/profile-workstation-drag.mjs --name=rook --out=.tmp/pan-drag.j
 | 1,024 | 0.9 ms | 0.9 ms | 0.5 ms | 0.6 ms |
 
 The scheduler reported 39–41 frames per case after excluding startup. No entries fell out of its ring during measurement. The pointer interval begins inside event delivery and ends in the next animation callback. It excludes input queueing, compositor work and physical presentation. These paused editing cases met the proposed scheduler target. The [moving actor workload](validation/desktop-actor-output-parity.json) uses a separate protocol and still has slower cases.
+
+### Display timing and effect tails
+
+The [12-case actor replay](validation/workstation-actor-tails.json) in Chromium at 2,560 × 1,440 kept eight rows mounted across 8, 64 and 1,024 lanes. The four modes were effects disabled, enabled, delayed presentation, and stationary actors with alternating mute and bypassed delay tails. Physical batches, musical intents and output receipts matched within each lane count. The last mode observed 54 muted frames and 54 tail frames per scene with no residual movement on the other channels. Replacing the graph cleared all 128 actor mailboxes and the 8 MiB history charge.
+
+Scheduler p95 was 0.5–0.9 ms, measured after fixture setup. These intervals exclude startup and differ from the earlier whole-session distributions. Canvas submission p95 was 3.1–19.5 ms, with the slowest case on delayed 1,024-lane presentation. Reproduce with `node scripts/profile-actor-display.mjs --name=rook --out=.tmp/actor-tails.json`. The actor source samples are synthetic and the sink is in memory.
+
+The separate [native convolution case](validation/workstation-room-tails.json) measures each graph's input and wet output through its own analyser at 48 kHz. After 180 ms of replacement the previous graph had zero input and a wet peak of 0.000539. The active graph had input 0.100 and wet peak 0.000350. Both wet outputs were zero 200 ms after Panic. Neither shared room return identifies an individual actor.

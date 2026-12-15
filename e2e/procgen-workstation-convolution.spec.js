@@ -1,12 +1,14 @@
 import { expect, test } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
+import { pauseWorkstationWhenReady } from './helpers/workstationReady.js';
 import { buildBrowserRuntime } from '../scripts/BrowserRuntimeBuild.js';
 
 test('native room replacement under sustained input preserves the old body on refusal and clears both tails on Panic @boundary', async ({ page }, info) => {
   test.setTimeout(120000);
   const build = await buildBrowserRuntime({ rootDir: fileURLToPath(new URL('../', import.meta.url)) });
   await page.goto('/dist/browser/' + build.buildId + '/procgen.html?e2e=1&recipe=1&seed=42&lanes=1');
-  await page.waitForFunction(() => window.__PROCGEN_STUDIO__ && window.__PROCGEN_LANES__?.world);
+  const startup = await pauseWorkstationWhenReady(page, { retryLoading: true, timeout: 90000 });
+  if (startup.retried) await info.attach('startup-recovery.json', { body: JSON.stringify(startup), contentType: 'application/json' });
   await page.evaluate(() => {
     window.__PROCGEN_STUDIO__.transport.pause(); window.__PROCGEN_LANES__.pause();
     const button = document.createElement('button'); button.textContent = 'Start private room fixture';
@@ -50,15 +52,30 @@ test('native room replacement under sustained input preserves the old body on re
       const base = retain(), scope = createProcgenRetirementScope();
       return { assets: [base], release: () => scope.retire([{ name: 'base', run: () => base.release() }]) };
     } };
-    const host = createOwnerEffectGraphHost({ input, dry, context, destination: meter, resources, owner: 'private-room', getMaterialProvider: () => provider });
+    const { prepareNativeEffectGraph } = await import(new URL('app/midi-ui/NativeEffectGraph.js', root));
+    const probes = [];
+    const peak = analyser => {
+      const samples = new Float32Array(analyser.fftSize); analyser.getFloatTimeDomainData(samples);
+      return samples.reduce((maximum, value) => Math.max(maximum, Math.abs(value)), 0);
+    };
+    const probe = node => {
+      const analyser = context.createAnalyser(); analyser.fftSize = 2048;
+      node.connect(analyser); analyser.connect(silence); return analyser;
+    };
+    const host = createOwnerEffectGraphHost({ input, dry, context, destination: meter, resources, owner: 'private-room', getMaterialProvider: () => provider,
+      prepareGraph: async (definition, options) => {
+        const graph = await prepareNativeEffectGraph(definition, options);
+        probes.push({ hash: graph.hash, input: probe(graph.getInput('source')), wet: probe(graph.getOutput('output')) });
+        return graph;
+      } });
+    const levels = () => probes.map(row => ({ hash: row.hash, inputPeak: peak(row.input), wetPeak: peak(row.wet) }));
     const observe = async seconds => {
       const at = context.currentTime, deadline = performance.now() + 5000;
       while (context.currentTime - at < seconds) {
         if (performance.now() > deadline) throw new Error('Private audio clock did not advance');
         await new Promise(resolve => setTimeout(resolve, 10));
       }
-      const samples = new Float32Array(meter.fftSize); meter.getFloatTimeDomainData(samples);
-      return samples.reduce((peak, value) => Math.max(peak, Math.abs(value)),0);
+      return peak(meter);
     };
     let observation;
     try {
@@ -75,11 +92,16 @@ test('native room replacement under sustained input preserves the old body on re
       policy = 'normal';
       const next = await host.prepare(graph(replacement, 2));
       const overlap = { previous: next.retiringGraphs, changed: next.activeGraph.hash !== opening.activeGraph.hash, pins, peak: await observe(.18) };
+      // At 180 ms the 20 ms input ramp and the 2048-frame analyser
+      // history have both elapsed. The old output now contains only tail.
+      overlap.levels = levels();
+      overlap.previousHash = opening.activeGraph.hash; overlap.activeHash = next.activeGraph.hash;
       const blocked = await host.prepare(graph(original,3)).then(() => null,error => error.code);
       host.panic(); const afterPanic = await observe(.2);
-      observation = { initialPeak, failed, overlap, blocked, afterPanic, mode: host.state().mode, sampleRate: context.sampleRate, sink: context.sinkId?.type };
+      observation = { initialPeak, failed, overlap, blocked, afterPanic, afterPanicLevels: levels(), mode: host.state().mode, sampleRate: context.sampleRate, sink: context.sinkId?.type };
     } finally {
-      wave.stop(); const retirement = host.dispose(); await retirement.completion;
+      wave.stop(); for (const row of probes) { row.input.disconnect(); row.wet.disconnect(); }
+      const retirement = host.dispose(); await retirement.completion;
       observation = { ...observation, retired: retirement.outcome, pins, reservations: resources.diagnostics().reservations };
       await resources.dispose().completion; await context.close();
     }
@@ -88,6 +110,12 @@ test('native room replacement under sustained input preserves the old body on re
   await info.attach('live-convolution.json', { body: JSON.stringify({ build: build.buildId, result, scope: 'Synthetic sustained exciter, native zero-output monitoring, no acoustic receipt' }), contentType: 'application/json' });
   expect(result).toMatchObject({ mode: 'panic', pins: 0, reservations: 0, retired: 'complete', sink: 'none', sampleRate: 48000,
     overlap: { changed: true, previous: 1, pins: 4 }, blocked: 'effect-transition-capacity' });
+  expect(result.overlap.levels).toHaveLength(2);
+  const [prior, active] = result.overlap.levels;
+  expect(prior.hash).toBe(result.overlap.previousHash); expect(active.hash).toBe(result.overlap.activeHash);
+  expect(prior.inputPeak).toBe(0); expect(prior.wetPeak).toBeGreaterThan(1e-7);
+  expect(active.inputPeak).toBeGreaterThan(1e-7); expect(active.wetPeak).toBeGreaterThan(1e-7);
+  for (const row of result.afterPanicLevels) expect(row).toMatchObject({ inputPeak: 0, wetPeak: 0 });
   expect(result.initialPeak).toBeGreaterThan(1e-7); expect(result.overlap.peak).toBeGreaterThan(1e-7);
   expect(result.failed[0].reason).toContain('fixture-decode-refusal'); expect(result.failed[1].reason).toContain('AbortError');
   expect(result.failed[2].reason).toContain('QuotaExceededError');
