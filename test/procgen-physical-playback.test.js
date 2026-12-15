@@ -7,6 +7,24 @@ import { createInstrumentExecutionLifecycle } from '../js/app/midi-ui/Instrument
 
 describe('ProcGen physical playback', () => {
 
+  for (const [reason, retire, expected] of [
+    ['preparation-cancelled', false, true], ['preparation-cancelled', true, false], ['unsupported-patch-or-engine', false, false]
+  ]) it('bounds default patch recovery for ' + reason + (retire ? ' after disposal' : ' during binding'), async () => {
+    const project = createProcgenWorkstationProject(createMidiProject());
+    let attempts = 0, enables = 0;
+    const backend = { prepare: async () => ++attempts === 1 ? { status: 'rejected', reason } : { status: 'ready' }, dispose() {} };
+    const session = { createInstrumentBackend: () => backend, stop() {}, dispose() {}, getState: () => ({ enabled: false }), enable() { enables++; return true; } };
+    const playback = createProcgenPhysicalPlayback({ audio: { createSession: () => session, getState: () => ({ enabled: true }) },
+      getGraph: () => project.procgen.physicalGraph, scoreTimeline: createProcgenPhysicalScoreClock(), now: () => 0 });
+    try {
+      playback.stop('stopped');
+      if (retire) playback.dispose();
+      expect(await playback.ready()).to.equal(expected);
+      expect(attempts).to.equal(expected ? 2 : 1);
+      expect(enables).to.equal(0);
+    } finally { await playback.dispose().completion; }
+  });
+
   it('rejects invalid presentation delays before acquiring an audio owner', () => {
     let owners = 0;
     for (const presentationDelayMs of [-1, 1001, NaN, Infinity, '24', null]) {

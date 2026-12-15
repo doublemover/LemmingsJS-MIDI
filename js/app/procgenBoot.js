@@ -106,10 +106,10 @@ const runFocusBlurCleanup = (runtime) => {
  * Cleanup order matters: controller first (detaches timer/event hooks), then
  * stage adapter/view/game teardown.
  */
-const disposeProcgenRuntime = () => {
-  const runtime = activeProcgenRuntime;
+const disposeProcgenRuntime = () => retireProcgenRuntime(activeProcgenRuntime);
+const retireProcgenRuntime = runtime => {
   if (!runtime) return lastProcgenRuntimeRetirement;
-  activeProcgenRuntime = null;
+  if (activeProcgenRuntime === runtime) activeProcgenRuntime = null;
   const scope = createProcgenRetirementScope(), readers = createProcgenRetirementScope(), sources = createProcgenRetirementScope(), providers = createProcgenRetirementScope();
   lastProcgenRuntimeRetirement = scope.retire([
     { name: 'runtime-readers', run: () => readers.retire([
@@ -395,7 +395,7 @@ const buildProcgenEditorLevel = (styleName) => {
   return { level, entranceX, entranceY };
 };
 
-const initWorkstation = async ({ session, lease, prepareOnly = false, sceneRecipe = null } = {}) => {
+const initWorkstation = async ({ session, lease, historyRestore = false, prepareOnly = false, sceneRecipe = null } = {}) => {
   if (session) { validateProcgenSession(session); if (session.project?.procgen?.sceneOrigin) {
     const source = getActiveExecutionIdentity('browser-survey-core'); if (source.activeExecution !== 'bound') throw new Error('Reopening a pinned scene requires its immutable application build.');
     await verifyPerformanceSceneOrigin(session.project.procgen.sceneOrigin, { sourceHash: source.buildId });
@@ -462,6 +462,7 @@ const initWorkstation = async ({ session, lease, prepareOnly = false, sceneRecip
       if (publishing || committed || !canCommit()) throw new Error('The prepared world is stale or already published.');
       publishing = true;
       const previous = activeProcgenRuntime;
+      let adoptScene = null;
       const check = () => {
         if (!isCurrent() || !canCommit() || activeProcgenRuntime !== previous || stagedOwner && !stagedOwner.isCurrent())
           throw new Error('The prepared world changed before publication.');
@@ -473,7 +474,11 @@ const initWorkstation = async ({ session, lease, prepareOnly = false, sceneRecip
         if (!lanes.prepareActivation() || (previous || prepareOnly) && lanes.renderer.getDisplayState().state !== 'ready')
           throw new Error('The candidate display is unavailable. The live world remains active.');
         check();
+        if (sceneRecipe) adoptScene = procgenStudio.prepareSceneAdoption(sceneRecipe);
+        check();
         if (previous) procgenStudio.beforeRestart();
+        check();
+        if (!lanes.activate()) throw new Error('The admitted world presentation could not activate.');
         check();
       } catch (cause) {
         throw Object.assign(new Error(cause.message, { cause }), { code: 'world-publication-refused', beforePublication: true });
@@ -481,19 +486,18 @@ const initWorkstation = async ({ session, lease, prepareOnly = false, sceneRecip
       procgenResourceBudget.transfer({ token: candidateBudgetToken, owner: candidateBudgetOwner,
         generation: serial, toOwner: 'active-world' });
       candidateBudgetOwner = 'active-world';
-      disposeProcgenRuntime();
-      if (sceneRecipe) procgenStudio.adoptSceneRecipe(sceneRecipe);
       activeProcgenRuntime = { lanes, world: candidate, assetRootPath: factory.rootPath, worldBudgetToken: candidateBudgetToken,
         recipeSettings: Object.freeze({ seed: candidate.seed, laneCount: candidate.laneCount,
           laneHeight: candidate.laneHeight, pack: settings.pack, decoration: settings.decoration,
           preset: settings.preset, mode: settings.mode }),
         view: lanes.view, game: lanes.game, stageAdapter: { updateStageSize: () => lanes.resize() }, controller: null, focusBlurCleanup: null };
       committed = true;
-      if (!lanes.activate()) throw new Error('The admitted world presentation could not activate.');
+      retireProcgenRuntime(previous);
       window.procgenSeed = candidate.seed; window.procgenSelectedTheme = 'mixed'; window.procgenDebugState = lanes.getDebugState;
       const params = new URLSearchParams(window.location.search);
       if (params.has('e2e')) window.__PROCGEN_LANES__ = { world: candidate, renderer: lanes.renderer, getState: lanes.getDebugState, pause: lanes.pause, resume: lanes.resume, step: lanes.step };
-      procgenStudio.bindRuntime({ session }); procgenUi.sync(); resizeCanvas();
+      if (adoptScene) adoptScene();
+      procgenStudio.bindRuntime({ session, historyRestore }); procgenUi.sync(); resizeCanvas();
       registerServiceWorker({ profile: 'perf' }); return activeProcgenRuntime;
     };
     if (prepareOnly) {

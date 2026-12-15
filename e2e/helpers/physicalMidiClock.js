@@ -1,4 +1,4 @@
-import { expect } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { pauseWorkstationWhenReady } from './workstationReady.js';
 import { readFile } from 'node:fs/promises';
 import JZZ from 'jzz';
@@ -9,7 +9,8 @@ installSmf(JZZ);
 
 export async function armActualPhysicalClock(page, { external = false, speed = 3, action = false, generationFixture = false, junction = false } = {}) {
   await page.goto('/dist/browser/procgen.html?e2e=1&workstation=1&seed=42&lanes=1');
-  await pauseWorkstationWhenReady(page, { timeout: 90000 });
+  const startup = await pauseWorkstationWhenReady(page, { timeout: 90000, retryLoading: true });
+  if (startup.retried) await test.info().attach('physical-clock-startup-recovery.json', { body: JSON.stringify(startup), contentType: 'application/json' });
   return page.evaluate(async ({ external, speed, action, generationFixture, junction }) => {
     const studio = window.__PROCGEN_STUDIO__, api = window.__PROCGEN_LANES__; studio.transport.pause(); api.pause();
     if (external) { await studio.handlers.connect(); studio.handlers.input('pw-input-1'); }

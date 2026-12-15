@@ -39,6 +39,8 @@ async function openNativeCavity(page, recipe, options) {
   const review = page.getByRole('region', { name: 'Review project replacement' });
   if (await review.count()) await review.getByRole('button', { name: /^(?:Discard changes and replace|Replace project)$/ }).click();
   await expect.poll(() => page.evaluate(() => window.__PROCGEN_STUDIO__.getProject().procgen.sceneOrigin?.manifest.title)).toBe('Digging Ocarina · ' + recipe); await page.keyboard.press('Escape');
+  // The modal body is qualified at 44.1, 48 and 96 kHz. Host defaults can be 192 kHz.
+  await page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.configureAudioRuntime({ preferredSampleRate: 48000 }));
   if (step) await page.locator('#procgenStep').click();
 }
 async function cavityEdit(page, label, value, { step = true } = {}) {
@@ -47,6 +49,7 @@ async function cavityEdit(page, label, value, { step = true } = {}) {
 async function enableCavity(page) {
   expect(await page.evaluate(() => ({ opens: window.__cavityAudioOpens, midi: window.__cavityMidiRequests }))).toEqual({ opens: 0, midi: 0 }); await page.locator('#procgenListen').click();
   await expect.poll(() => page.evaluate(() => window.__PROCGEN_STUDIO__.getPlaybackState().enabled)).toBe(true);
+  await expect.poll(() => page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.audioRuntimeState().observation.actualSampleRate)).toBe(48000);
 }
 async function runNativeCavity(page, ticks = 120, { keepRunning = false, resumePhysicalOnly = false } = {}) {
   const before = await page.evaluate(() => window.__PROCGEN_LANES__.world.tickIndex);

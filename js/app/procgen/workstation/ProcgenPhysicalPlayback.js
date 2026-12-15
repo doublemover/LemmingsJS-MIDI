@@ -130,7 +130,11 @@ function createPhysicalPlayback({ audio, getGraph, scoreTimeline, now, getScoreC
       }).catch(() => false).finally(() => { if (enableLease === lease) enableLease = null; });
     } catch { if (enableLease === lease) enableLease = null; }
   };
-  const preparedPromise = nativeBackend ? Promise.resolve(nativeBackend.prepare(nativeResolution)).then(receipt => {
+  const preparedPromise = nativeBackend ? Promise.resolve(nativeBackend.prepare(nativeResolution)).then(async receipt => {
+    // Binding a stopped document can retire the initial session generation
+    // before preparation settles. Recompile only the immutable default patch.
+    if (!disposed && receipt?.reason === 'preparation-cancelled') receipt = await nativeBackend.prepare(nativeResolution);
+    if (disposed) return false;
     prepared = receipt?.status === 'ready' && !routingUnavailable;
     arm();
     return prepared;

@@ -36,9 +36,37 @@ describe('session document adoption at the accepted world frontier', () => {
     try { await fixture.studio.loadSession(session); } catch (value) { error = value; }
     try {
       expect(error).to.be.instanceOf(Error); expect(fixture.runtime.world).not.to.equal(prior); expectAccepted(fixture, session);
+      expect(prior.soundEvents.onEvent.handlers.size).to.equal(0);
+      expect(prior.soundEvents.onBatch.handlers.size).to.equal(0);
       const captured = fixture.studio.capture(); expect(captured.world.seed).to.equal(captured.project.procgen.seed); expect(captured.project.procgen.lanes[0].gain).to.equal(0.375);
       expect(await fixture.studio.handlers.undo()).to.equal(false);
     } finally { failing = false; await fixture.studio.dispose().completion; }
+  });
+  for (const backend of ['synth', 'midi']) it('prepares scenes inertly and clears inherited routing at commit with ' + backend, async () => {
+    const input = { id: 'keys', addListener() {}, removeListener() {} }, output = { id: 'clock', send() {} };
+    const fixture = setup({ backend, outputId: output.id, physicalOnly: true,
+      webMidi: { enabled: true, inputs: [input], outputs: [output], addListener() {}, removeListener() {} } });
+    const { studio, legacy } = fixture;
+    let stops = 0;
+    legacy.local.stop = () => { stops++; };
+    try {
+      fixture.enable(); studio.bindRuntime(); studio.transport.pause();
+      studio.handlers.input(input.id); studio.handlers.thru(true); studio.handlers.clockOutput(output.id);
+      const before = studio.getProject(), scene = replacement(fixture);
+      expect(() => studio.prepareSceneAdoption({ ...scene, transport: {} })).to.throw('initial lane or tempo');
+      const adopt = studio.prepareSceneAdoption(scene);
+      expect(studio.getProject()).to.equal(before);
+      expect(studio.state).to.include({ inputId: input.id, thru: true, clockOutputId: output.id });
+      expect(stops).to.equal(0);
+      fixture.runtime.world.seed = scene.world.seed;
+      adopt();
+      expect(studio.state).to.include({ inputId: null, thru: false, clockOutputId: null });
+      expect(studio.ports.getState()).to.include({ inputId: null, thru: false, clockOutputId: null });
+      expect(stops).to.equal(backend === 'midi' ? 1 : 0);
+      expect(studio.getProject().procgen.seed).to.equal(91);
+      expect(studio.transport.getState().playing).to.equal(false);
+      expect(() => adopt()).to.throw('already been adopted');
+    } finally { await studio.dispose().completion; }
   });
   it('retains old document and history when restart refuses before world publication', async () => {
     const fixture = setup({ physicalOnly: true }); fixture.studio.bindRuntime(); fixture.studio.transport.pause(); const session = replacement(fixture);

@@ -1,5 +1,6 @@
 import { chromium } from '@playwright/test';
-import { createRequire } from 'node:module';
+import * as esbuild from 'esbuild';
+import * as rollup from 'rollup';
 import { readFile, writeFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -9,8 +10,6 @@ import { withBoundaryServer } from './run-browser-boundaries.js';
 import { MIN_DESKTOP_VIEWPORT } from '../e2e/helpers/desktopViewports.js';
 import { pauseWorkstationWhenReady } from '../e2e/helpers/workstationReady.js';
 
-// Optional development-only tooling. Install in the ignored tool cache with
-// npm install --prefix node_modules/.cache/entry-comparison --no-save --ignore-scripts --package-lock=false esbuild@0.28.2 rollup@4.59.0
 const options = {};
 for (const arg of process.argv.slice(2)) {
   const match = /^--(name|out)=(.+)$/.exec(arg);
@@ -18,8 +17,6 @@ for (const arg of process.argv.slice(2)) {
   options[match[1]] = match[2];
 }
 const root = fileURLToPath(new URL('../', import.meta.url));
-const require = createRequire(path.resolve(root, 'node_modules/.cache/entry-comparison/tools.cjs'));
-const esbuild = require('esbuild'), rollup = require('rollup');
 if (esbuild.version !== '0.28.2' || rollup.VERSION !== '4.59.0') throw new Error('Use the pinned comparison tools.');
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 const source = 'js/app/procgenBoot.js', entry = path.resolve(root, source);

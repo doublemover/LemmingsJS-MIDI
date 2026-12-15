@@ -158,12 +158,12 @@ class ProcgenActorEffectDisplay {
     reducedMotion ||= this.motionPolicy?.matches === true;
     if (box.resultMs === now && box.profile === profile && box.reduced === reducedMotion && box.dense === dense) return box.result;
     const still = reducedMotion || dense;
-    if (box.policyStatic && !reducedMotion) {
+    if (box.policyStatic && !reducedMotion && !dense) {
       for (const channel of TARGET_CHANNELS) box.smooth[channel] = box.result[channel];
       for (const key of box.motionKeys || []) this.motionPolicy?.release(key);
       box.smoothMs = now;
     }
-    box.policyStatic = reducedMotion;
+    if (!dense || reducedMotion) box.policyStatic = reducedMotion;
     const target = { x: 0, y: 0, scale: 1, inner: 0, outer: 0 }, sources = [], trails = []; let state = 'unknown', staticInner = false, staticOuter = false;
     for (const binding of profile.bindings) {
       let source = null, contributors = 0, rank = -1, strength = 0, blocked = false, qualified = false;
@@ -208,7 +208,9 @@ class ProcgenActorEffectDisplay {
         if (alpha > 0 && now >= tap.presentationMs - 50) trails.push(Object.freeze({ x: tap.sourcePosition.x, y: tap.sourcePosition.y, alpha, tapId: tap.tapId }));
       }
     }
-    if (this.motionPolicy && (still || !profile.smoothingMs)) {
+    // A dense view samples the same sources without owning the main view's transition.
+    if (dense && !reducedMotion) return Object.freeze({ ...EMPTY, state, outer: staticOuter ? 0.5 : 0, sources: Object.freeze(sources) });
+    if (this.motionPolicy && (reducedMotion || !profile.smoothingMs)) {
       if (box.motionKeys) {
         for (const key of box.motionKeys) this.motionPolicy.release(key);
         box.motionKeys = null;

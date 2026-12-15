@@ -1429,13 +1429,28 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
       savedName = session.name; lastHistoryGroup = null; sessionAdoptions.set(sessionIdentity, next);
       if (!historyRestore) { documentId = null; documentRevision = 0; savedRevision = -1; lastSavedAt = null; undo.length = 0; redo.length = 0; }
     }
-    if (legacy.local.setPerformanceDocumentIdentity) legacy.local.setPerformanceDocumentIdentity('workstation:' + documentGeneration);
-    else legacy.local.audio?.setPerformanceDocumentIdentity?.('workstation:' + documentGeneration);
-    ports.setPerformanceDocumentIdentity?.('workstation:' + documentGeneration);
+    const errors = [];
+    const attempt = action => { try { action(); } catch (error) { errors.push(error); } };
+    const oldRouter = unhookRouter, oldWorld = unhookWorld;
+    unhookRouter = unhookWorld = null;
+    boundRuntime = null; boundSession = null;
+    attempt(() => oldRouter?.());
+    attempt(() => oldWorld?.());
+    attempt(() => physicalPlayback?.dispose());
+    physicalPlayback = null;
+    if (session) {
+      attempt(clearDocumentRoutes);
+      if (!historyRestore || legacy.local.getState().selectedBackend === 'midi') attempt(() => legacy.local.stop?.());
+    }
+    attempt(() => {
+      if (legacy.local.setPerformanceDocumentIdentity) legacy.local.setPerformanceDocumentIdentity('workstation:' + documentGeneration);
+      else legacy.local.audio?.setPerformanceDocumentIdentity?.('workstation:' + documentGeneration);
+    });
+    attempt(() => ports.setPerformanceDocumentIdentity?.('workstation:' + documentGeneration));
     if (!session) { lastCausalBranchPublication = null; lastWorkerPublication = null; }
     if (session) { setLegacyProject(project); if (!historyRestore) physicalHistory.clear(); trimHistory(); }
     recoveryAbort?.abort(); soundTransactions.cancel('The physical playback owner changed.');
-    unhookRouter?.(); unhookWorld?.(); physicalPlayback?.dispose(); physicalPlayback = null; laneDisplayWorldEpoch++; boundRuntime = next; boundSession = sessionIdentity;
+    laneDisplayWorldEpoch++; boundRuntime = next; boundSession = sessionIdentity;
     let bindingSession = !!session;
     const playbackProject = () => bindingSession ? boundProject : project;
     try {
@@ -1489,7 +1504,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
       if (session?.physicalState) physicalPlayback.engine.restore(session.physicalState);
       if (typeof next.world.step === 'function') physicalFeedback = createPhysicalFeedbackController({ world: next.world, resourceBudget, getGraph: () => project.procgen.physicalGraph, recordInput: (input, boundary) => causalTake ? causalTake.recordInput(input, boundary) : { status: 'accepted' }, onStatus: status, onFailure: () => { transport.pause(); physicalPlayback?.stop(); } });
       if (historyRestore && session?.executionIdentity?.simulationExecutionPolicy?.physicalFeedbackMode === 'preserve-live') physicalFeedback?.resumeContinuation();
-      const onGameEvent = event => { if (transport.getState().playing) engine.onGameEvent(event, now()); };
+      const onGameEvent = event => { if (!disposed && boundRuntime === next && runtime() === next && transport.getState().playing) engine.onGameEvent(event, now()); };
       const markPhysicalGap = (batch, reason) => {
         if (!causalTake) return;
         const tick = Number.isSafeInteger(batch?.tick) && batch.tick >= 0 ? batch.tick : 0;
@@ -1498,6 +1513,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
         catch (error) { status('Causal take coverage gap could not be written: ' + error.message); }
       };
       const onPhysicalBatch = batch => {
+        if (disposed || boundRuntime !== next || runtime() !== next) return;
         nativeGestures?.observe(batch);
         const applied = Array.isArray(batch?.facts) ? batch.facts.findLast(fact => fact.kind === 'CommandApplied' && fact.terrain?.authoring) : null;
         if (applied) {
@@ -1546,8 +1562,8 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
       const display = next.lanes?.renderer;
       let unsubscribeDisplay = null;
       unhookWorld = () => {
-        unsubscribeDisplay?.();
         bus?.off?.(onGameEvent); physicalBus?.off?.(onPhysicalBatch);
+        unsubscribeDisplay?.();
         physicalFeedback?.dispose(); physicalFeedback = null;
         director?.dispose(); director = null;
         worldInspector?.dispose(); worldInspector = null;
@@ -1560,21 +1576,21 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
         if (disposed || boundRuntime !== next) return;
         attachRouter(value); syncPorts();
       });
-      unhookRouter = () => { unsubscribeRouter?.(); previewRouterBinding?.release(); previewRouterBinding = null; attachedPreviewRouter = null; };
+      unhookRouter = () => {
+        try { unsubscribeRouter?.(); }
+        finally { previewRouterBinding?.release(); previewRouterBinding = null; attachedPreviewRouter = null; }
+      };
       attachRouter(next.view?.midiPreviewRouter);
       if (session) {
         ports.configure({ recording: false, thru: false, schedulerConfig: projectToMidiConfig(project) });
-        // Imported projects must not inherit a previously armed browser
-        // output. History moves within this document retain local monitoring.
-        if (!historyRestore || legacy.local.getState().selectedBackend === 'midi') legacy.local.stop?.();
         cancelInputEdits('project loaded');
         if (!historyRestore) { documentId = null; documentRevision = 0; savedRevision = -1; lastSavedAt = null; }
-        suppressPersistence = true;
+        const suppressed = suppressPersistence; suppressPersistence = true;
         try {
           getPointerGestureArbiter(document).revalidate(); engine.cancelPendingAdmissions(); macroGestures.reconcile(); soundTransactions.reconcile();
           transport.restore(session.project?.procgen?.sceneOrigin ? { ...session.transport, playing: false } : session.transport); engine.restore(session.patterns); pendingResume = true;
           if (session.camera) renderer()?.camera?.applyState?.(session.camera);
-        } finally { suppressPersistence = false; }
+        } finally { suppressPersistence = suppressed; }
         storageStatus(); refreshSceneCue(); view?.recording?.(false, recordingViewState(ports.getState())); status(historyRestore ? 'Physical history restored at its checkpoint, paused.' : 'Project loaded paused. Press Play to resume.');
       }
       bindingSession = false; prepareSettings(); legacy.setPaused(!transport.getState().playing); lastPlaying = transport.getState().playing;
@@ -1591,6 +1607,11 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
         applyGates: draft => applyPausedPhysicalCommand((world, source, id) => preparePickupEdit(world, draft, id).command),
         parent: document.querySelector?.('.studio-inspector'), getLaneInfo: lane => project.procgen.lanes[lane] || null,
         onRevealLane: lane => { director?.manual('Manual · reveal'); view?.revealLane?.(project.procgen.lanes[lane]?.id); }, onSelection: () => view?.renderInspector?.() });
+      if (errors.length) {
+        boundSession = null;
+        if (!session) boundRuntime = null;
+        throw errors.length === 1 ? errors[0] : new AggregateError(errors, 'The new document is paused after output or listener handoff errors.');
+      }
       if (legacy.local.getState().status === 'suspended') Promise.resolve(legacy.local.resumeGame?.()).catch(error => status(error?.message || 'Reconnect the audio output.'));
       if (autoplay && !session && !pendingResume && !project.procgen.sceneOrigin && (startupCommitted || !coldHistoryReturn)) play();
       if (!startupCommitted && coldHistoryReturn) status('Page restored paused. Press Play to resume.');
@@ -2254,15 +2275,40 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
   };
   /** @template {unknown[]} Args @template Result @param {(...args: Args) => Result} fn @returns {(...args: Args) => Promise<Awaited<Result> | false>} */
   const safe = fn => /** @type {(...args: Args) => Promise<Awaited<Result> | false>} */ (async (...args) => { try { return await fn(...args); } catch (error) { status(error?.message || String(error), { severity: currentStorageError()?.message === error?.message ? 'info' : 'error', code: typeof error?.code === 'string' ? error.code : '', detail: String(error?.stack || error).slice(0, 512) }); return false; } });
-  const adoptSceneRecipe = recipe => {
+  const clearDocumentRoutes = () => {
+    state.recording = false; state.thru = false; state.inputId = null; state.clockOutputId = null; state.lastMidi = '';
+    ports.configure({ recording: false, thru: false });
+    ports.setInput(null);
+    void ports.setClockOutput(null);
+  };
+  const prepareSceneAdoption = recipe => {
     if (disposed || worldBusy || pendingHistory || physicalAuthoringAbort || causalTake || causalTakeStart || causalTakeStop || state.recording || masterCapture?.state?.().capture?.unresolvedOwnership || ['preparing', 'recording', 'stopping'].includes(masterCapture?.state?.().capture?.state)) throw new Error('Finish active document, history and recording operations before applying a scene.');
-    transport.stop(); cancelInputEdits('scene applied'); soundTransactions.cancel('A prepared scene is replacing this document.');
-    documentGeneration++; invalidateInspection(); physicalScoreAbort?.abort(); physicalScoreSerial++; retirePhysicalScoreViews(); documentId = null; documentRevision = 0; savedRevision = -1; lastSavedAt = null; savedName = recipe.name;
-    project = sealMidiProjectSnapshot(markCanonicalMidiProject(recipe.project)); projectRevision++; editRevision++;
-    Object.assign(legacy.settings, recipe.settings, { workstation: true }); acceptWorldSettings(legacy.settings); lastLegacySpeed = legacy.settings.speed;
-    setLegacyProject(project, { persist: false }); transport.configure({ ...recipe.transport, clockSource: 'internal', linked: true, baseBpm: recipe.transport.bpm }); engine.reset(); pendingResume = true;
-    undo.length = 0; redo.length = 0; lastHistoryGroup = null; trimHistory(); state.laneId = project.procgen.lanes[0].id; state.firstLane = 0; state.slot = state.step = 0;
-    macroGestures.reconcile(); storageStatus(); persist();
+    const next = sealMidiProjectSnapshot(markCanonicalMidiProject(recipe.project));
+    const first = next.procgen.lanes[0]?.id;
+    if (!first || !Number.isFinite(recipe.transport?.bpm)) throw new Error('The prepared scene has no initial lane or tempo.');
+    const clock = { ...recipe.transport, clockSource: 'internal', linked: true, baseBpm: recipe.transport.bpm };
+    const settings = { ...recipe.settings, workstation: true };
+    let consumed = false;
+    return () => {
+      if (consumed) throw new Error('The scene has already been adopted.');
+      consumed = true;
+      const suppressed = suppressPersistence;
+      suppressPersistence = true;
+      try {
+        project = next; projectRevision++; editRevision++; documentGeneration++;
+        documentId = null; documentRevision = 0; savedRevision = -1; lastSavedAt = null; savedName = recipe.name;
+        undo.length = 0; redo.length = 0; lastHistoryGroup = null; state.laneId = first; state.firstLane = 0; state.slot = state.step = 0;
+        Object.assign(legacy.settings, settings); acceptWorldSettings(legacy.settings); lastLegacySpeed = legacy.settings.speed;
+        transport.stop(); clearDocumentRoutes();
+        if (legacy.local.getState().selectedBackend === 'midi') legacy.local.stop?.();
+        cancelInputEdits('scene applied'); soundTransactions.cancel('A prepared scene is replacing this document.');
+        invalidateInspection(); physicalScoreAbort?.abort(); physicalScoreSerial++; retirePhysicalScoreViews();
+        physicalHistory.clear(); trimHistory();
+        transport.configure(clock); engine.reset(); pendingResume = true;
+        setLegacyProject(project, { persist: false });
+        macroGestures.reconcile(); storageStatus();
+      } finally { suppressPersistence = suppressed; }
+    };
   };
   const applyPreparedScene = async (reviewOptions = {}) => {
     if (stageBlocked()) { status(readStageOutput().message); return { status: 'canceled' }; }
@@ -2270,12 +2316,16 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     const isCurrent = () => !stageBlocked() && reviewedCandidate != null && reviewedCandidate === sceneLoader?.state().prepared?.operationId && (reviewOptions.isCurrent?.() ?? true);
     const result = await runReviewedReplacement('scene', async lease => {
       lease.reportPhase('preparing');
+      const hold = holdBackgroundPersistence();
       try {
+        await hold.completion;
+        if (!isCurrent() || !ownsOperation(lease)) return { status: 'canceled' };
         const applied = await sceneLoader.apply({ signal: lease.signal, isCurrent: () => isCurrent() && ownsOperation(lease) && lease.reviewedIdentity === getReplacementReview().identity,
           onCommit: () => lease.reportPhase('committing'), onCommitted: () => { lease.acceptedBoundary = operationBoundary(); } });
         if (applied.status === 'committed') { const documentIdentity = lease.acceptedBoundary.documentIdentity; finishOperation(lease, 'committed'); return Object.freeze({ ...applied, documentIdentity }); }
         return applied;
       } catch (error) { if (lease.acceptedBoundary) finishOperation(lease, 'committed-with-error', error); throw error; }
+      finally { hold.release(); }
     }, { ...reviewOptions, isCurrent });
     return result || Object.freeze({ status: 'canceled' });
   };
@@ -2381,7 +2431,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
       if (preferenceHold) await preferenceHold.completion; lease.signal.throwIfAborted();
       beforeRestart();
       lease.reportPhase('preparing');
-      const restarted = await restart({ session: prepared, lease });
+      const restarted = await restart({ session: prepared, lease, historyRestore });
       if (!ownsOperation(lease) || serial !== loadSerial) return false;
       if (restarted === false) throw new Error('World preparation was canceled.');
       lease.reportPhase('committing');
@@ -2447,10 +2497,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
       }
       engine.reset(); ownTransportStop(() => transport.stop()); pendingResume = false;
       if (fresh) {
-        state.thru = false; state.inputId = null; state.clockOutputId = null;
-        ports.configure({ recording: false, thru: false });
-        ports.setInput(null);
-        void ports.setClockOutput(null);
+        clearDocumentRoutes();
       }
       bindRuntime({ autoplay: false });
       if (fresh) { view?.recording?.(false, recordingViewState(ports.getState())); storageStatus(); }
@@ -3895,7 +3942,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     getPlaybackState: () => { const output = legacy.local.getState(), activity = output.selectedBackend === 'midi' ? ports.getOutputActivity() : router()?.scheduler?.getOutputActivity?.(); return { ...output,
       activeNotes: activity?.activeNotes || 0, pendingNotes: activity?.pendingNotes || 0, noteActivityAvailable: !!activity,
       pressure: output.selectedBackend === 'midi' ? ports.getState().pressure : router()?.scheduler?.getOutputPressure?.() || ports.getState().pressure }; },
-    prepareSettings, bindRuntime, beforeRestart, stopCausalTake, adoptSceneRecipe, loadSession, capture, recover, dispatch, play, handlers, state, transport, ports, engine,
+    prepareSettings, bindRuntime, beforeRestart, stopCausalTake, prepareSceneAdoption, loadSession, capture, recover, dispatch, play, handlers, state, transport, ports, engine,
     getPhysicalAnalysis: () => physicalPlayback?.engine.physicalAnalysis() || null, getPhysicalDiagnostics: () => physicalPlayback?.engine.diagnostics() || null,
     getScenePreparationState: () => sceneLoader?.state() || null,
     getPhysicalOutputDiagnostics: options => physicalPlayback?.diagnostics(options) || null,
