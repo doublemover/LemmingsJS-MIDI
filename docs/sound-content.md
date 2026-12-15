@@ -689,6 +689,23 @@ Source-only state cuts retain the continued preroll effect graph and do not
 claim an exported full-graph checkpoint. All live/offline PCM/listening
 qualification remains pending.
 
+### Reviewing a rendered take offline
+
+In the take-render dialog, choose a prepared WAV and select **Download
+selected manifest**. Each file has a separate JSON record. It is the same
+canonical data stored in the WAV's `lmjs` chunk and includes that file's
+PCM SHA-256. Keep the original JSON formatting. Manifest delivery leaves
+the WAV and its save history available for retry.
+
+Open **Review a saved render manifest** and select the JSON to compare the
+take revision and hash, application build, engine artifacts and parameter
+schemas. To verify the exported audio, select the original WAV and JSON
+together. The comparison checks the header, embedded record and actual
+Float32 PCM bytes without starting audio, requesting MIDI access or changing
+the take. A different selected file, missing engine or altered PCM is
+reported separately. This process does not install assets, authorize a
+substitution, or prove that a hardware device produced the sound.
+
 The take-render dialog now exposes the owned-effect path as an explicit new
 realization: choose dry, Quarry Echo, Quarry Tape or compatible active saved
 defaults, set a constant source send, and optionally export the shared return.

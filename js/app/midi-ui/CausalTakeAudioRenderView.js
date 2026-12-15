@@ -11,6 +11,8 @@ import { getOwnedSourceProfile, OWNED_SOURCE_IDS } from './OwnedSourceProfiles.j
 import { createOwnedResourceReservation } from '../resources/OwnedResourceReservation.js';
 import { createCausalTakeAudioRenderer, CAUSAL_RENDER_SOURCES } from './CausalTakeAudioRender.js';
 import { borrowCausalTake, retireCausalRead } from '../procgen/workstation/CausalReadLeases.js';
+import { prepareRenderManifest, reviewRenderManifest } from './CausalRenderManifest.js';
+import { getNativeInstrumentCatalog } from './NativeInstrumentSchema.js';
 import { requestExportFileHandle, deliverArtifactToFileHandle, deliverArtifactToAnchor } from '../export/ExportArtifact.js';
 import { createInstrumentDisplayScheduler } from '../resources/InstrumentDisplayScheduler.js';
 import { createProcgenRetirementScope } from '../procgen/ProcgenRetirement.js';
@@ -153,15 +155,13 @@ export function createCausalTakeAudioRenderView({ document, window, journal, res
   const stopPrelisten = button('Stop WAV prelisten', run(async () => { const receipt = prelisten.stop(); await receipt.completion; if (receipt.outcome !== 'complete') throw new Error('WAV preview retirement remains unresolved.'); }));
   const showPrelisten = button('Show PRELISTEN route', () => onPrelisten?.());
   const prepareCapturedWav = async () => {
-    displayRealtimePrint = false;
     if (!source?.ownedImageAvailable || loading || rendering() || picker || delivery) return;
     const selected = source, serial = loadSerial; preparing = true; paint();
     try { await owner.prepareCaptured({ takeId: selected.takeId, takeRevision: selected.revision, startSeconds: Number(first.value), endSeconds: Number(last.value), includeRack: capturedRack.checked, includeStems: capturedRack.checked && capturedStems.checked, stemLaneIds: capturedLaneStems.checked ? Array.from(capturedLaneSelection.selectedOptions, option => option.value) : [], includeAllLaneStems: capturedLaneStems.checked && !capturedLaneSelection.selectedOptions.length, isCurrent: () => !disposed && serial === loadSerial && source === selected });
-      displayComparison = null; say(capturedRack.checked ? 'Captured owned sources and saved rack prepared at the original audio clock, including held state and control curves. Final master protection is excluded; live PCM equivalence awaits qualification.' : 'Captured owned dry sources prepared at the original audio clock. Creative rack and final protection are excluded; live PCM equivalence awaits qualification.');
+      displayRealtimePrint = false; displayComparison = null; say(capturedRack.checked ? 'Captured owned sources and saved rack prepared at the original audio clock, including held state and control curves. Final master protection is excluded; live PCM equivalence awaits qualification.' : 'Captured owned dry sources prepared at the original audio clock. Creative rack and final protection are excluded; live PCM equivalence awaits qualification.');
     } finally { preparing = false; paint(); }
   };
   const renderButton = button('Prepare revoice WAV', run(async () => {
-    displayRealtimePrint = false;
     if (restore.value === 'initial-owned-image') return prepareCapturedWav();
     if (!source || loading || rendering() || picker || delivery) return;
     const saved = sourceModel.value === 'saved-instrument', model = CAUSAL_RENDER_SOURCES.find(model => model.id === sourceModel.value);
@@ -173,21 +173,29 @@ export function createCausalTakeAudioRenderView({ document, window, journal, res
       const effects = prepareCausalEffectSelection({ preset: effect.value, send01: Number(effectSend.value), includeReturn: effectReturn.checked, rack: effect.value === 'saved-owner' ? getSavedRack() : null, sampleRate: Number(rate.value) });
       await owner.prepare({ ...(materials ? spatialMaterials ? { capturedSpatial: true } : { capturedMaterials: true } : { definition: saved ? instrumentReference.definition : model.definition, materialReference: saved ? instrumentReference : null }), takeId: source.takeId, takeRevision: source.revision, sampleRate: Number(rate.value), startSeconds: Number(first.value), endSeconds: Number(last.value),
         tail: { mode: tail.value, maxSeconds: Number(tailSeconds.value) }, includeAllLaneStems: stems.checked, timeTransformMode: timingMode.value, extendGrooveOutput: groovePadding.checked, restorationMode: restore.value, ...effects });
-      displayComparison = null; say('Rendered WAV files are prepared. Choose a file and a delivery action; the original take is unchanged.');
+      displayRealtimePrint = false; displayComparison = null; say('Rendered WAV files are prepared. Choose a file and a delivery action; the original take is unchanged.');
     } finally { preparing = false; paint(); }
   }));
   const capturedRender = button('Prepare captured owned sound · dry WAV', run(prepareCapturedWav));
   const prepareRealtime = button('Prepare real-time print · saved live instrument', run(async () => {
     if (!source || source.unavailable || !instrumentReference || rendering() || loading || !beforeRealtimePrint) return;
     const selected=source, reference=instrumentReference, serial=loadSerial, startSeconds=Number(first.value),endSeconds=Number(last.value),sampleRate=reference.definition.warpPlan?.outputRate || Number(rate.value), timing=timingMode.value;
-    preparing=true;displayRealtimePrint=true;displayComparison=null;paint();
+    preparing=true;paint();
     try { const printer=await printOwner();await printer.prepare({takeId:selected.takeId,takeRevision:selected.revision,materialReference:reference,sampleRate,startSeconds,endSeconds,timeTransformMode:timing,isCurrent:()=>!disposed&&serial===loadSerial&&source===selected&&instrumentReference===reference});say('Real-time print prepared. Starting it explicitly stops live browser output and renders the original full history silently before the selected crop.'); }
     finally {preparing=false;paint();}
   }));
   const startRealtime = button('Start real-time print · stop live browser output', run(async () => {
     if(!realtimePrint?.state().readyToPrint ||rendering()||loading||!beforeRealtimePrint)return;
-    preparing=true;displayRealtimePrint=true;displayComparison=null;paint();
-    try { const cue=prelisten.stop();await cue.completion;if(cue.outcome!=='complete')throw new Error('The previous PRELISTEN source remains owned.');const seek=seekOwner?.stop();await seek?.completion;if(seek&&seek.outcome!=='complete')throw new Error('Take seek remains owned.');await realtimePrint.start({beforePrint:beforeRealtimePrint});say('Private real-time PCM print prepared. Live browser output remains stopped; choose a delivery action or explicitly re-enable PRELISTEN.'); }
+    preparing=true;paint();
+    try { const cue=prelisten.stop();await cue.completion;if(cue.outcome!=='complete')throw new Error('The previous PRELISTEN source remains owned.');const seek=seekOwner?.stop();await seek?.completion;if(seek&&seek.outcome!=='complete')throw new Error('Take seek remains owned.');const prior = realtimePrint.getPrepared();
+      try { await realtimePrint.start({ beforePrint: beforeRealtimePrint }); }
+      finally {
+        if (realtimePrint.getPrepared() && realtimePrint.getPrepared() !== prior) {
+          displayRealtimePrint = true;
+          displayComparison = null;
+        }
+      }
+      say('Private real-time PCM print prepared. Live browser output remains stopped; choose a delivery action or explicitly re-enable PRELISTEN.'); }
     finally {preparing=false;paint();}
   }));
   const harvest = button('Harvest selected file as seed', run(async () => {
@@ -233,6 +241,56 @@ export function createCausalTakeAudioRenderView({ document, window, journal, res
   }));
   compareBodies.title = 'Use an exact window of at most sixteen seconds, including the body decay. The take must contain two to four recorded modal body revisions.';
   const cancelRender = button('Cancel render', () => { loadSerial++; owner.cancel(); comparisonOwner.cancel(); bodyComparisonOwner.cancel(); timbreComparisonOwner?.cancel(); realtimePrint?.cancel(); });
+  const manifestInput = node('input');
+  manifestInput.type = 'file';
+  manifestInput.multiple = true;
+  manifestInput.accept = '.json,.wav,application/json,audio/wav';
+  manifestInput.setAttribute('aria-label', 'Review render manifest');
+  const manifestInfo = node('p', 'Check a saved JSON manifest against this take and installed engines without starting audio.');
+  manifestInfo.setAttribute('aria-label', 'Render manifest review');
+  manifestInfo.setAttribute('aria-live', 'polite');
+  manifestInfo.style.overflowWrap = 'anywhere';
+  const manifestReview = node('details');
+  manifestReview.append(node('summary', 'Review a saved render manifest'),
+    node('p', 'Select a JSON manifest alone or select its original WAV at the same time to check the embedded record and PCM hash.'), manifestInput, manifestInfo);
+  let reviewController = null;
+  const invalidateReview = () => {
+    reviewController?.abort();
+    reviewController = null;
+    manifestInfo.textContent = 'Check a saved JSON manifest against this take and installed engines without starting audio.';
+  };
+  listen(manifestInput, 'change', () => {
+    const count = manifestInput.files?.length || 0;
+    const files = count <= 2 ? Array.from(manifestInput.files || []) : [];
+    const input = files.find(file => /\.json$/i.test(file.name));
+    const wave = files.find(file => /\.wav$/i.test(file.name));
+    manifestInput.value = '';
+    if (!count || disposed || loading || rendering() || reviewController) return;
+    invalidateReview();
+    if (!input || count > 2 || count === 2 && !wave) {
+      manifestInfo.textContent = 'Select one render manifest (.json) and optionally its original WAV.';
+      return;
+    }
+    const controller = reviewController = new AbortController(), serial = loadSerial, selected = chosenEntry();
+    const current = () => !disposed && !controller.signal.aborted && serial === loadSerial && selected === chosenEntry();
+    manifestInfo.textContent = 'Checking render manifest…';
+    const work = reviewRenderManifest(input, { budget: resourceBudget, source, selected, wave, signal: controller.signal, getCatalog: getNativeInstrumentCatalog })
+      .then(result => { if (current()) manifestInfo.textContent = result.text; })
+      .catch(error => { if (current()) manifestInfo.textContent = error.message; })
+      .finally(() => { reads.delete(work); if (reviewController === controller) { reviewController = null; paint(); } });
+    reads.add(work);
+    paint();
+  });
+  const downloadManifest = button('Download selected manifest', run(() => {
+    const entry = chosenEntry();
+    if (!entry || rendering() || loading || picker || delivery) return;
+    const artifact = prepareRenderManifest(entry, resourceBudget);
+    try {
+      const result = deliverArtifactToAnchor(artifact, { document, windowRef: window });
+      say(result.state === 'delivery-requested' ? 'JSON manifest download requested for ' + entry.label + '. The WAV remains available.' :
+        'Manifest download ' + result.state + ' · ' + (result.errorKind || result.evidence));
+    } finally { artifact.discard(); }
+  }));
   const download = button('Download selected WAV', run(() => {
     const artifact = chosen(); if (!artifact || rendering() || loading || picker || delivery) return;
     const result = deliverArtifactToAnchor(artifact, { document, windowRef: window });
@@ -254,7 +312,7 @@ export function createCausalTakeAudioRenderView({ document, window, journal, res
   const cancelSave = button('Cancel file save', () => delivery?.abort());
   const discard = button('Discard prepared WAVs', run(() => { if (rendering() || loading || picker || delivery) return; const receipt = preparedBundle()?.discard();
     say(receipt?.outcome === 'partial' ? 'Prepared file retirement is unresolved.' : 'Prepared WAVs discarded; the original take is unchanged.'); }));
-  const close = () => { loadSerial++; readController?.abort(); owner.cancel(); comparisonOwner.cancel(); bodyComparisonOwner.cancel(); timbreComparisonOwner?.cancel(); realtimePrint?.cancel(); prelisten.stop(); seekOwner?.stop(); delivery?.abort(); dialog.close(); onClose();
+  const close = () => { invalidateReview(); loadSerial++; readController?.abort(); owner.cancel(); comparisonOwner.cancel(); bodyComparisonOwner.cancel(); timbreComparisonOwner?.cancel(); realtimePrint?.cancel(); prelisten.stop(); seekOwner?.stop(); delivery?.abort(); dialog.close(); onClose();
     if (returnFocus?.isConnected && !returnFocus.disabled) returnFocus.focus({ preventScroll: true });
     returnFocus = null;
   };
@@ -273,6 +331,7 @@ export function createCausalTakeAudioRenderView({ document, window, journal, res
     const summary = describeFile(entry, artifact);
     if (fileSummary.textContent !== summary) fileSummary.textContent = summary;
     if (displayedFile !== entry?.artifact) {
+      invalidateReview();
       displayedFile = entry?.artifact;
       deliveryStatus.textContent = attempts.get(displayedFile)?.message || '';
     }
@@ -283,7 +342,7 @@ export function createCausalTakeAudioRenderView({ document, window, journal, res
     auditionSeek.disabled = !seekReady; stopSeek.disabled = !seek?.active && !seek?.playing && !seek?.retainedCandidates; useSeekRange.disabled = !seekReady; seekPosition.disabled = seekSlider.disabled = seekWindow.disabled = seekOnRelease.disabled = !seekReady;
     seekInfo.textContent = seek?.error || (seek?.last ? 'Private seek · ' + seek.phase + ' · ' + seek.last.startSeconds.toFixed(3) + ' s · ' + seek.last.restoration.mode + ' · ' + seek.last.sampleRate + ' Hz. Captured history is reconstructed before this window; exact PCM equivalence remains separately qualified.' : 'Private seek · ' + (seek?.phase || 'audio unavailable') + '. Stop or completion returns to the existing live performance; Use cursor changes only the explicit render range.');
     instrumentInfo.textContent = instrumentError || (instrumentReference ? 'Saved instrument ' + instrumentReference.patchId + ' @' + instrumentReference.revision + ' · ' + instrumentReference.assetHashes.length + ' local source references. ' + (!instrumentSupported ? 'Its offline renderer is unavailable in this browser or source profile.' : sourceModel.value === 'saved-instrument' ? 'The next render uses its saved defaults and available recorded physical controls.' : 'Select Saved instrument to use this revision; the current source choice uses its own default controls.') : 'Open this dialog with a saved lane instrument to use its exact revision.');
-    details.textContent = (displayRealtimePrint ? printState?.error : current.error) || (displayRealtimePrint && printState?.plan ? 'Prepared real-time print · '+printState.plan.engineRequirement.engineId+' · '+printState.plan.startSeconds.toFixed(3)+'–'+printState.plan.endSeconds.toFixed(3)+' s; '+printState.plan.prerollSeconds.toFixed(3)+' s silent source-history preroll. Start explicitly stops live browser audio; no external MIDI or microphone is used.' : bundle?.manifest.mode === 'real-time-intent-print' ? 'Private real-time print · '+bundle.manifest.frames.toLocaleString()+' stereo frames at '+bundle.manifest.sampleRate+' Hz · '+bundle.manifest.fileState+'. The digital tap, gaps and exact capture boundaries are retained in the WAV. This is a new selected-engine realization.' : null) || (bundle?.manifest.mode === 'captured-owned-source-image-and-actual-command-history' ? 'Captured owned sound · ' + bundle.manifest.restoration.initialHeldVoices + ' initially held voices restored without invented onsets · ' + bundle.manifest.frames.toLocaleString() + ' stereo frames at original ' + bundle.manifest.sampleRate + ' Hz. ' + (bundle.manifest.realization.creativeRack?.schema ? 'Saved creative rack state and captured controls included; final protection excluded.' : 'Creative rack and final protection excluded.') + ' PCM equivalence remains unqualified.' : capturedPolicy && source?.ownedImageAvailable ? 'Choose an audio-clock crop. Captured source images continue their held voices and actual command history at the original sample rate. Choose dry output or include its saved creative rack and captured controls.' : source?.unavailable) || (bundle?.manifest.schema === 'lemmings-timbre-tuning-take-comparison/v1' ? 'Two exact-degree spectrum/tuning readouts of one immutable take · identical non-pitch event identity/hash · actual PCM RMS-matched PRELISTEN, raw WAV gain retained · onset-only, no physics replay. Current listening qualification pending.' : bundle?.manifest.schema === 'lemmings-captured-body-comparison/v1' ? `${bundle.files.length} recorded body revisions · same captured phrase and sine source · RMS-matched PRELISTEN. Raw WAV files retain original gain. Published defaults replace captured gestures; listening acceptance is unverified.` : bundle?.manifest.schema === 'lemmings-graft-take-comparison/v1' ? `Four readouts of ${bundle.manifest.takeId} @${bundle.manifest.takeRevision} · ${bundle.manifest.frames.toLocaleString()} common stereo frames at ${bundle.manifest.sampleRate} Hz. Fixed authored gain; no loudness normalization. Original: ${originalComparisonReference?.patchId || 'explicit pinned reference'}. Listening qualification pending.` : bundle ? `Prepared ${bundle.manifest.engineRequirement.engineId} from ${bundle.manifest.takeId} · ${bundle.manifest.frames.toLocaleString()} stereo frames at ${bundle.manifest.sampleRate} Hz · ${bundle.manifest.tail.mode}${bundle.manifest.tail.threshold ? ' · ' + bundle.manifest.tail.threshold.trimmedFrames + ' quiet frames trimmed' : ''} · ${bundle.files.length} file(s). Master protection is excluded.${bundle.manifest.timing?.groove ? ' Groove offset max ' + bundle.manifest.timing.groove.maximumOutputDisplacementMs.toFixed(2) + ' ms; RMS ' + bundle.manifest.timing.groove.rmsOutputDisplacementMs.toFixed(2) + ' ms; output padding ' + Number(bundle.manifest.timing.outputPaddingSeconds || 0).toFixed(3) + ' s.' : ''}` :
+    details.textContent = (displayRealtimePrint ? printState?.error : current.error) || (printState?.readyToPrint && printState.plan ? 'Prepared real-time print · '+printState.plan.engineRequirement.engineId+' · '+printState.plan.startSeconds.toFixed(3)+'–'+printState.plan.endSeconds.toFixed(3)+' s; '+printState.plan.prerollSeconds.toFixed(3)+' s silent source-history preroll. Start explicitly stops live browser audio; no external MIDI or microphone is used.' : bundle?.manifest.mode === 'real-time-intent-print' ? 'Private real-time print · '+bundle.manifest.frames.toLocaleString()+' stereo frames at '+bundle.manifest.sampleRate+' Hz · '+bundle.manifest.fileState+'. The digital tap, gaps and exact capture boundaries are retained in the WAV. This is a new selected-engine realization.' : null) || (bundle?.manifest.mode === 'captured-owned-source-image-and-actual-command-history' ? 'Captured owned sound · ' + bundle.manifest.restoration.initialHeldVoices + ' initially held voices restored without invented onsets · ' + bundle.manifest.frames.toLocaleString() + ' stereo frames at original ' + bundle.manifest.sampleRate + ' Hz. ' + (bundle.manifest.realization.creativeRack?.schema ? 'Saved creative rack state and captured controls included; final protection excluded.' : 'Creative rack and final protection excluded.') + ' PCM equivalence remains unqualified.' : capturedPolicy && source?.ownedImageAvailable ? 'Choose an audio-clock crop. Captured source images continue their held voices and actual command history at the original sample rate. Choose dry output or include its saved creative rack and captured controls.' : source?.unavailable) || (bundle?.manifest.schema === 'lemmings-timbre-tuning-take-comparison/v1' ? 'Two exact-degree spectrum/tuning readouts of one immutable take · identical non-pitch event identity/hash · actual PCM RMS-matched PRELISTEN, raw WAV gain retained · onset-only, no physics replay. Current listening qualification pending.' : bundle?.manifest.schema === 'lemmings-captured-body-comparison/v1' ? `${bundle.files.length} recorded body revisions · same captured phrase and sine source · RMS-matched PRELISTEN. Raw WAV files retain original gain. Published defaults replace captured gestures; listening acceptance is unverified.` : bundle?.manifest.schema === 'lemmings-graft-take-comparison/v1' ? `Four readouts of ${bundle.manifest.takeId} @${bundle.manifest.takeRevision} · ${bundle.manifest.frames.toLocaleString()} common stereo frames at ${bundle.manifest.sampleRate} Hz. Fixed authored gain; no loudness normalization. Original: ${originalComparisonReference?.patchId || 'explicit pinned reference'}. Listening qualification pending.` : bundle ? `Prepared ${bundle.manifest.engineRequirement.engineId} from ${bundle.manifest.takeId} · ${bundle.manifest.frames.toLocaleString()} stereo frames at ${bundle.manifest.sampleRate} Hz · ${bundle.manifest.tail.mode}${bundle.manifest.tail.threshold ? ' · ' + bundle.manifest.tail.threshold.trimmedFrames + ' quiet frames trimmed' : ''} · ${bundle.files.length} file(s). Master protection is excluded.${bundle.manifest.timing?.groove ? ' Groove offset max ' + bundle.manifest.timing.groove.maximumOutputDisplacementMs.toFixed(2) + ' ms; RMS ' + bundle.manifest.timing.groove.rmsOutputDisplacementMs.toFixed(2) + ' ms; output padding ' + Number(bundle.manifest.timing.outputPaddingSeconds || 0).toFixed(3) + ' s.' : ''}` :
       'Choose a range and prepare. Rendering does not enable live audio or audition the result.');
     capturedRender.disabled = loading || busy || !source?.ownedImageAvailable || !!rendered.unresolvedRetirement || picker || !!delivery;
     capturedRack.disabled = busy || loading || !source?.ownedImageAvailable; capturedStems.disabled = capturedRack.disabled || !capturedRack.checked; capturedLaneStems.disabled = capturedRack.disabled; capturedLaneSelection.disabled = capturedLaneStems.disabled || !capturedLaneStems.checked; capturedRender.textContent = capturedRack.checked ? 'Prepare captured sound + rack WAV' : 'Prepare captured owned dry WAV';
@@ -308,6 +367,8 @@ export function createCausalTakeAudioRenderView({ document, window, journal, res
     const ready = !!(artifact || chosen()?.metadata())?.retained;
     harvest.disabled = !ready || !onHarvest || busy || loading || picker || !!delivery;
     download.disabled = !ready || busy || loading || picker || !!delivery; save.disabled = download.disabled || typeof window.showSaveFilePicker !== 'function';
+    downloadManifest.disabled = download.disabled || !entry?.manifest?.pcmHash;
+    manifestInput.disabled = busy || loading || !!reviewController;
     cancelSave.disabled = !delivery; discard.disabled = !bundle || busy || loading || picker || !!delivery;
   }
   const surface = scheduler.register({ id: 'causal-render-dialog', element: dialog, intervalMs: 50, write: paint, onError: say });
@@ -318,11 +379,11 @@ export function createCausalTakeAudioRenderView({ document, window, journal, res
   for (const control of [sourceModel, effect, effectSend, rate, restore, timingMode, capturedRack, capturedStems, capturedLaneStems, capturedLaneSelection]) listen(control, 'change', () => { seekOwner?.stop(); realtimePrint?.cancel(); paint(); });
   for (const control of [first,last]) listen(control,'change',()=>{realtimePrint?.cancel();paint();});
   listen(file, 'change', () => { prelisten.stop(); paint(); }); listen(tail, 'change', paint);
-  dialog.append(title, description, sourceText, limits, fields, instrumentInfo, status, details, file, fileSummary, deliveryStatus, actions);
+  dialog.append(title, description, sourceText, limits, fields, instrumentInfo, status, details, file, fileSummary, deliveryStatus, actions, manifestReview);
   (document.getElementById('procgenPresentationRoot') || document.body).append(dialog);
   return Object.freeze({ async open({ takeId, expected = null, instrumentRef = null, timbreTuningPairs = null } = {}) {
     if (disposed) return; if (readFaults.size) throw new Error('Take metadata reader retirement remains unresolved.');
-    owner.cancel(); comparisonOwner.cancel(); bodyComparisonOwner.cancel(); timbreComparisonOwner?.cancel(); realtimePrint?.cancel(); prelisten.stop(); seekOwner?.stop(); captureInstrument(instrumentRef);
+    invalidateReview(); owner.cancel(); comparisonOwner.cancel(); bodyComparisonOwner.cancel(); timbreComparisonOwner?.cancel(); realtimePrint?.cancel(); prelisten.stop(); seekOwner?.stop(); captureInstrument(instrumentRef);
     timbrePairs = null;
     if (timbreTuningPairs) {
       timbreWorkspace ||= createOwnedResourceReservation({ budget: resourceBudget, owner: 'causal-render-timbre-tuning-pair', kind: 'exact-compared-pair-inputs', bytes: 1048576 });
@@ -359,9 +420,9 @@ export function createCausalTakeAudioRenderView({ document, window, journal, res
         manifest.takeRevision !== revision || manifest.sourceCanonicalHash !== hash || !manifest.engineRequirement?.engineId || !manifest.inputRange) return null;
     return Object.freeze({ patchId: manifest.patchId, engineId: manifest.engineRequirement.engineId, first: manifest.inputRange.startSeconds, last: manifest.inputRange.endSeconds });
   }, state: () => Object.freeze({ render: owner.state(), realtimePrint: realtimePrint?.state() || null, preparing, comparison: comparisonOwner.state(), prelisten: prelisten.state(), seek: seekOwner?.state() || null, comparisonVisible: !!displayComparison, comparisonKind: displayComparison, bodyComparison: bodyComparisonOwner.state(), originalComparison: originalComparisonReference ? { patchId: originalComparisonReference.patchId, revision: originalComparisonReference.revision, definitionHash: originalComparisonReference.definitionHash } : null, selectedTake: source, sourceModel: sourceModel.value, effectPreset: effect.value, delivery: attempts.get(chosen())?.result || null, pickingFile: picker, writing: !!delivery, unresolvedMetadata: readFaults.size, instrument: instrumentReference ? { patchId: instrumentReference.patchId, revision: instrumentReference.revision, engineId: instrumentReference.engineRequirement.engineId, supported: instrumentSupported } : null }),
-  suspend() { readController?.abort(); owner.cancel(); comparisonOwner.cancel(); bodyComparisonOwner.cancel(); timbreComparisonOwner?.cancel(); realtimePrint?.cancel(); prelisten.stop(); seekOwner?.stop(); delivery?.abort(); },
+  suspend() { invalidateReview(); readController?.abort(); owner.cancel(); comparisonOwner.cancel(); bodyComparisonOwner.cancel(); timbreComparisonOwner?.cancel(); realtimePrint?.cancel(); prelisten.stop(); seekOwner?.stop(); delivery?.abort(); },
   dispose() {
-    if (retirement.getReceipt()) return retirement.getReceipt(); disposed = true; loadSerial++; readController?.abort(); delivery?.abort();
+    if (retirement.getReceipt()) return retirement.getReceipt(); disposed = true; invalidateReview(); loadSerial++; readController?.abort(); delivery?.abort();
     const pendingDelivery = deliveryTask, cueRetirement = prelisten.dispose();
     const retireRender = async renderer => { await cueRetirement.completion; if (cueRetirement.outcome !== 'complete') throw new Error('Rendered sources remain pinned behind unresolved PRELISTEN retirement.'); return renderer.dispose(); };
     return retirement.retire([{ name: 'real-time-print-owner', run: async () => { await realtimePrintLoading?.catch(() => {}); if (realtimePrint) return retireRender(realtimePrint); } }, { name: 'render-owner', run: () => retireRender(owner) }, { name: 'graft-comparison-owner', run: () => retireRender(comparisonOwner) }, { name: 'body-comparison-owner', run: () => retireRender(bodyComparisonOwner) }, { name: 'timbre-comparison-owner', run: () => retireRender(timbreComparisonOwner) }, { name: 'timbre-pair-inputs', run: () => { timbreWorkspace?.release(); timbrePairs = null; } }, { name: 'accepted-metadata', run: () => Promise.allSettled([...reads]) },

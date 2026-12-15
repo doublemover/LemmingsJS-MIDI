@@ -49,8 +49,9 @@ export function createCausalTakeAudioRenderer({ journal, resourceBudget, jobs = 
   const materialResources = createAudioResourceLeases({ resourceBudget, ownerPrefix: ownerId + '-material' });
   let imageRenderer = null, imageLoading = null, useImage = false, imageSerial = 0;
   let disposed = false, active = null, prepared = null, serial = 0, phase = 'idle', progress = null, lastError = null, lastFailure = null;
+  const getPrepared = () => prepared || imageRenderer?.getPrepared() || null;
   const state = () => Object.freeze({ schema: 'lemmings-causal-render-state/v1', phase: useImage ? imageLoading && !imageRenderer ? 'preparing-image-renderer' : imageRenderer?.state().phase || phase : phase, disposed, active: !!active || !!imageLoading || !!imageRenderer?.state().active, progress: useImage ? imageRenderer?.state().progress || null : progress,
-    prepared: (useImage ? imageRenderer?.getPrepared() : prepared)?.metadata() || null, materialResources: materialResources.diagnostics(), unresolvedRetirement: unresolved.size + (imageRenderer?.state().unresolvedRetirement || 0), error: useImage ? imageRenderer?.state().error || null : lastError, failure: lastFailure,
+    prepared: getPrepared()?.metadata() || null, materialResources: materialResources.diagnostics(), unresolvedRetirement: unresolved.size + (imageRenderer?.state().unresolvedRetirement || 0), error: useImage ? imageRenderer?.state().error || null : lastError, failure: lastFailure,
     capabilities: Object.freeze({ capturedOwnedSourceImage: true, capturedMaterialPalettes: true, capturedSpatialControls: true, intentSine: true, intentOwnedSources: OWNED_SOURCE_IDS, intentNativeSources: NATIVE_OFFLINE_SOURCE_IDS, nativeOfflineAvailable: typeof globalThis.OfflineAudioContext === 'function', ownedEffects: Object.freeze(['gain', 'feedback-delay', 'nonlinear-chain']), nativeEffects: true, nativeConvolution: true, nativeConvolutionSources: Object.freeze([...OWNED_SOURCE_IDS, ...NATIVE_OFFLINE_SOURCE_IDS]), nativeConvolutionTopology: 'one-full-native-and-owned-worklet-graph-with-offline-completion-fences', maxSharedEffectTaps: 8, capturedPcm: false, admissionHistory: false, arbitraryOfflineEngines: false, maxSeconds: 120, maxOutputBytes: 64 * 1048576 }) });
   const report = () => { try { onState(state()); } catch { /* Rendering ownership does not depend on view callbacks. */ } };
   const discardArtifact = async artifact => {
@@ -272,20 +273,27 @@ export function createCausalTakeAudioRenderer({ journal, resourceBudget, jobs = 
         if (cleanup.outcome !== 'complete') { unresolved.add(operation); originalError = failure('render-retirement-unknown', 'Prepared render file cleanup is unresolved.', { cause: originalError, retirement: cleanup }); }
         phase = controller.signal.aborted ? 'canceled' : 'failed'; lastError = originalError.message; report(); throw originalError;
       }
-      const previous = prepared; prepared = bundle;
+      const previous = getPrepared(); prepared = bundle;
       const old = previous?.discard(); if (old) await old.completion; if (old && old.outcome !== 'complete') { unresolved.add(operation); lastError = 'The previous render has unresolved file retirement.'; }
       if (!disposed) { phase = 'prepared'; progress = null; lastError ||= null; report(); } return result;
     })().finally(() => { if (active === operation) { active = null; report(); } }); return operation.promise;
   };
   const prepareCaptured = options => {
     if (disposed || active || imageLoading || imageRenderer?.state().active || unresolved.size) return Promise.reject(failure('render-unavailable', 'Finish the current render before preparing captured owned sound.'));
-    useImage = true; const imageRequest = ++imageSerial;
+    useImage = true; lastFailure = null; const imageRequest = ++imageSerial;
     imageLoading = import('./CausalOwnedImageRenderOwner.js').then(({ createCausalOwnedImageRenderer }) => {
       if (disposed || imageRequest !== imageSerial) throw failure('owner-retired', 'The captured render request retired.');
       imageRenderer ||= createCausalOwnedImageRenderer({ journal, resourceBudget, jobs, getCatalog, getMaterialProvider, onState: report }); return imageRenderer.prepare(options);
+    }).then(async result => {
+      const previous = prepared;
+      prepared = null;
+      const retired = previous?.discard();
+      await retired?.completion;
+      if (retired && retired.outcome !== 'complete') unresolved.add(retired);
+      return result;
     }).finally(() => { imageLoading = null; report(); }); report(); return imageLoading;
   };
-  return Object.freeze({ prepare, prepareCaptured, state, getPrepared: () => useImage ? imageRenderer?.getPrepared() || null : prepared,
+  return Object.freeze({ prepare, prepareCaptured, state, getPrepared,
     cancel() { const captured = !!imageLoading, canceled = imageRenderer?.cancel(); imageSerial++; if (!active) return captured || !!canceled; active.controller.abort(failure('render-canceled', 'Causal audio render canceled.')); phase = 'retiring'; report(); return true; },
     dispose() {
       if (retirement.getReceipt()) return retirement.getReceipt(); imageRenderer?.cancel(); imageSerial++; disposed = true; const pending = active;

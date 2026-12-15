@@ -1,5 +1,6 @@
 import { prepareEffectGraphRevision, effectGraphHash } from '../../js/midi/content/EffectGraphRevision.js';
 import { expect } from 'chai';
+import { prepareRenderManifest, reviewRenderManifest } from '../../js/app/midi-ui/CausalRenderManifest.js';
 import { createCausalTakeSeekOwner } from '../../js/app/midi-ui/CausalTakeSeekOwner.js';
 import { createForegroundAuditionOwner } from '../../js/app/midi-ui/ForegroundAuditionOwner.js';
 import { createProcgenRetirementScope } from '../../js/app/procgen/ProcgenRetirement.js';
@@ -68,6 +69,68 @@ const setup = async ({ capturedEffects = false } = {}) => {
 const denied = async (work, code) => { let error; try { await work; } catch (caught) { error = caught; } expect(error).to.be.instanceOf(Error); if (code) expect(error.code).to.equal(code); return error; };
 
 describe('owned causal render host and prepared file bundles', () => {
+  it('keeps a valid revoice through a refused image replacement and cancels a pending image import', async () => {
+    const f = await setup(), options = { takeId: f.manifest.takeId, takeRevision: f.manifest.revision, endSeconds: 0.5 };
+    try {
+      const { bundle } = await f.renderer.prepare(options);
+      const canceled = f.renderer.prepareCaptured(options);
+      expect(f.renderer.cancel()).to.equal(true);
+      await denied(canceled);
+      expect(f.renderer.getPrepared()).to.equal(bundle);
+      await denied(f.renderer.prepareCaptured(options), 'captured-image-render-owner');
+      expect(f.renderer.state().prepared.sourceCanonicalHash).to.equal(bundle.manifest.sourceCanonicalHash);
+      expect(f.renderer.getPrepared()).to.equal(bundle);
+      expect(bundle.files[0].artifact.metadata().retained).to.equal(true);
+    } finally { await f.dispose(); }
+    expect(f.budget.diagnostics().accountedBytes).to.equal(0);
+  });
+  it('verifies the exact WAV and dependency list without changing the selected dry stem or playing sound', async () => {
+    const f = await setup();
+    const source = { takeId: f.manifest.takeId, revision: f.manifest.revision, hash: f.manifest.canonicalHash };
+    let report, meta, wav;
+    try {
+      const { bundle } = await f.renderer.prepare({ takeId: source.takeId, endSeconds: 0.5, includeAllLaneStems: true });
+      const selected = bundle.files[1];
+      report = prepareRenderManifest(selected, f.budget);
+      meta = report.borrow();
+      wav = selected.artifact.borrow();
+      const catalog = { ...await f.getCatalog(), executionIdentity: { buildId: selected.manifest.applicationBuildId } };
+      const review = (options = {}, file = meta.blob) => reviewRenderManifest(file, {
+        source, selected, wave: wav.blob, budget: f.budget, getCatalog: async () => catalog, ...options
+      });
+      expect(await review()).to.include({ matchesSource: true, matchesSelectedFile: true, verifiedWave: true });
+      expect((await review()).unresolved).to.be.empty;
+      const missing = await review({ selected: bundle.files[0], source: { ...source, revision: 99 },
+        getCatalog: async () => ({ ...catalog, descriptors: [] }) });
+      expect(missing).to.include({ matchesSource: false, matchesSelectedFile: false, verifiedWave: true });
+      expect(missing.unresolved.join(' ')).to.include('Missing engine worklet-sine').and.include('Open take');
+      const changed = await review({ getCatalog: async () => ({ ...catalog, descriptors: catalog.descriptors.map(d =>
+        ({ ...d, parameterSchemaHash: '1'.repeat(64), artifactHash: '2'.repeat(64) })) }) });
+      expect(changed.unresolved.join(' ')).to.include('requires artifact').and.include('requires parameter schema');
+      const bytes = new Uint8Array(await wav.blob.arrayBuffer());
+      for (const [offset, reason] of [[24, 'header'], [56, 'PCM SHA-256'], [64 + selected.manifest.frames * 8, 'embeds']]) {
+        bytes[offset] ^= 1;
+        const error = await denied(review({ wave: new Blob([bytes]) }));
+        expect(error.message).to.include(reason);
+        bytes[offset] ^= 1;
+      }
+      const controller = new AbortController();
+      const pending = review({ signal: controller.signal });
+      controller.abort();
+      expect((await denied(pending)).name).to.equal('AbortError');
+      for (const invalid of [new Blob(['{}']), new Blob(['{"a":0,"a":1}']), new Blob([new Uint8Array(262145)])])
+        await denied(review({}, invalid));
+      expect(f.renderer.getPrepared()).to.equal(bundle);
+    } finally {
+      wav?.release();
+      meta?.release();
+      report?.discard();
+      await report?.digest();
+      await f.dispose();
+    }
+    expect(f.budget.diagnostics().accountedBytes).to.equal(0);
+  });
+
   it('retires 100 canceled seek requests without publishing over the last complete WAV or accumulating reservations', async function() {
     this.timeout(60000);
     const owner=await setup(),request={takeId:owner.manifest.takeId,endSeconds:0.5};

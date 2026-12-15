@@ -108,6 +108,28 @@ for (const engineId of ['worklet-sine', 'worklet-pluck']) test('an immutable wor
   await expect(evidence).toContainText('PCM SHA-256 ' + manifest.pcmHash);
   await expect(evidence).toContainText('Delivery attempt 1 · delivery-requested');
   const prior = await page.evaluate(() => window.__PROCGEN_STUDIO__.getCausalAudioRenderState().delivery);
+  if (engineId === 'worklet-sine') {
+    const saving = page.waitForEvent('download');
+    await dialog.getByRole('button', { name: 'Download selected manifest' }).click();
+    const report = await saving, path = testInfo.outputPath('selected.manifest.json');
+    expect(report.suggestedFilename()).toMatch(/\.manifest\.json$/);
+    await report.saveAs(path);
+    expect(JSON.parse(await readFile(path, 'utf8'))).toEqual(manifest);
+    await dialog.getByText('Review a saved render manifest', { exact: true }).click();
+    const review = dialog.locator('[aria-label="Render manifest review"]');
+    const input = dialog.getByLabel('Review render manifest');
+    await input.setInputFiles([filename, path]);
+    await expect(review).toContainText('The supplied WAV header, embedded manifest and PCM SHA-256 match.');
+    await expect(review).toContainText('Take, build and engine requirements match.');
+    await expect(review).toContainText('Matches the selected WAV manifest.');
+    expect(await page.evaluate(() => window.__PROCGEN_STUDIO__.getCausalAudioRenderState().delivery)).toEqual(prior);
+    const corrupt = Buffer.from(bytes);
+    corrupt[56] ^= 1;
+    await input.setInputFiles([{ name: 'changed.wav', mimeType: 'audio/wav', buffer: corrupt },
+      { name: 'render.json', mimeType: 'application/json', buffer: await readFile(path) }]);
+    await expect(review).toContainText('PCM SHA-256 differs');
+    await dialog.getByText('Review a saved render manifest', { exact: true }).click();
+  }
   await selectedWav.selectOption({ index: 1 });
   await expect(evidence).toContainText('No delivery attempted');
   await expect(dialog.getByLabel('Rendered file delivery')).toHaveText('');
