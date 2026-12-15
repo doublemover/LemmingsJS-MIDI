@@ -247,10 +247,15 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
   function paintMotion() {
     if (disposed || superseded) return;
     const value = motionPolicy?.getState(), mode = value?.state || (state.motionMode === 'reduce' ? 'reduced' : state.motionMode === 'freeze' ? 'frozen' : 'full');
+    const previous = presentationRoot.dataset.instrumentMotion;
     presentationRoot.dataset.instrumentMotion = mode;
+    if (mode !== previous) {
+      if (mode === 'full') playheadSurface.publish(Object.freeze({ beat: queuedBeat ?? state.beat ?? 0 }));
+      else clearPlayheads();
+    }
     if (motionOwners.get(document) === motionLease && document.body?.dataset) document.body.dataset.instrumentMotion = mode;
     if (motionControl && motionControl.value !== state.motionMode) motionControl.value = state.motionMode;
-    const text = !value ? 'Motion starts with the world display.' : mode === 'reduced' ? 'Reduced motion · static effect marks; automatic views held.' : mode === 'frozen' ? 'Decorative motion held; data remains live.' : 'Motion follows instrument state.';
+    const text = !value ? 'Motion starts with the world display.' : mode === 'reduced' ? 'Reduced motion · static marks and beat readout. Automatic views held.' : mode === 'frozen' ? 'Decorative motion held. Read the beat on the transport.' : 'Motion follows instrument state.';
     if (motionStatus && motionStatus.textContent !== text) motionStatus.textContent = text;
     operationalSurface.invalidate();
   }
@@ -1655,7 +1660,8 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
   function frame(beat = state.beat || 0) {
     if (disposed || superseded) return;
     if (beat === queuedBeat) return; queuedBeat = beat;
-    playheadSurface.publish(Object.freeze({ beat })); laneMixSurface.invalidate();
+    if (presentationRoot.dataset.instrumentMotion === 'full') playheadSurface.publish(Object.freeze({ beat }));
+    laneMixSurface.invalidate();
   }
   function launched(change) {
     if (disposed) return;
@@ -1680,8 +1686,15 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
     }
     if (rebuild.length) renderRows({ laneIds: rebuild }); queuedBeat = null; playheadSurface.invalidate();
   }
+  function clearPlayheads() {
+    for (const row of grid.children) {
+      if (row.dataset.playing == null) continue;
+      row.querySelector('.playing')?.classList.remove('playing');
+      delete row.dataset.playing;
+    }
+  }
   function paintPlayheads(_measured, packet) {
-    if (disposed || superseded) return;
+    if (disposed || superseded || presentationRoot.dataset.instrumentMotion !== 'full') return;
     const beat = packet.value?.beat ?? state.beat ?? 0, byId = currentLaneIndex();
     for (const row of grid.children) {
       const lane = byId.get(row.dataset.laneId); if (!lane) continue;

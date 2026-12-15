@@ -5,6 +5,12 @@ one physical world. Each starts with its own classic tileset and visual role:
 Crystal/Lead, Bubble/Arp, Dirt/Bass, Rock/Percussion, Fire/Drums, Brick/Chords,
 Snow/Melody and Pillar/Texture. Sound remains off until **Listen locally**.
 
+The **Instrument motion** setting controls decorative motion independently
+of playback. **Reduced motion** and **Freeze decorative motion** clear
+the moving step highlight on pattern lanes. The transport keeps showing
+the current bar and beat. Returning to full motion shows the current
+step immediately without replaying missed steps.
+
 New projects play from committed physical facts. Builder work, ordinary wall
 contacts, and the first crossing of x=40 have explicit instrument mappings;
 none requires a phrase cell. The **Physical** inspector lists each mapping and

@@ -1,6 +1,7 @@
 import { expect, test } from './helpers/workstationValidation.js';
 import { installWebMidiStub } from './helpers/webmidiStub.js';
 import { useWorkstationControl } from './helpers/workstationChrome.js';
+import { enableComplementaryPatterns } from './helpers/procgenPatterns.js';
 import { inspectLane } from './helpers/workstationDock.js';
 
 const ready = async page => {
@@ -43,6 +44,38 @@ test('live system reduction repaints a paused display and restores its selected 
   expect(await page.evaluate(() => window.__PROCGEN_LANES__.renderer.motionPolicy.getState())).toMatchObject({ mode: 'system', state: 'reduced', systemPreference: 'reduce', paused: true, subscribers: 2 }); expect(await scope(page)).toEqual(before);
   await page.emulateMedia({ reducedMotion: 'no-preference' }); await expect(page.locator('body')).toHaveAttribute('data-instrument-motion', 'frozen'); expect(await scope(page)).toEqual(before);
   await page.emulateMedia({ forcedColors: 'active' }); await page.screenshot({ path: testInfo.outputPath('motion-policy-forced-colors.png') }); await page.emulateMedia({ forcedColors: 'none' });
+});
+
+test('a running clock remains readable while motion changes suppress the moving step highlight', { tag: '@boundary' }, async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' }); await ready(page);
+  await enableComplementaryPatterns(page);
+  const active = page.locator('.studio-sequences .studio-cell.playing');
+  const beat = page.locator('.studio-clock-status');
+  const started = await page.evaluate(() => {
+    const studio = window.__PROCGEN_STUDIO__;
+    const before = window.__WEBMIDI_STUB__.metrics();
+    studio.play(); return before;
+  });
+  try {
+    await expect(active.first()).toBeVisible();
+    for (const mode of ['reduce', 'freeze']) {
+      if (mode === 'reduce') await page.emulateMedia({ reducedMotion: 'reduce' });
+      else await useWorkstationControl(page, page.getByLabel('Instrument motion', { exact: true }), {}, 'selectOption', 'freeze');
+      await expect(page.locator('body')).toHaveAttribute('data-instrument-motion', mode === 'reduce' ? 'reduced' : 'frozen');
+      await expect(active).toHaveCount(0);
+      const first = await beat.textContent();
+      await expect.poll(() => beat.textContent()).not.toEqual(first);
+      await expect(active).toHaveCount(0);
+      expect(await page.evaluate(() => window.__PROCGEN_STUDIO__.transport.getState().playing)).toBe(true);
+      if (mode === 'reduce') await page.emulateMedia({ reducedMotion: 'no-preference' });
+      else await useWorkstationControl(page, page.getByLabel('Instrument motion', { exact: true }), {}, 'selectOption', 'system');
+      await expect(active.first()).toBeVisible();
+    }
+    expect(await page.evaluate(() => window.__WEBMIDI_STUB__.metrics())).toEqual(started);
+  } finally {
+    await page.evaluate(() => { window.__PROCGEN_STUDIO__.transport.pause(); window.__PROCGEN_LANES__.pause(); });
+  }
+  await expect(active).toHaveCount(0);
 });
 
 test('regeneration retires the old policy and late preference changes cannot reach its replacement', { tag: '@boundary' }, async ({ page }) => {
