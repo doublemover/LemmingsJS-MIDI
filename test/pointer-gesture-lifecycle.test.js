@@ -24,11 +24,35 @@ describe('desktop gesture lifetime ownership', () => {
     const host = target(); host.defaultView = target();
     const scoped = getPointerGestureArbiter(host), begin = onCancel => scoped.acquire({ pointerId: 1, targetKey: 'draft', identity: 'a', getIdentity: () => 'a', onCancel });
     expect(listeners.size).to.equal(0); expect(getPointerGestureArbiter(host)).to.equal(scoped);
-    const first = begin(); expect(listeners.size).to.equal(7); first.finish({ pointerId: 1 }); expect(listeners.size).to.equal(0);
+    const first = begin(); expect(listeners.size).to.equal(8); first.finish({ pointerId: 1 }); expect(listeners.size).to.equal(0);
     let replacement;
     begin(() => { expect(listeners.size).to.equal(0); replacement = begin(); }); scoped.cancel('replace');
-    expect(listeners.size).to.equal(7); replacement.finish({ pointerId: 1 }); expect(listeners.size).to.equal(0);
+    expect(listeners.size).to.equal(8); replacement.finish({ pointerId: 1 }); expect(listeners.size).to.equal(0);
     begin(() => { throw Error('retired'); }); expect(() => scoped.cancel('retire')).to.throw('retired'); expect(listeners.size).to.equal(0);
+  });
+  it('retires a pointer crossing desktop zoom before resize or pointerup can commit it', () => {
+    const reasons = [], lease = acquire({ onCancel: reason => reasons.push(reason) });
+    captured.add(1);
+    dom.window.devicePixelRatio = 2;
+    expect(lease.finish(pointer('pointerup', 1))).to.equal(false);
+    expect(released).to.deep.equal([1]);
+    expect(reasons).to.deep.equal(['viewport-changed']);
+    expect(arbiter.inspect()).to.equal(null);
+  });
+  it('ignores unchanged dimensions and preserves keyboard edits across viewport changes', () => {
+    const reasons = [], lease = acquire({ onCancel: reason => reasons.push(reason) });
+    const resize = () => dom.window.dispatchEvent(new dom.window.Event('resize'));
+    resize();
+    expect(lease.owns(pointer('pointermove', 1))).to.equal(true);
+    dom.window.innerWidth += 100;
+    resize();
+    expect(reasons).to.deep.equal(['viewport-changed']);
+    expect(lease.finish(pointer('pointerup', 1))).to.equal(false);
+    const keyboard = acquire({ pointerId: null });
+    dom.window.innerHeight += 100;
+    dom.window.devicePixelRatio = 2;
+    resize();
+    expect(keyboard.finish()).to.equal(true);
   });
   it('rolls back partial listener registration when the document rejects a guard', () => {
     const handlers = new Set(), host = { addEventListener(type, handler) { if (type === 'keydown') throw Error('closed document'); handlers.add(handler); }, removeEventListener(type, handler) { handlers.delete(handler); } };

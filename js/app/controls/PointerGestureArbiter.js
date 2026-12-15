@@ -23,8 +23,20 @@ export function getPointerGestureArbiter(document) {
     return true;
   };
   const cancelSafely = reason => { try { return cancel(reason); } catch { return true; } };
+  const view = document.defaultView;
+  const viewportChanged = lease => lease.pointerId != null &&
+    (view?.innerWidth !== lease.width || view?.innerHeight !== lease.height || view?.devicePixelRatio !== lease.dpr);
+  const resize = () => {
+    if (active && viewportChanged(active)) cancelSafely('viewport-changed');
+  };
   const revalidate = () => {
     if (!active) return true;
+    // Browser zoom can change client coordinates before the resize event
+    // arrives. Never commit a pointer delta across two coordinate systems.
+    if (active.pointerId != null && view?.devicePixelRatio !== active.dpr) {
+      cancelSafely('viewport-changed');
+      return false;
+    }
     let current = false;
     try { current = active.captureTarget?.isConnected !== false && active.getIdentity() === active.identity; } catch { /* A removed source cannot keep a gesture. */ }
     if (!current) cancelSafely('target-replaced');
@@ -43,6 +55,7 @@ export function getPointerGestureArbiter(document) {
   const listeners = [
     [document, 'pointercancel', foreignSafeCancel, true], [document, 'lostpointercapture', foreignSafeCancel, true],
     [document, 'pointerup', owningRelease, false], [document.defaultView, 'blur', () => cancelSafely('blur'), false],
+    [view, 'resize', resize, false],
     [document, 'visibilitychange', () => { if (document.visibilityState === 'hidden') cancelSafely('hidden'); }, false],
     [document, 'keydown', escape, true],
     [document, 'beforetoggle', event => { if (event.target?.tagName === 'DIALOG' && event.newState === 'open') cancelSafely('modal-open'); }, true]
@@ -61,14 +74,23 @@ export function getPointerGestureArbiter(document) {
       if (active || identity == null || typeof targetKey !== 'string' || !targetKey || typeof getIdentity !== 'function' || captureTarget?.isConnected === false) return null;
       try { if (getIdentity() !== identity) return null; } catch { return null; }
       if (!Number.isSafeInteger(serial + 1)) throw new Error('Gesture sequence exhausted.');
-      const lease = { id: ++serial, pointerId, targetKey, identity, getIdentity, onCancel, captureTarget }; active = lease; startListening();
+      const lease = { id: ++serial, pointerId, targetKey, identity, getIdentity, onCancel, captureTarget,
+        width: pointerId == null ? null : view?.innerWidth, height: pointerId == null ? null : view?.innerHeight, dpr: view?.devicePixelRatio };
+      active = lease; startListening();
       const owns = event => {
         if (active !== lease) return false;
         if (!revalidate() || active !== lease) return false;
         return event == null || pointerId == null ? event?.pointerId == null : event.pointerId === pointerId;
       };
       return Object.freeze({ id: lease.id, pointerId, targetKey, identity, owns,
-        finish(event) { if (!owns(event)) return false; active = null; stopListening(); releaseCapture(lease); return true; },
+        finish(event) {
+          if (!owns(event)) return false;
+          if (viewportChanged(lease)) { cancelSafely('viewport-changed'); return false; }
+          active = null;
+          stopListening();
+          releaseCapture(lease);
+          return true;
+        },
         cancel(reason = 'cancelled') { if (active !== lease) return false; return cancel(reason); } });
     },
     cancel, revalidate, inspect: () => active && Object.freeze({ id: active.id, pointerId: active.pointerId, targetKey: active.targetKey })

@@ -67,3 +67,46 @@ test('native 200% material specimen preserves states, contrast, hit targets and 
     expect(await page.evaluate(() => window.materialSpecimen.commits)).toEqual([]);
   });
 });
+
+test('native zoom interrupts captured Pan drags without committing stale coordinates', { tag: '@boundary' }, async ({ baseURL }, testInfo) => {
+  test.setTimeout(120000);
+  await withNativeDesktopZoom(baseURL, async ({ page, setZoom, browserVersion }) => {
+    await installWebMidiStub(page, { trackOutput: true });
+    await page.goto(baseURL + '/procgen.html?e2e=1&recipe=1&seed=42&lanes=8&output=midi');
+    await page.waitForFunction(() => window.__PROCGEN_STUDIO__ && window.__PROCGEN_LANES__?.world?.terrain);
+    await page.evaluate(() => { window.__PROCGEN_STUDIO__.transport.pause(); window.__PROCGEN_LANES__.pause(); });
+    const row = page.locator('.studio-lane-header').first(), pan = row.getByRole('slider', { name: 'Pan', exact: true });
+    await expect(pan).toBeVisible();
+    const owner = () => page.evaluate(async () => (await import('/js/app/controls/PointerGestureArbiter.js')).getPointerGestureArbiter(document).inspect());
+    const value = await pan.getAttribute('aria-valuenow'), observations = [];
+    for (const zoom of [2, 1]) {
+      const before = await worldScope(page);
+      const rect = await pan.boundingBox(), x = rect.x + rect.width / 2, y = rect.y + rect.height / 2;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      try {
+        await page.mouse.move(x, y - 30, { steps: 6 });
+        const lease = await owner();
+        expect(lease?.targetKey).toMatch(/^lane-pan:/);
+        expect(await pan.evaluate((node, id) => node.hasPointerCapture(id), lease.pointerId)).toBe(true);
+        const draft = await pan.getAttribute('aria-valuenow');
+        expect(draft).not.toBe(value);
+        const started = await page.evaluate(() => performance.now());
+        const native = await setZoom(zoom);
+        await expect.poll(owner).toBeNull();
+        const elapsedMs = await page.evaluate(start => performance.now() - start, started);
+        expect(await pan.evaluate((node, id) => node.hasPointerCapture(id), lease.pointerId)).toBe(false);
+        await expect(pan).toHaveAttribute('aria-valuenow', value);
+        observations.push({ native, draft, value, elapsedMs });
+        await page.mouse.move(1100, 800);
+      } finally { await page.mouse.up(); }
+      expect(await worldScope(page)).toEqual(before);
+      await pan.focus();
+      await page.keyboard.press('ArrowUp');
+      await expect(pan).not.toHaveAttribute('aria-valuenow', value);
+      await page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.undo());
+      await expect(pan).toHaveAttribute('aria-valuenow', value);
+    }
+    await testInfo.attach('interrupted-zoom-drag', { body: JSON.stringify({ browserVersion, observations }), contentType: 'application/json' });
+  });
+});
