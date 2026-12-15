@@ -61,6 +61,16 @@ export class SpectralFreezeKernel {
     if (capture && !Number.isSafeInteger(this.captureSerial + 1)) { this.faults++; this.panic(); return; }
     if (capture) { this.capturedRequestFrame = this.captureRequestFrame; this.captureRequestFrame = -1; this.captureStartFrame = this.frame - n; this.captureEndFrame = this.frame; this.captureSerial++; this.captureEnergy = 0; this.capturePeaks.fill(0); this.holding = true; }
     const target = this.holding ? 1 : 0, step = hop / (this.parameters.thawSeconds * this.profile.sampleRate); this.mix += Math.max(-step, Math.min(step, target - this.mix));
+    // At the phase wrap, independent interpolation can rotate opposite
+    // channels in different directions. Link only exact copies or inversions
+    // of the whole captured window. The live analysis stays independent.
+    let linked = capture;
+    let polarity = 0;
+    if (capture) for (let index = 0; index < n; index++) {
+      const left = this.input[index], right = this.input[index + n];
+      if (!polarity && left !== 0) polarity = left === right ? 1 : -1;
+      if (right !== left * polarity) { linked = false; break; }
+    }
     for (let channel = 0; channel < 2; channel++) {
       const base = channel * bins;
       for (let index = 0; index < n; index++) { const value = this.input[channel * n + (first + index) % n]; this.real[index] = value * this.window[index]; this.imaginary[index] = 0; if (capture) { this.captureEnergy += value * value; this.capturePeaks[channel] = Math.max(this.capturePeaks[channel], Math.abs(value)); } }
@@ -70,17 +80,24 @@ export class SpectralFreezeKernel {
         if (!Number.isFinite(phase)) { this.faults++; this.panic(); return; }
         this.analysis[base + bin] = expected + wrap(phase - this.previousPhase[base + bin] - expected); this.previousPhase[base + bin] = phase;
       }
-      if (capture) for (let bin = 0; bin < bins; bin++) {
-        const source = bin / this.parameters.pitchRatio, low = Math.floor(source), high = Math.min(bins - 1, low + 1), fraction = source - low, at = base + bin;
-        if (low >= bins) { this.magnitude[at] = this.phase[at] = this.advance[at] = 0; continue; }
-        let magnitude = Math.hypot(this.real[low], this.imaginary[low]) * (1 - fraction) + Math.hypot(this.real[high], this.imaginary[high]) * fraction;
-        if (this.parameters.blur01) { const previous = Math.max(0, low - 1), next = Math.min(bins - 1, high + 1); magnitude = magnitude * (1 - this.parameters.blur01) + (Math.hypot(this.real[previous], this.imaginary[previous]) + magnitude + Math.hypot(this.real[next], this.imaginary[next])) / 3 * this.parameters.blur01; }
-        const frequency = bin * this.profile.sampleRate / n; magnitude /= Math.sqrt(1 + (frequency / this.parameters.dampingHz) ** 4);
-        const phase = this.previousPhase[base + low]; this.magnitude[at] = magnitude; this.phase[at] = wrap(phase + wrap(this.previousPhase[base + high] - phase) * fraction);
-        this.advance[at] = ((1 - fraction) * this.analysis[base + low] + fraction * this.analysis[base + high]) * this.parameters.pitchRatio;
-        if (Math.abs(this.advance[at]) > Math.PI * hop) this.magnitude[at] = this.advance[at] = 0;
-      }
-      if (capture) {
+      if (channel === 1 && linked) {
+        for (let bin = 0; bin < bins; bin++) {
+          this.magnitude[base + bin] = this.magnitude[bin];
+          this.phase[base + bin] = polarity < 0 ? wrap(this.phase[bin] + Math.PI) : this.phase[bin];
+          this.advance[base + bin] = this.advance[bin];
+        }
+        this.captureScales[channel] = this.captureScales[0];
+      } else if (capture) {
+        for (let bin = 0; bin < bins; bin++) {
+          const source = bin / this.parameters.pitchRatio, low = Math.floor(source), high = Math.min(bins - 1, low + 1), fraction = source - low, at = base + bin;
+          if (low >= bins) { this.magnitude[at] = this.phase[at] = this.advance[at] = 0; continue; }
+          let magnitude = Math.hypot(this.real[low], this.imaginary[low]) * (1 - fraction) + Math.hypot(this.real[high], this.imaginary[high]) * fraction;
+          if (this.parameters.blur01) { const previous = Math.max(0, low - 1), next = Math.min(bins - 1, high + 1); magnitude = magnitude * (1 - this.parameters.blur01) + (Math.hypot(this.real[previous], this.imaginary[previous]) + magnitude + Math.hypot(this.real[next], this.imaginary[next])) / 3 * this.parameters.blur01; }
+          const frequency = bin * this.profile.sampleRate / n; magnitude /= Math.sqrt(1 + (frequency / this.parameters.dampingHz) ** 4);
+          const phase = this.previousPhase[base + low]; this.magnitude[at] = magnitude; this.phase[at] = wrap(phase + wrap(this.previousPhase[base + high] - phase) * fraction);
+          this.advance[at] = ((1 - fraction) * this.analysis[base + low] + fraction * this.analysis[base + high]) * this.parameters.pitchRatio;
+          if (Math.abs(this.advance[at]) > Math.PI * hop) this.magnitude[at] = this.advance[at] = 0;
+        }
         let spectralPeak = 0; for (let bin = 0; bin < bins; bin++) spectralPeak += this.magnitude[base + bin] * (bin === 0 || bin === bins - 1 ? 1 : 2) / n;
         const scale = spectralPeak > 0 ? Math.min(1, this.capturePeaks[channel] / (2 * spectralPeak)) : 1; this.captureScales[channel] = scale;
         for (let bin = 0; bin < bins; bin++) this.magnitude[base + bin] *= scale;

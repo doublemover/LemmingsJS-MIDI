@@ -1,6 +1,6 @@
 import { freezeData, canonicalDataText } from '../../core/CanonicalData.js';
 
-export const SPECTRAL_FREEZE_REVISION = 'owned-radix2-stft-freeze-v2-window-evidence';
+export const SPECTRAL_FREEZE_REVISION = 'owned-radix2-stft-freeze-v3-linked-polarity';
 export const ROLLING_GRAIN_REVISION = 'linked-stereo-rolling-grains-v1';
 export function prepareRollingGrainProfile(raw, sampleRate) {
   const breath = raw.mode === 'breath-imprint';
@@ -36,12 +36,12 @@ export function prepareSpectralFreezeProfile(raw = {}, sampleRate = 48000) {
     maximumTailFrames: Math.ceil((p.maximumHoldSeconds + p.thawSeconds) * sampleRate) + n * 2,
     maximumLinearGain: 2, maximumOutputAmplitude: 64, gainBoundDomain: 'bounded-history-input-peak;not-a-frozen-output-energy-bound',
     windowId: 'periodic-sqrt-hann', overlapNormalization: 0.5,
-    phaseMode: 'per-channel-instantaneous-frequency;conjugate-symmetric-real-resynthesis',
+    phaseMode: 'per-channel-instantaneous-frequency;link-exact-copies-and-inversions;conjugate-symmetric-real-resynthesis',
     capturePolicy: 'next-global-hop-after-request-and-complete-connected-input-window',
     latencyPolicy: 'causal-N-frame-overlap-add;dry-preservation-is-an-explicit-host-choice',
     captureNormalization: 'attenuate-only-spectral-L1-bound-to-half-window-input-peak;no-silence-boost',
     storagePolicy: 'bounded-spectral-and-overlap-state;no-source-PCM-archive',
-    qualification: 'implementation-awaiting-identity-latency-spectral-cost-and-listening-qualification' });
+    qualification: 'digital-fixtures-only;device-cost-and-listening-unqualified' });
 }
 export const spectralFreezeIdentity = profile => canonicalDataText({ revision: profile.revision, sampleRate: profile.sampleRate, parameters: profile.parameters,
   hopFrames: profile.hopFrames, windowId: profile.windowId, overlapNormalization: profile.overlapNormalization, phaseMode: profile.phaseMode }).text;

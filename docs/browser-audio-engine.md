@@ -1840,9 +1840,16 @@ still require their own source/result ownership integration.
 
 
 Spectral freeze window evidence is now a separate processor acknowledgment in
-captured effect history. Revision `owned-radix2-stft-freeze-v2-window-evidence`
+captured effect history. Revision `owned-radix2-stft-freeze-v3-linked-polarity`
 retains the actual observed hold-request frame, exclusive capture end, complete
 N-frame input window, serial, profile/grid identity and attenuation metadata.
+On the capture hop, exact stereo copies or polarity inversions share the
+frequency advances and magnitudes, with a half-turn phase offset for inverted
+input. This preserves cancellation during pitch remapping even at a phase wrap.
+Other stereo windows retain independent analysis. Older v2 snapshots require
+their original renderer. The [digital comparison](validation/spectral-freeze-parity.json)
+covers three transform sizes at three rates. Reproduce with
+`node scripts/qualify-spectral-freeze.mjs --name=rook --out=freeze.json`.
 The native graph, owner route and session preserve that packet under the existing
 source-intent audio-clock anchor. It is digital processing evidence; it neither
 identifies all contributing actors nor proves acoustic output. Metadata credits

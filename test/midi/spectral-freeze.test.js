@@ -20,6 +20,26 @@ describe('owned spectral freeze and overlap-add', () => {
       expect(error).to.be.lessThan(1e-11); expect(kernel.faults).to.equal(0); expect(kernel.profile.processingLatencyFrames).to.equal(n);
     });
   }
+  for (const polarity of [-1, 1]) it('preserves exact stereo polarity ' + polarity + ' during a remapped hold after independent input', () => {
+    const n = 512, kernel = new SpectralFreezeKernel({ parameters: { fftSize: n, pitchRatio: 1.5, blur01: .25, thawSeconds: .02 } });
+    let peak = 0, error = 0;
+    for (let i = 0; i < 14 * n; i++) {
+      const x = i < 5 * n ? .25 * Math.sin(16 * Math.PI * i / n) : 0;
+      kernel.sample(x, i < 3 * n ? .1 : polarity * x, i >= 4 * n ? 1 : 0);
+      if (i > 8 * n) {
+        peak = Math.max(peak, Math.abs(kernel.leftSample));
+        error = Math.max(error, Math.abs(kernel.leftSample - polarity * kernel.rightSample));
+      }
+    }
+    expect(peak).to.be.greaterThan(.001);
+    expect(error).to.be.below(1e-9);
+  });
+  it('keeps independent channels separate even when only one frame differs', () => {
+    const kernel = new SpectralFreezeKernel({ parameters: { fftSize: 512 } });
+    for (let i = 0; i < 512; i++) kernel.sample(0, i === 270 ? .5 : 0, 1);
+    expect(kernel.capturePeaks[0]).to.equal(0);
+    expect(kernel.magnitude.subarray(kernel.profile.bins).some(x => x > 0)).to.equal(true);
+  });
   it('acknowledges the actual global hop and applies an attenuate-only capture peak bound', () => {
     const kernel = new SpectralFreezeKernel({ startFrame: 37, parameters: { fftSize: 512, blur01: 0.5, pitchRatio: 1.5 } });
     for (let frame = 0; frame < 2300; frame++) kernel.sample(signal(frame), -signal(frame), frame >= 533 ? 1 : 0);
