@@ -1,4 +1,4 @@
-import { inspectNativeEndpointTransport, OS_NETWORK_MIDI2_CONSENT } from '../../midi/native/NativeEndpointTransport.js';
+import { inspectNativeEndpointTransport, nativeMidi1Only, nativePortDescription, OS_NETWORK_MIDI2_CONSENT } from '../../midi/native/NativeEndpointTransport.js';
 import { createNativeMidiCaptureView } from './NativeMidiCaptureView.js';
 import { createNativeMidiScoreContextView } from './NativeMidiScoreContextView.js';
 import { createNativeMidiOrganView } from './NativeMidiOrganView.js';
@@ -63,6 +63,9 @@ export function createNativeMidiConnectionView({ connectPhysicalInput = null, do
   const publish = button('Publish Lemmings Performance', async () => { const grant = await routes.publish({ name: publicationName.value, direction: 'output', groupMask: groupMask(), permissions: permissions() }); selectedGrant = grant.grant; message.textContent = 'Performance source published. Select it in your DAW and assign lanes below. DAW recording compatibility is unverified.'; });
   const publishInput = button('Publish control input', async () => { const grant = await routes.publish({ name: publicationName.value + ' Control', direction: 'input', groupMask: groupMask(), permissions: permissions() }); selectedGrant = grant.grant; message.textContent = 'Separate control input published under its own grant.'; });
   const active = select('Owned connection', routeControls);
+  const connectionProtocol = element(document, 'p', '', 'midi-help');
+  connectionProtocol.setAttribute('aria-label', 'Owned connection protocol');
+  routeControls.append(connectionProtocol);
   const pressure = element(document,'p','','midi-help');
   pressure.setAttribute('aria-label','Selected native output pressure');
   const showPressure = () => {
@@ -380,17 +383,22 @@ export function createNativeMidiConnectionView({ connectPhysicalInput = null, do
     networkReview.parentElement.hidden = !network; networkReview.disabled = busy || !connected;
     const portable = transport.evidence === 'matched-ump-port-api';
     networkStatus.hidden = !network && !portable; networkStatus.textContent = network ? 'Network MIDI 2 · OS-managed NET2UDP. Configure and approve the peer in Windows Network MIDI Setup. Peer address, pending invitations, authentication, encryption, packet loss and link RTT are not observed by this pinned endpoint adapter. Closing the app grant does not remove the OS session. New endpoint/bridge generations require fresh review.' : '';
-    if (portable) networkStatus.textContent = transport.code + ' · Companion deadlines. OS translation and receiver protocol are unknown. Other backend aliases may address the same device.' +
-      (transport.code === 'alsa-raw-ump' ? ' Raw access may exclude other clients.' : '');
+    if (portable) networkStatus.textContent = nativePortDescription(transport);
     open.disabled ||= !selectedEndpoint || network && !networkReview.checked;
     options(active, state.grants.map(row => [row.grant, (row.endpoint?.name || 'Published ' + row.direction) + ' · connection #' + row.grant + ' · ' + row.direction]), 'Choose an owned connection');
     if (selectedGrant && state.grants.some(row => row.grant === selectedGrant)) active.value = String(selectedGrant);
+    const owned = state.grants.find(row => row.grant === Number(active.value));
+    connectionProtocol.textContent = nativePortDescription(owned?.transport);
+    connectionProtocol.hidden = !connectionProtocol.textContent;
+    const incompatible = protocol.value === 'midi2' && nativeMidi1Only(owned?.transport);
+    assign.disabled ||= !owned || owned.direction !== 'output' || incompatible;
+    all.disabled ||= !owned || owned.direction !== 'output' || incompatible;
     showPressure(); showGesture();
     const lanes = getLanes(), signature = lanes.map(value => value.id + ':' + value.name).join('|');
     if (signature !== laneSignature) { laneSignature = signature; options(lane, lanes.map(value => [value.id, value.name || value.id]), 'Choose a lane'); if (!lane.value) lane.value = getSelectedLaneId(); }
     const nextPitchScope = JSON.stringify([state.connectionEpoch, active.value, lane.value, group.value, channel.value, protocol.value, sharing.value]);
     if (nextPitchScope !== pitchScope) { bendRange.value = '0'; noteManagement.checked = false; pitchScope = nextPitchScope; }
-    bendRange.disabled = busy || !writable || protocol.value !== 'midi2' || sharing.value !== 'dedicated';
+    bendRange.disabled = busy || !writable || incompatible || protocol.value !== 'midi2' || sharing.value !== 'dedicated';
     if (!Number(bendRange.value)) noteManagement.checked = false;
     noteManagement.disabled = bendRange.disabled || !Number(bendRange.value);
     endpointView.render(); propertyView.render(); patchView.render(); parameterView.render(); percussionView.render(); articulationView.render(); pianoView.render(); organView.render(); scoreContextView.render(); captureView.render();

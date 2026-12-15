@@ -1,3 +1,4 @@
+import { inspectNativeEndpointTransport } from './NativeEndpointTransport.js';
 import { createIncomingJrContext } from './IncomingJrContext.js';
 import { decodeUmpPacket, UMP_WORD_COUNTS } from '../protocol/UmpPacketCodec.js';
 import { createUmpPayloadCollector } from '../protocol/UmpPayloadCollector.js';
@@ -95,7 +96,7 @@ export function createNativeMidiIngress({ now = () => performance.now(), maximum
     scope(grant) { const owner = grants.get(grant); return owner ? Object.freeze({ session: owner.session, grant: owner.grant, ingressEpoch: owner.epoch, groupMask: owner.groupMask, permissions: owner.permissions, jr: owner.jr.state(), sensingDeadline: owner.sensingDeadline, sensingReason: owner.sensingReason }) : null; },
     register(receipt) {
       if (retired || receipt.direction !== 'input' || !safe(receipt.grant) || !receipt.grant || !safe(receipt.session) || !receipt.session || !Number.isInteger(receipt.groupMask) || receipt.groupMask < 0 || receipt.groupMask > 65535 || !Number.isInteger(receipt.permissions) || receipt.permissions < 0 || receipt.permissions > 15 || grants.size >= maximumGrants || grants.has(receipt.grant)) throw new Error('Invalid native ingress grant');
-      const owner = { sensingTimer: null, sensingDeadline: null, sensingReason: null, lastObservedMs: now(), blocks: receipt.endpointMetadata?.functionBlocks || [], transfers: new Map(), expired: [], session: receipt.session, grant: receipt.grant, groupMask: receipt.groupMask, permissions: receipt.permissions, timestampMode: receipt.timestampMode, originalGroupMask: receipt.originalGroupMask ?? receipt.groupMask,
+      const owner = { transport: inspectNativeEndpointTransport(receipt), sensingTimer: null, sensingDeadline: null, sensingReason: null, lastObservedMs: now(), blocks: receipt.endpointMetadata?.functionBlocks || [], transfers: new Map(), expired: [], session: receipt.session, grant: receipt.grant, groupMask: receipt.groupMask, permissions: receipt.permissions, timestampMode: receipt.timestampMode, originalGroupMask: receipt.originalGroupMask ?? receipt.groupMask,
         epoch: 1, nextSequence: null, claim: null, isolatedLossMask: 0, jr: createIncomingJrContext({ configured: receipt.endpointMetadata?.activeExtensions == null ? null : !!(receipt.endpointMetadata.activeExtensions & 1), evidence: receipt.endpointMetadata?.source || 'unknown' }), collector: createUmpPayloadCollector({ maximumStreams: 32, maximumMessageBytes: 65536, maximumTotalBytes: 131072, maximumPackets: 8192, timeoutMs: 5000, now, onExpire: message => owner.expired.push(message),
           sysex8Capacity(group) {
             const matches = owner.blocks.filter(block => block.active && block.direction & 2 && group >= block.firstGroup && group < block.firstGroup + block.groupCount);
@@ -162,6 +163,7 @@ export function createNativeMidiIngress({ now = () => performance.now(), maximum
           const jrTiming = owner.jr.observe(entry.packet, entry.arrivalMonoUs);
           const event = Object.freeze({ event: 'native-packet', session: owner.session, grant: owner.grant, ingressEpoch: owner.epoch, sequence: row.firstSequence + index, packet: entry.packet,
             category, dispatchable: entry.dispatchable, playable: false, sourcePrecision: 'unknown', backendConversion: 'not-proven-unmodified',
+            ...(owner.transport.osProtocol ? { osProtocol: owner.transport.osProtocol, protocolSource: owner.transport.protocolSource } : {}),
             sourceTimestampNs: entry.sourceTimestampNs, sourceClockDomain: owner.timestampMode || 'backend-unqualified', arrivalMonoUs: entry.arrivalMonoUs,
             arrivalClockDomain: 'companion-steady-microseconds', jrTiming, observedHostMs: now() });
           if (entry.dispatchable && (category === 'sensing' || owner.sensingDeadline !== null)) {

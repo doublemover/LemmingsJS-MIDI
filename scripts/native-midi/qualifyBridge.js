@@ -42,7 +42,9 @@ export async function qualifyBridge(executable) {
     await a.selectBackend(a.capabilities.selectedApi);
     await until(() => observations.filter(row => row.event === 'backend-state').length === 2, 'both backend updates');
     const { inventoryEpoch, endpoints } = await a.enumerate();
-    assert.equal(endpoints.length, 1);
+    assert.equal(endpoints.length, 2);
+    assert.equal(endpoints[0].reconnectKey, 'a'.repeat(2047) + '1');
+    assert.equal(endpoints[1].reconnectKey, 'a'.repeat(2047) + '2');
     const options = { inventoryEpoch, endpointToken: endpoints[0].endpointToken, groupMask: 0x8001, permissions: 9 };
     const { grant } = await a.open(options);
     await assert.rejects(b.open(options), /already-owned/);
@@ -62,6 +64,10 @@ export async function qualifyBridge(executable) {
         item.nativeBatchId === row.nativeBatchId && item.kind === 'batch-packet').flatMap(item => item.words), words);
       return row;
     };
+    const legacy = await a.open({ inventoryEpoch, endpointToken: endpoints[1].endpointToken, groupMask: 1, permissions: 0 });
+    await assert.rejects(submit(legacy.grant, [0x40903c00, 0x81230000]), /midi2-channel-voice-requires-midi2-endpoint/);
+    await sent(legacy.grant, [0x20903c63, 0x20803c00]);
+    assert.equal((await a.closeGrant(legacy.grant)).nativeCloseConfirmed, true);
     await sent(grant, discovery.words, { priority: 2 });
     await sent(grant, [0x5f0401ff, 0x80fe0000, 0, 0], { priority: 2 });
     await assert.rejects(submit(grant, [0x41903c00, 0x80000000]), /outside-device-grant/);
@@ -116,7 +122,7 @@ export async function qualifyBridge(executable) {
     server.revokeAll();
     await until(() => clients.every(client => !client.session), 'client retirement');
     return { scope: 'Application WebSocket and C++ owner with an in-memory writer', deviceIO: false,
-      clients: clients.length, groups: [0, 15], exactPhraseWords: phrase, cancelledAttacks: 1,
+      clients: clients.length, groups: [0, 15], exactPhraseWords: phrase, distinctLongEndpointKeys: 2, midi1OnlyChannelRefusals: 1, cancelledAttacks: 1,
       ownedNoteReleases: 34, controllerReset: reset, partialAcceptedWords: partial.acceptedWords,
       unconfirmedCleanupNotes: closed.cleanupUnconfirmedNotes, callStartMinusDeadlineUs: summary(lag) };
   } finally {

@@ -3,7 +3,7 @@ import { createPatchMorphView } from '../../midi-ui/PatchMorphView.js';
 import { createPhysicalMusicComposeView } from './PhysicalMusicComposeView.js';
 import { createPhysicalCounterfactualView } from './PhysicalCounterfactualView.js';
 import { createTimbreTuningBenchView } from './TimbreTuningBenchView.js';
-import { inspectNativeEndpointTransport, OS_NETWORK_MIDI2_CONSENT } from '../../../midi/native/NativeEndpointTransport.js';
+import { inspectNativeEndpointTransport, nativeMidi1Only, nativePortDescription, OS_NETWORK_MIDI2_CONSENT } from '../../../midi/native/NativeEndpointTransport.js';
 import { defaultTimeTransform, validateTimeTransform, hasActiveTimeTransform } from '../../../midi/content/TimeTransform.js';
 import { createProcgenNoticeView } from './ProcgenNoticeView.js';
 import { createProcgenOperationalView } from './ProcgenOperationalView.js';
@@ -1225,9 +1225,11 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
           if (endpoints.length) {
             if (!endpoints.some(row => row.endpointToken === nativeEndpointDraft)) nativeEndpointDraft = endpoints[0].endpointToken;
             const endpoint = select(endpoints.map(row => [row.endpointToken, (row.name || row.endpointToken) + (inspectNativeEndpointTransport(row).kind === 'os-managed-network-midi2' ? ' · Network MIDI 2 (OS)' : '')]), nativeEndpointDraft, value => { nativeEndpointDraft = Number(value); nativeNetworkReviewed = false; renderInspector(); }, 'Reviewed native output'); endpoint.disabled = nativeBusy; labeled('Native output endpoint', endpoint, setup);
-            const groups = input(nativeGroupMaskDraft, value => { nativeGroupMaskDraft = Number(value); }, { min: 1, max: 65535, step: 1 }); groups.disabled = nativeBusy; labeled('Output group mask · bits 0–15', groups, setup);
+            const groups = input(nativeGroupMaskDraft, value => { nativeGroupMaskDraft = Number(value); nativeNetworkReviewed = false; renderInspector(); }, { min: 1, max: 65535, step: 1 }); groups.disabled = nativeBusy; labeled('Output group mask · bits 0–15', groups, setup);
             const selectedEndpoint = endpoints.find(row => row.endpointToken === Number(nativeEndpointDraft)), network = inspectNativeEndpointTransport(selectedEndpoint).kind === 'os-managed-network-midi2',
               reviewKey = String(native.realm?.connectionEpoch) + ':' + inventory.inventoryEpoch + ':' + nativeEndpointDraft;
+            const description = nativePortDescription(inspectNativeEndpointTransport(selectedEndpoint));
+            if (description) setup.append(node('p', description, 'studio-hint'));
             if (nativeNetworkReviewKey !== reviewKey) { nativeNetworkReviewKey = reviewKey; nativeNetworkReviewed = false; }
             if (network) {
               const review = input(nativeNetworkReviewed, value => { nativeNetworkReviewed = value; renderInspector(); }, { type: 'checkbox' }); review.disabled = nativeBusy;
@@ -1239,9 +1241,11 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
           const grants = native.realm?.grants?.filter(row => row.direction === 'output') || [];
           if (grants.length) {
             if (!grants.some(row => String(row.grant) === nativeGrantDraft)) nativeGrantDraft = String(grants[0].grant);
-            const grant = select(grants.map(row => [String(row.grant), row.name + ' · group mask ' + row.groupMask]), nativeGrantDraft, value => { nativeGrantDraft = value; }, 'Owned native worker grant'); grant.disabled = nativeBusy; labeled('Owned output grant', grant, setup);
-            const protocol = select([['midi2', 'MIDI2 · explicit native protocol'], ['midi1', 'MIDI1 · declared translation and expression limits']], nativeProtocolDraft, value => { nativeProtocolDraft = value; }, 'Worker output protocol'); protocol.disabled = nativeBusy; labeled('Native wire protocol', protocol, setup);
-            const assign = button('Assign unassigned physical lanes · dedicated addresses', () => handlers.assignNativeSimulationLanes?.({ grant: Number(nativeGrantDraft), protocol: nativeProtocolDraft })); assign.disabled = nativeBusy; setup.append(assign);
+            const grant = select(grants.map(row => [String(row.grant), row.name + ' · group mask ' + row.groupMask]), nativeGrantDraft, value => { nativeGrantDraft = value; renderInspector(); }, 'Owned native worker grant'); grant.disabled = nativeBusy; labeled('Owned output grant', grant, setup);
+            const protocol = select([['midi2', 'MIDI2 · explicit native protocol'], ['midi1', 'MIDI1 · declared translation and expression limits']], nativeProtocolDraft, value => { nativeProtocolDraft = value; renderInspector(); }, 'Worker output protocol'); protocol.disabled = nativeBusy; labeled('Native wire protocol', protocol, setup);
+            const activeTransport = grants.find(row => String(row.grant) === nativeGrantDraft)?.transport;
+            if (nativePortDescription(activeTransport)) setup.append(node('p', 'Granted output · ' + nativePortDescription(activeTransport), 'studio-hint'));
+            const assign = button('Assign unassigned physical lanes · dedicated addresses', () => handlers.assignNativeSimulationLanes?.({ grant: Number(nativeGrantDraft), protocol: nativeProtocolDraft })); assign.disabled = nativeBusy || nativeProtocolDraft === 'midi2' && nativeMidi1Only(activeTransport); setup.append(assign);
           }
           const closeNative = button('Close independent native client', () => handlers.closeNativeSimulationOutput?.()); closeNative.disabled = nativeBusy || !native.realm; setup.append(closeNative);
           setup.append(node('p', native.phase + ' · ' + (native.realm?.assignments?.length || 0) + '/' + (native.requiredLanes || 0) + ' current lane routes · ' + (native.realm?.batches || 0) + ' complete packets admitted. Device submission is separate from receiver or acoustic evidence.', 'studio-hint'));

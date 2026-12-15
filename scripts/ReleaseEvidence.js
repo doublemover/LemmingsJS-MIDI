@@ -10,7 +10,7 @@ export const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const requireEvidence = (ok, message) => { if (!ok) throw new Error('Release evidence: ' + message); };
 const hash = value => typeof value === 'string' && /^[0-9a-f]{64}$/.test(value);
 const caseKey = row => JSON.stringify([row.file, row.line, row.title, row.tags]);
-const jobs = ['checks', 'unit-coverage', 'browser-boundaries', 'workstation', 'workstation-results', 'mcp-smoke', 'native-midi-codec', 'lifecycle-engines'];
+const jobs = ['checks', 'unit-coverage', 'browser-boundaries', 'workstation', 'workstation-results', 'mcp-smoke', 'native-midi-codec', 'native-midi-platform', 'lifecycle-engines'];
 export const releaseCategories = Object.freeze(['workstation', 'runtime', 'delivery', 'lifecycle', 'audio', 'performance', 'codec-linux', 'codec-win32']);
 export function verifyReleaseGate({ head, build, results, receipts, artifacts }) {
   requireEvidence(/^[a-f0-9]{40}$/.test(head) && hash(build?.buildId) && hash(build.assetDigest) && hash(build.codeDigest) && hash(build.closureDigest), 'invalid source or build identity');

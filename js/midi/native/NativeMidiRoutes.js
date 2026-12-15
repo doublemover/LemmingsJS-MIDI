@@ -1,4 +1,4 @@
-import { assertNativeTransportGrant, inspectNativeEndpointTransport } from './NativeEndpointTransport.js';
+import { assertNativeTransportGrant, inspectNativeEndpointTransport, nativeMidi1Only } from './NativeEndpointTransport.js';
 import { hashData } from '../../core/CanonicalData.js';
 import { validateNativeRouteIntent } from './NativeRouteIntent.js';
 import { createNativeControllerPolicies } from './NativeControllerPolicies.js';
@@ -173,6 +173,10 @@ export function createNativeMidiRoutes({ client = new NativeMidiBridgeClient(), 
     if (scope.disposed || scope.stale || scope.connectionEpoch !== client.session || scope.outputGrant !== grant || scope.group !== group)
       throw new Error('Review the profile on the current output connection and group before assigning it.');
   };
+  const requireChannelProtocol = (owner, protocol) => {
+    if (nativeMidi1Only(owner?.transport) && protocol !== 'midi1-in-ump')
+      throw new Error('The OS reports a MIDI 1 endpoint. Choose MIDI1 in UMP explicitly or select another device.');
+  };
   const buildRoute = ({ laneId, grant, group, channel, protocol = 'midi2', sharing = 'dedicated', perNoteRange = null, perNoteManagement = false }, routing = routes, routeRevision = revision + 1) => {
     const owner = grants.get(grant);
     for (const registry of endpointRegistries.values()) if (registry.state().outputGrant === grant && !registry.allowsAddress({ group, protocol })) throw new Error('Endpoint protocol, function-block direction or active groups do not permit this route; refresh and configure the endpoint');
@@ -180,6 +184,7 @@ export function createNativeMidiRoutes({ client = new NativeMidiBridgeClient(), 
     if (deviceInvalidations.has(grant) || [...groupInvalidations.values()].some(row => row.grant === grant && row.groupMask & 1 << group)) throw new Error('Device scope retirement remains unconfirmed');
     if (disposed || !owner || owner.direction !== 'output' || owner.connectionEpoch !== client.session || !Number.isInteger(group) || group < 0 || group > 15 || !(owner.groupMask & 1 << group) ||
         !Number.isInteger(channel) || channel < 0 || channel > 15 || !['midi2', 'midi1-in-ump'].includes(protocol) || !['dedicated', 'shared-ensemble'].includes(sharing) || typeof laneId !== 'string' || !laneId) throw new Error('Choose a current output grant, group, channel and protocol');
+    requireChannelProtocol(owner, protocol);
     const outputId = 'native-midi:' + owner.logicalDestination + ':' + group + ':' + channel;
     for (const [id, claim] of profileClaims) if (id !== outputId && claim.grant === grant && claim.current() && claim.binding.addresses.some(address => address.group === group && address.channel === channel)) throw new Error('Channel is reserved by an active CI profile allocation');
     if (profileClaims.has(outputId) && [...performanceOwners].some(owner => owner.isQuiescent(grant) !== true)) throw new Error('Stop owned notes before replacing a profile route');
@@ -237,7 +242,8 @@ export function createNativeMidiRoutes({ client = new NativeMidiBridgeClient(), 
               receipt.groupMask !== review.groupMask || receipt.originalGroupMask != null && receipt.originalGroupMask !== review.groupMask ||
               (receipt.permissions ?? 0) !== review.permissions || receipt.virtual === true ||
               opened.kind !== review.transport.kind || opened.id !== review.transport.id || opened.code !== review.transport.code ||
-              opened.evidence !== review.transport.evidence)
+              opened.evidence !== review.transport.evidence || opened.osProtocol !== review.transport.osProtocol ||
+              opened.protocolSource !== review.transport.protocolSource || opened.mappedGroup !== review.transport.mappedGroup)
             throw new Error('The opened native endpoint differs from the reviewed device or routing scope. Refresh devices and review again.');
         }
         const grant = descriptor(receipt, endpoint);
@@ -576,6 +582,7 @@ export function createNativeMidiRoutes({ client = new NativeMidiBridgeClient(), 
           !['midi2', 'midi1-in-ump'].includes(protocol) || !Array.isArray(laneIds) || laneIds.length > 1024 ||
           laneIds.some(id => typeof id !== 'string' || !id || id.length > 160) || new Set(laneIds).size !== laneIds.length ||
           publishAssignments != null && typeof publishAssignments !== 'function') throw new Error('Invalid native lane allocation');
+      requireChannelProtocol(owner, protocol);
       const reserved = new Uint16Array(16), prior = new Map(), available = [];
       for (const claim of profileClaims.values()) if (claim.grant === grant && claim.current())
         for (const address of claim.binding.addresses) reserved[address.group] |= 1 << address.channel;

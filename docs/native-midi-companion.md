@@ -398,7 +398,34 @@ Sequencer UMP. PipeWire UMP requires libremidi's successful SPA_CONTROL_UMP
 probe. Raw ALSA UMP requires an explicit selection and may contend with another
 client. On macOS select CoreMIDI UMP. A port advertised through another API is
 excluded even when its name matches. A matching UMP API describes the port.
-OS translation, receiver support and delivery remain unknown.
+The companion reads the [CoreMIDI endpoint protocol](https://developer.apple.com/documentation/coremidi/kmidipropertyprotocolid)
+for the exact source or destination unique ID. On Linux it reads the
+[ALSA sequencer client version](https://www.alsa-project.org/alsa-doc/alsa-lib/group___seq_client.html)
+and [port group](https://www.alsa-project.org/alsa-doc/alsa-lib/group___seq_port.html)
+from a separate sequencer handle. A nonzero mapped group restricts the grant
+to that one-based group. A zero value supplies no group restriction. Missing
+properties, unavailable APIs, PipeWire and raw ports retain unknown protocol
+status. These fields describe the local OS endpoint. They cannot establish
+original input precision or the protocol at the other end of a routing graph.
+
+For an observed MIDI 1 endpoint, choose MIDI1 in UMP explicitly. The browser
+rejects incompatible dedicated allocations and reconnects. The companion
+also rejects MIDI 2 Channel Voice packets for those endpoints. The
+[Linux UMP guide](https://www.kernel.org/doc/html/latest/sound/designs/midi-2.0.html)
+explains why a UMP application can still encounter a legacy client.
+
+The companion checks the observation before and after opening a port.
+It samples one active grant per turn on a rotating schedule, aiming to check
+each grant once per second. A changed protocol or mapped group retires the
+affected grants. There is a detection interval and no sample-accurate hotplug
+guarantee. CoreMIDI reconnect keys include the endpoint ID and direction.
+Windows keys retain up to 2,048 bytes. Inventory pages stop at the byte
+budget or 16 entries, whichever comes first. The browser fingerprints the
+complete key and requires explicit review before restoring routes.
+
+The native platform CI matrix compiles the shipping companion separately
+from the transport-free codec probe. Compilation alone provides no physical
+receiver, loopback, timestamp or device lifecycle evidence.
 
 Selection applies to all paired clients of one companion. Close grants before
 switching. Backend failure retires grants and invalidates all clients' inventory.

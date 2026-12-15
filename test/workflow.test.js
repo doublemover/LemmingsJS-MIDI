@@ -56,6 +56,14 @@ describe('parallel pull-request validation responsibilities', () => {
       expect(commands(job).filter(command => command === 'npm ci'), name).to.have.length(1);
     }
   });
+  it('builds the shipping MIDI backends separately from the transport-free codec probe', () => {
+    const job = jobs['native-midi-platform'];
+    expect(job.strategy.matrix.os).to.deep.equal(['ubuntu-24.04', 'macos-latest', 'windows-2022']);
+    expect(job.strategy['fail-fast']).to.equal(false);
+    expect(commands(job)).to.include('npm run build:native-midi');
+    expect(commands(job).some(run => run.includes('libasound2-dev') && run.includes('libpipewire-0.3-dev'))).to.equal(true);
+    expect(jobs.test.needs).to.include('native-midi-platform');
+  });
   it('keeps every static, protocol, performance and complete coverage gate once', () => {
     for (const command of ['npm run provenance:check', 'npm audit --audit-level=moderate', 'npm run check-undefined', 'npm run lint', 'npm run typecheck:critical', 'npm run release-readiness', 'npm run depcheck', 'npm run check-mcp-clients', 'npm run test-e2e:boundaries', 'npm run test-mcp-smoke', 'npm run bench-smoke', 'npm run coverage']) expect(runs.filter(run => run === command), command).to.have.length(1);
     expect(commands(jobs['unit-coverage'])).to.include('npm run coverage');

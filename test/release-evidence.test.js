@@ -6,7 +6,7 @@ const head = 'a'.repeat(40), build = { buildId: 'b'.repeat(64), codeDigest: 'c'.
   closureDigest: 'e'.repeat(64), harnessVersion: 'browser-survey-v1', identityRecipe: 'normalized-data-slot-v2-instruments' };
 const evidence = () => {
   const artifacts = {}, results = Object.fromEntries(['checks', 'unit-coverage', 'browser-boundaries', 'workstation', 'workstation-results',
-    'mcp-smoke', 'native-midi-codec', 'lifecycle-engines'].map(job => [job, { result: 'success' }]));
+    'mcp-smoke', 'native-midi-codec', 'native-midi-platform', 'lifecycle-engines'].map(job => [job, { result: 'success' }]));
   const receipts = releaseCategories.map(category => {
     const bytes = artifacts[category] = Buffer.from(category + ' report');
     return qualificationReceipt(category, { head, build, timestamp: '2026-12-11T10:00:00Z', bytes, observed: { scope: 'fixture' } });

@@ -1,5 +1,6 @@
 #include "CommandReader.hpp"
 #include "IngressHandoff.hpp"
+#include "EndpointProtocol.hpp"
 #include "RawIngress.hpp"
 #include "MidiCiCodec.hpp"
 #include "UmpStreamCodec.hpp"
@@ -83,7 +84,8 @@ struct Endpoint {
   std::uint32_t token{}, association{};
   bool input{}, windows{}, groups_known{}, jr_required{};
   std::uint16_t groups{};
-  std::string identity, name, device_name, port_name, windows_device;
+  EndpointProtocol observed;
+  std::string identity, name, device_name, port_name, windows_device, reconnect_key;
   std::string endpoint_metadata, metadata_shape, endpoint_shape, transport_json;
   std::array<std::string, 16> group_shapes{};
   libremidi::input_port in;
@@ -91,7 +93,7 @@ struct Endpoint {
 };
 struct Grant {
   std::uint32_t id{}, session{}, endpoint{};
-  bool input{}, retiring{}, virtual_port{}, jr_required{};
+  bool input{}, retiring{}, virtual_port{}, jr_required{}, midi1_only{};
   std::uint16_t groups{}, original_groups{};
   std::uint32_t flags{};
   std::string name;
@@ -139,6 +141,7 @@ class Companion {
   std::shared_ptr<IngressHandoff> handoff_;
   std::shared_ptr<FenceRegistry> fences_;
   std::unique_ptr<libremidi::observer> observer_;
+  EndpointProtocolReader protocols_;
   std::shared_ptr<std::atomic<bool>> inventory_dirty_ =
                                          std::make_shared<std::atomic<bool>>(
                                              true),
@@ -310,6 +313,7 @@ class Companion {
     if (!grants_.empty())
       throw std::runtime_error("close-device-grants-before-backend-change");
     observer_.reset();
+    protocols_.reset();
     backend_ready_ = false;
     api_ = api;
     // A late callback from the old observer cannot fault a new backend.
@@ -350,9 +354,24 @@ class Companion {
   template <class Port> Endpoint endpoint(const Port &port, bool input) {
     Endpoint result;
     result.input = input;
+    result.observed = protocols_.read(api_, port.port, input);
+    const auto &observed = result.observed;
+    if (observed.group) {
+      result.groups_known = true;
+      result.groups = static_cast<std::uint16_t>(1u << (observed.group - 1));
+    }
+    if (api_ == libremidi::API::COREMIDI_UMP && port.port)
+      result.reconnect_key = "coremidi:" + std::to_string(port.port) + (input ? ":source" : ":destination");
     result.transport_json = "{\"source\":\"libremidi-ump\",\"code\":" + quote(transport_code(api_)) +
         ",\"api\":" + std::to_string(static_cast<int>(api_)) +
         ",\"translation\":\"unknown\",\"sessionOwner\":\"os\"}";
+    if (observed.source != "unknown") {
+      result.transport_json.pop_back();
+      result.transport_json += ",\"protocolSource\":" + quote(observed.source) +
+          ",\"osProtocol\":" + quote(observed.protocol) +
+          ",\"mappedGroup\":" + std::to_string(observed.group) + "}";
+    }
+    result.endpoint_shape = result.transport_json;
     result.name = port.display_name;
     result.device_name = port.device_name;
     result.port_name = port.port_name;
@@ -368,7 +387,15 @@ class Companion {
       result.out = port;
     return result;
   }
-  void refresh_inventory() {
+  bool tracks_protocol() const {
+    return api_ == libremidi::API::COREMIDI_UMP || api_ == libremidi::API::ALSA_SEQ_UMP;
+  }
+  bool protocol_changed(const Endpoint &row) {
+    if (!tracks_protocol()) return false;
+    const auto handle = row.input ? row.in.port : row.out.port;
+    return protocols_.read(api_, handle, row.input) != row.observed;
+  }
+  void refresh_inventory(bool skip_unchanged = false) {
     std::vector<Endpoint> next;
     if (backend_ready_) {
 #ifdef LEMMINGS_BRIDGE_PROBE
@@ -376,6 +403,12 @@ class Companion {
       port.identity = port.name = "In-memory UMP";
       port.groups_known = true;
       port.groups = 0x8001;
+      port.reconnect_key = std::string(2047, 'a') + "1";
+      next.push_back(port);
+      port.identity = "In-memory MIDI 1";
+      port.reconnect_key.back() = '2';
+      port.observed = alsa_protocol(1, 1);
+      port.groups = 1;
       next.push_back(std::move(port));
 #else
 #if defined(LIBREMIDI_WINMIDI)
@@ -386,6 +419,7 @@ class Companion {
             row.input = input;
             row.windows = true;
             row.windows_device = device.device;
+            row.reconnect_key = device.device;
             row.transport_json = "{\"source\":\"windows-midi-services\",\"id\":" + quote(device.transport_id) + ",\"code\":" + quote(device.transport) + ",\"sessionOwner\":\"os\"}";
             row.name = row.device_name = device.name;
             row.port_name =
@@ -415,6 +449,10 @@ class Companion {
       }
 #endif
     }
+    if (skip_unchanged && std::equal(next.begin(), next.end(), endpoints_.begin(), endpoints_.end(),
+        [](const Endpoint &a, const Endpoint &b) {
+          return a.identity == b.identity && a.name == b.name && a.observed == b.observed;
+        })) return;
     for (auto &row : next) {
       const auto old = std::find_if(
           endpoints_.begin(), endpoints_.end(),
@@ -661,6 +699,7 @@ class Companion {
     value.groups = value.original_groups = groups;
     value.flags = flags;
     value.jr_required = endpoint && endpoint->jr_required;
+    value.midi1_only = endpoint && endpoint->observed.protocol != "unknown" && endpoint->observed.protocol != "midi2";
     if (!input) { value.timing_key = endpoint ? endpoint->token : (1ULL << 32) | value.id; auto &timing = jr_states_[value.timing_key]; if (!timing) timing = std::make_shared<NativeJrTiming>(); value.timing = timing; }
     value.name = std::move(name);
     value.fence = std::make_shared<IngressFence>();
@@ -710,6 +749,10 @@ class Companion {
 #endif
       if (owner.fence->fault.load())
         throw std::runtime_error("native-open-warning-or-error");
+      if (endpoint && protocol_changed(*endpoint)) {
+        inventory_dirty_->store(true);
+        throw std::runtime_error("endpoint-protocol-changed-during-open");
+      }
       reply(request, session, "opened",
             "\"grant\":" + std::to_string(id) +
                 ",\"endpointToken\":" + std::to_string(owner.endpoint) +
@@ -787,6 +830,8 @@ class Companion {
       if (!permits_packet(words, owner.groups, owner.flags))
         throw std::invalid_argument("packet-outside-device-grant");
       const auto type = words[0] >> 28;
+      if (type == 4 && owner.midi1_only)
+        throw std::invalid_argument("midi2-channel-voice-requires-midi2-endpoint");
       if (type == 5 && batch.priority != Priority::control)
         throw std::invalid_argument("data128-requires-control-priority");
       const auto mutation = note_mutation(words);
@@ -1066,13 +1111,16 @@ class Companion {
   void list(std::uint32_t request, std::uint32_t session, Tokens &input) {
     const auto cursor = input.number(1024), limit = input.number(16);
     input.finish();
+    if (!cursor && tracks_protocol()) refresh_inventory(true);
     if (!limit || cursor > endpoints_.size())
       throw std::invalid_argument("invalid-inventory-page");
     std::string rows = "[";
     const auto end =
         std::min(endpoints_.size(), static_cast<std::size_t>(cursor + limit));
-    for (auto at = static_cast<std::size_t>(cursor); at < end; ++at) {
+    auto at = static_cast<std::size_t>(cursor);
+    for (; at < end; ++at) {
       const auto &row = endpoints_[at];
+      const auto prior = rows.size();
       if (at != cursor)
         rows += ',';
       rows += "{\"endpointToken\":" + std::to_string(row.token) +
@@ -1083,16 +1131,22 @@ class Companion {
               ",\"direction\":" + quote(row.input ? "input" : "output") +
               ",\"groupMask\":" +
               (row.groups_known ? std::to_string(row.groups) : "null") +
-              ",\"reconnectKey\":" + (row.windows && row.windows_device.size() <= 2048 ? quote(row.windows_device) : "null") +
+              ",\"reconnectKey\":" + (!row.reconnect_key.empty() && row.reconnect_key.size() <= 2048 ? quote(row.reconnect_key, 2048) : "null") +
               ",\"wireFormat\":\"ump\",\"activeChannelProtocol\":\"unknown\","
               "\"sourcePrecision\":\"unknown\",\"identityScope\":\"current-"
               "native-inventory\"}";
+      // Keep the entire reconnect identity. Escaped names and long OS keys
+      // can reach the command limit before the nominal 16 ports per page.
+      if (rows.size() > maximum_line_bytes - 512) {
+        rows.resize(prior);
+        break;
+      }
     }
     rows += ']';
     reply(request, session, "endpoints",
           "\"inventoryEpoch\":" + std::to_string(inventory_epoch_) +
               ",\"endpoints\":" + rows + ",\"nextCursor\":" +
-              (end < endpoints_.size() ? std::to_string(end) : "null"));
+              (at < endpoints_.size() ? std::to_string(at) : "null"));
   }
   void handle(std::string_view line) {
     Tokens input{line};
@@ -1208,6 +1262,10 @@ class Companion {
                          [&](const auto &row) { return row.token == token; });
         if (found == endpoints_.end())
           throw std::runtime_error("endpoint-unavailable");
+        if (inventory_dirty_->load() || protocol_changed(*found)) {
+          inventory_dirty_->store(true);
+          throw std::runtime_error("endpoint-inventory-stale");
+        }
         open(request, session, &*found, found->input, groups, flags,
              "Lemmings performance");
       } else if (operation == "V") {
@@ -1343,7 +1401,8 @@ public:
          "\"qualification\":\"awaiting-consolidated-validation\"}");
 #endif
     announced_ = true;
-    auto next_inventory = now_us();
+    auto next_inventory = now_us(), next_protocol = next_inventory;
+    std::uint32_t last_checked_grant{};
     std::mutex sleep_mutex;
     try {
       while (!stopping_ && !input_.ended.load() && !input_.pressure.load() &&
@@ -1373,6 +1432,7 @@ public:
           for (const auto id : ids)
             retire_grant(id, "native-backend-fault");
           observer_.reset();
+          protocols_.reset();
           inventory_dirty_->store(false);
           refresh_inventory();
           report_backend();
@@ -1394,6 +1454,24 @@ public:
         receive();
         flush_egress();
         if (stopping_ || input_.pending()) continue;
+        // Some platform observers only signal port addition and removal.
+        // Sample at most one active endpoint per turn after scheduled output.
+        if (tracks_protocol() && now >= next_protocol && !grants_.empty()) {
+          auto at = grants_.upper_bound(last_checked_grant);
+          if (at == grants_.end()) at = grants_.begin();
+          last_checked_grant = at->first;
+          const auto token = at->second.endpoint;
+          const auto row = std::find_if(endpoints_.begin(), endpoints_.end(),
+              [token](const auto &item) { return item.token == token; });
+          if (row != endpoints_.end() && protocol_changed(*row)) {
+            inventory_dirty_->store(true);
+            std::vector<std::uint32_t> changed;
+            for (const auto &[id, owner] : grants_)
+              if (owner.endpoint == token && !owner.retiring) changed.push_back(id);
+            for (const auto id : changed) retire_grant(id, "endpoint-protocol-changed");
+          }
+          next_protocol = now + 1000000 / std::max<std::size_t>(1, grants_.size());
+        }
         const auto until = batches_.next_deadline(now_us() + 2000);
         std::unique_lock lock(sleep_mutex);
         const auto current = now_us();

@@ -16,6 +16,7 @@ const sourceFiles = ['native/midi-codec/dependencies.json', 'native/midi-codec/C
   'js/midi/native/NativeMidiBridgeClient.js',
   'scripts/native-midi/qualifyBridge.js',
   'native/midi-companion/companion.cpp',
+  'native/midi-companion/EndpointProtocol.hpp',
   'native/midi-companion/NativeIo.hpp',
   'js/midi/native/NativeMidiBridgeProtocol.js',
   'js/midi/native/NativeClockMapping.js',

@@ -54,3 +54,59 @@ test('native gesture learning queues one exact physical command and drawer closu
     window.sendPhysicalCc(42); return window.__PROCGEN_LANES__.world.interventionState.pending.length;
   })).toBe(0);
 });
+
+test('desktop MIDI protocol review follows the granted endpoint across picker changes @boundary', async ({ page }) => {
+  test.setTimeout(90000);
+  await page.addInitScript(() => {
+    const protocol = 'lemmings-native-midi/v1';
+    const transport = { source: 'libremidi-ump', sessionOwner: 'os', api: 4097, code: 'alsa-seq-ump',
+      protocolSource: 'alsa-sequencer-client', osProtocol: 'legacy-midi1', mappedGroup: 1 };
+    const endpoints = ['Legacy client', 'High resolution client'].map((name, index) => ({
+      name, direction: 'output', endpointToken: index + 1, groupMask: 1,
+      transport: index ? { ...transport, osProtocol: 'midi2' } : transport
+    }));
+    window.midiProtocolWrites = 0;
+    window.WebSocket = class extends window.EventTarget {
+      constructor() {
+        super();
+        this.readyState = 1;
+        this.bufferedAmount = 0;
+        queueMicrotask(() => this.reply({ event: 'hello', version: 1 }));
+      }
+      reply(row) { this.dispatchEvent(new window.MessageEvent('message', { data: JSON.stringify({ protocol, ...row }) })); }
+      send(raw) {
+        if (typeof raw !== 'string') { window.midiProtocolWrites++; return; }
+        const { action, requestId, endpointToken } = JSON.parse(raw);
+        const receipt = { event: 'receipt', requestId, session: 8 };
+        if (action === 'authorize') this.reply({ ...receipt, event: 'authorized', capabilities: { protocol, backendReady: true, compiledApis: [{ id: 4097, name: 'ALSA UMP' }], selectedApi: 4097 } });
+        else if (action === 'enumerate') this.reply({ ...receipt, kind: 'endpoints', inventoryEpoch: 1, nextCursor: null, endpoints });
+        else if (action === 'open') this.reply({ ...receipt, ...endpoints[endpointToken - 1], kind: 'opened', grant: 5, permissions: 0 });
+        else if (action === 'clock') this.reply({ ...receipt, kind: 'clock', domain: 'companion-steady-microseconds', nativeMonoUs: Math.round(performance.now() * 1000) });
+        else this.reply({ ...receipt, kind: action });
+      }
+      close() { this.readyState = 3; this.dispatchEvent(new Event('close')); }
+    };
+  });
+  await page.goto('/procgen.html?e2e=1&recipe=1&seed=42&lanes=8');
+  await pauseWorkstationWhenReady(page);
+  await page.locator('#procgenTab').click();
+  const panel = page.locator('#midiNativeConnection');
+  await panel.locator('summary').first().click();
+  await panel.getByLabel('Local pairing code').fill('playwright-local');
+  await panel.getByRole('button', { name: 'Pair companion' }).click();
+  const picker = panel.getByLabel('Native device', { exact: true });
+  await picker.selectOption('1');
+  await expect(panel).toContainText('ALSA client reports legacy MIDI 1');
+  await panel.getByRole('button', { name: 'Grant selected device' }).click();
+  const owned = panel.locator('[aria-label="Owned connection protocol"]');
+  await expect(owned).toContainText('Mapped UMP group 1');
+  await picker.selectOption('2');
+  await expect(panel).toContainText('ALSA client reports MIDI 2');
+  await expect(owned).toContainText('legacy MIDI 1');
+  const route = panel.getByRole('button', { name: 'Route this lane', exact: true });
+  await expect(route).toBeDisabled();
+  await panel.getByLabel('Requested channel protocol').selectOption('midi1-in-ump');
+  await expect(route).toBeEnabled();
+  await expect(panel.getByLabel('Receiver per-note bend range')).toBeDisabled();
+  expect(await page.evaluate(() => window.midiProtocolWrites)).toBe(0);
+});

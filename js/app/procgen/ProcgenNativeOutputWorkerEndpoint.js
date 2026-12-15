@@ -4,14 +4,27 @@ import { attachProcgenNativeSimulationOutput } from './ProcgenSimulationOutputCo
 import { getActiveExecutionIdentity, compareActiveExecutionIdentity } from '../../runtime/ActiveExecutionIdentity.js';
 import { cloneData } from '../../core/CanonicalData.js';
 const PROTOCOL = 'lemmings-native-simulation-output/v1';
+export async function assignNativeWorkerLanes(routes, { grant, protocol, laneIds }) {
+  if (!['midi1', 'midi2'].includes(protocol) || !Array.isArray(laneIds) || laneIds.length < 1 || laneIds.length > 1024 ||
+      laneIds.some(id => typeof id !== 'string' || !id || id.length > 128))
+    throw new Error('Choose explicit native protocol and bounded dedicated lane addresses.');
+  await routes.prepareOutput(grant);
+  return routes.allocateDedicated(laneIds, { grant, protocol: protocol === 'midi1' ? 'midi1-in-ump' : 'midi2' });
+}
+
 export function createProcgenNativeOutputWorkerEndpoint({ postMessage, close, timers = globalThis } = {}) {
   const budget = createResourceBudget({ limitBytes: 96 * 1048576 }), assignments = new Map();
   let owner = null, routes = null, output = null, lanes = [], scoreContext = null, pending = null, closing = null, timer = null, failure = null, sequence = 0, receipts = 0, stateSequence = 0, statePending = 0, stateDirty = false;
   const send = (type, fields = {}) => postMessage({ protocol: PROTOCOL, ownerId: owner, type, ...fields });
+  const inventorySummary = inventory => inventory && ({
+    inventoryEpoch: inventory.inventoryEpoch,
+    endpoints: inventory.endpoints.filter(row => row.direction === 'output').map(({ endpointToken, direction, groupMask, name, transport }) =>
+      ({ endpointToken, direction, groupMask, name, transport: transport || null }))
+  });
   const state = () => {
     const route = routes?.state(), direct = output?.state();
     return { phase: closing ? 'retiring' : failure ? 'failed' : output ? 'attached-paused-or-running-by-simulation-owner' : route?.state || 'uninitialized', failure: failure?.message || null,
-      connectionEpoch: route?.connectionEpoch || 0, inventory: route?.inventory || null, grants: (route?.grants || []).map(row => ({ grant: row.grant, direction: row.direction, groupMask: row.groupMask, name: row.name || row.endpoint?.name || 'Native output' })),
+      connectionEpoch: route?.connectionEpoch || 0, inventory: inventorySummary(route?.inventory) || null, grants: (route?.grants || []).map(row => ({ grant: row.grant, direction: row.direction, groupMask: row.groupMask, transport: row.transport, name: row.name || row.endpoint?.name || 'Native output' })),
       assignments: [...assignments].filter(([laneId, outputId]) => routes.resolve(outputId, laneId)).map(([laneId, outputId]) => ({ laneId, outputId })), clock: route?.clock || null, capabilities: routes?.client.capabilities || null,
       attached: !!output, batches: direct?.batches || 0, submittedIntents: direct?.submittedIntents || 0, receipts, sourceIdentity: output ? { worldId: direct.worldId, generation: direct.generation } : null,
       path: 'authoritative-simulation-worker-to-native-client-worker;no-ui-event-relay', profile: 'fresh-pairing-and-grants;baseline-dedicated-native-routes;quiescent-initial-voice-boundary', acousticReceipt: false };
@@ -47,15 +60,13 @@ export function createProcgenNativeOutputWorkerEndpoint({ postMessage, close, ti
         if (routes.client.state !== 'disconnected') throw new Error('Start a fresh independently paired native connection.');
         routes.client.setUrl(request.options.url); value = await routes.connect({ pairingCode: request.options.pairingCode }); request.options.pairingCode = null;
       } else if (request.type === 'select-backend') value = await routes.client.selectBackend(request.api);
-      else if (request.type === 'enumerate') value = await routes.enumerate();
+      else if (request.type === 'enumerate') value = inventorySummary(await routes.enumerate());
       else if (request.type === 'open') {
         const endpoint = routes.state().inventory?.endpoints.find(row => row.endpointToken === request.options.endpointToken);
         if (endpoint?.direction !== 'output') throw new Error('Select an explicitly reviewed native output endpoint.');
         value = await routes.open({ ...request.options, permissions: 0 });
       } else if (request.type === 'assign') {
-        const options = request.options;
-        if (!['midi1', 'midi2'].includes(options.protocol) || !Array.isArray(options.laneIds) || options.laneIds.length < 1 || options.laneIds.length > 1024 || options.laneIds.some(id => typeof id !== 'string' || !id || id.length > 128)) throw new Error('Choose explicit native protocol and bounded dedicated lane addresses.');
-        await routes.prepareOutput(options.grant); const rows = routes.allocateDedicated(options.laneIds, { grant: options.grant, protocol: options.protocol });
+        const rows = await assignNativeWorkerLanes(routes, request.options);
         for (const row of rows) if (row.status === 'assigned') assignments.set(row.laneId, row.route.outputId);
         value = rows.map(row => ({ laneId: row.laneId, status: row.status, reason: row.reason || null, outputId: row.route?.outputId || row.outputId || null, group: row.route?.group ?? null, channel: row.route?.channel ?? null, protocol: row.route?.protocol || null }));
       } else if (request.type === 'attach') {

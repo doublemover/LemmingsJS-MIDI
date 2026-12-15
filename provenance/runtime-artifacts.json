@@ -862,6 +862,7 @@
         "js/midi/native/NativeClockMapping.js",
         "js/midi/native/NativeControllerPolicies.js",
         "js/midi/native/NativeDataTransfer.js",
+        "js/midi/native/NativeEndpointTransport.js",
         "js/midi/native/NativeMidiBatchQueue.js",
         "js/midi/native/NativeMidiBridgeClient.js",
         "js/midi/native/NativeMidiBridgeProtocol.js",
@@ -887,6 +888,7 @@
         "native/midi-codec/dependencies.json",
         "native/midi-companion/CMakeLists.txt",
         "native/midi-companion/CommandReader.hpp",
+        "native/midi-companion/EndpointProtocol.hpp",
         "native/midi-companion/IngressHandoff.hpp",
         "native/midi-companion/MidiCiCodec.hpp",
         "native/midi-companion/NativeBatch.hpp",
@@ -905,8 +907,8 @@
         "scripts/native-midi/NativeMidiBridgeServer.js",
         "scripts/native-midi/NativeMidiProcess.js"
       ],
-      "fileCount": 83,
-      "sha256": "8bb22b8cf79be8586510e051f5388f650372951d681df0816927654ed369d025",
+      "fileCount": 85,
+      "sha256": "39f86cf91d932a70a34ea21c28c8aedafb62b8f686cfc9a9ff56128033fdd4ba",
       "inventoryScope": "first-party-artifact"
     },
     {
@@ -1572,7 +1574,7 @@
         "js/util/performanceInstrumentation.js"
       ],
       "fileCount": 650,
-      "sha256": "ee2273bee1c9a7e670fb6fa8535103d140301f37ede775b912e431c16c5afc6b",
+      "sha256": "7b286e139f5d839597d5ca5444e825dc0d6849bf4253861c998bb60d3869547e",
       "inventoryScope": "first-party-artifact"
     },
     {
@@ -2304,7 +2306,7 @@
         "js/runtime/ActiveExecutionIdentity.js"
       ],
       "fileCount": 72,
-      "sha256": "91a6352d6f2c656ea6d92cbf9deda7cd29406b50eebd2d7ca9552ddc94a7d759",
+      "sha256": "46a43b74cfd6944adbdf60ecbb323936debd02ae0dc5145daa9d1176ff80cd71",
       "inventoryScope": "first-party-artifact"
     },
     {
