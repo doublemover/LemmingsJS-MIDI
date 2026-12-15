@@ -104,6 +104,20 @@ class ProcgenActorEffectDisplay {
     }
     return accepted;
   }
+  _syncMotion(box) {
+    const revision = this.motionPolicy?.revision;
+    if (box.motionRevision === revision) return;
+    box.motionRevision = revision;
+    // A pause or hidden interval may begin and end between draws. Keep
+    // measurements for inspection, but discard decorative history.
+    box.trails.length = 0;
+    box.resultMs = null;
+    box.smoothMs = null;
+    box.policyStatic = false;
+    for (const key of box.motionKeys || []) this.motionPolicy?.release(key);
+    box.motionKeys = null;
+    for (const channel of TARGET_CHANNELS) box.smooth[channel] = EMPTY[channel];
+  }
   ingest(sample, correlation) {
     if (this.retired || !this.visible) return false;
     const epoch = this.epoch;
@@ -127,10 +141,11 @@ class ProcgenActorEffectDisplay {
     let box = this.mailboxes.get(sample.actorId);
     if (!box) {
       while (this.mailboxes.size >= this.maxActors) { this.removeActor(this.mailboxes.keys().next().value); this.skipped++; }
-      box = { sources: new Map(), trails: [], result: EMPTY, resultMs: null, smoothMs: null, smooth: { x: 0, y: 0, scale: 1, inner: 0, outer: 0 }, reservation: {} };
+      box = { sources: new Map(), trails: [], motionRevision: this.motionPolicy?.revision, result: EMPTY, resultMs: null, smoothMs: null, smooth: { x: 0, y: 0, scale: 1, inner: 0, outer: 0 }, reservation: {} };
       try { this.budget?.retain(box.reservation, MAILBOX_BYTES, 'presentation'); } catch { this.skipped++; return false; }
       this.mailboxes.set(sample.actorId, box);
     }
+    this._syncMotion(box);
     const key = keyFor(receipt), previous = box.sources.get(key);
     if (previous && (receipt.presentationMs < previous.presentationMs || receipt.effectRevision < previous.effectRevision || receipt.sequence != null && previous.sequence != null && receipt.sequence <= previous.sequence)) { this.skipped++; return false; }
     if (!previous && box.sources.size >= MAX_SOURCES) {
@@ -146,7 +161,7 @@ class ProcgenActorEffectDisplay {
       if (box.sources.size >= MAX_SOURCES) { this.skipped++; return false; }
     }
     box.patchId = receipt.patchId; box.sources.set(key, receipt); box.resultMs = null;
-    if (sample.quantity === 'delay-tap-envelope' && receipt.tapId) {
+    if (!this.motionPolicy?.matches && sample.quantity === 'delay-tap-envelope' && receipt.tapId) {
       const existing = box.trails.findIndex(tap => tap.tapId === receipt.tapId && tap.effectId === receipt.effectId && tap.voiceId === receipt.voiceId && tap.onsetId === receipt.onsetId);
       if (!receipt.sourcePosition) {
         if (existing >= 0) box.trails.splice(existing,1);
@@ -175,12 +190,14 @@ class ProcgenActorEffectDisplay {
   evaluate(actorId, now, { reducedMotion = false, dense = false, patchId = null } = {}) {
     const box = this.mailboxes.get(actorId), profile = this.getProfile(actorId, patchId);
     if (!box || !Number.isFinite(now)) return EMPTY;
+    this._syncMotion(box);
     if (!profile.enabled) {
       for (const key of box.motionKeys || []) this.motionPolicy?.release(key);
       for (const channel of TARGET_CHANNELS) box.smooth[channel] = EMPTY[channel];
-      box.policyStatic = true; box.presented = box.result = EMPTY; box.resultMs = null; return EMPTY;
+      box.trails.length = 0; box.policyStatic = true; box.presented = box.result = EMPTY; box.resultMs = null; return EMPTY;
     }
     reducedMotion ||= this.motionPolicy?.matches === true;
+    if (reducedMotion) box.trails.length = 0;
     if (box.resultMs === now && box.profile === profile && box.reduced === reducedMotion && box.dense === dense) {
       box.presented = box.result;
       return box.result;

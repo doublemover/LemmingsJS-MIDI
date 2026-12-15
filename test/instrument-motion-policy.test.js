@@ -127,6 +127,28 @@ describe('motion policy consumes qualified actor presentation, not physical or a
       } finally { display.dispose(); f.policy.dispose(); }
     }
   });
+  for (const boundary of ['freeze', 'reduce', 'pause', 'hidden']) it('drops old taps across ' + boundary + ' even when no static frame was drawn', () => {
+    const f = fixture(), display = actor(f);
+    const tap = sequence => ({ ...sample, quantity: 'delay-tap-envelope', units: 'normalized', sequence,
+      sourcePosition: { x: sequence, y: 1 }, tapId: 'tap' + sequence });
+    try {
+      display.setProfile({ ...createActorEffectVisualPreset('dub-wake', 'fx1'), intensity: 1, smoothingMs: 0 });
+      f.setTime(100); display.ingest(tap(1), correlation);
+      expect(display.evaluate(2, 100).trails.map(t => t.x)).to.deep.equal([1]);
+      const toggle = on => boundary === 'hidden' ? f.hidden(on) : f.policy.configure(boundary === 'pause' ?
+        { paused: on } : { mode: on ? boundary : 'system' });
+      toggle(true); toggle(false);
+      expect(display.evaluate(2, 100).trails).to.be.empty;
+      toggle(true);
+      expect(display.ingest(tap(2), correlation)).to.equal(true);
+      expect(display.evaluate(2, 100)).to.include({ inner: .5, state: 'applied' });
+      toggle(false);
+      expect(display.ingest(tap(3), correlation)).to.equal(true);
+      const resumed = display.evaluate(2, 100);
+      expect(resumed.trails.map(t => t.x)).to.deep.equal([3]);
+      expect(resumed.sources[0].contributors).to.equal(3);
+    } finally { display.dispose(); f.policy.dispose(); }
+  });
   it('resumes from the actual static pose and releases transition keys on actor retirement', () => {
     const f = fixture(), display = actor(f); try {
       f.setTime(100); f.policy.configure({ mode: 'reduce' }); display.evaluate(2, 100); f.policy.configure({ mode: 'system' }); expect(display.evaluate(2, 100).x).to.equal(0);

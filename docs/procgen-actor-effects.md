@@ -76,7 +76,11 @@ Masks larger than 16,384 source pixels fall back without affecting base art.
 Optional mask allocation failures cannot fail the physical tick or base draw.
 
 Dense actors suppress displacement, scale and trails before losing their anchor.
-Reduced motion removes those channels and substitutes static accents. Effects
+Reduced motion removes those channels and substitutes static accents.
+A pause, freeze, visibility or motion preference change invalidates old tap
+positions and transitions even if the view drew no frame during that interval.
+Static views still report the measured quantity and route state. Only a fresh
+tap received during full motion can draw a new trail. Effects
 are independently disabled through the profile and have a bounded intensity.
 These constraints do not replace full-viewport flash/listening qualification.
 

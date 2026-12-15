@@ -23,7 +23,7 @@ for (const deviceScaleFactor of [1, 2]) test.describe(`actor effect presentation
     // Only the presentation clock runs during this synthetic probe. Physics
     // and transport remain paused so each camera uses the same action frame.
     await page.evaluate(() => window.__PROCGEN_LANES__.renderer.motionPolicy.configure({ paused: false }));
-    const present = () => page.evaluate(() => {
+    const present = (sequence = 1) => page.evaluate(sequence => {
       const api = window.__PROCGEN_LANES__, renderer = api.renderer, target = window.__effectTarget, actor = renderer.actorVisibility.renderActor(target.actorId), manager = renderer.actorEffects;
       if (!actor) throw new Error('The completed presentation must resolve to its current physical actor.');
       const beforeDistances = [-6, 0, 6].map(dx => actor.getClickDistance(actor.x + dx, actor.y - 5));
@@ -31,7 +31,7 @@ for (const deviceScaleFactor of [1, 2]) test.describe(`actor effect presentation
       manager.setEpoch({ ...identity, owner: 'synthetic-render-fixture#1' }); manager.setProfile({ version: 1, enabled: true, intensity: 1, smoothingMs: 0, holdMs: 250, decayMs: 1000, bindings: [
         ['x', 'pitch-modulation'], ['y', 'y-modulation'], ['scale', 'amplitude-envelope'], ['inner', 'drive-amount'], ['outer', 'filter-amount'], ['trail', 'delay-tap-envelope']
       ].map(([channel, quantity]) => ({ channel, quantity, effectId: 'synthetic-qualification-source' })) });
-      const accepted = manager.ingestAudioDisplaySample({ ...identity, owner: 'synthetic-render-fixture#1', scope: 'actorVoice', actorId: actor.id, voiceId: `fixture-v${actor.id}`, onsetId: `fixture-o${actor.id}`, nodeId: 'synthetic-qualification-source', sequence: 1,
+      const accepted = manager.ingestAudioDisplaySample({ ...identity, owner: 'synthetic-render-fixture#1', scope: 'actorVoice', actorId: actor.id, voiceId: `fixture-v${actor.id}`, onsetId: `fixture-o${actor.id}`, nodeId: 'synthetic-qualification-source', sequence,
         appliedFrame: frame, windowStartFrame: frame - 128, windowEndFrame: frame, validUntilFrame: frame + 48000,
         quantities: [['pitch-modulation', .75, 'normalized-signed'], ['y-modulation', .4, 'normalized-signed'], ['amplitude-envelope', .8, 'normalized'], ['drive-amount', .8, 'normalized'], ['filter-amount', .7, 'normalized'], ['delay-tap-envelope', .5, 'normalized']].map(([name, value, unit]) => ({ name, value, unit, evidenceClass: 'measured', tapId: 'actual-fixture-tap', sourcePosition: { x: actor.x - 5, y: actor.y } })),
         processingState: { bypassed: false, tail: true }, routeState: { muted: false }, coverage: 'complete' }, { ...identity, audioFrame: frame, sampleRate: 48000, presentationMs: now, uncertaintyMs: 1 });
@@ -53,7 +53,7 @@ for (const deviceScaleFactor of [1, 2]) test.describe(`actor effect presentation
       const restored = renderer.presentation.getSnapshot().entities.find(entity => entity.id === target.id);
       return { accepted, target, afterTarget, restoredBounds: restored?.bounds, samples, expectedFrame: frame, trailX: actor.x - 5, trailY: actor.y, beforeDistances, afterDistances: [-6, 0, 6].map(dx => actor.getClickDistance(actor.x + dx, actor.y - 5)),
         visual: manager.evaluate(actor.id, now), drawPasses: renderer.actorEffectPass.drawPasses, terrainRebuilds: unchangedTerrain, evidence: 'Supplied synthetic samples qualifying the production renderer; no DSP or audible-output measurement.' };
-    });
+    }, sequence);
     const receipt = await present();
     expect(receipt.accepted).toBe(true); expect(receipt.drawPasses).toBeGreaterThan(0); expect(receipt.afterDistances).toEqual(receipt.beforeDistances);
     expect(receipt.restoredBounds).toEqual(receipt.target.bounds);
@@ -151,6 +151,17 @@ for (const deviceScaleFactor of [1, 2]) test.describe(`actor effect presentation
     const gray = await present();
     expect(gray.accepted).toBe(true); expect(gray.visual.trails).toEqual([]); expect(gray.visual.inner).toBe(0.5);
     await testInfo.attach('effect-grayscale-reduced-desktop.png', { body: await page.screenshot(), contentType: 'image/png' });
+    const resumption = await page.evaluate(() => {
+      const renderer = window.__PROCGEN_LANES__.renderer, manager = renderer.actorEffects;
+      const box = manager.mailboxes.get(window.__effectTarget.actorId);
+      return { retainedTaps: box.trails.length, hasMeasurement: [...box.sources.values()].some(row => row.quantity === 'delay-tap-envelope') };
+    });
+    expect(resumption).toEqual({ retainedTaps: 0, hasMeasurement: true });
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.waitForFunction(() => !window.__PROCGEN_LANES__.renderer.motionPolicy.matches);
+    expect(await page.evaluate(() => window.__PROCGEN_LANES__.renderer.actorEffects.evaluate(window.__effectTarget.actorId, performance.now()).trails)).toEqual([]);
+    const fresh = await present(2);
+    expect(fresh.accepted).toBe(true); expect(fresh.visual.trails).toHaveLength(1);
     expect(await page.evaluate(() => window.__effectState())).toEqual(before);
     await page.evaluate(() => window.__PROCGEN_LANES__.renderer.motionPolicy.configure({ paused: true }));
     await testInfo.attach('actor-effects-receipt.json', { body: JSON.stringify({ browser: browser.version(), deviceScaleFactor, before, receipt, reduced, gray }, null, 2), contentType: 'application/json' });
