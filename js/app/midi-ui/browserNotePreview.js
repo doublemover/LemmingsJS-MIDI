@@ -666,7 +666,10 @@ class BrowserNotePreview {
   getInstrumentCatalog() { return this._getInstrumentCatalog(); }
   getQualifiedSoundRealization(request) {
     if (!this._ready() || request?.contextEpoch !== this._contextEpoch || request.sampleRate !== this._context?.sampleRate) return null;
-    return this._getQualifiedSoundRealization(Object.freeze({ ...request, contextEpoch: this._contextEpoch, sampleRate: this._context.sampleRate }));
+    const current = this.getAudioRuntimeObservation();
+    if (request.series !== current.series || current.visibility !== 'visible' || !current.playbackStats.metrics ||
+        !['observed-no-browser-timestamp', 'unchanged-no-browser-timestamp'].includes(current.playbackStats.freshness)) return null;
+    return this._getQualifiedSoundRealization(Object.freeze({ ...request, contextEpoch: this._contextEpoch, sampleRate: this._context.sampleRate, series: current.series }));
   }
 
   getAudioRuntimeObservation() { return this._runtimeObservation.read(this._context, this._contextEpoch, this._runtimeConfig); }

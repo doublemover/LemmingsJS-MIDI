@@ -36,6 +36,15 @@ export function createSoundRealizationAdmission({ prepare, qualifyAutomatic = ()
     }
     if (retirement?.outcome && retirement.outcome !== 'complete') { unknown = true; throw Object.assign(failure('retirement-unknown', 'A realization candidate remains charged.'), { retirement }); }
   };
+  const automaticEvidence = (row, profile, telemetry) => {
+    const { sampleRate, contextEpoch, series } = telemetry;
+    const evidence = qualifyAutomatic(Object.freeze({ group: row.group, profile, fromProfileId: row.effective, sampleRate, contextEpoch, series }));
+    if (!evidence || evidence.automaticAdmission !== true || evidence.definitionHash !== profile.definitionHash ||
+        evidence.engineArtifactHash !== profile.engineRequirement.artifactHash || evidence.sampleRate !== sampleRate ||
+        evidence.contextEpoch !== contextEpoch || evidence.series !== series || !identity(evidence.measurementId))
+      throw failure('realization-unqualified', 'This exact profile has no runtime-owned qualification for the current output.');
+    return Object.freeze({ ...evidence });
+  };
   const choose = async (row, selectedId, reason, automatic = false, telemetry = null) => {
     check(row);
     if (row.pending) throw failure('realization-preparation-busy', 'This lane already has a realization preparation.');
@@ -43,13 +52,8 @@ export function createSoundRealizationAdmission({ prepare, qualifyAutomatic = ()
     if (!profile) throw failure('realization-profile-unavailable', 'Choose a concrete authored profile.');
     if (row.effective !== null && row.effective !== selectedId && (!transition || transition.boundary !== 'next-onset-only' ||
         transition.overlapPolicy !== 'old-tail-plus-new-charged-separately')) throw failure('realization-needs-stop', 'This authored profile transition requires a stopped replacement.');
-    let qualification = null;
-    if (automatic) {
-      qualification = qualifyAutomatic(Object.freeze({ group: row.group, profile, fromProfileId: row.effective, sampleRate: telemetry.sampleRate, contextEpoch: telemetry.contextEpoch }));
-      if (!qualification || qualification.automaticAdmission !== true || qualification.definitionHash !== profile.definitionHash ||
-          qualification.engineArtifactHash !== profile.engineRequirement.artifactHash || qualification.sampleRate !== telemetry.sampleRate || qualification.contextEpoch !== telemetry.contextEpoch ||
-          !identity(qualification.measurementId)) throw failure('realization-unqualified', 'This exact profile has no runtime-owned qualification for automatic adaptation.');
-    }
+    const qualification = automatic ? automaticEvidence(row, profile, telemetry) : null;
+    check(row);
     const controller = new AbortController(), abort = () => controller.abort(row.controller.signal.reason);
     row.controller.signal.addEventListener('abort', abort, { once: true });
     const operation = { controller, candidate: null, completion: null, automatic }; row.pending = operation; row.prepared = null;
@@ -61,6 +65,11 @@ export function createSoundRealizationAdmission({ prepare, qualifyAutomatic = ()
         check(row); controller.signal.throwIfAborted();
         if (row.pending !== operation) throw failure('realization-owner-stale', 'A newer quality request superseded this preparation.');
         row.prepared = selectedId; operation.candidate.validateCommit?.(); check(row); controller.signal.throwIfAborted();
+        // A route may change while the lane is preparing, even when no new
+        // simulation batch has sampled the browser's playback statistics.
+        if (automatic && automaticEvidence(row, profile, telemetry).measurementId !== qualification.measurementId)
+          throw failure('realization-unqualified', 'The output measurement changed before publication.');
+        check(row); controller.signal.throwIfAborted();
         operation.candidate.commit(); check(row); controller.signal.throwIfAborted();
         const outcome = operation.candidate.accept();
         row.effective = selectedId; row.effectiveDefinitionHash = profile.definitionHash; row.prepared = null;
@@ -104,18 +113,26 @@ export function createSoundRealizationAdmission({ prepare, qualifyAutomatic = ()
     }
     return choose(row, requestedProfileId, 'explicit-requested-profile');
   };
+  const cancelAutomatic = () => {
+    for (const row of lanes.values()) if (row.pending?.automatic)
+      row.pending.controller.abort(failure('realization-clock-changed', 'The measured audio output changed before publication.'));
+  };
   const observe = telemetry => {
     if (disposed || unknown) return Object.freeze({ status: 'unavailable', reason: 'realization-owner-retired' });
-    if (!telemetry || !Number.isSafeInteger(telemetry.contextEpoch) || telemetry.contextEpoch < 0 || !Number.isSafeInteger(telemetry.audioFrame) || telemetry.audioFrame < 0 ||
+    if (!telemetry || telemetry.series !== undefined && (!Number.isSafeInteger(telemetry.series) || telemetry.series < 0) ||
+        !Number.isSafeInteger(telemetry.contextEpoch) || telemetry.contextEpoch < 0 || !Number.isSafeInteger(telemetry.audioFrame) || telemetry.audioFrame < 0 ||
         !Number.isSafeInteger(telemetry.sampleRate) || telemetry.sampleRate < 8000 || telemetry.sampleRate > 384000 ||
         !Number.isFinite(telemetry.underrunEvents) || telemetry.underrunEvents < 0 || !Number.isSafeInteger(telemetry.underrunEvents) ||
-        telemetry.deadlineUtilization01 !== null && (!Number.isFinite(telemetry.deadlineUtilization01) || telemetry.deadlineUtilization01 < 0 || telemetry.deadlineUtilization01 > 4))
+        telemetry.deadlineUtilization01 !== null && (!Number.isFinite(telemetry.deadlineUtilization01) || telemetry.deadlineUtilization01 < 0 || telemetry.deadlineUtilization01 > 4)) {
+      if (lastTelemetry) cancelAutomatic();
+      lastTelemetry = null;
+      pressure = recovery = 0;
       return Object.freeze({ status: 'unavailable', reason: 'quality-telemetry-unavailable;no-automatic-upgrade' });
-    const changedEpoch = !lastTelemetry || telemetry.contextEpoch !== lastTelemetry.contextEpoch || telemetry.sampleRate !== lastTelemetry.sampleRate ||
+    }
+    const changedEpoch = !lastTelemetry || telemetry.series !== lastTelemetry.series || telemetry.contextEpoch !== lastTelemetry.contextEpoch || telemetry.sampleRate !== lastTelemetry.sampleRate ||
       telemetry.audioFrame < lastTelemetry.audioFrame || telemetry.underrunEvents < lastTelemetry.underrunEvents;
     if (changedEpoch) {
-      for (const row of lanes.values()) if (row.pending?.automatic)
-        row.pending.controller.abort(failure('realization-clock-changed', 'The measured audio context changed before publication.'));
+      cancelAutomatic();
       lastTelemetry = { ...telemetry }; pressure = recovery = 0; lastChangeFrame = telemetry.audioFrame;
       return Object.freeze({ status: 'observing', reason: 'fresh-context-cooldown' });
     }
@@ -131,7 +148,7 @@ export function createSoundRealizationAdmission({ prepare, qualifyAutomatic = ()
     if (!row) return Object.freeze({ status: 'observing', reason: 'no-admissible-profile-transition' });
     const selectedId = pressure >= pressureSamples ? profileFor(row, row.effective).fallbackProfileId : row.requested;
     pressure = recovery = 0; lastChangeFrame = telemetry.audioFrame; lastAdaptedLane = row.laneId;
-    const completion = choose(row, selectedId, selectedId === row.requested ? 'measured-headroom-recovery' : 'measured-pressure-downgrade', true, telemetry);
+    const completion = choose(row, selectedId, selectedId === row.requested ? 'measured-headroom-recovery' : 'measured-pressure-downgrade', true, lastTelemetry);
     completion.catch(error => emit({ status: 'rejected', stage: 'automatic-profile-request-refused', laneId: row.laneId, groupId: row.group.id,
       requestedProfileId: row.requested, effectiveProfileId: row.effective, proposedEffectiveProfileId: selectedId, automatic: true, reason: error.code || 'realization-preparation-failed' }));
     return Object.freeze({ status: 'preparing', laneId: row.laneId, requestedProfileId: row.requested, proposedEffectiveProfileId: selectedId, completion });

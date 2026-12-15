@@ -11,7 +11,7 @@ const group = { schema: SOUND_REALIZATION_SCHEMA, id: 'room', profiles: [full, c
   transitions: [['full', 'compact'], ['compact', 'full']].map(([from, to]) => ({ from, to, boundary: 'next-onset-only', overlapPolicy: 'old-tail-plus-new-charged-separately' })) };
 const deferred = () => { let resolve; const completion = new Promise(done => { resolve = done; }); return { resolve, completion }; };
 const clock = (contextEpoch, audioFrame) => ({ contextEpoch, audioFrame, sampleRate: 48000, underrunEvents: 0, deadlineUtilization01: 0.9 });
-const qualifyAutomatic = ({ profile, contextEpoch, sampleRate }) => ({ contextEpoch, sampleRate, definitionHash: profile.definitionHash,
+const qualifyAutomatic = ({ profile, contextEpoch, sampleRate, series }) => ({ contextEpoch, sampleRate, series, definitionHash: profile.definitionHash,
   engineArtifactHash: profile.engineRequirement.artifactHash, measurementId: 'fixture', automaticAdmission: true });
 
 describe('authored profile ownership through asynchronous preparation', () => {
@@ -31,6 +31,49 @@ describe('authored profile ownership through asynchronous preparation', () => {
     expect(admission.state('lane')).to.include({ effectiveProfileId: 'full', effectiveDefinitionHash: full.definitionHash, state: 'active' });
     await admission.dispose().completion;
   });
+  for (const reason of ['output-changed', 'missing-statistics', 'measurement-revoked', 'same-output']) {
+    it('rechecks a delayed automatic replacement with ' + reason, async () => {
+      const entered = deferred(), wait = deferred(), calls = [];
+      const evidence = { measurementId: 'first' };
+      const owner = createSoundRealizationAdmission({
+        pressureSamples: 1, cooldownSeconds: 1,
+        qualifyAutomatic: options => ({ ...qualifyAutomatic(options), ...evidence }),
+        prepare: async () => {
+          entered.resolve();
+          await wait.completion;
+          return {
+            commit() { calls.push('commit'); },
+            accept() { calls.push('accept'); },
+            release() { calls.push('release'); }
+          };
+        }
+      });
+      try {
+        await owner.request('lane', group, 'full', { effectiveProfileId: 'full', automatic: true });
+        const sample = (frame, series = 3) => ({ ...clock(1, frame), series });
+        owner.observe(sample(0));
+        const change = owner.observe(sample(48000));
+        await entered.completion;
+        if (reason === 'output-changed') expect(owner.observe(sample(48010, 4)).reason).to.equal('fresh-context-cooldown');
+        if (reason === 'missing-statistics') {
+          expect(owner.observe(null).status).to.equal('unavailable');
+          expect(owner.observe(sample(96000)).reason).to.equal('fresh-context-cooldown');
+        }
+        if (reason === 'measurement-revoked') evidence.measurementId = 'recalibrated';
+        wait.resolve();
+        const result = await change.completion.catch(error => error);
+        if (reason === 'same-output') {
+          expect(result).to.include({ status: 'accepted', measurementId: 'first' });
+          expect(calls).to.deep.equal(['commit', 'accept', 'release']);
+          expect(owner.state('lane').effectiveProfileId).to.equal('compact');
+        } else {
+          expect(result.code).to.equal(reason === 'measurement-revoked' ? 'realization-unqualified' : 'realization-clock-changed');
+          expect(calls).to.deep.equal(['release']);
+          expect(owner.state('lane').effectiveProfileId).to.equal('full');
+        }
+      } finally { wait.resolve(); await owner.dispose().completion; }
+    });
+  }
   it('keeps an admitted hash when its replacement fails and surfaces uncertain cleanup', async () => {
     const budget = createResourceBudget();
     const admission = createSoundRealizationAdmission({ resourceBudget: budget, prepare: async () => ({

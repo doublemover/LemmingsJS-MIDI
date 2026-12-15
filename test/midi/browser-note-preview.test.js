@@ -54,6 +54,33 @@ describe('asynchronous lane backend selection', () => {
 });
 
 describe('separate cue workload and graph admission', () => {
+  it('withdraws a sound qualification on a new statistics series and on output loss', async () => {
+    const context = new FakeContext(), calls = [];
+    let host = 10;
+    context.playbackStats = { underrunDuration: 0, underrunEvents: 0, totalDuration: 10, averageLatency: 0.02, minimumLatency: 0.01, maximumLatency: 0.03 };
+    const preview = new BrowserNotePreview({ createAudioContext: () => context, nowMs: () => host,
+      getQualifiedSoundRealization: request => { calls.push(request.series); return request; } });
+    const { createAudioRuntimeObservation } = await import('../../js/app/midi-ui/AudioRuntimeObservation.js');
+    preview._runtimeObservation.dispose();
+    preview._runtimeObservation = createAudioRuntimeObservation({ document: { visibilityState: 'visible' }, nowMs: () => host });
+    try {
+      await preview.enable();
+      const { contextEpoch, series } = preview.getAudioRuntimeObservation();
+      const request = { contextEpoch, series, sampleRate: context.sampleRate };
+      expect(preview.getQualifiedSoundRealization(request)).to.include(request);
+      context.playbackStats = { ...context.playbackStats, totalDuration: 0.3 };
+      host += 1100;
+      const next = preview.getAudioRuntimeObservation();
+      expect(next.contextEpoch).to.equal(contextEpoch);
+      expect(next.series).to.be.greaterThan(series);
+      expect(preview.getQualifiedSoundRealization(request)).to.equal(null);
+      expect(preview.getQualifiedSoundRealization({ ...request, series: next.series })).to.include({ series: next.series });
+      context.emit('sinkchange');
+      expect(preview.getState().enabled).to.equal(false);
+      expect(preview.getQualifiedSoundRealization({ ...request, series: next.series })).to.equal(null);
+      expect(calls).to.deep.equal([series, next.series]);
+    } finally { await preview.dispose(); }
+  });
   it('exposes only existing shared-mix and owner-effect latency without creating a context to inspect it', async () => {
     let created = 0; const preview = new BrowserNotePreview({ createAudioContext: () => { created++; return new FakeContext(); } }), session = preview.createSession('latency-readout');
     expect(preview.getAudioRuntimeSettingsState().masterLookaheadMs).to.equal(null); expect(created).to.equal(0);

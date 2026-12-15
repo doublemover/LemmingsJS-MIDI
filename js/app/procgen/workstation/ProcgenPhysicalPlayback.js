@@ -500,12 +500,22 @@ function createPhysicalPlayback({ audio, getGraph, scoreTimeline, now, getScoreC
       }
     }
     synchronizeLaneMix(); synchronizePerformance();
-    const runtimeObservation = !commandCapture && laneInstruments?.needsRealizationObservation() ? audio?.getAudioRuntimeObservation?.() : null, statistics = runtimeObservation?.playbackStats;
-    if (statistics?.metrics && (statistics.sampledAtHostMs !== qualitySampledAt || runtimeObservation.contextEpoch !== qualityContextEpoch || runtimeObservation.series !== qualitySeries) &&
-        ['observed-no-browser-timestamp', 'unchanged-no-browser-timestamp'].includes(statistics.freshness)) {
-      qualitySampledAt = statistics.sampledAtHostMs; qualityContextEpoch = runtimeObservation.contextEpoch; qualitySeries = runtimeObservation.series; laneInstruments.observeRealizationPressure({
-        contextEpoch: runtimeObservation.contextEpoch, audioFrame: clock.currentFrame(), sampleRate: runtimeObservation.actualSampleRate,
-        underrunEvents: statistics.metrics.underrunEvents, deadlineUtilization01: null }); }
+    const runtimeObservation = !commandCapture && laneInstruments?.needsRealizationObservation() ? audio?.getAudioRuntimeObservation?.() : null;
+    const statistics = runtimeObservation?.playbackStats;
+    if (!statistics?.metrics || !['observed-no-browser-timestamp', 'unchanged-no-browser-timestamp'].includes(statistics.freshness)) {
+      if (qualitySeries !== null) {
+        laneInstruments?.observeRealizationPressure(null);
+        qualitySampledAt = qualityContextEpoch = qualitySeries = null;
+      }
+    } else if (statistics.sampledAtHostMs !== qualitySampledAt || runtimeObservation.contextEpoch !== qualityContextEpoch || runtimeObservation.series !== qualitySeries) {
+      qualitySampledAt = statistics.sampledAtHostMs;
+      qualityContextEpoch = runtimeObservation.contextEpoch;
+      qualitySeries = runtimeObservation.series;
+      laneInstruments.observeRealizationPressure({
+        contextEpoch: qualityContextEpoch, series: qualitySeries, audioFrame: clock.currentFrame(), sampleRate: runtimeObservation.actualSampleRate,
+        underrunEvents: statistics.metrics.underrunEvents, deadlineUtilization01: null
+      });
+    }
     try { refreshDisplay(batch); } catch { displayErrors++; }
     try { return engine.processBatch(batch); } catch (error) { error.playbackRetirement = stop(); throw error; }
     finally { pendingStartPosition = null; }

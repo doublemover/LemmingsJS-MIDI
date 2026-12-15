@@ -781,6 +781,13 @@ profile metadata cannot grant device, numerical, listening or automatic-admissio
 qualification; pack admission reconstructs the profile records against archived
 actual patches. Requested, prepared and effective admitted profiles are separate
 fields. Choosing an alternative remains an explicit ordinary patch preparation.
+For an automatic change, the host must qualify the exact definition, engine
+artifact, sample rate, audio context epoch and playback statistics series.
+The owner checks the measurement ID again after preparation and before
+publishing. A new statistics series or an unavailable observation cancels
+the pending automatic change and restarts the observation period. An
+explicit user selection remains independent of automatic qualification.
+
 The library displays these claims and limits. A selected export retains a group
 only when every alternative it advertises is included; it never leaves dangling
 available profiles. Measured admission transitions and matched-take/listening
