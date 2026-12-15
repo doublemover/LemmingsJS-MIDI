@@ -1,4 +1,5 @@
 import { createSwarmReducer } from '../../js/app/procgen/workstation/physical/SwarmReducer.js';
+import { GRANULAR_LAYOUT } from '../../js/app/midi-ui/OwnedSourceLayout.js';
 import { fixedSourceBank } from './fixed-source-bank-fixture.js';
 import { expect } from 'chai';
 import { OwnedGranularKernel as RealGranularKernel, OwnedGranularSource as RealGranularSource, GRANULAR_WIDTH, granularSourceBytes } from '../../js/app/midi-ui/worklet/OwnedGranularProcessor.js';
@@ -77,6 +78,42 @@ describe('owned deterministic granular source', () => {
       expect(kernel.source.inspect().clouds[0]).to.include({ sourcePosition01: 1, freezeMode: 'none' }); expect(kernel.voice[2]).to.equal(1);
       const panic = new Float64Array(GRANULAR_WIDTH); panic[2] = 4; panic[3] = PANIC; kernel.accept(panic, 1, 4); kernel.render(output, null, 6144);
       expect(output.slice(-256).every(value => value === 0)).to.equal(true); expect(kernel.source.inspect().activeGrains).to.equal(0); expect(kernel.source.grains.every((value, index) => index % 14 || value === 0)).to.equal(true);
+    }
+  });
+  it('separates source scan from pitch and retains each grain’s birth settings during a held edit', () => {
+    for (const sampleRate of [44100, 48000, 96000]) {
+      const material = pcm(), source = new OwnedGranularSource(sampleRate, material, 1);
+      const command = begin(48000, 12345, 0);
+      command[20] = 0;
+      expect(source.begin(0, 220, command, 0)).to.equal(1);
+      source.spawn(0, 220, 0);
+      const duration = source.grains[1], initialPosition = source.grains[2], derivative = source.grains[3];
+      const center = initialPosition + derivative * (duration - 1) / 2;
+      expect(center).to.be.closeTo(0.2 * 47999, 1e-7);
+      const update = new Float64Array(GRANULAR_WIDTH);
+      update[19] = 0.8;
+      update[21] = 60;
+      update[14] = 128;
+      source.applyUpdate(0, 8 | 32, update);
+      const elapsed = Math.ceil(sampleRate * 0.012);
+      for (let i = 0; i < elapsed; i++) source.sample(0, 242, i);
+      expect(source.grains[1]).to.equal(duration);
+      expect(source.grains[2]).to.be.closeTo(initialPosition + elapsed * derivative, 1e-6);
+      expect(source.grains[3]).to.equal(derivative);
+      const captureBirth = (slot, hz) => {
+        source.spawn(0, hz, elapsed);
+        const at = slot * GRANULAR_LAYOUT.grainState;
+        return { length: source.grains[at + 1], rate: source.grains[at + 3],
+          center: source.grains[at + 2] + source.grains[at + 3] * (source.grains[at + 1] - 1) / 2 };
+      };
+      const moved = captureBirth(1, 220), pitched = captureBirth(2, 242);
+      expect(moved.center).to.be.closeTo(0.8 * 47999, 1e-6);
+      expect(moved.rate).to.equal(derivative);
+      expect(moved.length).to.equal(Math.round(sampleRate * 0.06));
+      expect(pitched.center).to.be.closeTo(moved.center, 1e-6);
+      expect(pitched.rate / moved.rate).to.be.closeTo(1.1, 1e-10);
+      source.retire(0);
+      expect(source.inspect().activeGrains).to.equal(0);
     }
   });
   it('limits actual child slots from the patch and distinguishes requested from admitted density', () => {

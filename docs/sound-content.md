@@ -1236,6 +1236,25 @@ can outlive the cache owner with their own reservation; their worker consumer
 must still retire its own source lease. A material/build check is independent
 from actual warp rendering, onset mapping, device cost or listening qualification.
 
+### Granular playback parity
+
+The [live comparison](validation/granular-live-parity.json) sent 48 frame-timed
+commands per output rate to eight overlapping clouds, each with a distinct
+seed, alternating forward and reverse playback. The same commands and
+input PCM ran through the offline kernel at the same frame origin.
+Chromium's private capture matched the offline stereo Float32 hash and
+all command receipts at 44.1, 48 and 96 kHz. All 235,264 frames were
+captured without gaps. All 24 voice endings were observed. Each final
+2,048-frame window was silent and each processor confirmed retirement.
+The recorder sent silence to the browser destination.
+
+This measurement covers the processor and the digital tap. The separate
+[capacity matrix](validation/grain-capacity.json) measures burst pressure,
+source storage and child limits. Neither run establishes sustained device
+capacity for an arbitrary live mix. Reproduce the comparison with
+`node scripts/qualify-granular-parity.mjs --name=rook --out=.tmp/clouds.json`
+using a new output path.
+
 ### Owned sampler measurements
 
 The [source-rate matrix](validation/sample-loop-matrix.json) uses 44.1,
