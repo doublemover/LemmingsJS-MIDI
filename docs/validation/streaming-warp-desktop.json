@@ -1,0 +1,447 @@
+{
+  "schema": "buffered-warp-stream/v1",
+  "name": "rook",
+  "viewport": {
+    "width": 1920,
+    "height": 1080
+  },
+  "buildId": "9d6e8e4425bc58a596923bebaa014efb0bb35abbb3f06b869fb3878808c03bdf",
+  "script": "2ce118c26bac4a376eafdcea09a9052da89fae6373aefcf1ef5de9b1eab0dd38",
+  "scope": "Local synthetic 440 Hz stereo through the installed material worker, streaming worker and AudioWorklet. Analyser before muted output. No physical device or listening measurement.",
+  "cases": [
+    {
+      "sampleRate": 44100,
+      "runs": [
+        {
+          "rateRatio": 1,
+          "pitchRatio": 1,
+          "start": 13440,
+          "end": 31080,
+          "preparation": {
+            "status": "prepared-in-domain",
+            "preparedAtOutputFrame": 512,
+            "targetOutputFrame": 13440,
+            "requiredPreparationLeadFrames": 4096,
+            "availableLeadFrames": 12928,
+            "inputLatencyFrames": 1024,
+            "outputLatencyFrames": 1024,
+            "outputRate": 44100,
+            "preparedRate": 44100,
+            "deviceLatency": "separate-output-device-report;not-algorithmic-latency",
+            "attackRetimed": false
+          },
+          "peakDb": -36.66884231567383,
+          "frequencyHz": 441.4306640625,
+          "startObserved": 13440,
+          "releaseObserved": 31080,
+          "endObserved": 31208,
+          "chunks": 153,
+          "historyResets": 1,
+          "phase": "ended",
+          "passed": true
+        },
+        {
+          "rateRatio": 0.75,
+          "pitchRatio": 2,
+          "start": 44288,
+          "end": 61928,
+          "preparation": {
+            "status": "prepared-in-domain",
+            "preparedAtOutputFrame": 31360,
+            "targetOutputFrame": 44288,
+            "requiredPreparationLeadFrames": 4096,
+            "availableLeadFrames": 12928,
+            "inputLatencyFrames": 1024,
+            "outputLatencyFrames": 1024,
+            "outputRate": 44100,
+            "preparedRate": 44100,
+            "deviceLatency": "separate-output-device-report;not-algorithmic-latency",
+            "attackRetimed": false
+          },
+          "peakDb": -37.05644226074219,
+          "frequencyHz": 882.861328125,
+          "startObserved": 44288,
+          "releaseObserved": 61928,
+          "endObserved": 62056,
+          "chunks": 153,
+          "historyResets": 1,
+          "phase": "ended",
+          "passed": true
+        },
+        {
+          "rateRatio": 1.5,
+          "pitchRatio": 0.5,
+          "start": 75136,
+          "end": 92776,
+          "preparation": {
+            "status": "prepared-in-domain",
+            "preparedAtOutputFrame": 62208,
+            "targetOutputFrame": 75136,
+            "requiredPreparationLeadFrames": 4096,
+            "availableLeadFrames": 12928,
+            "inputLatencyFrames": 1024,
+            "outputLatencyFrames": 1024,
+            "outputRate": 44100,
+            "preparedRate": 44100,
+            "deviceLatency": "separate-output-device-report;not-algorithmic-latency",
+            "attackRetimed": false
+          },
+          "peakDb": -37.16748809814453,
+          "frequencyHz": 226.0986328125,
+          "startObserved": 75136,
+          "releaseObserved": 92776,
+          "endObserved": 92904,
+          "chunks": 153,
+          "historyResets": 1,
+          "phase": "ended",
+          "passed": true
+        }
+      ],
+      "interrupted": false,
+      "material": {
+        "planHash": "e5085af264a9662010a755b41075527826eda39c82fa49baadbd5d36f7e3a538",
+        "algorithm": {
+          "artifactHashes": [
+            "83869197b3c5ebf9fc8c517a1586aef1ecf77404842218d62b9c0e82882d8ca3",
+            "e5c48b760aac995264c12b32fc941e5ccc91eb5dc2c05cec6403ec0b5e05875f"
+          ],
+          "configurationHash": "7e46c3db7d1680f4007feb73416b73659cb91f61a3f336f3826b17257799b78d",
+          "id": "owned-signalsmith-streaming-buffered",
+          "inputLatencyFrames": 1024,
+          "outputLatencyFrames": 1024,
+          "preparedRate": 44100,
+          "qualification": "unqualified",
+          "requiredPreparationLeadFrames": 4096,
+          "restoration": "deterministicPreroll",
+          "revision": "streaming-worker-pcm-v1"
+        },
+        "method": "dedicated-worker"
+      },
+      "prepareMs": 124.5,
+      "retirement": "complete",
+      "retirementMs": 1.2000000476837158,
+      "steps": [
+        {
+          "name": "warp-pcm-processor",
+          "status": "completed"
+        },
+        {
+          "name": "warp-processing-worker",
+          "status": "completed"
+        },
+        {
+          "name": "warp-owner-storage",
+          "status": "completed"
+        }
+      ],
+      "materialRetirement": "complete",
+      "residual": 0,
+      "passed": true
+    },
+    {
+      "sampleRate": 48000,
+      "runs": [
+        {
+          "rateRatio": 1,
+          "pitchRatio": 1,
+          "start": 19200,
+          "end": 38400,
+          "preparation": {
+            "status": "prepared-in-domain",
+            "preparedAtOutputFrame": 5760,
+            "targetOutputFrame": 19200,
+            "requiredPreparationLeadFrames": 4096,
+            "availableLeadFrames": 13440,
+            "inputLatencyFrames": 1024,
+            "outputLatencyFrames": 1024,
+            "outputRate": 48000,
+            "preparedRate": 48000,
+            "deviceLatency": "separate-output-device-report;not-algorithmic-latency",
+            "attackRetimed": false
+          },
+          "peakDb": -37.097923278808594,
+          "frequencyHz": 445.3125,
+          "startObserved": 19200,
+          "releaseObserved": 38400,
+          "endObserved": 38528,
+          "chunks": 166,
+          "historyResets": 1,
+          "phase": "ended",
+          "passed": true
+        },
+        {
+          "rateRatio": 0.75,
+          "pitchRatio": 2,
+          "start": 52608,
+          "end": 71808,
+          "preparation": {
+            "status": "prepared-in-domain",
+            "preparedAtOutputFrame": 38912,
+            "targetOutputFrame": 52608,
+            "requiredPreparationLeadFrames": 4096,
+            "availableLeadFrames": 13696,
+            "inputLatencyFrames": 1024,
+            "outputLatencyFrames": 1024,
+            "outputRate": 48000,
+            "preparedRate": 48000,
+            "deviceLatency": "separate-output-device-report;not-algorithmic-latency",
+            "attackRetimed": false
+          },
+          "peakDb": -37.61682891845703,
+          "frequencyHz": 890.625,
+          "startObserved": 52608,
+          "releaseObserved": 71808,
+          "endObserved": 71936,
+          "chunks": 164,
+          "historyResets": 1,
+          "phase": "ended",
+          "passed": true
+        },
+        {
+          "rateRatio": 1.5,
+          "pitchRatio": 0.5,
+          "start": 85760,
+          "end": 104960,
+          "preparation": {
+            "status": "prepared-in-domain",
+            "preparedAtOutputFrame": 72064,
+            "targetOutputFrame": 85760,
+            "requiredPreparationLeadFrames": 4096,
+            "availableLeadFrames": 13696,
+            "inputLatencyFrames": 1024,
+            "outputLatencyFrames": 1024,
+            "outputRate": 48000,
+            "preparedRate": 48000,
+            "deviceLatency": "separate-output-device-report;not-algorithmic-latency",
+            "attackRetimed": false
+          },
+          "peakDb": -36.916603088378906,
+          "frequencyHz": 222.65625,
+          "startObserved": 85760,
+          "releaseObserved": 104960,
+          "endObserved": 105088,
+          "chunks": 164,
+          "historyResets": 1,
+          "phase": "ended",
+          "passed": true
+        }
+      ],
+      "interrupted": false,
+      "material": {
+        "planHash": "c77ceb3f2afbb299729ab2e069f8aec270297e025eaf537a327597489b76dd3a",
+        "algorithm": {
+          "artifactHashes": [
+            "83869197b3c5ebf9fc8c517a1586aef1ecf77404842218d62b9c0e82882d8ca3",
+            "e5c48b760aac995264c12b32fc941e5ccc91eb5dc2c05cec6403ec0b5e05875f"
+          ],
+          "configurationHash": "128c5baad3bcf6ff4db7cbf30362278a3e3f12ad8a522f38cea75979f214f9c4",
+          "id": "owned-signalsmith-streaming-buffered",
+          "inputLatencyFrames": 1024,
+          "outputLatencyFrames": 1024,
+          "preparedRate": 48000,
+          "qualification": "unqualified",
+          "requiredPreparationLeadFrames": 4096,
+          "restoration": "deterministicPreroll",
+          "revision": "streaming-worker-pcm-v1"
+        },
+        "method": "dedicated-worker"
+      },
+      "prepareMs": 106,
+      "retirement": "complete",
+      "retirementMs": 1,
+      "steps": [
+        {
+          "name": "warp-pcm-processor",
+          "status": "completed"
+        },
+        {
+          "name": "warp-processing-worker",
+          "status": "completed"
+        },
+        {
+          "name": "warp-owner-storage",
+          "status": "completed"
+        }
+      ],
+      "materialRetirement": "complete",
+      "residual": 0,
+      "passed": true
+    },
+    {
+      "sampleRate": 96000,
+      "runs": [
+        {
+          "rateRatio": 1,
+          "pitchRatio": 1,
+          "start": 40704,
+          "end": 79104,
+          "preparation": {
+            "status": "prepared-in-domain",
+            "preparedAtOutputFrame": 15360,
+            "targetOutputFrame": 40704,
+            "requiredPreparationLeadFrames": 6144,
+            "availableLeadFrames": 25344,
+            "inputLatencyFrames": 2048,
+            "outputLatencyFrames": 2048,
+            "outputRate": 96000,
+            "preparedRate": 96000,
+            "deviceLatency": "separate-output-device-report;not-algorithmic-latency",
+            "attackRetimed": false
+          },
+          "peakDb": -36.78111267089844,
+          "frequencyHz": 445.3125,
+          "startObserved": 40704,
+          "releaseObserved": 79104,
+          "endObserved": 79232,
+          "chunks": 313,
+          "historyResets": 1,
+          "phase": "ended",
+          "passed": true
+        },
+        {
+          "rateRatio": 0.75,
+          "pitchRatio": 2,
+          "start": 105088,
+          "end": 143488,
+          "preparation": {
+            "status": "prepared-in-domain",
+            "preparedAtOutputFrame": 79744,
+            "targetOutputFrame": 105088,
+            "requiredPreparationLeadFrames": 6144,
+            "availableLeadFrames": 25344,
+            "inputLatencyFrames": 2048,
+            "outputLatencyFrames": 2048,
+            "outputRate": 96000,
+            "preparedRate": 96000,
+            "deviceLatency": "separate-output-device-report;not-algorithmic-latency",
+            "attackRetimed": false
+          },
+          "peakDb": -37.03069305419922,
+          "frequencyHz": 890.625,
+          "startObserved": 105088,
+          "releaseObserved": 143488,
+          "endObserved": 143616,
+          "chunks": 313,
+          "historyResets": 1,
+          "phase": "ended",
+          "passed": true
+        },
+        {
+          "rateRatio": 1.5,
+          "pitchRatio": 0.5,
+          "start": 169344,
+          "end": 207744,
+          "preparation": {
+            "status": "prepared-in-domain",
+            "preparedAtOutputFrame": 144000,
+            "targetOutputFrame": 169344,
+            "requiredPreparationLeadFrames": 6144,
+            "availableLeadFrames": 25344,
+            "inputLatencyFrames": 2048,
+            "outputLatencyFrames": 2048,
+            "outputRate": 96000,
+            "preparedRate": 96000,
+            "deviceLatency": "separate-output-device-report;not-algorithmic-latency",
+            "attackRetimed": false
+          },
+          "peakDb": -37.880271911621094,
+          "frequencyHz": 210.9375,
+          "startObserved": 169344,
+          "releaseObserved": 207744,
+          "endObserved": 207872,
+          "chunks": 313,
+          "historyResets": 1,
+          "phase": "ended",
+          "passed": true
+        }
+      ],
+      "interrupted": false,
+      "material": {
+        "planHash": "99fcecbe322c9884ce0e2f90d9ea4024a4e0fdb6d25cd7f4e098e15a12c1b659",
+        "algorithm": {
+          "artifactHashes": [
+            "83869197b3c5ebf9fc8c517a1586aef1ecf77404842218d62b9c0e82882d8ca3",
+            "e5c48b760aac995264c12b32fc941e5ccc91eb5dc2c05cec6403ec0b5e05875f"
+          ],
+          "configurationHash": "2d44d223e1a023065198c777bb4dc25555e11c731baee782063ebcbf81e9a492",
+          "id": "owned-signalsmith-streaming-buffered",
+          "inputLatencyFrames": 2048,
+          "outputLatencyFrames": 2048,
+          "preparedRate": 96000,
+          "qualification": "unqualified",
+          "requiredPreparationLeadFrames": 6144,
+          "restoration": "deterministicPreroll",
+          "revision": "streaming-worker-pcm-v1"
+        },
+        "method": "dedicated-worker"
+      },
+      "prepareMs": 142.10000002384186,
+      "retirement": "complete",
+      "retirementMs": 1,
+      "steps": [
+        {
+          "name": "warp-pcm-processor",
+          "status": "completed"
+        },
+        {
+          "name": "warp-processing-worker",
+          "status": "completed"
+        },
+        {
+          "name": "warp-owner-storage",
+          "status": "completed"
+        }
+      ],
+      "materialRetirement": "complete",
+      "residual": 0,
+      "passed": true
+    }
+  ],
+  "browser": "153.0.8010.12",
+  "unconfirmed": {
+    "sampleRate": 48000,
+    "runs": [],
+    "interrupted": true,
+    "material": {
+      "planHash": "c77ceb3f2afbb299729ab2e069f8aec270297e025eaf537a327597489b76dd3a",
+      "algorithm": {
+        "artifactHashes": [
+          "83869197b3c5ebf9fc8c517a1586aef1ecf77404842218d62b9c0e82882d8ca3",
+          "e5c48b760aac995264c12b32fc941e5ccc91eb5dc2c05cec6403ec0b5e05875f"
+        ],
+        "configurationHash": "128c5baad3bcf6ff4db7cbf30362278a3e3f12ad8a522f38cea75979f214f9c4",
+        "id": "owned-signalsmith-streaming-buffered",
+        "inputLatencyFrames": 1024,
+        "outputLatencyFrames": 1024,
+        "preparedRate": 48000,
+        "qualification": "unqualified",
+        "requiredPreparationLeadFrames": 4096,
+        "restoration": "deterministicPreroll",
+        "revision": "streaming-worker-pcm-v1"
+      },
+      "method": "dedicated-worker"
+    },
+    "prepareMs": 106.19999998807907,
+    "retirement": "partial",
+    "retirementMs": 1.5,
+    "steps": [
+      {
+        "name": "warp-pcm-processor",
+        "status": "completed"
+      },
+      {
+        "name": "warp-processing-worker",
+        "status": "failed",
+        "error": "WarpVoice owner: Injected missing retirement confirmation"
+      },
+      {
+        "name": "warp-owner-storage",
+        "status": "failed",
+        "error": "WarpVoice owner: The streaming owner retains an unconfirmed retirement."
+      }
+    ],
+    "materialRetirement": "complete",
+    "residual": 335544320,
+    "passed": true
+  }
+}

@@ -68,18 +68,37 @@ export async function prepareBufferedWarpVoiceOwner({ context, destination, mate
   const dispose = () => {
     if (scope.getReceipt()) return scope.getReceipt(); disposed = true; controller.abort(); readyReject(fail('The warp preparation retired.')); clearInterval(fence); inputAck?.reject(fail('The source preparation retired.')); inputAck = null;
     for (const map of [pending, nodePending]) { for (const row of map.values()) { clearTimeout(row.timer); row.reject(fail('The warp request retired.')); } map.clear(); }
-    const stopNode = (async () => {
-      if (!node) { nodeRetired = true; return; } node.port.postMessage({ type: 'retire' }); await wait(nodeRetirement, 5000, 'The PCM processor did not acknowledge retirement.');
-      if (!nodeRetired) throw fail('The PCM processor still owns queued output.'); node.disconnect();
-    })(); stopNode.catch(() => {});
+    // Mute immediately but keep the source channel open for the worker's
+    // final stop acknowledgment. Close it even if worker retirement fails.
+    let muteFailure;
+    try { node?.port.postMessage({ type: 'silence-source', ...identity }); }
+    catch (error) { muteFailure = error; }
     const stopWorker = (async () => {
-      await Promise.allSettled([moduleWork, producer].filter(Boolean)); if (!worker) return;
-      try { send('dispose'); await wait(workerRetirement, 5000, 'The processing worker did not acknowledge retirement.'); } catch {}
-      worker.terminate();
-    })(); stopWorker.catch(() => {});
+      await Promise.allSettled([moduleWork, producer].filter(Boolean));
+      if (!worker) return;
+      try {
+        send('dispose');
+        const response = await wait(workerRetirement, 5000, 'The processing worker did not acknowledge retirement.');
+        if (response.outcome !== 'complete') throw fail(response.message || 'The streaming worker retained its source.');
+      } finally { worker.terminate(); }
+    })();
+    const stopNode = (async () => {
+      if (!node) { nodeRetired = true; return; }
+      await Promise.allSettled([stopWorker]);
+      try {
+        node.port.postMessage({ type: 'retire' });
+        await wait(nodeRetirement, 5000, 'The PCM processor did not acknowledge retirement.');
+        if (!nodeRetired) throw fail('The PCM processor still owns queued output.');
+        if (muteFailure) throw muteFailure;
+      } finally { node.disconnect(); }
+    })();
     return scope.retire([{ name: 'warp-pcm-processor', run: () => stopNode }, { name: 'warp-processing-worker', run: () => stopWorker },
-      { name: 'warp-owner-storage', run: async () => { await Promise.all([stopNode, stopWorker]); signal?.removeEventListener('abort', aborted); worker?.removeEventListener('message', receive); node?.port.close();
-        node = worker = metadata = null; reservation.release(); active--; } }]);
+      { name: 'warp-owner-storage', run: async () => {
+        const outcomes = await Promise.allSettled([stopNode, stopWorker]);
+        signal?.removeEventListener('abort', aborted); worker?.removeEventListener('message', receive); node?.port.close();
+        if (outcomes.some(row => row.status === 'rejected')) throw fail('The streaming owner retains an unconfirmed retirement.');
+        node = worker = metadata = null; reservation.release(); active--;
+      } }]);
   };
   try {
     signal?.addEventListener('abort', aborted, { once: true });

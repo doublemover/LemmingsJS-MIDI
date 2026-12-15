@@ -24,6 +24,9 @@ class BufferedWarpPcmProcessor extends AudioWorkletProcessor {
       } else if (['gate-start', 'gate-end', 'gate-inspect', 'reset-source'].includes(message?.type)) {
         if (this.retired || message.ownerId !== this.identity?.ownerId || message.ownerEpoch !== this.identity?.ownerEpoch) return;
         const receipt = this.controlGate(message); this.port.postMessage({ type: 'gate-response', requestId: message.requestId, ...receipt });
+      } else if (message?.type === 'silence-source') {
+        if (this.retired || !this.identity || message.ownerId !== this.identity.ownerId || message.ownerEpoch !== this.identity.ownerEpoch) return;
+        this.sourceStopped = true; this.size = 0;
       } else if (message?.type === 'retire') {
         this.retired = true; this.size = 0; this.source?.close(); this.source = null;
         this.port.postMessage({ type: 'retired', outcome: 'complete', renderedThroughOutputFrame: this.renderedThrough, queuedPcmRetained: false });
@@ -54,7 +57,7 @@ class BufferedWarpPcmProcessor extends AudioWorkletProcessor {
     return report({ targetOutputFrame: gate.endFrame, requestedTargetOutputFrame: message.outputFrame, lateByFrames: Math.max(0, currentFrame - message.outputFrame), releaseFrames: gate.releaseFrames, canceledBeforeOnset: gate.endFrame <= gate.startFrame });
   }
   receive(message) {
-    if (!message || message.ownerId !== this.identity?.ownerId || message.ownerEpoch !== this.identity.ownerEpoch) return;
+    if (this.retired || !this.source || !message || message.ownerId !== this.identity?.ownerId || message.ownerEpoch !== this.identity.ownerEpoch) return;
     if (message.type === 'input-return') {
       const slot = this.inputSlots?.[message.slot];
       if (!slot || slot.available || slot.sequence !== message.sequence || !(message.leftBuffer instanceof ArrayBuffer) || !(message.rightBuffer instanceof ArrayBuffer) || message.leftBuffer.byteLength !== 512 || message.rightBuffer.byteLength !== 512 || message.leftBuffer === message.rightBuffer) { this.failure = 'live-input-lease-mismatch'; return; }

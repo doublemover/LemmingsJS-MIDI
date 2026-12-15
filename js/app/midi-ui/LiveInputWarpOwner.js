@@ -46,9 +46,43 @@ export async function prepareLiveInputWarpOwner({ context, destination, sourceNo
   const dispose = () => {
     if (scope.getReceipt()) return scope.getReceipt(); disposed = true; bound = false; controller.abort(); rejectReady(fail('The live preparation retired.')); clearInterval(fence); inputAck?.reject(fail('Live preparation retired.')); inputAck = null;
     for (const requests of [workerRequests, nodeRequests]) { for (const row of requests.values()) { clearTimeout(row.timeout); row.reject(fail('Live processing retired.')); } requests.clear(); }
-    const stopNode = (async () => { if (connected) { try { sourceNode.disconnect(node); } catch (error) { if (error.name !== 'InvalidAccessError') throw error; } connected = false; } if (!node) return; node.port.postMessage({ type: 'retire' }); const receipt = await wait(nodeRetired, 5000, 'The live input/output processor did not confirm retirement.'); if (receipt.outcome !== 'complete' || receipt.queuedPcmRetained !== false) throw fail('The live PCM processor still owns audio.'); node.disconnect(); })(); stopNode.catch(() => {});
-    const stopWorker = (async () => { await Promise.allSettled([moduleWork, producer].filter(Boolean)); if (!worker) return; try { send('dispose'); await wait(workerRetired, 5000, 'The live processing worker did not confirm retirement.'); } catch {} worker.terminate(); })(); stopWorker.catch(() => {});
-    const receipt = scope.retire([{ name: 'live-input-output-processor', run: () => stopNode }, { name: 'live-processing-worker', run: () => stopWorker }, { name: 'live-processing-storage', run: async () => { await Promise.all([stopNode, stopWorker]); signal?.removeEventListener('abort', aborted); worker?.removeEventListener('message', receive); node?.port.close(); sourceNode = material = worker = node = readyMetadata = null; reservation.release(); active--; if (!completed && !fault) resolveCompletion(Object.freeze({ outcome: 'canceled', sourceMode: 'causal-live-input' })); } }]); return receipt;
+    const stopNode = (async () => {
+      let failure;
+      if (connected) {
+        try { sourceNode.disconnect(node); } catch (error) { if (error.name !== 'InvalidAccessError') failure = error; }
+        connected = false;
+      }
+      if (!node) return;
+      try {
+        node.port.postMessage({ type: 'retire' });
+        const receipt = await wait(nodeRetired, 5000, 'The live input/output processor did not confirm retirement.');
+        if (receipt.outcome !== 'complete' || receipt.queuedPcmRetained !== false) throw fail('The live PCM processor still owns audio.');
+        if (failure) throw failure;
+      } finally { node.disconnect(); }
+    })();
+    const stopWorker = (async () => {
+      await Promise.allSettled([moduleWork, producer].filter(Boolean));
+      if (!worker) return;
+      try {
+        send('dispose');
+        const receipt = await wait(workerRetired, 5000, 'The live processing worker did not confirm retirement.');
+        if (receipt.outcome !== 'complete') throw fail('The live processing worker retained its source.');
+      } finally { worker.terminate(); }
+    })();
+    return scope.retire([
+      { name: 'live-input-output-processor', run: () => stopNode },
+      { name: 'live-processing-worker', run: () => stopWorker },
+      { name: 'live-processing-storage', run: async () => {
+        const outcomes = await Promise.allSettled([stopNode, stopWorker]);
+        signal?.removeEventListener('abort', aborted); worker?.removeEventListener('message', receive); node?.port.close();
+        if (outcomes.some(row => row.status === 'rejected')) {
+          const error = fail('The live source retains an unconfirmed retirement.');
+          rejectCompletion(error); throw error;
+        }
+        sourceNode = material = worker = node = readyMetadata = null; reservation.release(); active--;
+        if (!completed && !fault) resolveCompletion(Object.freeze({ outcome: 'canceled', sourceMode: 'causal-live-input' }));
+      } }
+    ]);
   };
   try {
     signal?.addEventListener('abort', aborted, { once: true }); const module = prepareWarpPcmModule(context);
