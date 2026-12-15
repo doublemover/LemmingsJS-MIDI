@@ -1,0 +1,163 @@
+{
+  "schema": "dense-actor-motion/v1",
+  "browser": "Playwright Chromium",
+  "sourceHashes": {
+    "e2e/procgen-actor-effects.spec.js": "3f90878b0895f190fc036cc48e49bd62d1618bbd46c06919f705f9dc86d1c350",
+    "e2e/helpers/desktopMotionArea.js": "f352dd9fded74a64dabad0ca6e35a962a59f75ab35711fb5767f5ff1ec7b9310",
+    "js/app/procgen/ProcgenActorEffectDisplay.js": "9f77298bccf1cff2cf9306a5e1b2d1c160403f2ad02deb7a319f970e8eb82440",
+    "js/app/procgen/ProcgenActorEffectPass.js": "bbb78052e3f8ab52afea05155beadd92b9d1930a9afce0f53582658b21ea463b",
+    "js/app/resources/InstrumentMotionPolicy.js": "6ee1afd624db36ce9b82d5eba8d0e852eafa2e97ca50988b2a5cf7ff90a21ff8"
+  },
+  "viewport": {
+    "width": 1920,
+    "height": 1080
+  },
+  "scope": "Full 1920x1080 CSS screens with production layout and synthetic simultaneous actor modulation. No temporal, acoustic or all-scene certification.",
+  "fieldAreaLimit": 21824,
+  "frames": [
+    {
+      "fullscreen": false,
+      "i": 1,
+      "accepted": 128,
+      "visible": 128,
+      "draws": 512,
+      "changed": 49868,
+      "general": 31055,
+      "maximum": 18408
+    },
+    {
+      "fullscreen": false,
+      "i": 2,
+      "accepted": 128,
+      "visible": 128,
+      "draws": 128,
+      "changed": 49868,
+      "general": 31055,
+      "maximum": 18408
+    },
+    {
+      "fullscreen": false,
+      "i": 3,
+      "accepted": 128,
+      "visible": 128,
+      "draws": 512,
+      "changed": 49868,
+      "general": 31055,
+      "maximum": 18408
+    },
+    {
+      "fullscreen": false,
+      "i": 4,
+      "accepted": 128,
+      "visible": 128,
+      "draws": 128,
+      "changed": 49868,
+      "general": 31055,
+      "maximum": 18408
+    },
+    {
+      "fullscreen": false,
+      "i": 5,
+      "accepted": 128,
+      "visible": 128,
+      "draws": 512,
+      "changed": 49868,
+      "general": 31055,
+      "maximum": 18408
+    },
+    {
+      "fullscreen": false,
+      "i": 6,
+      "accepted": 128,
+      "visible": 128,
+      "draws": 128,
+      "reduced": {
+        "markers": 128,
+        "moving": 0,
+        "replayed": 0
+      },
+      "changed": 49868,
+      "general": 31055,
+      "maximum": 18408
+    },
+    {
+      "fullscreen": true,
+      "i": 1,
+      "accepted": 128,
+      "visible": 128,
+      "draws": 512,
+      "changed": 49868,
+      "general": 31055,
+      "maximum": 18408
+    },
+    {
+      "fullscreen": true,
+      "i": 2,
+      "accepted": 128,
+      "visible": 128,
+      "draws": 128,
+      "changed": 49868,
+      "general": 31055,
+      "maximum": 18408
+    },
+    {
+      "fullscreen": true,
+      "i": 3,
+      "accepted": 128,
+      "visible": 128,
+      "draws": 512,
+      "changed": 49868,
+      "general": 31055,
+      "maximum": 18408
+    },
+    {
+      "fullscreen": true,
+      "i": 4,
+      "accepted": 128,
+      "visible": 128,
+      "draws": 128,
+      "changed": 49868,
+      "general": 31055,
+      "maximum": 18408
+    },
+    {
+      "fullscreen": true,
+      "i": 5,
+      "accepted": 128,
+      "visible": 128,
+      "draws": 512,
+      "changed": 49868,
+      "general": 31055,
+      "maximum": 18408
+    },
+    {
+      "fullscreen": true,
+      "i": 6,
+      "accepted": 128,
+      "visible": 128,
+      "draws": 128,
+      "reduced": {
+        "markers": 128,
+        "moving": 0,
+        "replayed": 0
+      },
+      "changed": 49868,
+      "general": 31055,
+      "maximum": 18408
+    }
+  ],
+  "staticViews": [
+    {
+      "fullscreen": false,
+      "markers": 128,
+      "moving": 0,
+      "replayed": 0
+    },
+    {
+      "fullscreen": true,
+      "markers": 128,
+      "moving": 0,
+      "replayed": 0
+    }
+  ]
+}

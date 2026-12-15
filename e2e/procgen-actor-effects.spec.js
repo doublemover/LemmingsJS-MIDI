@@ -174,22 +174,30 @@ test('combined actor motion remains localized across desktop fullscreen transiti
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.goto('/procgen.html?e2e=1&seed=42&lanes=8');
   await page.waitForFunction(() => window.__PROCGEN_LANES__?.renderer?.getDisplayState().state === 'ready' && window.__PROCGEN_STUDIO__?.getWorldInspector?.());
-  const before = await page.evaluate(() => {
+  const before = await page.evaluate(async () => {
     const api = window.__PROCGEN_LANES__, renderer = api.renderer;
     api.pause(); window.__PROCGEN_STUDIO__.transport.pause(); renderer.follow = false;
+    const { LemmingStateType } = await import('/js/lemmings/LemmingStateType.js');
     window.motionWorld = api.world;
     window.motionState = () => ({ tick: api.world.tickIndex, generation: api.world.generation,
       terrain: api.world.terrainRevision, physical: api.world.soundEvents._causalSequence,
       actors: api.world.actors.map(actor => [actor.id, actor.x, actor.y, actor.getClickDistance(actor.x, actor.y - 5)]) });
-    renderer.render(false);
-    for (let tick = 0; tick < 512 && renderer.presentation.getSnapshot().entities.filter(entity => entity.kind === 'actor').length < 4; tick++) {
-      api.step();
+    // Arrange a dense stationary workload before taking the invariant
+    // snapshot. The display samples below cannot create additional actors.
+    for (let lane = 0; lane < 8; lane++) {
+      const actors = api.world.actors.filter(actor => actor.laneIndex === lane && !actor.removed && !actor.failureReason);
+      while (actors.length < 16) actors.push(api.world._spawn(lane, false));
+      for (let i = 0; i < 16; i++) {
+        const actor = actors[i];
+        actor.x = 48 + i * 5; actor.y = api.world.surfaceAt(lane, actor.x);
+        actor.setAction(api.world.actions[LemmingStateType.WALKING]);
+      }
     }
-    renderer.render(false);
+    api.step(); renderer.render(false);
     return window.motionState();
   });
   const report = { scope: 'Full 1920x1080 CSS screens with production layout and synthetic simultaneous actor modulation. No temporal, acoustic or all-scene certification.',
-    fieldAreaLimit, frames: [] };
+    fieldAreaLimit, frames: [], staticViews: [] };
   for (const fullscreen of [false, true]) {
     if (fullscreen) {
       await page.locator('.studio-transport-overflow summary').click();
@@ -229,10 +237,25 @@ test('combined actor motion remains localized across desktop fullscreen transiti
         }
         const passes = renderer.actorEffectPass.drawPasses;
         renderer.render(true);
-        return { accepted, visible: actors.length, draws: renderer.actorEffectPass.drawPasses - passes };
+        const draws = renderer.actorEffectPass.drawPasses - passes;
+        if (i === 6) {
+          renderer.motionPolicy.configure({ mode: 'reduce' }); renderer.render(true);
+          const rows = [...manager.mailboxes.keys()].map(id => manager.presented(id));
+          const markers = rows.filter(row => row.outer || row.inner).length;
+          const moving = rows.filter(row => row.x || row.y || row.scale !== 1 || row.trails.length).length;
+          renderer.motionPolicy.configure({ mode: 'system' }); renderer.render(true);
+          const replayed = [...manager.mailboxes.keys()].filter(id => manager.presented(id).trails.length).length;
+          return { accepted, visible: actors.length, draws, reduced: { markers, moving, replayed } };
+        }
+        return { accepted, visible: actors.length, draws };
       }, { i, fullscreen });
-      expect(result.accepted, JSON.stringify({ i, fullscreen, ...result })).toBeGreaterThan(1); expect(result.accepted).toBe(result.visible);
+      expect(result.accepted, JSON.stringify({ i, fullscreen, ...result })).toBeGreaterThanOrEqual(64); expect(result.accepted).toBe(result.visible);
       expect(result.draws).toBeGreaterThan(0);
+      if (i === 6) {
+        expect(result.reduced.markers).toBeGreaterThanOrEqual(64);
+        expect(result.reduced).toMatchObject({ moving: 0, replayed: 0 });
+        report.staticViews.push({ fullscreen, ...result.reduced });
+      }
       const bytes = await page.screenshot({ scale: 'css' }), current = PNG.sync.read(bytes);
       if (previous) report.frames.push({ fullscreen, i, ...result, ...desktopMotionArea(previous, current) });
       if (i === 1) await testInfo.attach(fullscreen ? 'fullscreen.png' : 'window.png', { body: bytes, contentType: 'image/png' });

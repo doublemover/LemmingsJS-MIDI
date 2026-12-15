@@ -82,7 +82,15 @@ positions and transitions even if the view drew no frame during that interval.
 Static views still report the measured quantity and route state. Only a fresh
 tap received during full motion can draw a new trail. Effects
 are independently disabled through the profile and have a bounded intensity.
-These constraints do not replace full-viewport flash/listening qualification.
+The [dense desktop measurement](validation/dense-actor-motion.json) compares
+six transitions in each of the windowed and fullscreen views at 1920×1080.
+The fixture supplied six simultaneous controls at maximum profile intensity
+to 128 actors in eight lanes. Across every 341×256 CSS pixel field, at most
+18,408 pixels changed between adjacent captures. The regression limit is
+21,824. All 128 static markers remained visible in reduced mode and no old
+tap positions returned when full motion resumed. The capture tests changed
+area only. They establish neither a flash frequency nor device or listening
+qualification.
 
 ## Bounded resources and evidence
 
