@@ -65,7 +65,43 @@ bool verify_framing() {
          check({0x20903c40}, 1, 0, S::dispatchable);
 }
 
+bool verify_registry() {
+  using namespace lemmings::companion;
+  FenceRegistry registry;
+  std::array<std::shared_ptr<IngressFence>, 64> entries;
+  for (std::uint32_t i = 0; i < entries.size(); ++i) {
+    auto &row = entries[i];
+    row = std::make_shared<IngressFence>();
+    row->session = i < 32 ? 1 : 2;
+    row->grant = 1 + i % 32;
+    if (!registry.insert(row) || registry.insert(row)) return false;
+  }
+  auto replacement = std::make_shared<IngressFence>();
+  replacement->session = 3;
+  replacement->grant = 1;
+  if (registry.insert(replacement)) return false;
+  std::thread reader([&] {
+    for (unsigned iteration = 0; iteration < 2048; ++iteration) {
+      registry.cancel(1, 1, 7);
+      registry.revoke(1, 1);
+    }
+  });
+  registry.erase(entries[0]);
+  const bool reused = registry.insert(replacement);
+  reader.join();
+  registry.erase(entries[0]);
+  registry.cancel(3, 1, 8);
+  if (!reused || !replacement->live || replacement->closing ||
+      replacement->cancellation_requested(7) || !replacement->cancellation_requested(8))
+    return false;
+  registry.revoke(1);
+  for (std::size_t i = 1; i < entries.size(); ++i)
+    if (entries[i]->live.load() != (i >= 32)) return false;
+  return replacement->live;
+}
+
 int main() {
+  if (!verify_registry()) return 6;
   if (!verify_framing()) return 5;
   using namespace lemmings::companion;
   using clock = std::chrono::steady_clock;

@@ -46,31 +46,38 @@ struct IngressFence {
   }
   std::uint32_t session{}, grant{};
 };
+// Only the command reader and the companion owner use this registry.
+// Device callbacks already hold their own fence and never take this lock.
 class FenceRegistry {
-  std::array<std::atomic<std::shared_ptr<IngressFence>>, 64> entries_{};
+  std::mutex mutex_;
+  std::array<std::shared_ptr<IngressFence>, 64> entries_{};
 
 public:
   bool insert(const std::shared_ptr<IngressFence> &fence) {
-    for (auto &entry : entries_) {
-      std::shared_ptr<IngressFence> empty;
-      if (entry.compare_exchange_strong(empty, fence))
-        return true;
+    if (!fence) return false;
+    const std::lock_guard lock(mutex_);
+    auto empty = entries_.end();
+    for (auto at = entries_.begin(); at != entries_.end(); ++at) {
+      if (!*at) {
+        if (empty == entries_.end()) empty = at;
+      } else if ((*at)->session == fence->session && (*at)->grant == fence->grant) {
+        return false;
+      }
     }
-    return false;
+    if (empty == entries_.end()) return false;
+    *empty = fence;
+    return true;
   }
   void erase(const std::shared_ptr<IngressFence> &fence) {
-    for (auto &entry : entries_) {
-      auto expected = fence;
-      entry.compare_exchange_strong(expected, {});
-    }
+    const std::lock_guard lock(mutex_);
+    for (auto &entry : entries_)
+      if (entry == fence) { entry.reset(); return; }
   }
   void revoke(std::uint32_t session, std::uint32_t grant = 0) {
-    for (auto &entry : entries_) {
-      auto fence = entry.load();
+    const std::lock_guard lock(mutex_);
+    for (const auto &fence : entries_) {
       if (fence && fence->session == session &&
           (!grant || fence->grant == grant)) {
-        // Fence writes immediately. The owner thread must still process X/D
-        // and return the actual cleanup outcome to its caller.
         fence->closing = true;
         fence->live = false;
       }
@@ -78,8 +85,8 @@ public:
   }
   void cancel(std::uint32_t session, std::uint32_t grant,
               std::uint32_t execution) {
-    for (auto &entry : entries_) {
-      auto fence = entry.load();
+    const std::lock_guard lock(mutex_);
+    for (const auto &fence : entries_) {
       if (fence && fence->session == session && fence->grant == grant) {
         fence->request_cancel(execution);
         return;

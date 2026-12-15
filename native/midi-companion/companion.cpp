@@ -227,7 +227,8 @@ class Companion {
       egress_.kind = kind; egress_.first_sequence = egress_sequence_;
       egress_.offsets[0] = 0;
     }
-    const auto index = egress_.packets++, began = now_us();
+    const auto index = egress_.packets++;
+    const auto began = now_us();
     stdx::error result;
     try { result = owner.write(words.data(), words.size()); }
     catch (...) { result = std::errc::io_error; }
