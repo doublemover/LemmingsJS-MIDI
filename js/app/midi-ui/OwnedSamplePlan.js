@@ -6,7 +6,7 @@ import { prepareSampleCursorProfile } from '../../midi/content/SampleCursorProfi
 import { sampleRegionRate, sampleRegionArticulation } from './NativeSamplePlan.js';
 import { canonicalDataText, freezeData } from '../../core/CanonicalData.js';
 
-export const OWNED_SAMPLE_PLAN_REVISION = 'owned-sample-region-plan-position-seam-v4';
+export const OWNED_SAMPLE_PLAN_REVISION = 'owned-sample-region-plan-onset-offset-v5';
 export const OWNED_SAMPLE_VOICES = SAMPLE_LAYOUT.voices;
 export const OWNED_SAMPLE_CURSOR_CAPACITY = 32;
 const fail = message => { throw Object.assign(new Error(message), { name: 'OwnedSamplePreflightError', code: 'owned-sample-preflight' }); };
@@ -63,15 +63,21 @@ export function prepareOwnedSamplePlan(patch, descriptor, sampleRate) {
   return Object.freeze({ revision: OWNED_SAMPLE_PLAN_REVISION, map, entries: Object.freeze(entries), descriptor, sampleRate, identity, body, maximumLayers,
     footprint: freezeData({ cursorCount, cursorBytes, maximumCursorTransferBytes: cursorTransferBytes, metadataEstimateBytes: 524288 + cursorCount * 6144,
       layersPerVoice: maximumLayers, maximumReadHeadsPerVoice: 4, maximumVoices: patch.voicePolicy.maxVoices, realTimeCapacityQualified: false }),
-    select(intent) {
+    select(intent, values = patch.parameters) {
       const region = resolve(intent), zoneIndex = byZone.get(region.selection.zoneId), entry = entries[zoneIndex], offset = intent.expression?.pitchOffsetCents ?? 0;
+      const start01 = values?.sampleStart01 ?? 0;
+      if (!Number.isFinite(start01) || start01 < 0 || start01 > 1 ||
+          start01 && (body || entry.attack.mode !== 'forward' || entry.attack.loop || entry.layers.length || entry.release))
+        fail('Sample start position requires a finite forward region without loops, grafts, layers or release children.');
+      const decodedStart = entry.attack.first + start01 * (entry.attack.end - entry.attack.first - 2);
+      const onsetFrame = decodedStart * entry.attack.sourceSampleRate / entry.attack.decodedSampleRate;
       const attack = rateFor(entry.attack, intent.pitch, offset), release = entry.release ? rateFor(entry.release, intent.pitch, offset) : null;
       if (body && offset !== 0) fail('The feed-forward body keeps its prepared onset tuning; independent pitch bends require a separate qualified template.');
       if (!attack || entry.release && !release) fail('Selected attack or release exceeds its authored pitch or four-decoded-frame/output-frame read bound.');
       if (entry.attack.mode === 'positionDriven' && offset !== 0) fail('Position-driven varispeed uses observed cursor derivative; an independent pitch offset is unavailable.');
-      return freezeData({ zoneIndex, region, velocity01: intent.velocity01, rateRatio: attack.ratio, readDerivative: entry.attack.mode === 'reverse' ? -attack.derivative : entry.attack.mode === 'positionDriven' ? 0 : attack.derivative,
+      return freezeData({ zoneIndex, region, ...(start01 ? { decodedStart, selectedStartFrame: onsetFrame } : {}), velocity01: intent.velocity01, rateRatio: attack.ratio, readDerivative: entry.attack.mode === 'reverse' ? -attack.derivative : entry.attack.mode === 'positionDriven' ? 0 : attack.derivative,
         releaseRateRatio: release?.ratio ?? null, releaseReadDerivative: release?.derivative ?? null,
-        articulation: { componentCount: 1 + entry.layers.length, componentGainSlots: [entry.attack, ...entry.layers].filter(region => region.gainControl != null).map(region => region.gainControl), ...sampleRegionArticulation(region, entry.attack.sourceSampleRate, attack.ratio, patch.parameters?.releaseSeconds ?? 0.04), ...(body ? { bodyTailSeconds: 4, policy: body.excitationMode ? 'observed-motion-exciter-plus-independent-body;bounded-four-second-release-tail' : 'finite-exciter-plus-independent-body;bounded-four-second-tail' } : {}) },
+        articulation: { componentCount: 1 + entry.layers.length, componentGainSlots: [entry.attack, ...entry.layers].filter(region => region.gainControl != null).map(region => region.gainControl), ...sampleRegionArticulation(start01 ? { ...region, onsetFrame } : region, entry.attack.sourceSampleRate, attack.ratio, values?.releaseSeconds ?? 0.04), ...(body ? { bodyTailSeconds: 4, policy: body.excitationMode ? 'observed-motion-exciter-plus-independent-body;bounded-four-second-release-tail' : 'finite-exciter-plus-independent-body;bounded-four-second-tail' } : {}) },
         pitchPolicy: entry.attack.mode === 'positionDriven' ? 'note-selects-zone;observed-position-derivative-owns-varispeed-pitch' : entry.attack.pitchTracking === 'fixed' ? 'unpitched-fixed-source-rate;note-selects-zone-only' : 'independent-varispeed-ratio',
         evidenceClass: 'prepared-source-region-selection', acousticReceipt: false });
     }, rateFor

@@ -1,7 +1,7 @@
 import { cropCausalOnsetCoverage } from './CausalOnsetCoverage.js';
 import { canonicalDataText, freezeData, hashDataText } from '../../core/CanonicalData.js';
 
-export const SOUND_SEED_RECIPE_REVISION = 'frozen-seed-recipes-v2-causal-onsets';
+export const SOUND_SEED_RECIPE_REVISION = 'frozen-seed-recipes-v3-onset-position';
 export const SOUND_SEED_TRANSFORMS = Object.freeze(['hammer-seed', 'ice-dust', 'route-relic']);
 const fail = message => { throw new TypeError('Sound seed recipe: ' + message); };
 const quantity = (value, unit) => ({ value, unit });
@@ -41,12 +41,13 @@ export async function createSoundSeedRecipe({ manifest, assetHash, byteLength, t
   if (granular) {
     recipe.components.push(component('exciter', { pitchRatio: [1, 'ratio'], regionStart01: [0, 'normalized'], regionEnd01: [1, 'normalized'], motionRequired: [0, 'enum'], reverse: [0, 'enum'], rootHz: [440 * 2 ** ((root - 6900) / 1200), 'Hz'] }),
       component('resonator', { position01: [0.5, 'normalized'], densityHz: [16, 'Hz'], grainMilliseconds: [65, 'ms'], spread01: [0.15, 'normalized'], activity01: [1, 'normalized'], tone01: [0.65, 'normalized'], freezePosition: [0, 'enum'] }));
-    recipe.causalBindings = [{ id: 'observed-travel-position', sourceKind: 'MotionCommitted', payloadField: 'positionXWorldPixels', target: 'position01', unit: 'world-pixel', inputMin: 0, inputMax: 1024, outputMin: 0.05, outputMax: 0.95, outputUnit: 'normalized', curve: 'linear', composition: 'replace', mode: 'continuous', smoothingMs: 10 }];
+    recipe.causalBindings = [{ id: 'observed-travel-position', sourceKind: 'MotionCommitted', payloadField: 'positionXWorldPixels', target: 'position01', unit: 'world-pixel', inputMin: 0, inputMax: 1024, outputMin: -0.45, outputMax: 0.45, outputUnit: 'normalized', curve: 'linear', composition: 'add', mode: 'continuous', smoothingMs: 10 }];
     recipe.macros = [macro('seed-position', 'SEED POSITION', 'position01', 0.05, 0.95, 'normalized'), macro('body', 'BODY', 'densityHz', 8, 24, 'Hz'),
       macro('grain-edge', 'GRAIN / EDGE', 'grainMilliseconds', 40, 90, 'ms'), macro('damp', 'DAMP', 'tone01', 0.9, 0.2, 'normalized')];
   } else {
-    recipe.components.push(component('exciter', { sampleLowpassHz: [transform === 'hammer-seed' ? 9000 : 20000, 'Hz'], sampleVelocityTone01: [transform === 'hammer-seed' ? 0.8 : 0, 'normalized'] }));
-    recipe.macros = [macro('body', 'BODY', 'releaseSeconds', 0.02, 0.3, 's'), macro('grain-edge', 'EDGE', 'attackSeconds', 0.001, 0.04, 's'), macro('damp', 'DAMP', 'sampleLowpassHz', 14000, 250, 'Hz')];
+    recipe.components.push(component('exciter', { sampleStart01: [0, 'normalized'], sampleLowpassHz: [transform === 'hammer-seed' ? 9000 : 20000, 'Hz'], sampleVelocityTone01: [transform === 'hammer-seed' ? 0.8 : 0, 'normalized'] }));
+    recipe.macros = [macro('seed-position', 'SEED POSITION', 'sampleStart01', 0, transform === 'hammer-seed' ? 0.25 : 0.9, 'normalized', 0),
+      macro('body', 'BODY', 'releaseSeconds', 0.02, 0.3, 's'), macro('grain-edge', 'EDGE', 'attackSeconds', 0.001, 0.04, 's'), macro('damp', 'DAMP', 'sampleLowpassHz', 14000, 250, 'Hz')];
     recipe.sampleMap = { schema: 'lemmings-sample-instrument-map/v1', rendererProfile: 'owned-sample-v1', mapId: recipeId + '.map', revision: 1,
       articulations: [{ id: 'contact', name: 'New contact' }], neutralArticulationId: 'contact', selectionPolicy: { algorithmVersion: 'stable-semantic-onset-fnv32-v1', seed: 0, advanceOn: 'semantic-onset', unknownArticulation: 'neutral', rootSelection: 'nearest-lower-tie' },
       releasePolicy: 'owned-end', normalizationRef: null, rightsRef: 'embedded-source-ancestry', zones: [{ id: 'seed', articulationId: 'contact', roundRobinGroup: 'seed', alternateIndex: 0, velocityMin01: 0, velocityMax01: 1,

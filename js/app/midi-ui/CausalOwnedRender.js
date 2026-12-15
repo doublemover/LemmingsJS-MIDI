@@ -87,7 +87,7 @@ export async function planCausalSourceRender({ revoice, definition, descriptor, 
   const seedLayerPlan = owned.id === 'worklet-seed-layers' ? prepareSeedLayerPlan(patch, pcmDescriptor, sampleRate) : null;
   if (owned.id === 'worklet-sample') {
     sampleSourcePlan = prepareOwnedSamplePlan(patch, pcmDescriptor, sampleRate);
-    selectSample = intent => { const selected = sampleSourcePlan.select(intent), entry = sampleSourcePlan.entries[selected.zoneIndex];
+    selectSample = (intent, values) => { const selected = sampleSourcePlan.select(intent, values), entry = sampleSourcePlan.entries[selected.zoneIndex];
       if (entry.attack.mode === 'positionDriven' && !entry.attack.traversal) throw failure('sample-position-render-unavailable', 'Position-driven causal rendering requires a complete recorded travel binding, not inferred cursor motion.');
       return { ...selected, minimumRateRatio: selected.rateRatio, sourceSampleRate: entry.attack.sourceSampleRate, childSourceRate: entry.release?.sourceSampleRate ?? null }; };
   }

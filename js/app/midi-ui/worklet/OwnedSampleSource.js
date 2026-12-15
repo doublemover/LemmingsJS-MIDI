@@ -58,6 +58,8 @@ export class OwnedSampleSource {
     if (!integer(slot, 0, this.voices - 1) || !integer(frame, 0) || !integer(zone, 0, this.plan.entries.length - 1) || !entry || !this.frequencyValid(entry.attack, frequency) || entry.release && !this.frequencyValid(entry.release, frequency) || !integer(packet[19], 0, 0xffffffff) || packet[31] !== 0 && !finite(packet[31], 80, 20000) || !finite(packet[32], 0, 1) || !finite(packet[33], 0, 1)) return 0;
     for (let index = 0; index < 4; index++) if (!finite(packet[40 + index], 0, 1)) return 0;
     if (this.body ? !this.body.accepts(frequency, packet) : packet[39] !== 0) return 0;
+    const start01 = packet[22];
+    if (!finite(start01, 0, 1) || start01 && (this.body || entry.attack.mode !== 'forward' || entry.attack.loop || entry.layers.length || entry.release)) return 0;
     const profile = entry.attack.cursorProfile, initial = packet[21] === 1 ? packet[20] : entry.attack.sourceFirst;
     if (![0, 1].includes(packet[21]) || ![0, 1].includes(packet[30]) || !profile && (packet[21] || packet[30]) || profile && !finite(initial, -profile.maximumCoordinateSourceFrames, profile.maximumCoordinateSourceFrames)) return 0;
     if (packet[30]) {
@@ -66,7 +68,9 @@ export class OwnedSampleSource {
     }
     const at = slot * OWNED_SAMPLE_STATE_WIDTH, s = this.state; s.fill(0, at, at + OWNED_SAMPLE_STATE_WIDTH);
     s[at + S.zone] = zone; s[at + S.active] = 1; s[at + S.start] = s[at + S.frame] = frame;
-    s[at + S.position] = entry.attack.mode === 'reverse' ? entry.attack.end - 1 : entry.attack.first; s[at + S.frequency] = frequency;
+    s[at + S.position] = entry.attack.mode === 'reverse' ? entry.attack.end - 1 :
+      entry.attack.first + start01 * (entry.attack.end - entry.attack.first - 2);
+    s[at + S.frequency] = frequency;
     s[at + S.attack] = Math.round(packet[10]); s[at + S.decay] = Math.round(packet[11]); s[at + S.sustain] = packet[12]; s[at + S.looping] = Number(!!entry.attack.loop);
     for (let index = 0; index < 4; index++) s[at + S.componentGains + index] = packet[40 + index];
     s[at + S.token] = packet[5]; s[at + S.epoch] = packet[0]; s[at + S.generation] = packet[17]; s[at + S.seed] = packet[19];

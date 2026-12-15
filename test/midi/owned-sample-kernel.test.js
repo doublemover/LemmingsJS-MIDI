@@ -40,6 +40,29 @@ describe('pooled owned sample source and logical release children (runtime quali
     return { id: 'kernel-sample', revision: 1, sampleRefs: [{ sha256: a, bytes: 32044, required: true }, { sha256: b, bytes: 32044, required: true }], sampleMap: map,
       parameters: { releaseSeconds: 0.01 }, voicePolicy: { maxVoices: 2 } };
   };
+  it('starts inside the finite region and restores the offset without changing other onsets', () => {
+    const definition = patch(), zone = definition.sampleMap.zones[0];
+    zone.loop = null;
+    zone.releaseRegion = null;
+    zone.onsetFrame = 200;
+    const make = () => new OwnedSampleKernel(48000, pcm, definition, 2, sourceBank);
+    const kernel = make(), restored = make();
+    submit(kernel, [row(BEGIN, 0, 1, { 22: 0.5 }), row(BEGIN, 0, 2, { 4: 1 })]);
+    render(kernel, 128);
+    expect(value(kernel, F.position)).to.equal(200 + (8000 - 200 - 2) / 2 + 128);
+    expect(value(kernel, F.position, 1)).to.equal(200 + 128);
+    const bytes = new Uint8Array(ownedSourceStateBytes(kernel));
+    writeOwnedSourceState(kernel, bytes, identity);
+    restoreOwnedSourceState(restored, bytes, identity);
+    expect(render(restored, 512)).to.deep.equal(render(kernel, 512));
+    for (const options of [{}, { position: true }, { reverse: true }]) {
+      const unsupported = new OwnedSampleKernel(48000, pcm, patch(options), 2, sourceBank);
+      submit(unsupported, [row(BEGIN, 0, 1, { 22: 0.5 })]);
+      render(unsupported, 128);
+      expect(unsupported.active[0]).to.equal(0);
+      expect(receipts(unsupported).some(receipt => receipt[0] === REJECTED)).to.equal(true);
+    }
+  });
   it('authors sixteen-voice held PCM/state continuation with cursor storage bounded to declared zones', () => {
     const definition = patch(); definition.voicePolicy.maxVoices = 16; const kernel = new OwnedSampleKernel(48000, pcm, definition, 16, sourceBank), clone = new OwnedSampleKernel(48000, pcm, definition, 16, sourceBank);
     expect(kernel.source.cursorQueues.length).to.equal(16 * definition.sampleMap.zones.length * SAMPLE_LAYOUT.cursorCapacity * SAMPLE_LAYOUT.cursorWidth); expect(kernel.source.cursors).to.have.length(16);

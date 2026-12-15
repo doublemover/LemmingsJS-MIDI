@@ -143,6 +143,13 @@ const validateInstrumentPatchV2 = (input, descriptor) => {
   if (causalBindings.some(binding => binding.mode === 'continuous') && engine.capabilities.continuousPhysicalBindings !== true) throw new Error('Continuous physical bindings are unavailable on this engine.');
   if (causalBindings.some(binding => schema.get(binding.target).capability && !engine.capabilities[schema.get(binding.target).capability])) throw new Error('Unsupported physical target capability.');
   const variation = validateInstrumentVariation(input.variation, engine.parameters);
+  if (input.engineId === 'worklet-sample' && (parameters.sampleStart01 > 0 ||
+      macros.some(macro => macro.targets.some(target => target.parameter === 'sampleStart01')) ||
+      causalBindings.some(binding => binding.target === 'sampleStart01') ||
+      variation?.targets?.some(target => target.parameter === 'sampleStart01') ||
+      variation?.eventTargets?.some(target => target.parameter === 'sampleStart01')) &&
+      (parameters.graftModeCount || sampleMap.zones.some(zone => zone.playbackMode !== 'forward' || zone.loop || zone.layers?.length || zone.releaseRegion)))
+    throw new Error('Sample start position requires a finite forward region without loops, grafts, layers or release children.');
   if (variation && engine.capabilities.identityVariation !== true) throw new Error('Identity variation is not realized by this engine.');
   if (!integer(input.voicePolicy.maxVoices, 1, 1024) || !['oldest', 'quietest', 'reject'].includes(input.voicePolicy.steal) ||
       !finite(input.mix.gain01, 0, 1) || !finite(input.mix.pan01, -1, 1)) throw new Error('Invalid patch voice or mix policy.');

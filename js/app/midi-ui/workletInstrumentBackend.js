@@ -584,7 +584,7 @@ export function createWorkletInstrumentBackend(preview, owner = null, { leadSeco
     let seedLayerMotion = null;
     if (isLayered) { try { seedLayerMotion = planSeedLayerContactBegin(samplePlan, intent, targetFrame); } catch (error) { return reject(error.message, intent.voiceId); } }
     let sampleSelection = null;
-    if (isSampler) { try { sampleSelection = samplePlan.select(intent); } catch (error) { return reject(error.message || 'sample-selection-unavailable', intent.voiceId); } }
+    if (isSampler) { try { sampleSelection = samplePlan.select(intent, parameters); } catch (error) { return reject(error.message || 'sample-selection-unavailable', intent.voiceId); } }
     let traversal = null;
     if (sampleSelection) { const entry = samplePlan.entries[sampleSelection.zoneIndex];
       if (entry.attack.traversal && intent.samplePositionMode !== 'authored-control-fixture') {

@@ -1236,6 +1236,24 @@ can outlive the cache owner with their own reservation; their worker consumer
 must still retire its own source lease. A material/build check is independent
 from actual warp rendering, onset mapping, device cost or listening qualification.
 
+### Performing a frozen seed
+
+Hammer Seed and Route Relic now expose **SEED POSITION** alongside BODY,
+EDGE and DAMP. Zero starts at the region boundary. Full travel moves the
+start through 25% of the usable Hammer Seed region or 90% of Route Relic.
+The reader leaves two decoded frames at the upper bound. The one-shot
+duration uses the remaining source interval and playback rate. Changing
+the control only affects new onsets. The sampler refuses nonzero offsets
+on reverse, looped, position-driven, layered, release-child and grafted
+sources. The processor and command identities advance together so a state
+image from the earlier implementation cannot be mistaken for a new one.
+
+Ice Dust applies its position control as the center of the observed travel
+range. At the default midpoint, positions from 0 to 1,024 world pixels map
+to 5–95% of the material. Moving the control shifts that range within
+the normalized bounds. Neither playback path emits new musical events for
+the transients already in the recorded sound.
+
 ### Reviewed derived-material branches
 
 The seed laboratory offers Keep recorded material, independent harvest and an
