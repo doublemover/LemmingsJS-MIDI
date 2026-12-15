@@ -1,0 +1,339 @@
+{
+  "schema": "native-control-smoothing/v1",
+  "name": "rook",
+  "viewport": {
+    "width": 1920,
+    "height": 1080
+  },
+  "buildId": "11ff754d398fc40c3fdfde09404753e3767fcb21c2d6f55eb99a6cac5a221001",
+  "script": "ae4abb081892f7f3b290f890dc925faca1309ac3a56aef93bc1e1e413f5f3624",
+  "scope": "Desktop Chromium OfflineAudioContext. One native signal path plus a DC automation probe. 60 Hz gestures with 3 ms reversals. Hann-windowed energy at or above 6 kHz as a fraction of total. No audibility claim.",
+  "cases": [
+    {
+      "parameter": "gain",
+      "rate": 44100,
+      "low": 0.1,
+      "high": 0.9,
+      "frames": 36864,
+      "fftFrames": 32768,
+      "events": 42,
+      "smoothingFrames": 353,
+      "abrupt": {
+        "step": 0.9999999683350325,
+        "lateFrames": 0,
+        "tested": 34,
+        "rms": 0.5437847243497669,
+        "highBandFraction": 0.0005281403250757793
+      },
+      "smooth": {
+        "step": 0.0028351694345474243,
+        "lateFrames": 0,
+        "tested": 34,
+        "rms": 0.5326859480581916,
+        "highBandFraction": 4.811717692865443e-9
+      },
+      "reductionDb": 50.40449189394703,
+      "fallbackError": 0,
+      "passed": true
+    },
+    {
+      "parameter": "pan",
+      "rate": 44100,
+      "low": -0.8,
+      "high": 0.8,
+      "frames": 36864,
+      "fftFrames": 32768,
+      "events": 42,
+      "smoothingFrames": 353,
+      "abrupt": {
+        "step": 1.0000000149011612,
+        "lateFrames": 0,
+        "tested": 34,
+        "rms": 0.37712947663318164,
+        "highBandFraction": 0.001080045319999698
+      },
+      "smooth": {
+        "step": 0.002834545448422432,
+        "lateFrames": 0,
+        "tested": 34,
+        "rms": 0.3717668807411691,
+        "highBandFraction": 1.4299443097444849e-8
+      },
+      "reductionDb": 48.781228555182096,
+      "fallbackError": 0,
+      "passed": true
+    },
+    {
+      "parameter": "pitchCents",
+      "rate": 44100,
+      "low": -700,
+      "high": 700,
+      "frames": 36864,
+      "fftFrames": 32768,
+      "events": 42,
+      "smoothingFrames": 353,
+      "abrupt": {
+        "step": 1,
+        "lateFrames": 0,
+        "tested": 34,
+        "rms": 0.7071044038184597,
+        "highBandFraction": 8.597388730009536e-7
+      },
+      "smooth": {
+        "step": 0.0028347342354910713,
+        "lateFrames": 0,
+        "tested": 34,
+        "rms": 0.7071211557808725,
+        "highBandFraction": 1.4680108932982738e-11
+      },
+      "reductionDb": 47.676372855090705,
+      "fallbackError": 0,
+      "passed": true
+    },
+    {
+      "parameter": "cutoffHz",
+      "rate": 44100,
+      "low": 350,
+      "high": 3600,
+      "frames": 36864,
+      "fftFrames": 32768,
+      "events": 42,
+      "smoothingFrames": 353,
+      "abrupt": {
+        "step": 1,
+        "lateFrames": 0,
+        "tested": 34,
+        "rms": 0.6870350438355524,
+        "highBandFraction": 0.000003252244678656945
+      },
+      "smooth": {
+        "step": 0.002834942157451923,
+        "lateFrames": 0,
+        "tested": 34,
+        "rms": 0.6833455213566254,
+        "highBandFraction": 2.0139698811063206e-10
+      },
+      "reductionDb": 42.08130240368412,
+      "fallbackError": 0,
+      "passed": true
+    },
+    {
+      "parameter": "gain",
+      "rate": 48000,
+      "low": 0.1,
+      "high": 0.9,
+      "frames": 36864,
+      "fftFrames": 32768,
+      "events": 42,
+      "smoothingFrames": 384,
+      "abrupt": {
+        "step": 0.9999999683350325,
+        "lateFrames": 0,
+        "tested": 34,
+        "rms": 0.5348137844793582,
+        "highBandFraction": 0.0005380692174374449
+      },
+      "smooth": {
+        "step": 0.002604573965072632,
+        "lateFrames": 0,
+        "tested": 34,
+        "rms": 0.5225237464783594,
+        "highBandFraction": 5.054995126724377e-9
+      },
+      "reductionDb": 50.271174058294754,
+      "fallbackError": 0,
+      "passed": true
+    },
+    {
+      "parameter": "pan",
+      "rate": 48000,
+      "low": -0.8,
+      "high": 0.8,
+      "frames": 36864,
+      "fftFrames": 32768,
+      "events": 42,
+      "smoothingFrames": 384,
+      "abrupt": {
+        "step": 1.0000000149011612,
+        "lateFrames": 0,
+        "tested": 34,
+        "rms": 0.39213463957297245,
+        "highBandFraction": 0.0010927989535795427
+      },
+      "smooth": {
+        "step": 0.0026043131947517395,
+        "lateFrames": 0,
+        "tested": 34,
+        "rms": 0.38648916907118247,
+        "highBandFraction": 1.476223930543765e-8
+      },
+      "reductionDb": 48.69388029232246,
+      "fallbackError": 0,
+      "passed": true
+    },
+    {
+      "parameter": "pitchCents",
+      "rate": 48000,
+      "low": -700,
+      "high": 700,
+      "frames": 36864,
+      "fftFrames": 32768,
+      "events": 42,
+      "smoothingFrames": 384,
+      "abrupt": {
+        "step": 1,
+        "lateFrames": 0,
+        "tested": 34,
+        "rms": 0.7069779524185075,
+        "highBandFraction": 8.366586231629717e-7
+      },
+      "smooth": {
+        "step": 0.0026043265206473214,
+        "lateFrames": 0,
+        "tested": 34,
+        "rms": 0.7070241832101598,
+        "highBandFraction": 1.52742612840426e-11
+      },
+      "reductionDb": 47.38588076099536,
+      "fallbackError": 0,
+      "passed": true
+    },
+    {
+      "parameter": "cutoffHz",
+      "rate": 48000,
+      "low": 350,
+      "high": 3600,
+      "frames": 36864,
+      "fftFrames": 32768,
+      "events": 42,
+      "smoothingFrames": 384,
+      "abrupt": {
+        "step": 1,
+        "lateFrames": 0,
+        "tested": 34,
+        "rms": 0.6725015596467273,
+        "highBandFraction": 0.00000389131359831223
+      },
+      "smooth": {
+        "step": 0.0026045673076923077,
+        "lateFrames": 0,
+        "tested": 34,
+        "rms": 0.6761766503665846,
+        "highBandFraction": 2.0212460512149751e-10
+      },
+      "reductionDb": 42.84477047249909,
+      "fallbackError": 0,
+      "passed": true
+    },
+    {
+      "parameter": "gain",
+      "rate": 96000,
+      "low": 0.1,
+      "high": 0.9,
+      "frames": 69632,
+      "fftFrames": 65536,
+      "events": 42,
+      "smoothingFrames": 768,
+      "abrupt": {
+        "step": 0.9999999683350325,
+        "lateFrames": 0,
+        "tested": 34,
+        "rms": 0.5280396036567709,
+        "highBandFraction": 0.0005600561102480638
+      },
+      "smooth": {
+        "step": 0.001302286982536316,
+        "lateFrames": 0,
+        "tested": 34,
+        "rms": 0.5148638644190819,
+        "highBandFraction": 4.227840178536826e-9
+      },
+      "reductionDb": 51.221129780956915,
+      "fallbackError": 0,
+      "passed": true
+    },
+    {
+      "parameter": "pan",
+      "rate": 96000,
+      "low": -0.8,
+      "high": 0.8,
+      "frames": 69632,
+      "fftFrames": 65536,
+      "events": 42,
+      "smoothingFrames": 768,
+      "abrupt": {
+        "step": 1.0000000149011612,
+        "lateFrames": 0,
+        "tested": 34,
+        "rms": 0.40263039726151256,
+        "highBandFraction": 0.0011374101301161682
+      },
+      "smooth": {
+        "step": 0.001302286982536316,
+        "lateFrames": 0,
+        "tested": 34,
+        "rms": 0.3967811969710598,
+        "highBandFraction": 1.23458441227455e-8
+      },
+      "reductionDb": 49.64396302578551,
+      "fallbackError": 0,
+      "passed": true
+    },
+    {
+      "parameter": "pitchCents",
+      "rate": 96000,
+      "low": -700,
+      "high": 700,
+      "frames": 69632,
+      "fftFrames": 65536,
+      "events": 42,
+      "smoothingFrames": 768,
+      "abrupt": {
+        "step": 1,
+        "lateFrames": 0,
+        "tested": 34,
+        "rms": 0.7070545905242559,
+        "highBandFraction": 7.007396307483845e-7
+      },
+      "smooth": {
+        "step": 0.001302272251674107,
+        "lateFrames": 0,
+        "tested": 34,
+        "rms": 0.7070938153138652,
+        "highBandFraction": 1.2584743217469358e-11
+      },
+      "reductionDb": 47.45712321460185,
+      "fallbackError": 0,
+      "passed": true
+    },
+    {
+      "parameter": "cutoffHz",
+      "rate": 96000,
+      "low": 350,
+      "high": 3600,
+      "frames": 69632,
+      "fftFrames": 65536,
+      "events": 42,
+      "smoothingFrames": 768,
+      "abrupt": {
+        "step": 1,
+        "lateFrames": 0,
+        "tested": 34,
+        "rms": 0.6788603810110906,
+        "highBandFraction": 0.0000017412670714312266
+      },
+      "smooth": {
+        "step": 0.0013028846153846155,
+        "lateFrames": 0,
+        "tested": 34,
+        "rms": 0.6716123056618675,
+        "highBandFraction": 1.5825486720185566e-10
+      },
+      "reductionDb": 40.41508311465121,
+      "fallbackError": 0,
+      "passed": true
+    }
+  ],
+  "browser": "153.0.8010.12",
+  "passed": true
+}

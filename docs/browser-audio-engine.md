@@ -30,7 +30,18 @@ smoothing duration. Future controls are sorted by time; equal-time controls use
 submission order. Interrupted slews hold the modeled current value, including
 on browsers without `cancelAndHoldAtTime`. Continuous controls have a bounded
 queue; an overflowing multi-parameter update is rejected before applying any
-part. End and cancellation bypass that optional control budget.
+part. End and cancellation bypass that optional control budget. A native call
+failure invalidates that curve for further scheduling and snapshots. Spatial
+updates carry their map's current smoothing time even across a map change.
+
+The [control smoothing comparison](validation/control-smoothing.json) uses
+Chromium OfflineAudioContext at 44.1, 48 and 96 kHz. It compares 60 Hz
+gestures with 3 ms reversals to immediate steps on gain, stereo pan, detune
+and lowpass cutoff. A separate DC probe measures automation arrival. With
+8 ms slews, energy above 6 kHz as a fraction of total signal energy fell by
+40.4–51.2 dB for these tones. This statistic includes any signal in the band.
+It cannot isolate aliasing or establish perceived quality. Reproduce with
+`node scripts/qualify-control-smoothing.mjs --name=rook --out=smoothing.json`.
 
 The lightweight backend reports unsupported timbre, sustain pedal, sostenuto
 and release velocity. A patch with samples or unsupported modulation graphs is

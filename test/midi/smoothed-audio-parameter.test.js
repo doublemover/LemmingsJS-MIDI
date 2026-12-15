@@ -59,6 +59,14 @@ describe('Smoothed audio parameters', () => {
     expect(curve.valueAt((Math.ceil(0.108 * sampleRate) + 1) / sampleRate)).to.equal(1);
   });
 
+  it('cannot acknowledge or snapshot a partial native automation rebuild', () => {
+    const param = parameter(), curve = createSmoothedAudioParameter({ param, initialValue: 0, startTime: 0 });
+    param.linearRampToValueAtTime = () => { throw new Error('lost parameter'); };
+    expect(() => curve.insert(1, 0.1, 0)).to.throw('lost parameter');
+    expect(curve.diagnostics().fault).to.equal('native-automation-insert-failed');
+    expect(curve.canInsert(.2)).to.equal(false); expect(curve.insert(0, .3, .2)).to.equal(false);
+    expect(() => curve.snapshot(.3)).to.throw('covered');
+  });
   it('bounds future controls, retains endpoints and reclaims elapsed history', () => {
     const curve = createSmoothedAudioParameter({ param: parameter(), initialValue: 0, startTime: 0, maxEvents: 2 });
     expect(curve.insert(1, 1, 0)).to.equal(true); expect(curve.insert(0.5, 2, 0)).to.equal(true);

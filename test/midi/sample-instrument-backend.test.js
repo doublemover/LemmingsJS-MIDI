@@ -119,12 +119,40 @@ describe('Owned native sample regions', () => {
     try { expect(context.sources).to.have.length(2); } finally { source.dispose(); }
   });
   it('uses one sampled control clock for all expression lanes even while currentTime advances', async () => {
-    const { backend, context } = await setup(); expect(backend.begin(intent(), 0, 'take').status).to.equal('accepted');
-    let clock = 0.01; Object.defineProperty(context, 'currentTime', { configurable: true, get: () => { const value = clock; clock += 0.000001; return value; } });
-    const receipt = backend.update('A', { pressure01: 0.4, pan01: 0.3, pitchOffsetCents: 25 }, 481, 'take');
-    expect(receipt.status).to.equal('accepted');
-    const pressure = context.gains.flatMap(node => node.gain.events).filter(event => event.type === 'ramp' && event.value === 0.4);
-    expect(pressure).not.to.have.length(0); Object.defineProperty(context, 'currentTime', { configurable: true, value: clock, writable: true });
+    const { backend, context, preview } = await setup({}, region(), { maxControlEvents: 1 });
+    expect(backend.begin(intent(), 0, 'take').status).to.equal('accepted');
+    const [voice] = preview._voices, lanes = [voice.main.source.playbackRate, voice.pressureGain.gain, voice.pan.pan];
+    const change = (frame, pressure01) => backend.update('A', { pressure01, pan01: .3, pitchOffsetCents: 25 }, frame, 'take');
+    let clock = .01;
+    Object.defineProperty(context, 'currentTime', { configurable: true, get: () => { const value = clock; clock += 2 / context.sampleRate; return value; } });
+    try {
+      expect(change(481, .4).status).to.equal('accepted');
+      for (const lane of lanes) expect(lane.events.at(-1).time).to.be.closeTo(481 / 48000 + .008, 1e-12);
+      clock = 673 / 48000;
+      expect(change(1200, .8).status).to.equal('accepted');
+      for (const lane of lanes) expect(lane.events.at(-1).time).to.be.closeTo(.025 + .008, 1e-12);
+      expect(voice.pressureAutomation.valueAt(673 / 48000)).to.be.closeTo(.7, 1e-9);
+      const before = structuredClone(lanes.map(lane => lane.events));
+      expect(change(1300, 0).reason).to.equal('expression-queue-full');
+      expect(lanes.map(lane => lane.events)).to.deep.equal(before);
+      clock = 1392 / 48000;
+      expect(change(1392, .6).status).to.equal('accepted');
+      for (const lane of lanes) expect(lane.events.at(-1).time).to.be.closeTo(.029 + .008, 1e-12);
+      expect(voice.pressureAutomation.valueAt(.029)).to.be.closeTo(.6, 1e-9);
+    } finally { Object.defineProperty(context, 'currentTime', { configurable: true, value: clock, writable: true }); }
+  });
+  for (const failure of ['refusal', 'native exception']) it('retires only the affected sample voice after a partial expression ' + failure, async () => {
+    const { backend, preview } = await setup();
+    for (const id of ['A', 'B']) expect(backend.begin(intent(id), 0, 'take').status).to.equal('accepted');
+    const [a, b] = [...preview._voices];
+    if (failure === 'refusal') a.pressureAutomation.insert = () => false;
+    else a.pan.pan.linearRampToValueAtTime = () => { throw new Error('pan failed'); };
+    const receipt = backend.update('A', { pressure01: .4, pitchOffsetCents: 12, pan01: .5 }, 480, 'take');
+    expect(receipt.reason).to.equal('sample-update-failure');
+    expect(preview._voices.has(a)).to.equal(false);
+    expect(preview._voices.has(b)).to.equal(true);
+    expect(backend.update('A', { pressure01: 1 }, 960, 'take').reason).to.equal('voice-not-active');
+    expect(backend.update('B', { pressure01: .6 }, 960, 'take').status).to.equal('accepted');
   });
   it('forces lane-owner cleanup through an active release child without selecting or starting another release', async () => {
     const { backend, preview, context, selections } = await setup({}, region({ chokeGroup: 'hat', chokeScope: 'kit', releaseRegion: region() }));

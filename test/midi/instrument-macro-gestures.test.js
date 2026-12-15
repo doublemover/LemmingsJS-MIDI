@@ -41,6 +41,20 @@ describe('bounded physical-onset macro gesture owner', () => {
     handle = start(); f.change({ instrumentRef: { ...f.lane().instrumentRef, definitionHash: 'new' } }); expect(() => f.owner.finish(handle)).to.throw('lease');
     expect(f.commits).to.have.length(0); f.owner.dispose();
   });
+  it('resets controller pickup and rejects stale handles after a full return', () => {
+    const f = fixture(), scope = { endpointId: 'input', endpointEpoch: 2 }, lane = f.lane().id;
+    const send = value => f.owner.observeController({ type: 'cc', controller: 74, channel: 1, value }, scope);
+    f.owner.bindController(lane, 'a', { ...scope, channel: 1, controller: 74 });
+    send(64); send(112);
+    const manual = f.owner.begin(lane, 'b'); f.owner.set(manual, .7);
+    expect(f.owner.diagnostics().active).to.equal(2);
+    f.owner.cancelAll(); send(110);
+    expect(f.owner.diagnostics().active).to.equal(0);
+    expect(() => f.owner.set(manual, 1)).to.throw('lease');
+    expect(f.owner.lanes([f.lane()])[0]).to.equal(f.lane());
+    send(64); expect(f.owner.diagnostics().active).to.equal(1);
+    expect(f.commits).to.be.empty; f.owner.dispose();
+  });
   it('disconnects stale controllers without publishing a replacement gesture or losing a sibling', () => {
     const f = fixture(), scope = {endpointId:'input',endpointEpoch:2}, lane=f.lane().id;
     for (const [macro,controller] of [['a',74],['b',75]]) {

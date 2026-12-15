@@ -53,7 +53,9 @@ export function createSmoothedAudioParameter({ param, initialValue, startTime, s
     let index = events.length;
     while (index > 0 && events[index - 1].time > time) index--;
     events.splice(index, 0, event);
-    rebuild(now);
+    // A failed AudioParam call may have applied a prefix of the curve.
+    // Its modeled value cannot be reused as a successful publication.
+    try { rebuild(now); } catch (error) { fault = 'native-automation-insert-failed'; throw error; }
     return true;
   };
   const valueAt = time => stateAt(Math.max(minimumTime, time)).value;
@@ -82,6 +84,6 @@ export function createSmoothedAudioParameter({ param, initialValue, startTime, s
   };
 
   param.setValueAtTime(initialValue, startTime);
-  return { insert, valueAt, snapshot, restore, validateSnapshot, hasFutureEvents: now => events.some(event => event.time > Math.max(startTime, now)), canInsert: now => events.filter(event => event.time > Math.max(startTime, now)).length < maxEvents,
+  return { insert, valueAt, snapshot, restore, validateSnapshot, hasFutureEvents: now => events.some(event => event.time > Math.max(startTime, now)), canInsert: now => !fault && events.filter(event => event.time > Math.max(startTime, now)).length < maxEvents,
     diagnostics: () => Object.freeze({ queued: events.length, maxEvents, smoothingSeconds, restored, fault, minimumTime, interpolation: 'causal-linear-slew' }) };
 }

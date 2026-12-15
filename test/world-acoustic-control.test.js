@@ -1,3 +1,5 @@
+import { createVoiceSpatialRoute } from '../js/app/midi-ui/VoiceSpatialRoute.js';
+import { createAudioResourceLeases } from '../js/app/midi-ui/AudioResourceLeases.js';
 import { expect } from 'chai';
 import { createOriginalAcousticMap, createOriginalAcousticZone } from '../js/midi/content/OriginalAcousticMap.js';
 import { compileAcousticMap } from '../js/midi/content/AcousticMap.js';
@@ -10,6 +12,25 @@ const zones = () => ['felt', 'glass'].map((id, index) => createOriginalAcousticZ
 const batch = (tick = 1) => ({ worldId: 'acoustic-test-world', generation: 1, tick, sourceTimeMs: tick * 12, tickDurationMs: 12, completeness: { status: 'complete' }, snapshot: { terrainRevision: 1, actors: [{ actorId: 7, x: 80, y: 70, laneId: 0 }] } });
 
 describe('committed world acoustic controls (deferred grouped qualification)', () => {
+  it('uses the new control period for gain, pan and lowpass when an existing actor changes maps', async () => {
+    const control = createWorldSpatialControl(), map = createOriginalAcousticMap();
+    control.configure(map); control.observe(batch());
+    const source = { voiceId: 'moving', actorId: 7, attachment: { kind: 'actor' } };
+    const first = control.state(source).state, resources = createAudioResourceLeases();
+    const param = () => ({ setValueAtTime() {}, cancelScheduledValues() {}, linearRampToValueAtTime(value, time) { this.end = time; } });
+    const node = () => ({ connect() {}, disconnect() {}, gain: param(), frequency: param(), Q: param(), pan: param() });
+    const gains = [], filter = node(), pan = node(), context = { state: 'running', sampleRate: 48000, currentTime: 0,
+      createBiquadFilter: () => filter, createStereoPanner: () => pan, createGain() { const gain = node(); gains.push(gain); return gain; } };
+    const route = createVoiceSpatialRoute({ context, resources, owner: 'map-test', generation: 1, start: 0, state: first,
+      zoneOwner: { pin: state => ({ ...state, returns: [], release() {} }) } });
+    try {
+      control.configure({ ...map, revision: 2, controlRateHz: 5 }); control.observe(batch(2));
+      const second = control.state(source).state;
+      expect(first.smoothingSeconds).to.equal(.05); expect(second.smoothingSeconds).to.equal(.2);
+      expect(route.update(second, 4800).status).to.equal('accepted');
+      for (const lane of [gains[1].gain, pan.pan, filter.frequency]) expect(lane.end).to.be.closeTo(.3, 1e-9);
+    } finally { await route.dispose(); await resources.dispose().completion; }
+  });
   it('normalizes immutable spatial snapshots repeatedly and admits safe sanitized attachment records (#1270)', () => {
     const control = createWorldSpatialControl(), map = createOriginalAcousticMap({ listener: { x: 64, y: 70 }, zones: zones() }); control.configure(map); control.observe(batch());
     const input = { voiceId: 'immutable-observation', actorId: 7, attachment: Object.assign(Object.create(null), { kind: 'actor' }) }, first = control.state(input).state, original = JSON.stringify(first);

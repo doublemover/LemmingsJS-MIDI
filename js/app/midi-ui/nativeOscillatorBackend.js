@@ -274,12 +274,13 @@ const createNativeOscillatorBackend = (preview, owner = null, { gateMode = 'boun
   };
   const update = (voiceId, expression, targetFrame, executionEpoch = 'live', rampSeconds = smoothingSeconds) => {
     const voice = voices.get(keyFor(executionEpoch, voiceId));
-    if (!voice || voice.stolen || voice.released && voice.releaseAt <= preview._context?.currentTime || !preview._ownerReady(owner)) return failure('voice-not-active', { voiceId });
+    const now = preview._context?.currentTime;
+    if (!voice || voice.stolen || voice.released && voice.releaseAt <= now || !preview._ownerReady(owner)) return failure('voice-not-active', { voiceId });
     if (!Number.isFinite(rampSeconds) || rampSeconds < 0 || rampSeconds > 60) return failure('invalid-control-ramp', { voiceId });
     const time = audioTime(targetFrame);
     if (time == null || !expression || typeof expression !== 'object' || Array.isArray(expression) ||
         Object.getPrototypeOf(expression) !== Object.prototype) return failure('invalid-expression', { voiceId });
-    if (time < preview._context.currentTime - 1 / preview._context.sampleRate) return failure('stale-expression', { voiceId });
+    if (time < now - 1 / preview._context.sampleRate) return failure('stale-expression', { voiceId });
     if (time < voice.start || time >= voice.releaseAt) return failure('expression-outside-gate', { voiceId });
     const unsupported = Object.keys(expression).filter(name => !['pitchOffsetCents', 'pressure01', 'pan01'].includes(name));
     if (expression.pan01 != null && !voice.pan) unsupported.push('pan01');
@@ -292,7 +293,7 @@ const createNativeOscillatorBackend = (preview, owner = null, { gateMode = 'boun
         expression.pan01 != null && (!Number.isFinite(expression.pan01) || expression.pan01 < -1 || expression.pan01 > 1)) return failure('invalid-expression', { voiceId });
     if (voice.sourcePlan && expression.pitchOffsetCents != null && Math.abs(expression.pitchOffsetCents) > voice.sourcePlan.maxBendCents) return failure(voice.fmPlan ? 'fm-bend-profile-exceeded' : 'modal-bend-profile-exceeded', { voiceId });
     if (expression.pan01 != null && targetFrame < voice.panFrame) return failure('out-of-order-pan-control', { voiceId });
-    const now = preview._context.currentTime, at = Math.max(time, now);
+    const at = Math.max(time, now);
     const changes = [[voice.pitchAutomation, expression.pitchOffsetCents], [voice.pressureAutomation, expression.pressure01],
       [voice.panAutomation, expression.pan01 == null ? null : clamp(expression.pan01 + voice.performanceValues.pan01 + voice.mixPan, -1, 1)]];
     if (changes.some(([automation, value]) => value != null && !automation?.canInsert(now))) return failure('expression-queue-full', { voiceId });

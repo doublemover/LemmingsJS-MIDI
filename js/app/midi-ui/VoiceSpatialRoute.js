@@ -47,7 +47,8 @@ export function createVoiceSpatialRoute({ context, resources, owner, generation,
         retained.push({ pin, sends, until: at + 0.02 }); pin = candidate; sends = next; staged = null;
       }
       if ([...entries].some(([id, amount]) => amount > 0 && !sends.has(id))) return { status: 'rejected', reason: 'spatial-return-unavailable' };
-      if (!gainCurve.insert(state.gain01, at, now) || !panCurve.insert(state.pan01, at, now) || !filterCurve.insert(Math.min(context.sampleRate * 0.4, state.lowpassHz), at, now)) throw new Error('Spatial source smoothing refused.');
+      if (!gainCurve.insert(state.gain01, at, now, state.smoothingSeconds) || !panCurve.insert(state.pan01, at, now, state.smoothingSeconds) ||
+          !filterCurve.insert(Math.min(context.sampleRate * 0.4, state.lowpassHz), at, now, state.smoothingSeconds)) throw new Error('Spatial source smoothing refused.');
       for (const [id, send] of sends) if (!send.curve.insert(entries.get(id) || 0, at, now, transition ? 0.02 : state.smoothingSeconds)) throw new Error('Spatial send smoothing refused.');
       const previous = at <= expiry ? 1 : Math.max(0, 1 - (at - expiry) / 0.02);
       stale.gain.cancelScheduledValues(at); stale.gain.setValueAtTime(previous, at); stale.gain.linearRampToValueAtTime(1, at + 0.008);
