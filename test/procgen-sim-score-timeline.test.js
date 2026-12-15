@@ -30,6 +30,23 @@ describe('simulation to score timeline', () => {
     expect(timeline.map({ simTick: 12 }).beat - timeline.map({ simTick: 10 }).beat).to.be.closeTo(0.24, 1e-12);
   });
 
+  it('preflights the common tick once and rejects a bad final offset without consuming the batch', () => {
+    const timeline = createSimScoreTimeline(), calls = [];
+    const graph = { version: 1, revision: 1, instruments: [] };
+    const engine = createCausalMusicEngine({ getGraph: () => graph, scoreTimeline: { map(time) { calls.push(time); return timeline.map(time); } } });
+    const source = factBatch(1);
+    source.facts = Array.from({ length: 4096 }, (_, i) => ({ ...source.facts[0], eventId: 'f:' + i, causalSequence: i + 1 }));
+    try {
+      source.facts[4095].subTick = 1;
+      expect(() => engine.processBatch(source)).to.throw('uncovered');
+      expect(calls).to.have.length(2);
+      calls.length = 0;
+      source.facts[4095].subTick = .25; source.facts[4095].precision = 'interpolated';
+      expect(engine.processBatch(source)).to.deep.equal([]);
+      expect(calls).to.deep.equal([{ simTick: 1, subTick: 0, precision: 'tick' }, { simTick: 1, subTick: .25, precision: 'interpolated' }]);
+      engine.processBatch(source); expect(calls).to.have.length(2);
+    } finally { engine.dispose(); }
+  });
   it('keeps elapsed score positions on tempo edits and restores a complete segment map', () => {
     const timeline = createSimScoreTimeline();
     const before = timeline.map({ simTick: 10 }).beat;

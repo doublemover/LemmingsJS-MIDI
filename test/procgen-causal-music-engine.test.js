@@ -144,6 +144,25 @@ describe('causal musical intent engine', () => {
       positionBefore: { x: 35 }, positionAfter: { x: 36 }, precision: 'endpoint' }])).filter(intent => intent.kind === 'begin')).to.have.length(0);
   });
 
+  it('retires every restored voice for an actor once in admission order across a dense termination batch', () => {
+    const current = graph(['first', 'second'].map(id => instrument(id, 'ActionEntered', { action: 'building' })));
+    const make = () => createCausalMusicEngine({ getGraph: () => current, maxVoices: 256, maxBeginsPerBatch: 256 });
+    const engine = make(), restored = make();
+    const actors = Array.from({ length: 64 }, (_, actorId) => actorId);
+    try {
+      const starts = engine.processBatch(batch(1, actors.map(actorId => ({ kind: 'ActionEntered', actorId, laneId: 0,
+        action: 'building', actionInstanceId: 'act-' + actorId }))));
+      expect(starts.length).to.equal(128); restored.restore(engine.snapshot());
+      const terminated = actors.filter(actorId => actorId % 2 === 0).reverse();
+      const updates = batch(2, terminated.flatMap(actorId => Array(2).fill({ kind: 'ActorTerminated', actorId, laneId: 0 })));
+      const ends = restored.processBatch(updates);
+      expect(ends).to.deep.equal(engine.processBatch(updates));
+      expect(ends.map(row => row.voiceId)).to.deep.equal(terminated.flatMap(id => starts.filter(row => row.actorId === id).map(row => row.voiceId)));
+      expect(restored.diagnostics().activeVoices).to.equal(64);
+      restored.dispose();
+      expect(restored.diagnostics()).to.include({ disposed: true, activeVoices: 0, indexedActors: 0 });
+    } finally { restored.dispose(); engine.dispose(); }
+  });
   it('keeps same-pitch action voices separate and releases each exactly once', () => {
     const current = graph([instrument('builder', 'ActionEntered', { action: 'building' })]);
     const engine = createCausalMusicEngine({ getGraph: () => current });

@@ -251,8 +251,19 @@ const createCausalMusicEngine = ({ getGraph, deliver = () => {}, scoreTimeline =
     output.push(intentFor(batch, record.plannedRole ? { ...terminal, plannedRole: record.plannedRole, plannedPitch: record.plannedPitch } : terminal, record.instrument, 'end', record.voiceId, reason, record.generation, {}, null, record.definitionRevision));
   };
   const endMatching = (batch, predicate, fact, reason, output) => {
-    for (const record of [...active.values()]) if (predicate(record)) endVoice(batch, record, fact, reason, output);
+    // endVoice removes only the current entry. Map iteration preserves the
+    // remaining admission order without copying the entire ensemble.
+    for (const record of active.values()) if (predicate(record)) endVoice(batch, record, fact, reason, output);
     for (const record of suppressed.values()) if (predicate(record)) suppressed.delete(record.voiceId);
+  };
+  const endActor = (batch, fact, reason, output, instrumentId = null) => {
+    const voices = actorVoices.get(fact.actorId);
+    if (voices) for (const voice of voices) {
+      if (instrumentId === null || voice.instrument.id === instrumentId) endVoice(batch, voice, fact, reason, output);
+    }
+    if (suppressed.size) for (const voice of suppressed.values()) {
+      if (voice.actorId === fact.actorId && (instrumentId === null || voice.instrument.id === instrumentId)) suppressed.delete(voice.voiceId);
+    }
   };
   const getCurrentGraph = () => {
     resourceOwner.check();
@@ -307,9 +318,14 @@ const createCausalMusicEngine = ({ getGraph, deliver = () => {}, scoreTimeline =
     // Reject an uncovered source batch before touching active voices or the
     // duplicate ledger. Never substitute the transport's lookahead beat.
     if (scoreTimeline) {
-      scoreTimeline.map({ simTick: batch.tick });
-      for (const fact of batch.facts) scoreTimeline.map({ simTick: batch.tick,
-        subTick: fact.subTick ?? 0, precision: fact.precision ?? 'tick' });
+      // The common tick coordinate needs one coverage check regardless
+      // of the number of actors. Keep every non-default precision and
+      // fractional coordinate subject to preflight before publishing.
+      scoreTimeline.map({ simTick: batch.tick, subTick: 0, precision: 'tick' });
+      for (const fact of batch.facts) {
+        const subTick = fact.subTick ?? 0, precision = fact.precision ?? 'tick';
+        if (subTick !== 0 || precision !== 'tick') scoreTimeline.map({ simTick: batch.tick, subTick, precision });
+      }
     }
     snapshotCache = null; continuationRevision++; seen.add(batch.batchId); seenOrder.push(batch.batchId);
     if (seenOrder.length > 1024) seen.delete(seenOrder.shift());
@@ -428,7 +444,7 @@ const createCausalMusicEngine = ({ getGraph, deliver = () => {}, scoreTimeline =
         output.push(intentFor(batch, { ...fact, ...(transition ? { voiceTransition: transition } : {}) }, record.instrument, 'begin', voiceId, null, batch.generation, {}, { transfer })); begins++;
         addVoice(voiceId, { ...record, voiceId, rootVoiceId, laneId: fact.laneId, graphRevision: current.revision });
       }
-      if (fact.kind === 'ActorTerminated') endMatching(batch, record => record.actorId === fact.actorId, fact, fact.terminationReason || 'actor-terminated', output);
+      if (fact.kind === 'ActorTerminated') endActor(batch, fact, fact.terminationReason || 'actor-terminated', output);
       if (fact.kind === 'ContactSpanEnded') endMatching(batch, record => record.lifetimeScope === 'contactSpan' && record.scopeInstanceId === fact.spanId, fact, fact.reason || 'contact-ended', output);
       if (fact.kind === 'ContactSpanUpdated') for (const record of actorVoices.get(fact.actorId) || []) {
         if (record.lifetimeScope === 'contactSpan' && record.scopeInstanceId === fact.spanId && record.actorId === fact.actorId) {
@@ -500,7 +516,7 @@ const createCausalMusicEngine = ({ getGraph, deliver = () => {}, scoreTimeline =
           catch { reject(instrument); continue; }
           if (result.status !== 'accepted') {
             reject(instrument);
-            endMatching(batch, record => record.instrument.id === instrument.id && record.actorId === fact.actorId, fact, result.reason, output);
+            endActor(batch, fact, result.reason, output, instrument.id);
             continue;
           }
           const state = result.state;
@@ -737,7 +753,7 @@ const createCausalMusicEngine = ({ getGraph, deliver = () => {}, scoreTimeline =
       if (cursor.batchId) { seen.add(cursor.batchId); seenOrder.push(cursor.batchId); }
     });
   };
-  const diagnostics = () => disposed ? Object.freeze({ disposed, resources: resourceOwner.diagnostics(), activeVoices: 0 }) : Object.freeze({ resources: resourceOwner.diagnostics(), traceBytes, traceOmitted, preparedSurfaces: bodyPreparations.diagnostics(), swarm: swarm.diagnostics(), cargo: cargo.diagnostics(), activity: activity.diagnostics(), motifs: motifs.diagnostics(), encounters: encounters.diagnostics(), tonal: tones.diagnostics(), actionAdmission: actionAdmission.diagnostics(), physical: physical.diagnostics(), rhythmic: rhythmic.diagnostics(), recoveryRequired, recoveryAction: recoveryRequired ? 'restore-complete-boundary-or-explicit-rearm' : null, activeVoices: active.size, suppressedVoices: suppressed.size, deliveryErrors: errors, rejectedBegins: rejected,
+  const diagnostics = () => disposed ? Object.freeze({ disposed, resources: resourceOwner.diagnostics(), activeVoices: active.size, indexedActors: actorVoices.size }) : Object.freeze({ resources: resourceOwner.diagnostics(), traceBytes, traceOmitted, preparedSurfaces: bodyPreparations.diagnostics(), swarm: swarm.diagnostics(), cargo: cargo.diagnostics(), activity: activity.diagnostics(), motifs: motifs.diagnostics(), encounters: encounters.diagnostics(), tonal: tones.diagnostics(), actionAdmission: actionAdmission.diagnostics(), physical: physical.diagnostics(), rhythmic: rhythmic.diagnostics(), recoveryRequired, recoveryAction: recoveryRequired ? 'restore-complete-boundary-or-explicit-rearm' : null, activeVoices: active.size, suppressedVoices: suppressed.size, deliveryErrors: errors, rejectedBegins: rejected,
     preparedRevision, appliedRevision: graph?.revision ?? null, intentPlans: intentPlans?.diagnostics() ?? null,
     accepted: Object.freeze(Object.fromEntries(accepted)), rejected: Object.freeze(Object.fromEntries(rejectedByInstrument)),
     trace: Object.freeze([...trace]), decisions: Object.freeze([...decisions]) });
@@ -746,7 +762,7 @@ const createCausalMusicEngine = ({ getGraph, deliver = () => {}, scoreTimeline =
   try { if (world) releaseGraphAdmission = registerPhysicalGraphAdmission(world, prepareGraph); } catch (error) { resourceOwner.dispose(); throw error; }
   const disposeNow = () => { if (disposalError) throw disposalError; if (disposed) return false;
     releaseGraphAdmission?.(); releaseGraphAdmission = null;
-    for (const collection of [onsetPlans, instrumentEpochs, active, suppressed, byActor, seen, accepted, rejectedByInstrument, onsetDecisions]) collection.clear();
+    for (const collection of [onsetPlans, instrumentEpochs, active, suppressed, byActor, actorVoices, seen, accepted, rejectedByInstrument, onsetDecisions]) collection.clear();
     seenOrder.length = trace.length = traceSizes.length = decisions.length = batchDecisions.length = 0; traceBytes = 0;
     graph = graphSource = graphFingerprint = liveIds = indexed = snapshotCache = latestPhysicalAnalysis = probabilityAnalysis = null;
     intentPlans = null; latestBodyPreparations = null; bodyPreparations = tones = swarm = cargo = activity = motifs = encounters = physical = rhythmic = actionAdmission = travel = null;
