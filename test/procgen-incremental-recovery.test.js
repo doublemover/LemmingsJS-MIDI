@@ -2,6 +2,9 @@ import { prepareProcgenRecoveryJournal } from '../js/app/procgen/workstation/Pro
 import { getProcgenRecoveryJournal } from '../js/app/procgen/workstation/ProcgenRecoveryJournal.js';
 import { createResourceBudget } from '../js/app/resources/ResourceBudget.js';
 import { expect } from 'chai';
+import { createHash } from 'node:crypto';
+import { createCausalMusicEngine } from '../js/app/procgen/workstation/CausalMusicEngine.js';
+import { sampleTravelGraph } from './helpers/sampleTraversal.js';
 import { ProcgenLaneWorld } from '../js/app/procgen/ProcgenLaneWorld.js';
 import { loadProcgenMasks } from '../scripts/bench-procgen-lanes.js';
 import { captureProcgenCheckpoint, captureProcgenCheckpointCooperative, restoreProcgenCheckpoint } from '../js/app/procgen/workstation/ProcgenCheckpoint.js';
@@ -61,8 +64,29 @@ describe('incremental recovery boundaries', function() {
       const saved = journal.snapshot(); restoreProcgenCheckpoint(restored, base);
       await replayProcgenRecoveryJournal(restored, saved, { yieldTask: async () => {} });
       expect(digest(restored)).to.deep.equal(digest(original)); expect(replayed).to.deep.equal(events);
-      for (let tick = 0; tick < 1000; tick++) { original.step(); restored.step(); }
-      expect(digest(restored)).to.deep.equal(digest(original));
+      const graph = sampleTravelGraph(), live = createCausalMusicEngine({ getGraph: () => graph });
+      const recovered = createCausalMusicEngine({ getGraph: () => graph });
+      try {
+        for (const batch of events) live.processBatch(batch);
+        recovered.restore(structuredClone(live.snapshot()));
+        events.length = replayed.length = 0;
+        const hashes = [createHash('sha256'), createHash('sha256')];
+        let count = 0;
+        for (let tick = 0; tick < 1000; tick++) {
+          original.step(); restored.step();
+          expect(replayed.length).to.equal(events.length);
+          for (let index = 0; index < events.length; index++) {
+            const a = live.processBatch(events[index]), b = recovered.processBatch(replayed[index]);
+            count += a.length;
+            hashes[0].update(JSON.stringify([events[index], a]));
+            hashes[1].update(JSON.stringify([replayed[index], b]));
+          }
+          events.length = replayed.length = 0;
+        }
+        expect(count).to.be.greaterThan(0);
+        expect(hashes[0].digest('hex')).to.equal(hashes[1].digest('hex'));
+        expect(digest(restored)).to.deep.equal(digest(original));
+      } finally { live.dispose(); recovered.dispose(); }
     } finally { original.dispose(); restored.dispose(); }
   });
   it('replays post-checkpoint population settings before paused steps and subsequent clock changes', async () => {

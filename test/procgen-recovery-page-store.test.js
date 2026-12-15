@@ -136,6 +136,40 @@ describe('atomic incremental recovery page publication', () => {
       expect(failure, 'fragment write ' + boundary).to.exist; expect([...f.records]).to.deep.equal(before); expect([...f.pins]).to.deep.equal(pins); expect(f.budget.diagnostics().accountedBytes).to.equal(0); f.store.dispose();
     }
   });
+  it('recovers both reachable slots after every interrupted rotation operation and retries the exact candidate', async function() {
+    this.timeout(60000);
+    const fixture = async () => {
+      const f = setup();
+      for (let i = 1; i <= 2; i++) await f.store.save(session('revision-' + i), { documentRevision: i, tick: 1 });
+      return f;
+    };
+    const probe = await fixture();
+    await probe.store.save(session('replacement'), { documentRevision: 3, tick: 1 });
+    const operations = probe.operations();
+    expect(operations).to.include.members(['read', 'delete', 'recovery-chunk', 'recovery-generation', 'recovery-head']);
+    probe.store.dispose();
+    for (let i = 1; i <= operations.length; i++) {
+      const f = await fixture(), candidate = session('replacement');
+      try {
+        const before = structuredClone([...f.records]), pins = structuredClone([...f.pins]);
+        f.interrupt(i);
+        const error = await f.store.save(candidate, { documentRevision: 3, tick: 1 }).catch(value => value);
+        expect(error.name, operations[i - 1]).to.equal('AbortError');
+        expect([...f.records]).to.deep.equal(before); expect([...f.pins]).to.deep.equal(pins);
+        for (const generation of [1, 2]) {
+          const reopened = await f.store.load(f.records.get('recovery:slot:' + generation % 2), { owned: true });
+          expect(reopened.session.name).to.equal('revision-' + generation);
+          expect(reopened.verification).to.equal('checksum-verified-recovery'); reopened.release();
+        }
+        f.interrupt(Infinity);
+        const committed = await f.store.save(candidate, { documentRevision: 3, tick: 1 });
+        expect(committed).to.include({ generation: 3, durable: true });
+        const latest = await f.store.load(f.records.get('recovery:slot:1'), { owned: true });
+        expect(latest.session.name).to.equal('replacement'); latest.release();
+        expect(f.budget.diagnostics().accountedBytes).to.equal(0);
+      } finally { f.store.dispose(); }
+    }
+  });
   it('rejects corrupt chunks and invalidates owned readers when storage closes', async () => {
     const f = setup(); await f.store.save(session('durable'), { documentRevision: 0, tick: 1 });
     const record = f.records.get('recovery:slot:1'), source = await f.store.load(record, { owned: true });
