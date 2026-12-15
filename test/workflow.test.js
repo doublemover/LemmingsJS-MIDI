@@ -62,7 +62,7 @@ describe('parallel pull-request validation responsibilities', () => {
     expect(job.strategy['fail-fast']).to.equal(false);
     const build = job.steps.find(step => step.run === 'npm run build:native-midi');
     expect(build.env.CMAKE_OSX_ARCHITECTURES).to.equal('x86_64;arm64');
-    expect(commands(job).some(run => run.includes('lipo -verify_arch x86_64 arm64'))).to.equal(true);
+    expect(commands(job).some(run => run.includes('lipo "$companion" -verify_arch x86_64 arm64'))).to.equal(true);
     expect(commands(job).some(run => run.includes('libasound2-dev') && run.includes('libpipewire-0.3-dev'))).to.equal(true);
     expect(jobs.test.needs).to.include('native-midi-platform');
   });

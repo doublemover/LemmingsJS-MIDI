@@ -315,7 +315,9 @@ jobs:
         if: runner.os == 'macOS'
         run: |
           xcrun --sdk macosx --show-sdk-version
-          xcrun lipo -verify_arch x86_64 arm64 node_modules/.cache/lemmings-midi-companion/darwin-x64/lemmings-midi-companion
+          companion=node_modules/.cache/lemmings-midi-companion/darwin-x64/lemmings-midi-companion
+          xcrun lipo "$companion" -archs
+          xcrun lipo "$companion" -verify_arch x86_64 arm64
 
   native-midi-codec:
     strategy:
