@@ -210,7 +210,7 @@ test('a prepared real-time print realizes a frozen physical take in a silent pri
   await testInfo.attach('private-real-time-print-receipt.json', { body: JSON.stringify(manifest), contentType: 'application/json' });
 });
 
-test('looping a recorded crossing uses Prelisten and leaves the paused project untouched', { tag: ['@boundary'] }, async ({ page }, testInfo) => {
+async function recordRehearsalCrossing(page) {
   await page.goto('/dist/browser/procgen.html?e2e=1&workstation=1&seed=42&lanes=1');
   await pauseWorkstationWhenReady(page, { timeout: 90000, retryLoading: true });
   await page.evaluate(() => { window.__PROCGEN_STUDIO__.transport.pause(); window.__PROCGEN_LANES__.pause(); });
@@ -227,6 +227,46 @@ test('looping a recorded crossing uses Prelisten and leaves the paused project u
   await expect.poll(() => page.evaluate(() => !!window.__PROCGEN_STUDIO__.handlers.causalTakeState().last?.takeId)).toBe(true);
   const snapshot = () => page.evaluate(() => ({ tick: window.__PROCGEN_LANES__.world.tickIndex,
     project: JSON.stringify(window.__PROCGEN_STUDIO__.getProject()), takeId: window.__PROCGEN_STUDIO__.handlers.causalTakeState().last.takeId }));
+  return snapshot;
+}
+
+test('100 rapid take seeks publish only the final private cue and release it at the end', { tag: ['@boundary'] }, async ({ page }, testInfo) => {
+  await page.addInitScript(() => {
+    window.seekMidiRequests = 0;
+    Object.defineProperty(navigator, 'requestMIDIAccess', { configurable: true, value: async () => { window.seekMidiRequests++; throw new Error('Unexpected MIDI during seek'); } });
+  });
+  const snapshot = await recordRehearsalCrossing(page);
+  const before = await snapshot();
+  await page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.openCausalAudioRender());
+  const dialog = page.getByRole('dialog', { name: 'Render causal take owned-source revoice', exact: true });
+  await dialog.getByLabel('Render source model', { exact: true }).selectOption('worklet-sine');
+  await dialog.getByLabel('Range reconstruction').selectOption('owned-state-cut');
+  await dialog.getByLabel('Prelisten when releasing the take seek cursor').check();
+  const pending = await dialog.getByLabel('Take seek cursor', { exact: true }).evaluate(cursor => {
+    for (let i = 1; i <= 100; i++) {
+      cursor.value = String(4 + i / 1000);
+      cursor.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    return window.__PROCGEN_STUDIO__.getCausalAudioRenderState().seek;
+  });
+  expect(pending.queuedRequest - pending.request).toBe(99);
+  expect(pending.retainedCandidates).toBe(1);
+  const seek = () => page.evaluate(() => window.__PROCGEN_STUDIO__.getCausalAudioRenderState().seek);
+  await expect.poll(async () => {
+    const state = await seek();
+    return state.error || (state.last && state.phase);
+  }, { timeout: 45000 }).toBe('idle');
+  const state = await seek();
+  expect(state).toMatchObject({ active: false, playing: false, retainedCandidates: 0, source: null, queuedRequest: null,
+    last: { takeId: before.takeId, startSeconds: 4.1, playback: { playback: { status: 'accepted' }, acousticReceipt: false } } });
+  expect(state.last.targetSourceFrame).toBe(Math.round(4.1 * state.last.sampleRate));
+  expect(await page.evaluate(() => window.seekMidiRequests)).toBe(0);
+  expect(await snapshot()).toEqual(before);
+  await testInfo.attach('completed-private-seek', { body: JSON.stringify(state), contentType: 'application/json' });
+});
+
+test('looping a recorded crossing uses Prelisten and leaves the paused project untouched', { tag: ['@boundary'] }, async ({ page }, testInfo) => {
+  const snapshot = await recordRehearsalCrossing(page);
   const before = await snapshot();
   await page.getByLabel('Iterations', { exact: true }).fill('2'); await page.getByLabel('Iterations', { exact: true }).blur();
   await page.getByRole('button', { name: 'Play physical loop', exact: true }).click();

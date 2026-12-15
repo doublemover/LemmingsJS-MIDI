@@ -14,7 +14,7 @@ export function createPreparedWavePrelisten({ audio, resourceBudget, onState = (
   const close = record => {
     if (!record) return createProcgenRetirementScope().retire();
     if (record.scope.getReceipt()) return record.scope.getReceipt();
-    record.stopping = true; record.controller.abort(fail('Prepared WAV prelisten stopped.')); clearInterval(record.fence); phase = 'stopping';
+    record.stopping = true; record.playing = false; record.controller.abort(fail('Prepared WAV prelisten stopped.')); clearInterval(record.fence); phase = 'stopping';
     const producers = createProcgenRetirementScope().retire([
       { name: 'prepared-wave-cue', run: async () => { await record.preparation; return record.cue?.dispose(); } },
       { name: 'prepared-wave-session', run: async () => { await record.preparation; return record.session?.dispose(); } }
@@ -62,7 +62,11 @@ export function createPreparedWavePrelisten({ audio, resourceBudget, onState = (
         record.bytes = null; record.workspace.resize(4 * 1048576); record.audition.markReady();
         const playback = record.cue.play({ level01 }); check(); if (playback?.status !== 'accepted') throw fail('The PCM cue declined playback.');
         record.playing = true; record.audition.markPlaying(); record.prepared(); phase = 'playing';
-        record.cue.completion.then(() => close(record)); record.fence = setInterval(() => { try { check(); } catch (caught) { record.controller.abort(caught); } }, 50); report();
+        record.cue.completion.then(() => close(record), caught => {
+          error = caught?.message || 'Prepared cue playback failed.';
+          close(record);
+        });
+        record.fence = setInterval(() => { try { check(); } catch (caught) { record.controller.abort(caught); } }, 50); report();
         return Object.freeze({ source: record.source, playback, pcmHash: manifest.pcmHash, sourceSampleRate: manifest.sampleRate, contextSampleRate: context.sampleRate,
           level: level01 === 1 ? 'fixed-authored-gain;cue-level-and-8ms-edge-fades-only' : 'explicit-attenuation;cue-level-and-8ms-edge-fades', ...(level01 === 1 ? {} : { attenuation01: level01 }), acousticReceipt: false, physicalTakeEvidence: false });
       } catch (caught) {

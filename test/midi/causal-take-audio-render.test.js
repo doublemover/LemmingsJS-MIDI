@@ -1,5 +1,8 @@
 import { prepareEffectGraphRevision, effectGraphHash } from '../../js/midi/content/EffectGraphRevision.js';
 import { expect } from 'chai';
+import { createCausalTakeSeekOwner } from '../../js/app/midi-ui/CausalTakeSeekOwner.js';
+import { createForegroundAuditionOwner } from '../../js/app/midi-ui/ForegroundAuditionOwner.js';
+import { createProcgenRetirementScope } from '../../js/app/procgen/ProcgenRetirement.js';
 import { createCausalTakeAudioRenderer } from '../../js/app/midi-ui/CausalTakeAudioRender.js';
 import { renderCausalSineTake } from '../../js/app/midi-ui/CausalSineRender.js';
 import { describeNativeInstrumentEngines } from '../../js/app/midi-ui/NativeInstrumentSchema.js';
@@ -190,5 +193,125 @@ describe('captured FX command render host', () => {
       expect(result.bundle.files).to.have.length(2);
     } finally { await owner.dispose(); }
     expect(owner.budget.diagnostics().accountedBytes).to.equal(0);
+  });
+});
+
+const latch = () => {
+  let resolve;
+  const promise = new Promise(done => { resolve = done; });
+  return { promise, resolve };
+};
+
+async function seekFixture() {
+  const f = await setup(), foreground = createForegroundAuditionOwner();
+  const context = { state: 'running', sampleRate: 48000 }, cues = [], controls = {};
+  const audio = {
+    getAudioContext: () => context,
+    getState: () => ({ enabled: true }),
+    getMonitorRouteState: () => ({ mode: 'rehearsal', state: 'ready', revision: 1 }),
+    acquireAudition: options => foreground.acquire(options),
+    createSession() {
+      const done = latch(), scope = createProcgenRetirementScope();
+      return {
+        enable: async () => true,
+        async preparePcmCue() {
+          const cue = { finish: done.resolve, completion: done.promise, play: () => ({ status: 'accepted' }),
+            dispose() {
+              const result = scope.retire([{ name: 'pcm-disconnect', run: () => {
+                cue.stopped = true;
+                if (controls.fail) throw new Error('Disconnect failed');
+              } }]);
+              result.completion.then(done.resolve);
+              return result;
+            } };
+          cues.push(cue);
+          return cue;
+        },
+        dispose: () => createProcgenRetirementScope().retire()
+      };
+    }
+  };
+  const owner = createCausalTakeSeekOwner({
+    audio, journal: f.journal, resourceBudget: f.budget, jobs: f.jobs, sourceMaxBytes: 32768,
+    async getCatalog() {
+      if (controls.hold) {
+        controls.hold.entered.resolve();
+        await controls.hold.release.promise;
+      }
+      return f.getCatalog();
+    },
+    onState: state => controls.observe?.(state)
+  });
+  const request = { takeId: f.manifest.takeId, takeRevision: f.manifest.revision, sampleRate: 48000, startSeconds: 0.15, endSeconds: 0.25, restorationMode: 'forward-preroll' };
+  return { owner, cues, request, controls, budget: f.budget, foreground,
+    async dispose() {
+      controls.hold?.release.resolve();
+      await owner.dispose().completion;
+      await foreground.dispose().completion;
+      await f.dispose();
+    } };
+}
+
+describe('private take cursor playback', () => {
+  it('keeps only the final reentrant cursor request and releases the entire source on natural completion', async () => {
+    const f = await seekFixture(), idle = latch();
+    let second;
+    try {
+      f.controls.observe = state => {
+        if (!second && state.phase === 'reconstructing-history') {
+          second = true;
+          second = f.owner.seek({ ...f.request, startSeconds: 0.18 });
+        }
+        if (state.last && state.phase === 'idle') idle.resolve();
+      };
+      expect((await f.owner.seek(f.request)).status).to.equal('superseded');
+      const accepted = await second;
+      expect(accepted.targetSourceFrame).to.equal(8640);
+      expect(f.cues).to.have.length(1);
+      expect(f.owner.state()).to.include({ playing: true, retainedCandidates: 1 });
+      f.cues[0].finish();
+      await idle.promise;
+      expect(f.owner.state()).to.include({ active: false, playing: false, retainedCandidates: 0, source: null, last: accepted });
+      expect(f.foreground.state().active).to.equal(false);
+    } finally { await f.dispose(); }
+    expect(f.budget.diagnostics().accountedBytes).to.equal(0);
+  });
+
+  it('stops the published cue without waiting for a blocked replacement and shares its stop receipt', async () => {
+    const f = await seekFixture();
+    try {
+      await f.owner.seek(f.request);
+      const hold = f.controls.hold = { entered: latch(), release: latch() };
+      const next = f.owner.seek(f.request);
+      await hold.entered.promise;
+      const stop = f.owner.stop();
+      expect(f.owner.stop()).to.equal(stop);
+      expect(f.owner.state().playing).to.equal(false);
+      await f.cues[0].completion;
+      expect(f.cues[0].stopped).to.equal(true);
+      expect(stop.outcome).to.equal('pending');
+      hold.release.resolve();
+      expect((await next).status).to.equal('superseded');
+      await stop.completion;
+      expect(stop.outcome).to.equal('complete');
+      expect(f.owner.state()).to.include({ phase: 'idle', retainedCandidates: 0, playing: false });
+      expect(f.cues).to.have.length(1);
+    } finally { await f.dispose(); }
+    expect(f.budget.diagnostics().accountedBytes).to.equal(0);
+  });
+
+  it('pins the source and refuses subsequent seeks if the native cue cannot disconnect', async () => {
+    const f = await seekFixture(), fault = latch();
+    try {
+      f.controls.observe = state => { if (state.phase === 'retirement-unknown') fault.resolve(); };
+      await f.owner.seek(f.request);
+      f.controls.fail = true;
+      f.cues[0].finish();
+      await fault.promise;
+      await denied(f.owner.seek(f.request), 'causal-take-seek-unavailable');
+      expect(f.owner.state()).to.include({ phase: 'retirement-unknown', retainedCandidates: 1, playing: false });
+      expect((await f.owner.stop().completion).outcome).not.to.equal('complete');
+      expect(f.cues).to.have.length(1);
+    } finally { await f.dispose(); }
   });
 });
