@@ -1,0 +1,1171 @@
+{
+  "schema": "growing-recovery-summary/v1",
+  "command": "node scripts/profile-resource-recovery.mjs --out-dir=temp/<new-directory>",
+  "sourceRevision": "7ef7b82bf21d1bc75cca4ae60cc0873e1084179d",
+  "buildId": "51221ab62558067f2252c1997bb4b2fd25c301b5ab9d128c80a000bcc98db860",
+  "sourceSnapshotHash": "1e8347fd2d6f25c1f8196b67774d6db064c54fcbe43a50f7ba6cc3610afee9c8",
+  "scope": "actual immutable application, native offline decode, real renderer/CCTV, real worker recovery and candidate replacement; no audio/hardware qualification",
+  "environment": {
+    "browserName": "chromium",
+    "browserVersion": "153.0.8010.12",
+    "channel": null,
+    "customExecutable": false,
+    "measurementScope": "resource-and-recovery-browser-workload",
+    "chromiumSandbox": true,
+    "realtime": "simulation-and-interaction-measured; audio-not-qualified",
+    "listened": "not-run",
+    "physicalLoopback": "not-run"
+  },
+  "evaluation": {
+    "schema": "resource-recovery-evaluation/v1",
+    "status": "not-qualified",
+    "requiredCases": 6,
+    "observedCases": 6,
+    "failures": [
+      {
+        "case": "1024@1",
+        "reason": "recovery-durable-evidence-incomplete"
+      },
+      {
+        "case": "1024@1",
+        "reason": "pressure-mutated-active-performance"
+      }
+    ],
+    "workload": "growing",
+    "qualificationScope": "accounted-estimates-and-browser-lifecycle",
+    "nativeHeapQualification": "not-established",
+    "acousticQualification": "not-performed"
+  },
+  "cases": [
+    {
+      "laneCount": 8,
+      "dpr": 1,
+      "patternLanes": 8,
+      "patternLength": 64,
+      "terrainEditCells": 4096,
+      "population": {
+        "workload": "growing",
+        "initial": 0,
+        "birthsAtStart": 0,
+        "min": 0,
+        "max": 32,
+        "birthsAtEnd": 32
+      },
+      "peakBytes": 323231221,
+      "capture": {
+        "slices": 32,
+        "maximumSliceMs": 2.399999976158142
+      },
+      "writes": [
+        {
+          "tickBefore": 13,
+          "tickAfter": 75,
+          "playingBefore": true,
+          "playingAfter": true,
+          "accepted": true,
+          "durable": true,
+          "snapshotMs": 2.399999976158142,
+          "inputCopyMaximumSliceMs": 1.5,
+          "inputCopyPackets": 520,
+          "inputPostMaximumMs": 0.6000000238418579,
+          "elapsedMs": 1251.4000000357628,
+          "encodeMs": 1235.3999998569489,
+          "commitMs": 7.799999952316284,
+          "transactionMaximumSliceMs": 0.20000004768371582
+        },
+        {
+          "tickBefore": 89,
+          "tickAfter": 99,
+          "playingBefore": true,
+          "playingAfter": true,
+          "accepted": true,
+          "durable": true,
+          "snapshotMs": 0.5999999642372131,
+          "inputCopyMaximumSliceMs": 1.5,
+          "inputCopyPackets": 8,
+          "inputPostMaximumMs": 0.6000000238418579,
+          "elapsedMs": 202.30000001192093,
+          "encodeMs": 198.70000004768372,
+          "commitMs": 1.800000011920929,
+          "transactionMaximumSliceMs": 0.20000004768371582
+        },
+        {
+          "tickBefore": 111,
+          "tickAfter": 122,
+          "playingBefore": true,
+          "playingAfter": true,
+          "accepted": true,
+          "durable": true,
+          "snapshotMs": 0.5999999642372131,
+          "inputCopyMaximumSliceMs": 1.5,
+          "inputCopyPackets": 9,
+          "inputPostMaximumMs": 0.6000000238418579,
+          "elapsedMs": 209.79999995231628,
+          "encodeMs": 206.0999999642372,
+          "commitMs": 2.400000035762787,
+          "transactionMaximumSliceMs": 0.20000004768371582
+        },
+        {
+          "tickBefore": 134,
+          "tickAfter": 147,
+          "playingBefore": true,
+          "playingAfter": true,
+          "accepted": true,
+          "durable": true,
+          "snapshotMs": 0.5,
+          "inputCopyMaximumSliceMs": 1.5,
+          "inputCopyPackets": 11,
+          "inputPostMaximumMs": 0.6000000238418579,
+          "elapsedMs": 241.69999998807907,
+          "encodeMs": 236.30000001192093,
+          "commitMs": 3.600000023841858,
+          "transactionMaximumSliceMs": 0.20000004768371582
+        },
+        {
+          "tickBefore": 159,
+          "tickAfter": 169,
+          "playingBefore": true,
+          "playingAfter": true,
+          "accepted": true,
+          "durable": true,
+          "snapshotMs": 0.40000003576278687,
+          "inputCopyMaximumSliceMs": 1.5,
+          "inputCopyPackets": 6,
+          "inputPostMaximumMs": 0.6000000238418579,
+          "elapsedMs": 197.19999998807907,
+          "encodeMs": 193.19999998807907,
+          "commitMs": 2.199999988079071,
+          "transactionMaximumSliceMs": 0.20000004768371582
+        },
+        {
+          "tickBefore": 182,
+          "tickAfter": 193,
+          "playingBefore": true,
+          "playingAfter": true,
+          "accepted": true,
+          "durable": true,
+          "snapshotMs": 0.5,
+          "inputCopyMaximumSliceMs": 1.5,
+          "inputCopyPackets": 7,
+          "inputPostMaximumMs": 0.6000000238418579,
+          "elapsedMs": 211.9000000357628,
+          "encodeMs": 197.30000001192093,
+          "commitMs": 13.099999964237213,
+          "transactionMaximumSliceMs": 0.20000004768371582
+        },
+        {
+          "tickBefore": 206,
+          "tickAfter": 217,
+          "playingBefore": true,
+          "playingAfter": true,
+          "accepted": true,
+          "durable": true,
+          "snapshotMs": 0.5,
+          "inputCopyMaximumSliceMs": 1.5,
+          "inputCopyPackets": 8,
+          "inputPostMaximumMs": 0.6000000238418579,
+          "elapsedMs": 222.10000002384186,
+          "encodeMs": 218.5,
+          "commitMs": 2.199999988079071,
+          "transactionMaximumSliceMs": 0.20000004768371582
+        },
+        {
+          "tickBefore": 230,
+          "tickAfter": 241,
+          "playingBefore": true,
+          "playingAfter": true,
+          "accepted": true,
+          "durable": true,
+          "snapshotMs": 0.3999999761581421,
+          "inputCopyMaximumSliceMs": 1.5,
+          "inputCopyPackets": 9,
+          "inputPostMaximumMs": 0.6000000238418579,
+          "elapsedMs": 209,
+          "encodeMs": 205.19999992847443,
+          "commitMs": 2.200000047683716,
+          "transactionMaximumSliceMs": 0.20000004768371582
+        }
+      ],
+      "transportAfterWrites": {
+        "playing": true,
+        "reason": "playing",
+        "lastDiscontinuity": null,
+        "bpm": 360,
+        "speed": 3
+      },
+      "timing": {
+        "schedulingLatenessMs": {
+          "count": 752,
+          "p50": 0,
+          "p95": 9.5,
+          "p99": 30.30000001192093,
+          "maximum": 193.10000002384186
+        },
+        "clickPaintMs": {
+          "count": 55,
+          "p50": 10.900000035762787,
+          "p95": 14.899999976158142,
+          "p99": 17.30000001192093,
+          "maximum": 17.30000001192093
+        },
+        "frameGapMs": {
+          "count": 409,
+          "p50": 16.699999999999818,
+          "p95": 16.799999999999272,
+          "p99": 33.30000000000109,
+          "maximum": 116.70000000000073
+        }
+      },
+      "pausedRecovery": {
+        "accepted": true,
+        "error": null,
+        "playing": false,
+        "state": "saved"
+      },
+      "cleanup": "complete"
+    },
+    {
+      "laneCount": 8,
+      "dpr": 2,
+      "patternLanes": 8,
+      "patternLength": 64,
+      "terrainEditCells": 4096,
+      "population": {
+        "workload": "growing",
+        "initial": 0,
+        "birthsAtStart": 0,
+        "min": 0,
+        "max": 36,
+        "birthsAtEnd": 36
+      },
+      "peakBytes": 347094947,
+      "capture": {
+        "slices": 31,
+        "maximumSliceMs": 2.699999988079071
+      },
+      "writes": [
+        {
+          "tickBefore": 13,
+          "tickAfter": 80,
+          "playingBefore": true,
+          "playingAfter": true,
+          "accepted": true,
+          "durable": true,
+          "snapshotMs": 2,
+          "inputCopyMaximumSliceMs": 1.5999999642372131,
+          "inputCopyPackets": 520,
+          "inputPostMaximumMs": 0.5,
+          "elapsedMs": 1340.1000000238419,
+          "encodeMs": 1327.2999998927116,
+          "commitMs": 4.599999964237213,
+          "transactionMaximumSliceMs": 0.19999998807907104
+        },
+        {
+          "tickBefore": 93,
+          "tickAfter": 105,
+          "playingBefore": true,
+          "playingAfter": true,
+          "accepted": true,
+          "durable": true,
+          "snapshotMs": 0.5,
+          "inputCopyMaximumSliceMs": 1.5999999642372131,
+          "inputCopyPackets": 8,
+          "inputPostMaximumMs": 0.5,
+          "elapsedMs": 237.10000002384186,
+          "encodeMs": 233.70000004768372,
+          "commitMs": 1.7999999523162842,
+          "transactionMaximumSliceMs": 0.19999998807907104
+        },
+        {
+          "tickBefore": 118,
+          "tickAfter": 129,
+          "playingBefore": true,
+          "playingAfter": true,
+          "accepted": true,
+          "durable": true,
+          "snapshotMs": 0.5,
+          "inputCopyMaximumSliceMs": 1.5999999642372131,
+          "inputCopyPackets": 9,
+          "inputPostMaximumMs": 0.5,
+          "elapsedMs": 225.69999998807907,
+          "encodeMs": 222,
+          "commitMs": 2.199999988079071,
+          "transactionMaximumSliceMs": 0.19999998807907104
+        },
+        {
+          "tickBefore": 142,
+          "tickAfter": 158,
+          "playingBefore": true,
+          "playingAfter": true,
+          "accepted": true,
+          "durable": true,
+          "snapshotMs": 0.5,
+          "inputCopyMaximumSliceMs": 1.5999999642372131,
+          "inputCopyPackets": 11,
+          "inputPostMaximumMs": 0.5,
+          "elapsedMs": 302.39999997615814,
+          "encodeMs": 283.1999998688698,
+          "commitMs": 17.600000023841858,
+          "transactionMaximumSliceMs": 0.19999998807907104
+        },
+        {
+          "tickBefore": 171,
+          "tickAfter": 184,
+          "playingBefore": true,
+          "playingAfter": true,
+          "accepted": true,
+          "durable": true,
+          "snapshotMs": 0.30000001192092896,
+          "inputCopyMaximumSliceMs": 1.5999999642372131,
+          "inputCopyPackets": 7,
+          "inputPostMaximumMs": 0.5,
+          "elapsedMs": 256,
+          "encodeMs": 251.30000007152557,
+          "commitMs": 2.899999976158142,
+          "transactionMaximumSliceMs": 0.19999998807907104
+        },
+        {
+          "tickBefore": 197,
+          "tickAfter": 208,
+          "playingBefore": true,
+          "playingAfter": true,
+          "accepted": true,
+          "durable": true,
+          "snapshotMs": 0.30000001192092896,
+          "inputCopyMaximumSliceMs": 1.5999999642372131,
+          "inputCopyPackets": 8,
+          "inputPostMaximumMs": 0.5,
+          "elapsedMs": 215.80000001192093,
+          "encodeMs": 212.00000005960464,
+          "commitMs": 2.199999988079071,
+          "transactionMaximumSliceMs": 0.19999998807907104
+        },
+        {
+          "tickBefore": 220,
+          "tickAfter": 233,
+          "playingBefore": true,
+          "playingAfter": true,
+          "accepted": true,
+          "durable": true,
+          "snapshotMs": 0.30000001192092896,
+          "inputCopyMaximumSliceMs": 1.5999999642372131,
+          "inputCopyPackets": 8,
+          "inputPostMaximumMs": 0.5,
+          "elapsedMs": 250.5999999642372,
+          "encodeMs": 243.50000005960464,
+          "commitMs": 5.600000023841858,
+          "transactionMaximumSliceMs": 0.19999998807907104
+        },
+        {
+          "tickBefore": 246,
+          "tickAfter": 260,
+          "playingBefore": true,
+          "playingAfter": true,
+          "accepted": true,
+          "durable": true,
+          "snapshotMs": 0.5,
+          "inputCopyMaximumSliceMs": 1.5999999642372131,
+          "inputCopyPackets": 9,
+          "inputPostMaximumMs": 0.5,
+          "elapsedMs": 274,
+          "encodeMs": 259.6000000834465,
+          "commitMs": 12.900000035762787,
+          "transactionMaximumSliceMs": 0.19999998807907104
+        }
+      ],
+      "transportAfterWrites": {
+        "playing": true,
+        "reason": "playing",
+        "lastDiscontinuity": null,
+        "bpm": 360,
+        "speed": 3
+      },
+      "timing": {
+        "schedulingLatenessMs": {
+          "count": 717,
+          "p50": 0.3999999761581421,
+          "p95": 10.699999988079071,
+          "p99": 26.5,
+          "maximum": 193.5
+        },
+        "clickPaintMs": {
+          "count": 56,
+          "p50": 9.800000011920929,
+          "p95": 15.100000023841858,
+          "p99": 16.80000001192093,
+          "maximum": 16.80000001192093
+        },
+        "frameGapMs": {
+          "count": 427,
+          "p50": 16.699999999999818,
+          "p95": 16.799999999999272,
+          "p99": 33.399999999999636,
+          "maximum": 83.39999999999964
+        }
+      },
+      "pausedRecovery": {
+        "accepted": true,
+        "error": null,
+        "playing": false,
+        "state": "saved"
+      },
+      "cleanup": "complete"
+    },
+    {
+      "laneCount": 128,
+      "dpr": 1,
+      "patternLanes": 128,
+      "patternLength": 64,
+      "terrainEditCells": 4096,
+      "population": {
+        "workload": "growing",
+        "initial": 0,
+        "birthsAtStart": 0,
+        "min": 0,
+        "max": 512,
+        "birthsAtEnd": 512
+      },
+      "peakBytes": 374808019,
+      "capture": {
+        "slices": 33,
+        "maximumSliceMs": 2.300000011920929
+      },
+      "writes": [
+        {
+          "tickBefore": 13,
+          "tickAfter": 126,
+          "playingBefore": true,
+          "playingAfter": true,
+          "accepted": true,
+          "durable": true,
+          "snapshotMs": 2.300000011920929,
+          "inputCopyMaximumSliceMs": 1.5,
+          "inputCopyPackets": 748,
+          "inputPostMaximumMs": 0.6000000238418579,
+          "elapsedMs": 2254.900000035763,
+          "encodeMs": 2174.8000000715256,
+          "commitMs": 6,
+          "transactionMaximumSliceMs": 0.19999998807907104
+        },
+        {
+          "tickBefore": 139,
+          "tickAfter": 155,
+          "playingBefore": true,
+          "playingAfter": true,
+          "accepted": true,
+          "durable": true,
+          "snapshotMs": 0.6000000238418579,
+          "inputCopyMaximumSliceMs": 1.5,
+          "inputCopyPackets": 28,
+          "inputPostMaximumMs": 0.6000000238418579,
+          "elapsedMs": 320.60000002384186,
+          "encodeMs": 311.9000000357628,
+          "commitMs": 2,
+          "transactionMaximumSliceMs": 0.19999998807907104
+        },
+        {
+          "tickBefore": 168,
+          "tickAfter": 185,
+          "playingBefore": true,
+          "playingAfter": true,
+          "accepted": true,
+          "durable": true,
+          "snapshotMs": 0.5,
+          "inputCopyMaximumSliceMs": 1.5,
+          "inputCopyPackets": 24,
+          "inputPostMaximumMs": 0.6000000238418579,
+          "elapsedMs": 338.2000000476837,
+          "encodeMs": 305.1999999284744,
+          "commitMs": 2.5,
+          "transactionMaximumSliceMs": 0.19999998807907104
+        },
+        {
+          "tickBefore": 198,
+          "tickAfter": 212,
+          "playingBefore": true,
+          "playingAfter": true,
+          "accepted": true,
+          "durable": true,
+          "snapshotMs": 0.6000000238418579,
+          "inputCopyMaximumSliceMs": 1.5,
+          "inputCopyPackets": 25,
+          "inputPostMaximumMs": 0.6000000238418579,
+          "elapsedMs": 280.0999999642372,
+          "encodeMs": 267.10000002384186,
+          "commitMs": 7.399999976158142,
+          "transactionMaximumSliceMs": 0.19999998807907104
+        },
+        {
+          "tickBefore": 225,
+          "tickAfter": 239,
+          "playingBefore": true,
+          "playingAfter": true,
+          "accepted": true,
+          "durable": true,
+          "snapshotMs": 0.5,
+          "inputCopyMaximumSliceMs": 1.5,
+          "inputCopyPackets": 26,
+          "inputPostMaximumMs": 0.6000000238418579,
+          "elapsedMs": 279.89999997615814,
+          "encodeMs": 241.80000007152557,
+          "commitMs": 15.199999988079071,
+          "transactionMaximumSliceMs": 0.19999998807907104
+        },
+        {
+          "tickBefore": 252,
+          "tickAfter": 265,
+          "playingBefore": true,
+          "playingAfter": true,
+          "accepted": true,
+          "durable": true,
+          "snapshotMs": 0.30000001192092896,
+          "inputCopyMaximumSliceMs": 1.5,
+          "inputCopyPackets": 26,
+          "inputPostMaximumMs": 0.6000000238418579,
+          "elapsedMs": 257,
+          "encodeMs": 242.60000002384186,
+          "commitMs": 3.399999976158142,
+          "transactionMaximumSliceMs": 0.19999998807907104
+        },
+        {
+          "tickBefore": 278,
+          "tickAfter": 304,
+          "playingBefore": true,
+          "playingAfter": true,
+          "accepted": true,
+          "durable": true,
+          "snapshotMs": 0.5,
+          "inputCopyMaximumSliceMs": 1.5,
+          "inputCopyPackets": 28,
+          "inputPostMaximumMs": 0.6000000238418579,
+          "elapsedMs": 516.5,
+          "encodeMs": 482.49999994039536,
+          "commitMs": 3,
+          "transactionMaximumSliceMs": 0.19999998807907104
+        },
+        {
+          "tickBefore": 317,
+          "tickAfter": 339,
+          "playingBefore": true,
+          "playingAfter": true,
+          "accepted": true,
+          "durable": true,
+          "snapshotMs": 0.7999999523162842,
+          "inputCopyMaximumSliceMs": 1.5,
+          "inputCopyPackets": 25,
+          "inputPostMaximumMs": 0.6000000238418579,
+          "elapsedMs": 430.30000001192093,
+          "encodeMs": 299.8999999165535,
+          "commitMs": 3.100000023841858,
+          "transactionMaximumSliceMs": 0.19999998807907104
+        }
+      ],
+      "transportAfterWrites": {
+        "playing": true,
+        "reason": "playing",
+        "lastDiscontinuity": null,
+        "bpm": 360,
+        "speed": 3
+      },
+      "timing": {
+        "schedulingLatenessMs": {
+          "count": 899,
+          "p50": 0.3999999761581421,
+          "p95": 13.200000047683716,
+          "p99": 24.399999976158142,
+          "maximum": 278
+        },
+        "clickPaintMs": {
+          "count": 69,
+          "p50": 7.799999952316284,
+          "p95": 14.800000011920929,
+          "p99": 15.599999964237213,
+          "maximum": 15.599999964237213
+        },
+        "frameGapMs": {
+          "count": 559,
+          "p50": 16.699999999999818,
+          "p95": 16.799999999999272,
+          "p99": 33.30000000000109,
+          "maximum": 183.39999999999964
+        }
+      },
+      "pausedRecovery": {
+        "accepted": true,
+        "error": null,
+        "playing": false,
+        "state": "saved"
+      },
+      "cleanup": "complete"
+    },
+    {
+      "laneCount": 128,
+      "dpr": 2,
+      "patternLanes": 128,
+      "patternLength": 64,
+      "terrainEditCells": 4096,
+      "population": {
+        "workload": "growing",
+        "initial": 0,
+        "birthsAtStart": 0,
+        "min": 0,
+        "max": 512,
+        "birthsAtEnd": 512
+      },
+      "peakBytes": 398660719,
+      "capture": {
+        "slices": 32,
+        "maximumSliceMs": 2.5
+      },
+      "writes": [
+        {
+          "tickBefore": 13,
+          "tickAfter": 142,
+          "playingBefore": true,
+          "playingAfter": true,
+          "accepted": true,
+          "durable": true,
+          "snapshotMs": 2.399999976158142,
+          "inputCopyMaximumSliceMs": 2.300000011920929,
+          "inputCopyPackets": 748,
+          "inputPostMaximumMs": 1.300000011920929,
+          "elapsedMs": 2582.900000035763,
+          "encodeMs": 2446.3000000715256,
+          "commitMs": 5.900000035762787,
+          "transactionMaximumSliceMs": 0.20000004768371582
+        },
+        {
+          "tickBefore": 155,
+          "tickAfter": 182,
+          "playingBefore": true,
+          "playingAfter": true,
+          "accepted": true,
+          "durable": true,
+          "snapshotMs": 0.7000000476837158,
+          "inputCopyMaximumSliceMs": 2.300000011920929,
+          "inputCopyPackets": 28,
+          "inputPostMaximumMs": 1.300000011920929,
+          "elapsedMs": 540.3000000119209,
+          "encodeMs": 507.7000000476837,
+          "commitMs": 18.69999998807907,
+          "transactionMaximumSliceMs": 0.20000004768371582
+        },
+        {
+          "tickBefore": 196,
+          "tickAfter": 211,
+          "playingBefore": true,
+          "playingAfter": true,
+          "accepted": true,
+          "durable": true,
+          "snapshotMs": 0.6000000238418579,
+          "inputCopyMaximumSliceMs": 2.300000011920929,
+          "inputCopyPackets": 25,
+          "inputPostMaximumMs": 1.300000011920929,
+          "elapsedMs": 307.80000001192093,
+          "encodeMs": 275.7999999523163,
+          "commitMs": 15.5,
+          "transactionMaximumSliceMs": 0.20000004768371582
+        },
+        {
+          "tickBefore": 224,
+          "tickAfter": 241,
+          "playingBefore": true,
+          "playingAfter": true,
+          "accepted": true,
+          "durable": true,
+          "snapshotMs": 0.3999999761581421,
+          "inputCopyMaximumSliceMs": 2.300000011920929,
+          "inputCopyPackets": 25,
+          "inputPostMaximumMs": 1.300000011920929,
+          "elapsedMs": 347.10000002384186,
+          "encodeMs": 338.5999999642372,
+          "commitMs": 2.300000011920929,
+          "transactionMaximumSliceMs": 0.20000004768371582
+        },
+        {
+          "tickBefore": 254,
+          "tickAfter": 269,
+          "playingBefore": true,
+          "playingAfter": true,
+          "accepted": true,
+          "durable": true,
+          "snapshotMs": 0.6000000238418579,
+          "inputCopyMaximumSliceMs": 2.300000011920929,
+          "inputCopyPackets": 26,
+          "inputPostMaximumMs": 1.300000011920929,
+          "elapsedMs": 310.5999999642372,
+          "encodeMs": 275.7999999523163,
+          "commitMs": 9.800000011920929,
+          "transactionMaximumSliceMs": 0.20000004768371582
+        },
+        {
+          "tickBefore": 282,
+          "tickAfter": 307,
+          "playingBefore": true,
+          "playingAfter": true,
+          "accepted": true,
+          "durable": true,
+          "snapshotMs": 0.7000000476837158,
+          "inputCopyMaximumSliceMs": 2.300000011920929,
+          "inputCopyPackets": 28,
+          "inputPostMaximumMs": 1.300000011920929,
+          "elapsedMs": 504.19999998807907,
+          "encodeMs": 495.50000005960464,
+          "commitMs": 2.400000035762787,
+          "transactionMaximumSliceMs": 0.20000004768371582
+        },
+        {
+          "tickBefore": 320,
+          "tickAfter": 341,
+          "playingBefore": true,
+          "playingAfter": true,
+          "accepted": true,
+          "durable": true,
+          "snapshotMs": 0.699999988079071,
+          "inputCopyMaximumSliceMs": 2.300000011920929,
+          "inputCopyPackets": 25,
+          "inputPostMaximumMs": 1.300000011920929,
+          "elapsedMs": 427.80000001192093,
+          "encodeMs": 363.8999999165535,
+          "commitMs": 2.300000011920929,
+          "transactionMaximumSliceMs": 0.20000004768371582
+        },
+        {
+          "tickBefore": 354,
+          "tickAfter": 371,
+          "playingBefore": true,
+          "playingAfter": true,
+          "accepted": true,
+          "durable": true,
+          "snapshotMs": 0.40000003576278687,
+          "inputCopyMaximumSliceMs": 2.300000011920929,
+          "inputCopyPackets": 26,
+          "inputPostMaximumMs": 1.300000011920929,
+          "elapsedMs": 346.19999998807907,
+          "encodeMs": 323.09999990463257,
+          "commitMs": 17.700000047683716,
+          "transactionMaximumSliceMs": 0.20000004768371582
+        }
+      ],
+      "transportAfterWrites": {
+        "playing": true,
+        "reason": "playing",
+        "lastDiscontinuity": null,
+        "bpm": 360,
+        "speed": 3
+      },
+      "timing": {
+        "schedulingLatenessMs": {
+          "count": 835,
+          "p50": 1.699999988079071,
+          "p95": 16.600000023841858,
+          "p99": 24.100000023841858,
+          "maximum": 275.2000000476837
+        },
+        "clickPaintMs": {
+          "count": 69,
+          "p50": 7.399999976158142,
+          "p95": 14.900000035762787,
+          "p99": 15.899999976158142,
+          "maximum": 15.899999976158142
+        },
+        "frameGapMs": {
+          "count": 594,
+          "p50": 16.699999999999818,
+          "p95": 16.799999999999272,
+          "p99": 50,
+          "maximum": 166.60000000000036
+        }
+      },
+      "pausedRecovery": {
+        "accepted": true,
+        "error": null,
+        "playing": false,
+        "state": "saved"
+      },
+      "cleanup": "complete"
+    },
+    {
+      "laneCount": 1024,
+      "dpr": 1,
+      "patternLanes": 1024,
+      "patternLength": 64,
+      "terrainEditCells": 4096,
+      "population": {
+        "workload": "growing",
+        "initial": 0,
+        "birthsAtStart": 0,
+        "min": 0,
+        "max": 11116,
+        "birthsAtEnd": 11264
+      },
+      "peakBytes": 491208901,
+      "capture": {
+        "slices": 46,
+        "maximumSliceMs": 2.099999964237213
+      },
+      "writes": [
+        {
+          "tickBefore": 10,
+          "tickAfter": 922,
+          "playingBefore": true,
+          "playingAfter": true,
+          "accepted": true,
+          "durable": true,
+          "snapshotMs": 1.800000011920929,
+          "inputCopyMaximumSliceMs": 1.800000011920929,
+          "inputCopyPackets": 2486,
+          "inputPostMaximumMs": 1.100000023841858,
+          "elapsedMs": 54487.5,
+          "encodeMs": 35093.59999984503,
+          "commitMs": 3729.2000000476837,
+          "transactionMaximumSliceMs": 0.20000004768371582
+        },
+        {
+          "tickBefore": 926,
+          "tickAfter": 1015,
+          "playingBefore": true,
+          "playingAfter": true,
+          "accepted": true,
+          "durable": true,
+          "snapshotMs": 2.099999964237213,
+          "inputCopyMaximumSliceMs": 1.800000011920929,
+          "inputCopyPackets": 179,
+          "inputPostMaximumMs": 1.100000023841858,
+          "elapsedMs": 7995.899999976158,
+          "encodeMs": 5950,
+          "commitMs": 966.0999999642372,
+          "transactionMaximumSliceMs": 1.7999999523162842
+        },
+        {
+          "tickBefore": 1018,
+          "tickAfter": 1081,
+          "playingBefore": true,
+          "playingAfter": true,
+          "accepted": true,
+          "durable": true,
+          "snapshotMs": 1.199999988079071,
+          "inputCopyMaximumSliceMs": 1.800000011920929,
+          "inputCopyPackets": 147,
+          "inputPostMaximumMs": 1.100000023841858,
+          "elapsedMs": 5880.900000035763,
+          "encodeMs": 3599.899999976158,
+          "commitMs": 1108.0999999642372,
+          "transactionMaximumSliceMs": 1.7999999523162842
+        },
+        {
+          "tickBefore": 1084,
+          "tickAfter": 1140,
+          "playingBefore": true,
+          "playingAfter": true,
+          "accepted": true,
+          "durable": true,
+          "snapshotMs": 1.600000023841858,
+          "inputCopyMaximumSliceMs": 1.800000011920929,
+          "inputCopyPackets": 150,
+          "inputPostMaximumMs": 1.100000023841858,
+          "elapsedMs": 5372.900000035763,
+          "encodeMs": 3769.699999988079,
+          "commitMs": 402.10000002384186,
+          "transactionMaximumSliceMs": 1.7999999523162842
+        },
+        {
+          "tickBefore": 1143,
+          "tickAfter": 1200,
+          "playingBefore": true,
+          "playingAfter": true,
+          "accepted": true,
+          "durable": true,
+          "snapshotMs": 2,
+          "inputCopyMaximumSliceMs": 1.800000011920929,
+          "inputCopyPackets": 147,
+          "inputPostMaximumMs": 1.100000023841858,
+          "elapsedMs": 5740.100000023842,
+          "encodeMs": 3622.399999856949,
+          "commitMs": 1015.6999999880791,
+          "transactionMaximumSliceMs": 1.7999999523162842
+        },
+        {
+          "tickBefore": 1203,
+          "tickAfter": 1262,
+          "playingBefore": true,
+          "playingAfter": true,
+          "accepted": true,
+          "durable": true,
+          "snapshotMs": 1.5999999642372131,
+          "inputCopyMaximumSliceMs": 1.800000011920929,
+          "inputCopyPackets": 150,
+          "inputPostMaximumMs": 1.100000023841858,
+          "elapsedMs": 6324.600000023842,
+          "encodeMs": 4012.0000000596046,
+          "commitMs": 798.5999999642372,
+          "transactionMaximumSliceMs": 1.7999999523162842
+        },
+        {
+          "tickBefore": 1265,
+          "tickAfter": 1310,
+          "playingBefore": true,
+          "playingAfter": false,
+          "accepted": true,
+          "durable": true,
+          "snapshotMs": 1.199999988079071,
+          "inputCopyMaximumSliceMs": 1.800000011920929,
+          "inputCopyPackets": 147,
+          "inputPostMaximumMs": 1.100000023841858,
+          "elapsedMs": 6815.199999988079,
+          "encodeMs": 5017.699999988079,
+          "commitMs": 4.300000011920929,
+          "transactionMaximumSliceMs": 1.7999999523162842
+        },
+        {
+          "tickBefore": 1310,
+          "tickAfter": 1310,
+          "playingBefore": false,
+          "playingAfter": false,
+          "accepted": true,
+          "durable": true,
+          "snapshotMs": 2.199999988079071,
+          "inputCopyMaximumSliceMs": 1.800000011920929,
+          "inputCopyPackets": 149,
+          "inputPostMaximumMs": 1.100000023841858,
+          "elapsedMs": 628.4000000357628,
+          "encodeMs": 587.8999999761581,
+          "commitMs": 4.099999964237213,
+          "transactionMaximumSliceMs": 1.7999999523162842
+        }
+      ],
+      "transportAfterWrites": {
+        "playing": false,
+        "reason": "suspended",
+        "lastDiscontinuity": {
+          "source": "host-wake-gap",
+          "timeDomain": "performance-ms",
+          "observedAtMs": 99767.80000001192,
+          "previousWakeMs": 99516.5,
+          "gapMs": 251.30000001192093,
+          "limitMs": 250,
+          "driverReason": null
+        },
+        "bpm": 360,
+        "speed": 0
+      },
+      "timing": {
+        "schedulingLatenessMs": {
+          "count": 2142,
+          "p50": 38.39999997615814,
+          "p95": 98.30000001192093,
+          "p99": 172.80000001192093,
+          "maximum": 1290.0999999642372
+        },
+        "clickPaintMs": {
+          "count": 198,
+          "p50": 5.200000047683716,
+          "p95": 14.5,
+          "p99": 17.100000023841858,
+          "maximum": 45.80000001192093
+        },
+        "frameGapMs": {
+          "count": 2226,
+          "p50": 33.30000000000291,
+          "p95": 116.59999999999127,
+          "p99": 133.3000000000029,
+          "maximum": 1133.4000000000087
+        }
+      },
+      "pausedRecovery": {
+        "accepted": true,
+        "error": null,
+        "playing": false,
+        "state": "saved"
+      },
+      "cleanup": "complete"
+    },
+    {
+      "laneCount": 1024,
+      "dpr": 2,
+      "patternLanes": 1024,
+      "patternLength": 64,
+      "terrainEditCells": 4096,
+      "population": {
+        "workload": "growing",
+        "initial": 0,
+        "birthsAtStart": 0,
+        "min": 0,
+        "max": 12035,
+        "birthsAtEnd": 13312
+      },
+      "peakBytes": 513244610,
+      "capture": {
+        "slices": 70,
+        "maximumSliceMs": 2.699999988079071
+      },
+      "writes": [
+        {
+          "tickBefore": 6,
+          "tickAfter": 1113,
+          "playingBefore": true,
+          "playingAfter": true,
+          "accepted": true,
+          "durable": true,
+          "snapshotMs": 2.399999976158142,
+          "inputCopyMaximumSliceMs": 2,
+          "inputCopyPackets": 2490,
+          "inputPostMaximumMs": 1,
+          "elapsedMs": 86462.09999996424,
+          "encodeMs": 51128.90000003576,
+          "commitMs": 3865.099999964237,
+          "transactionMaximumSliceMs": 0.2999999523162842
+        },
+        {
+          "tickBefore": 1116,
+          "tickAfter": 1224,
+          "playingBefore": true,
+          "playingAfter": true,
+          "accepted": true,
+          "durable": true,
+          "snapshotMs": 1.199999988079071,
+          "inputCopyMaximumSliceMs": 2,
+          "inputCopyPackets": 186,
+          "inputPostMaximumMs": 1,
+          "elapsedMs": 11465.800000011921,
+          "encodeMs": 8129.300000071526,
+          "commitMs": 1612.8999999761581,
+          "transactionMaximumSliceMs": 0.2999999523162842
+        },
+        {
+          "tickBefore": 1228,
+          "tickAfter": 1296,
+          "playingBefore": true,
+          "playingAfter": true,
+          "accepted": true,
+          "durable": true,
+          "snapshotMs": 1,
+          "inputCopyMaximumSliceMs": 2,
+          "inputCopyPackets": 152,
+          "inputPostMaximumMs": 1,
+          "elapsedMs": 7218.699999988079,
+          "encodeMs": 4624.800000011921,
+          "commitMs": 1244.2999999523163,
+          "transactionMaximumSliceMs": 0.2999999523162842
+        },
+        {
+          "tickBefore": 1299,
+          "tickAfter": 1382,
+          "playingBefore": true,
+          "playingAfter": true,
+          "accepted": true,
+          "durable": true,
+          "snapshotMs": 1.5,
+          "inputCopyMaximumSliceMs": 2,
+          "inputCopyPackets": 149,
+          "inputPostMaximumMs": 1,
+          "elapsedMs": 9320.199999988079,
+          "encodeMs": 5402.800000011921,
+          "commitMs": 1904.800000011921,
+          "transactionMaximumSliceMs": 0.2999999523162842
+        },
+        {
+          "tickBefore": 1385,
+          "tickAfter": 1460,
+          "playingBefore": true,
+          "playingAfter": true,
+          "accepted": true,
+          "durable": true,
+          "snapshotMs": 1.9000000357627869,
+          "inputCopyMaximumSliceMs": 2,
+          "inputCopyPackets": 147,
+          "inputPostMaximumMs": 1,
+          "elapsedMs": 8642.799999952316,
+          "encodeMs": 5571.100000023842,
+          "commitMs": 1018.0999999642372,
+          "transactionMaximumSliceMs": 0.2999999523162842
+        },
+        {
+          "tickBefore": 1463,
+          "tickAfter": 1556,
+          "playingBefore": true,
+          "playingAfter": true,
+          "accepted": true,
+          "durable": true,
+          "snapshotMs": 1.5999999642372131,
+          "inputCopyMaximumSliceMs": 2.100000023841858,
+          "inputCopyPackets": 150,
+          "inputPostMaximumMs": 1,
+          "elapsedMs": 11267.199999988079,
+          "encodeMs": 6561.600000023842,
+          "commitMs": 2437.699999988079,
+          "transactionMaximumSliceMs": 0.2999999523162842
+        },
+        {
+          "tickBefore": 1558,
+          "tickAfter": 1651,
+          "playingBefore": true,
+          "playingAfter": true,
+          "accepted": true,
+          "durable": true,
+          "snapshotMs": 2.100000023841858,
+          "inputCopyMaximumSliceMs": 2.100000023841858,
+          "inputCopyPackets": 149,
+          "inputPostMaximumMs": 1,
+          "elapsedMs": 11350.299999952316,
+          "encodeMs": 6653.999999940395,
+          "commitMs": 2350.599999964237,
+          "transactionMaximumSliceMs": 0.2999999523162842
+        },
+        {
+          "tickBefore": 1654,
+          "tickAfter": 1739,
+          "playingBefore": true,
+          "playingAfter": true,
+          "accepted": true,
+          "durable": true,
+          "snapshotMs": 1.399999976158142,
+          "inputCopyMaximumSliceMs": 2.100000023841858,
+          "inputCopyPackets": 147,
+          "inputPostMaximumMs": 1,
+          "elapsedMs": 10344.899999976158,
+          "encodeMs": 5488.999999880791,
+          "commitMs": 2343.899999976158,
+          "transactionMaximumSliceMs": 0.2999999523162842
+        }
+      ],
+      "transportAfterWrites": {
+        "playing": true,
+        "reason": "playing",
+        "lastDiscontinuity": null,
+        "bpm": 360,
+        "speed": 3
+      },
+      "timing": {
+        "schedulingLatenessMs": {
+          "count": 2091,
+          "p50": 72.10000002384186,
+          "p95": 138.30000001192093,
+          "p99": 226.89999997615814,
+          "maximum": 1220
+        },
+        "clickPaintMs": {
+          "count": 201,
+          "p50": 5.299999952316284,
+          "p95": 14.199999988079071,
+          "p99": 15.900000035762787,
+          "maximum": 16
+        },
+        "frameGapMs": {
+          "count": 2217,
+          "p50": 66.70000000001164,
+          "p95": 133.3000000000029,
+          "p99": 150,
+          "maximum": 1083.3000000000175
+        }
+      },
+      "pausedRecovery": {
+        "accepted": true,
+        "error": null,
+        "playing": false,
+        "state": "saved"
+      },
+      "cleanup": "complete"
+    }
+  ]
+}

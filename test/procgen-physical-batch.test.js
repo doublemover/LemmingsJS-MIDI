@@ -1,4 +1,5 @@
 import { expect } from 'chai';
+import { observePhysicalSupport } from '../js/actions/PhysicalContactFacts.js';
 import { ProcgenLaneWorld } from '../js/app/procgen/ProcgenLaneWorld.js';
 import { ProcgenSoundEventBus } from '../js/app/procgen/ProcgenSoundEventBus.js';
 import { LemmingStateType as State } from '../js/lemmings/LemmingStateType.js';
@@ -28,6 +29,53 @@ describe('completed physical event batches', () => {
     expect(after.facts[0].eventId).to.equal(next.eventId);
     expect(after.facts[0].positionBefore.x).to.equal(5); expect(motion.eventId).to.equal('foreign');
     bus.dispose();
+  });
+
+  it('keeps the fixed motion path identical to the generic emitter through overflow and terminal reserve', () => {
+    const run = (direct, limit) => {
+      const bus = new ProcgenSoundEventBus({ getGameTime: () => 0 }, 3);
+      bus.onBatch.on(() => {}); bus._maxFactBytes = limit;
+      bus.beginTick({ worldId: 'score', generation: 1, tick: 2, terrainRevisionBefore: 1 });
+      try {
+        for (let i = 0; i < 16; i++) {
+          const parent = i % 2 ? 'gate' : null, span = i % 3 ? 'span-' + i : null;
+          const action = i % 4 ? 'walk' : null, instance = i % 5 ? 'id-' + i : null;
+          const fact = direct ? bus.emitMotion(i, 1, i, action, instance, parent, 9, 11, 12, 15, span) :
+            bus.emitPhysicalFact({ kind: 'MotionCommitted', contactSpanId: span, actorId: i, laneId: 1, actionPhase: i, action, actionInstanceId: instance,
+              parentCauseIds: parent ? [parent] : [], positionBefore: { x: 9, y: 11 }, positionAfter: { x: 12, y: 15 }, precision: 'tick',
+              physicalPayload: { displacementPixels: 5, pathEvidence: 'committed-coordinate-write', contactObserved: span !== null,
+                contactEvidence: span ? 'consecutive-support-endpoints' : 'unknown' } });
+          if (fact) for (const item of [fact, fact.positionBefore, fact.positionAfter, fact.physicalPayload, fact.parentCauseIds])
+            expect(Object.isFrozen(item)).to.equal(true);
+        }
+        bus.emitPhysicalFact({ kind: 'ActorTerminated', actorId: 1, terminationReason: 'fixture' });
+        return { batch: bus.commitTick({ revision: 2 }, 1), budget: bus.factBudget() };
+      } finally { bus.dispose(); }
+    };
+    for (const limit of [0, 4000, 32768]) expect(run(true, limit)).to.deep.equal(run(false, limit));
+  });
+
+  it('advances support identity without an extra terrain read when the observation window is full', () => {
+    const bus = new ProcgenSoundEventBus({ getGameTime: () => 0 }, 1);
+    bus.onBatch.on(() => {}); bus._maxFacts = 0;
+    const actor = { id: 2, x: 3, y: 4, laneIndex: 0, action: { actionName: 'walk' }, _physicalActionInstanceId: 'walk:2',
+      runtime: { physicalFacts: { enabled: () => true, emit: fact => bus.emitPhysicalFact(fact), admitSupport: () => bus.admitSupportObservation() } } };
+    const world = { worldId: 'score', generation: 1, terrainRevision: 1, hasGroundAt: () => true };
+    let reads = 0;
+    world.terrainContactProvenance = () => { reads++; return { status: 'unknown' }; };
+    try {
+      for (const tick of [1, 2]) {
+        world.tickIndex = tick;
+        bus.beginTick({ worldId: 'score', generation: 1, tick, terrainRevisionBefore: 1 });
+        observePhysicalSupport(world, actor);
+        bus.emitPhysicalFact({ kind: 'ActorTerminated', actorId: 3 });
+        const [batch] = bus.commitTick({ revision: tick }, 1);
+        expect(batch.completeness).to.deep.equal({ status: 'incomplete', dropped: 1 });
+        expect(batch.facts.map(fact => fact.kind)).to.deep.equal(['ActorTerminated']);
+        expect(actor._physicalContactSpan.lastObservedTick).to.equal(tick);
+      }
+      expect(actor._physicalContactSerial).to.equal(1); expect(reads).to.equal(0);
+    } finally { bus.dispose(); }
   });
 
   it('joins candidate contact motion only to matching completed support evidence', () => {

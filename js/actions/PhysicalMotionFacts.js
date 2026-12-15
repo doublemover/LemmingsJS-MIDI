@@ -15,7 +15,9 @@ const recordPhysicalMotion = (level, actor, beforeX, beforeY) => {
   const facts = actor.runtime?.physicalFacts;
   if (!facts?.enabled?.(actor) || beforeX === actor.x && beforeY === actor.y) return;
   const contactSpanId = physicalContactForMotion(level, actor, beforeX, beforeY);
-  facts.emit({ kind: 'MotionCommitted', contactSpanId, actorId: actor.id, laneId: actor.laneIndex ?? null,
+  if (facts.motion) facts.motion(actor.id, actor.laneIndex ?? null, actor.frameIndex, actor.action?.actionName || null,
+    actor._physicalActionInstanceId, actor._physicalInterventionId, beforeX, beforeY, actor.x, actor.y, contactSpanId);
+  else facts.emit({ kind: 'MotionCommitted', contactSpanId, actorId: actor.id, laneId: actor.laneIndex ?? null,
     actionPhase: actor.frameIndex, action: actor.action?.actionName || null, actionInstanceId: actor._physicalActionInstanceId,
     parentCauseIds: actor._physicalInterventionId ? [actor._physicalInterventionId] : [],
     positionBefore: { x: beforeX, y: beforeY }, positionAfter: { x: actor.x, y: actor.y }, precision: 'tick',

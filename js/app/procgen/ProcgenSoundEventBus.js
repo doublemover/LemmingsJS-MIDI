@@ -10,6 +10,14 @@ const validatePhysicalEventIdentity = value => {
       !['complete', 'legacy-unavailable'].includes(value.coverage)) throw new Error('Invalid physical event identity checkpoint.');
   return value;
 };
+const NO_CAUSES = Object.freeze([]);
+const motionFields = ['kind', 'contactSpanId', 'actorId', 'laneId', 'actionPhase', 'action', 'actionInstanceId',
+  'parentCauseIds', 'positionBefore', 'positionAfter', 'precision', 'physicalPayload', 'x', 'y', 'x', 'y',
+  'displacementPixels', 'pathEvidence', 'contactObserved', 'contactEvidence'];
+// Five containers and nine fixed numeric or boolean values. Strings, nullable
+// fields and the optional parent are charged exactly as in the generic copier.
+const motionBytes = motionFields.reduce((bytes, key) => bytes + key.length * 2 + 8, 5 * 32 + 9 * 8);
+const stringCost = value => value === null ? 8 : typeof value === 'string' && value.length <= 4096 ? 16 + value.length * 2 : Infinity;
 const copyFact = source => {
   const seen = new Set(), extended = ['CommandApplied', 'CommandRejected', 'CommandWaiting', 'TerrainWorkCommitted'].includes(source?.kind), budget = { remaining: extended ? 4096 : 512, bytes: 0, maximumBytes: extended ? 131072 : 32768 };
   const account = bytes => { budget.bytes += bytes; if (budget.bytes > budget.maximumBytes) throw new Error('Physical fact byte budget exceeded.'); };
@@ -96,9 +104,34 @@ class ProcgenSoundEventBus extends SoundEventBus {
     if (this._tick) return this._stage(event, true);
     return super.emit(event);
   }
+  admitSupportObservation() {
+    const tick = this._tick;
+    if (!tick || !this.onBatch.handlers.size) return false;
+    if (tick.facts.length < this._maxFacts && tick.factBytes + 256 <= this._maxFactBytes) return true;
+    tick.dropped++;
+    return false;
+  }
   emitPhysicalFact(event) {
     if (!this._tick || !this.onBatch.handlers.size) return null;
     return this._stage(event, false);
+  }
+  emitMotion(actorId, laneId, phase, action, instance, parent, x0, y0, x1, y1, contactSpanId) {
+    const tick = this._tick;
+    if (!tick || !this.onBatch.handlers.size) return null;
+    if (tick.facts.length >= this._maxFacts) { tick.dropped++; return null; }
+    const displacementPixels = Math.hypot(x1 - x0, y1 - y0);
+    const pathEvidence = 'committed-coordinate-write', contactEvidence = contactSpanId ? 'consecutive-support-endpoints' : 'unknown';
+    const bytes = motionBytes + stringCost('MotionCommitted') + stringCost('tick') + stringCost(pathEvidence) +
+      stringCost(contactEvidence) + stringCost(contactSpanId) + stringCost(action) + stringCost(instance) + (parent ? stringCost(parent) : 0);
+    const fast = bytes <= 32768 && Number.isFinite(actorId) && Number.isFinite(phase) && (laneId === null || Number.isFinite(laneId)) &&
+      Number.isFinite(x0) && Number.isFinite(y0) && Number.isFinite(x1) && Number.isFinite(y1) && Number.isFinite(displacementPixels);
+    if (fast && tick.factBytes + bytes + 256 > this._maxFactBytes) { tick.dropped++; return null; }
+    const fact = { kind: 'MotionCommitted', contactSpanId, actorId, laneId, actionPhase: phase, action, actionInstanceId: instance,
+      parentCauseIds: parent ? Object.freeze([parent]) : NO_CAUSES, positionBefore: Object.freeze({ x: x0, y: y0 }),
+      positionAfter: Object.freeze({ x: x1, y: y1 }), precision: 'tick',
+      physicalPayload: Object.freeze({ displacementPixels, pathEvidence, contactObserved: contactSpanId !== null, contactEvidence }) };
+    if (!fast) return this.emitPhysicalFact(fact);
+    return this._admit(tick, fact, bytes + 256, false, true);
   }
   _stage(event, legacy) {
     if (this._tick) {
@@ -117,20 +150,23 @@ class ProcgenSoundEventBus extends SoundEventBus {
       const terminal = !normal && (TERMINAL_TYPES.has(copied.value?.kind) || TERMINAL_TYPES.has(copied.value?.type)) &&
         current.terminalFacts.length < this._maxTerminalFacts && current.terminalBytes + copied.bytes <= this._maxTerminalFactBytes;
       if (!normal && !terminal) { current.dropped++; return null; }
-      assertProcgenIdentityCapacity(this._causalSequence, 1, 'Physical event sequence');
-      const causalSequence = ++this._causalSequence;
       const fact = copied.value && typeof copied.value === 'object' && !Array.isArray(copied.value) ? copied.value : { ...copied.value };
-      fact.causalSequence = causalSequence;
-      fact.eventId = this.pendingBatchIdentity() + ':' + causalSequence;
-      if (this._interventionCommandId && !fact.commandId) fact.commandId = this._interventionCommandId;
-      fact.worldId=current.worldId; fact.generation=current.generation; fact.batchId=this.pendingBatchIdentity();
-      fact.simTick=current.tick; fact.subTick=0; fact.precision=fact.precision||'tick';
-      const entry = { fact, legacy };
-      if (normal) { current.facts.push(entry); current.factBytes += copied.bytes; }
-      else { current.terminalFacts.push(entry); current.terminalBytes += copied.bytes; }
-      return Object.freeze(fact);
+      return this._admit(current, fact, copied.bytes, legacy, normal);
     }
     return null;
+  }
+  _admit(current, fact, bytes, legacy, normal) {
+    assertProcgenIdentityCapacity(this._causalSequence, 1, 'Physical event sequence');
+    const causalSequence = ++this._causalSequence;
+    fact.causalSequence = causalSequence;
+    fact.eventId = this.pendingBatchIdentity() + ':' + causalSequence;
+    if (this._interventionCommandId && !fact.commandId) fact.commandId = this._interventionCommandId;
+    fact.worldId=current.worldId; fact.generation=current.generation; fact.batchId=this.pendingBatchIdentity();
+    fact.simTick=current.tick; fact.subTick=0; fact.precision=fact.precision||'tick';
+    const entry = { fact, legacy };
+    if (normal) { current.facts.push(entry); current.factBytes += bytes; }
+    else { current.terminalFacts.push(entry); current.terminalBytes += bytes; }
+    return Object.freeze(fact);
   }
   _seal(snapshot, terrainRevisionAfter, transitionTo = null) {
     const current = this._tick;

@@ -20,8 +20,7 @@ class ProcgenActorVisibility {
     if (!force && this.isCurrent()) return false;
     const frame = this.projections.publish(world); if (!frame) return false;
     for (const key of ['physicalRows', 'semanticLanes', 'physicalLeaders', 'semanticLeaders', 'observationLeaders', 'actionMasks', 'actionOrders', 'actionCounts']) this[key] = frame[key];
-    this.actorIds.clear();
-    for (const actor of frame.actors) this.actorIds.set(actor.id, actor);
+    this.actorIds = this.projections.current.actorIds;
     this.liveActors = this.projections.current.liveActors; this.actorScans += world.actors.length; this.retainedActorCount = frame.semanticActorCount;
     this.actionOwner = world.actions; this.projectionAppearance = appearance; this.projectionSprites = world.sprites;
     this.tick = world.tickIndex; this.generation = world.generation; this.actors = world.actors; this.actorCount = world.actors.length;
@@ -86,7 +85,7 @@ class ProcgenActorVisibility {
   dispose() { if (registered.get(this.world) === this) registered.delete(this.world);
     this.projections.dispose(); this.liveActors = new Map();
     this.rows = []; this.physicalRows = []; this.semanticLanes = []; this.physicalLeaders = []; this.semanticLeaders = []; this.retainedActorCount = 0;
-    this.observationLeaders = []; this.actionMasks = []; this.actionOrders = []; this.actionCounts = []; this.actionOwner = null; this.actorIds.clear();
+    this.observationLeaders = []; this.actionMasks = []; this.actionOrders = []; this.actionCounts = []; this.actionOwner = null; this.actorIds = new Map();
     this.wide = []; this.candidates.length = 0; this.bounds.clear(); this.seen.clear(); this.actors = this.world = this.sprites = this.appearance = null; }
 }
 export { ProcgenActorVisibility, registerProcgenActorVisibility, getProcgenActorVisibility, publishProcgenActorVisibility };

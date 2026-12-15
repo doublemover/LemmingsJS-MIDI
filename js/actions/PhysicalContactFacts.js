@@ -25,6 +25,8 @@ const observePhysicalSupport = (level, actor) => {
   const span = { spanId, anchor, lastObservedTick: level.tickIndex, surfaceRevision: level.terrainRevision,
     actionInstanceId: actor._physicalActionInstanceId };
   actor._physicalContactSpan = span;
+  // Preserve the physical span even after the observation window fills.
+  if (actor.runtime.physicalFacts.admitSupport?.() === false) return;
   actor.runtime.physicalFacts.emit({ kind: prior ? 'ContactSpanUpdated' : 'ContactSpanBegan', spanId,
     actorId: actor.id, laneId: actor.laneIndex ?? null, action: actor.action?.actionName || null,
     actionInstanceId: actor._physicalActionInstanceId, causeKind: 'support', contactRole: 'supported-body',

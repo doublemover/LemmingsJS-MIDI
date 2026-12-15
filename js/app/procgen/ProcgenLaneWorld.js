@@ -58,6 +58,8 @@ import { publishProcgenActorVisibility } from './ProcgenActorVisibility.js';
 import { createInterventionState, prepareInterventionBatch, prepareIntervention, enqueueIntervention, cancelIntervention, cancelPendingInterventions, applyInterventions } from './ProcgenInterventionCommands.js';
 import { observePhysicalSupport } from '../../actions/PhysicalContactFacts.js';
 
+const EMPTY_CREW = Object.freeze([]);
+const ABILITIES = Object.freeze(Array.from({ length: 4 }, (_, flags) => Object.freeze({ climb: !!(flags & 1), parachute: !!(flags & 2) })));
 const MAX_PROCGEN_LANES = 1024;
 const LANE_HEIGHT = 96;
 const CHUNK_WIDTH = 256;
@@ -167,6 +169,9 @@ class ProcgenLaneWorld {
       enabled: actor => !!this.soundEvents._tick && this.soundEvents.onBatch.handlers.size > 0 && this._authoritativeActors.has(actor),
       observing: actor => this.soundEvents.onBatch.handlers.size > 0 && this._authoritativeActors.has(actor),
       canMutate: actor => !this._authoritativeActors.has(actor) || !this._stepping || !!this.soundEvents._tick,
+      admitSupport: () => this.soundEvents.admitSupportObservation(),
+      motion: (actorId, lane, phase, action, instance, parent, x0, y0, x1, y1, span) =>
+        this.soundEvents.emitMotion(actorId, lane, phase, action, instance, parent, x0, y0, x1, y1, span),
       emit: fact => this.soundEvents.emitPhysicalFact(fact)
     } };
     this.runtime = runtime;
@@ -374,15 +379,23 @@ class ProcgenLaneWorld {
   }
   _physicalSnapshot() {
     if (!this.soundEvents.onBatch.handlers.size && !this._snapshotRetainers) return null;
-    const actors = Object.freeze(this.actors.filter(actor => !actor.removed && !actor.failureReason).map(actor => Object.freeze({
-      actorId: actor.id, laneId: actor.laneIndex, x: actor.x, y: actor.y,
-      action: actor.action?.getActionName?.() || actor.action?.actionName || null, actionInstanceId: actor._physicalActionInstanceId,
-      terminalReason: actor.terminalReason ?? null, spawnTick: actor.spawnTick, spawnLaneIndex: actor.spawnLaneIndex,
-      direction: actor.lookRight ? 'right' : 'left', birthCohortId: actor.birthCohortId ?? null,
-      crewOriginIds: Object.freeze([...(actor.crewOriginIds || [])]), crewOriginComplete: actor.crewOriginComplete !== false,
-      terrainProvenance: Object.freeze(terrainContactProvenance(this, actor.x, actor._physicalContactSpan?.lastObservedTick === this.tickIndex ? actor._physicalContactSpan.anchor.y : actor.y + 1)),
-      abilities: Object.freeze({ climb: !!actor.canClimb, parachute: !!actor.hasParachute })
-    })));
+    const actors = [];
+    for (const actor of this.actors) {
+      if (actor.removed || actor.failureReason) continue;
+      const terrainProvenance = terrainContactProvenance(this, actor.x,
+        actor._physicalContactSpan?.lastObservedTick === this.tickIndex ? actor._physicalContactSpan.anchor.y : actor.y + 1);
+      if (terrainProvenance.sourceCell) Object.freeze(terrainProvenance.sourceCell);
+      actors.push(Object.freeze({
+        actorId: actor.id, laneId: actor.laneIndex, x: actor.x, y: actor.y,
+        action: actor.action?.getActionName?.() || actor.action?.actionName || null, actionInstanceId: actor._physicalActionInstanceId,
+        terminalReason: actor.terminalReason ?? null, spawnTick: actor.spawnTick, spawnLaneIndex: actor.spawnLaneIndex,
+        direction: actor.lookRight ? 'right' : 'left', birthCohortId: actor.birthCohortId ?? null,
+        crewOriginIds: actor.crewOriginIds?.length ? Object.freeze([...actor.crewOriginIds]) : EMPTY_CREW, crewOriginComplete: actor.crewOriginComplete !== false,
+        terrainProvenance: Object.freeze(terrainProvenance),
+        abilities: ABILITIES[(actor.canClimb ? 1 : 0) | (actor.hasParachute ? 2 : 0)]
+      }));
+    }
+    Object.freeze(actors);
     const lanes = Object.freeze(this.stall.lanes.map((lane, index) => Object.freeze({ laneId: index,
       alive: lane.alive, buildingCount: lane.buildingCount, bashingCount: lane.bashingCount,
       diggingCount: lane.diggingCount, miningCount: lane.miningCount, blockingCount: lane.blockingCount,

@@ -1,5 +1,7 @@
 import { PROCGEN_ACTION_LABELS, createProcgenActionCodes } from './ProcgenActorActions.js';
 
+const NO_ORIGINS = Object.freeze([]);
+const ABILITIES = Object.freeze(Array.from({ length: 4 }, (_, flags) => Object.freeze({ climb: !!(flags & 1), parachute: !!(flags & 2) })));
 const leading = (a, b) => !a || b.x > a.x || b.x === a.x && b.id < a.id;
 const freezeRows = rows => Object.freeze(rows.map(row => Object.freeze(row)));
 
@@ -20,19 +22,19 @@ export class ProcgenActorProjection {
       const count = world.laneCount, physicalRows = Array.from({ length: count }, () => []), semanticLanes = Array.from({ length: count }, () => []), drawRows = Array.from({ length: count }, () => []), wideDrawActors = [];
       const physicalLeaders = new Array(count).fill(null), semanticLeaders = new Array(count).fill(null), observationLeaders = new Array(count).fill(null);
       const actionMasks = new Array(count).fill(0), actionOrders = new Array(count).fill(0), actionCounts = new Array(count * PROCGEN_ACTION_LABELS.length).fill(0);
-      const actors = [], liveActors = new Map(), codes = createProcgenActionCodes(world.actions), height = world.laneHeight || 96; let semanticActorCount = 0;
+      const actors = [], liveActors = new Map(), actorIds = new Map(), codes = createProcgenActionCodes(world.actions), height = world.laneHeight || 96; let semanticActorCount = 0;
       for (const source of world.actors) {
         if (source.failureReason || source.removed) continue;
         liveActors.set(source.id, source);
         const code = codes.get(source.action), raw = source.action?.spriteProvider?.getActorDrawBounds?.(source);
-        const bounds = raw && ['x', 'y', 'width', 'height'].every(key => Number.isFinite(raw[key])) ? Object.freeze({ x: raw.x, y: raw.y, width: raw.width, height: raw.height }) : null;
+        const bounds = raw && Number.isFinite(raw.x) && Number.isFinite(raw.y) && Number.isFinite(raw.width) && Number.isFinite(raw.height) ? Object.freeze({ x: raw.x, y: raw.y, width: raw.width, height: raw.height }) : null;
         const actor = Object.freeze({ id: source.id, generation: world.generation, x: source.x, y: source.y, laneIndex: source.laneIndex,
           birthCohortId: source.birthCohortId ?? null, spawnLaneIndex: source.spawnLaneIndex ?? null,
-          crewOriginIds: Object.freeze([...(source.crewOriginIds || [])]), crewOriginComplete: source.crewOriginComplete !== false,
-          abilities: Object.freeze({ climb: !!source.canClimb, parachute: !!source.hasParachute }),
+          crewOriginIds: source.crewOriginIds?.length ? Object.freeze([...source.crewOriginIds]) : NO_ORIGINS, crewOriginComplete: source.crewOriginComplete !== false,
+          abilities: ABILITIES[(source.canClimb ? 1 : 0) | (source.hasParachute ? 2 : 0)],
           lookRight: source.lookRight !== false, frameIndex: source.frameIndex ?? 0, actionCode: code ?? -1,
           actionName: String(PROCGEN_ACTION_LABELS[code] || source.action?.actionName || '').slice(0, 64), hasAction: !!source.action, drawBounds: bounds });
-        actors.push(actor);
+        actors.push(actor); actorIds.set(actor.id, actor);
         let top = actor.y - 32, bottom = actor.y + 32;
         if (bounds) { top = Math.min(top, bounds.y); bottom = Math.max(bottom, bounds.y + bounds.height); }
         const first = Math.max(0, Math.floor(top / height)), last = Math.min(count - 1, Math.floor(bottom / height));
@@ -57,7 +59,7 @@ export class ProcgenActorProjection {
         actors: Object.freeze(actors), physicalRows: freezeRows(physicalRows), semanticLanes: freezeRows(semanticLanes), drawRows: freezeRows(drawRows), wideDrawActors: Object.freeze(wideDrawActors), semanticActorCount,
         physicalLeaders: Object.freeze(physicalLeaders), semanticLeaders: Object.freeze(semanticLeaders), observationLeaders: Object.freeze(observationLeaders),
         actionMasks: Object.freeze(actionMasks), actionOrders: Object.freeze(actionOrders), actionCounts: Object.freeze(actionCounts) });
-      const previous = this.current, entry = { frame, liveActors, token, bytes, readers: 0 };
+      const previous = this.current, entry = { frame, liveActors, actorIds, token, bytes, readers: 0 };
       this.versions.add(entry); this.current = entry; this.bytes += bytes; this.peakBytes = Math.max(this.peakBytes, this.bytes); this.allocations++;
       this.retire(previous); return frame;
     } catch (error) {
@@ -69,7 +71,7 @@ export class ProcgenActorProjection {
   retire(entry) {
     if (!entry || entry === this.current || entry.readers || !this.versions.has(entry)) return;
     try { const receipt = this.budget?.release({ token: entry.token, owner: 'actor-projection' }); if (receipt === false || receipt?.then) throw new Error('Actor projection retirement was not acknowledged.'); } catch { this.retirementFailures = (this.retirementFailures || 0) + 1; return; }
-    this.versions.delete(entry); this.bytes -= entry.bytes; entry.frame = null; entry.liveActors.clear();
+    this.versions.delete(entry); this.bytes -= entry.bytes; entry.frame = null; entry.liveActors.clear(); entry.actorIds?.clear();
   }
   acquire({ batchId = null } = {}) {
     const entry = this.current;
