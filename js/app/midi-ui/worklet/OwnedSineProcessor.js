@@ -66,9 +66,13 @@ class OwnedSineKernel {
       for (let field = 0; field < DISPLAY_STATE_WIDTH; field++) state[at + field] = 0;
       state[at] = token; state[at + 3] = frame;
     }
+    state[at + 5]++; state[at + 6] += sample * sample;
+    state[at + 7] = Math.max(state[at + 7], absolutePeak);
+    // Only energy and peak accumulate. Capture the remaining scalars
+    // at the window's last sample or when this token retires.
+    if (!(flags & 6) && frame + 1 < this.displayNext) return;
     state[at + 1] = this.voice[voice]; state[at + 2] = this.voice[voice + 1];
-    state[at + 4] = frame + 1; state[at + 5]++; state[at + 6] += sample * sample;
-    state[at + 7] = Math.max(state[at + 7], absolutePeak); state[at + 8] = phase;
+    state[at + 4] = frame + 1; state[at + 8] = phase;
     state[at + 9] = this.voice[voice + 5]; state[at + 10] = this.voice[voice + 8]; state[at + 11] = this.voice[voice + 10];
     state[at + 12] = flags & 6 ? 0 : this.voice[voice + 4]; state[at + 13] = flags;
     state[at + 14] = this.voice[voice + 26]; state[at + 15] = this.voice[voice + 27];
@@ -363,10 +367,10 @@ class OwnedSineKernel {
           const leftSample = this.source.leftSample * envelope * voices[at + 7] * voices[at + 8], rightSample = this.source.rightSample * envelope * voices[at + 7] * voices[at + 8];
           voiceLeft = leftSample * cache[base + 1];
           voiceRight = rightSample * cache[base + 2];
-          if (this.displayEnabled) this.measureDisplay(slot, Math.sqrt((leftSample * leftSample + rightSample * rightSample) * 0.5), frame, phase, voices[at + 18] ? 1 : 0,
+          if (this.displayEnabled && this.displayTokens[slot] === voices[at + 2]) this.measureDisplay(slot, Math.sqrt((leftSample * leftSample + rightSample * rightSample) * 0.5), frame, phase, voices[at + 18] ? 1 : 0,
             Math.max(Math.abs(leftSample), Math.abs(rightSample)));
         } else {
-          if (this.displayEnabled) this.measureDisplay(slot, sample, frame, phase, voices[at + 18] ? 1 : 0);
+          if (this.displayEnabled && this.displayTokens[slot] === voices[at + 2]) this.measureDisplay(slot, sample, frame, phase, voices[at + 18] ? 1 : 0);
           voiceLeft = sample * cache[base + 1]; voiceRight = sample * cache[base + 2];
         }
         voices[at + 3] += 2 * Math.PI * voices[at + 5] / this.sampleRate;

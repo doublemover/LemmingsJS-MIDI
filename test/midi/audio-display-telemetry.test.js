@@ -74,6 +74,16 @@ describe('Worklet-owned display reductions', () => {
     expect(row[7]).to.equal(480); expect(row[8]).to.be.closeTo(Math.sqrt(square / 1920), 1e-7); expect(row[9]).to.be.closeTo(peak, 1e-7);
   });
 
+  it('takes the final observed phase, pressure and applied frame even across uneven render calls', () => {
+    const kernel = new OwnedSineKernel(48000);
+    kernel.configureDisplay(wanted(), 2400, 1); kernel.accept(command(), 1);
+    kernel.accept(command(UPDATE, 2399, 2, 0, 1, { 8: 0.25, 14: 1, 15: 2 }), 1, 2);
+    render(kernel, 197); render(kernel, 2202, 197);
+    const phase = kernel.voice[3]; expect(kernel.displayReady).to.equal(false);
+    render(kernel, 1, 2399);
+    const row = kernel.displayData;
+    expect([row[4], row[5], row[6], row[7], row[10], row[12], row[16], row[19]]).to.deep.equal([0, 2400, 2400, 2399, phase, 0.25, 2399, 2]);
+  });
   it('publishes applied parameter state only after a delayed command reaches its frame', () => {
     const kernel = new OwnedSineKernel(48000); kernel.configureDisplay(wanted(), 1600, 1); kernel.accept(command(), 1);
     kernel.accept(command(UPDATE, 2400, 2, 0, 1, { 8: 0, 14: 1, 15: 2 }), 1, 2);

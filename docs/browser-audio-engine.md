@@ -183,6 +183,32 @@ node scripts/measure-worklet-audio.js --browser=firefox
 node scripts/measure-worklet-audio.js --executable=C:/path/to/chrome.exe
 ```
 
+The [desktop measurement](validation/worklet-display-host.json) records exact
+typed bytes, estimated host storage and the final release state for each
+observer pair. Two subscriptions reserved 1,024 typed bytes and an estimated
+384 KiB of host storage. Each offline render retired both backends and the
+preview owner with zero remaining reservations. Across two and 64 voices,
+all six PCM channels matched exactly with observation enabled and disabled.
+The latest-window policy discarded four unsent display windows on the live
+owner in each observed offline render. Timing includes the deliberate
+suspension points and port acknowledgements.
+
+For a separate offline control load, run
+`node scripts/bench-worklet-control-storm.mjs --name=rook --seconds=30 --out=.tmp/display-storm.json`.
+The [paired measurements](validation/worklet-display-kernel.json) cover
+64 voices with the detector off and with 32 selected slots at 20 Hz.
+The detector accumulates energy and peak every sample and copies the final
+control values at each window boundary or terminal sample. Wall-clock
+overruns include host stalls. The kernel checks fixed storage identity,
+command receipts, terminal silence and matching PCM digests across modes.
+
+All 12 kernel cases used 210,912 bytes of fixed typed storage. The second run
+missed the wall-clock block budget at p95 at all three rates, including when
+the detector was disabled. At 96 kHz, p95 rose from 0.60 to 3.69 ms with
+the detector disabled and from 3.26 to 5.27 ms with it enabled. The two runs
+show no measured speedup. The baseline also varied substantially, so these
+times cannot isolate the cost of the code change or establish live capacity.
+
 The fixture requires kernel admission before starting its offline render and
 checks kernel rejections as failures. It covers two owners, same-pitch opposing
 controls, chronological/shuffled delivery, queued future starts, isolated cue
