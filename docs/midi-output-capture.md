@@ -63,7 +63,11 @@ otherwise it labels authored MIDI intent. Input and forwarded output copies are
 not combined. API callers may request `sourceLayer` explicitly. The planner is
 included in critical checkJs and uses the snapshot producer's bounded route
 inventory; the worker independently rebuilds and validates that inventory. The
-Project menu exposes source and file-timing choices for the next preparation.
+Project menu exposes source, timing and layout choices. Recorded MIDI defaults
+to SMF0 with one combined track. SMF1 places tempo, meter and the embedded
+report in a conductor track and keeps the selected output in one performance
+track. Both end at the last retained tick. API callers can set `layout` to
+`smf0` or `smf1`. The prepared file identifies its actual layout.
 Choose submitted output only, authored intent, or the default preference for
 submitted output. No input/Thru copies are combined with the chosen layer.
 
@@ -78,6 +82,13 @@ API callers can select the captured route index, while a plain output ID still
 requires a choice when several epochs share it. Notes cannot pair across these
 boundaries. Import separate files onto the intended
 receiver routes; the files do not configure DAW routing.
+
+The worker orders retained events by tick before pairing notes, using
+submission order at equal ticks. This handles scheduled releases that arrived
+before their onsets. The report records the recording revision when available,
+the number of rounded times, the maximum beat error and adjacent distinct
+times that collapsed onto the same tick. Observed drops or known gaps always
+mark the file partial. Unmatched releases and onsets have separate counts.
 
 The embedded `exportPlan` records source layer, selected output hash/ordinal,
 included/excluded message counts, retained absolute beat placement and protocol

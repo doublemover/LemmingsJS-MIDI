@@ -1,10 +1,13 @@
 import { expect } from 'chai';
+import JZZ from 'jzz';
+import installSmf from 'jzz-midi-smf';
 import { createHash } from 'node:crypto';
 import { planRecordedMidiExport } from '../js/app/procgen/workstation/RecordedMidiExportPlan.js';
 import { snapshotMidiRecording, recordingExportPeakBytes } from '../js/app/procgen/workstation/MidiRecordingExportSnapshot.js';
 import { encodeRecordedMidi } from '../js/app/procgen/workstation/RecordedMidiEncoding.js';
 import { parseSmf } from './support/smf.js';
 
+installSmf(JZZ);
 const windowState = { recordingComplete: true, incompleteReason: null, incompleteReasons: [], retainedRange: {}, firstLostSequence: null, droppedRecords: 0, droppedCategories: {} };
 const take = () => {
   const message = (outputId, data, beat = 0, evidence = 'api-accepted', direction = 'output') => ({ outputId, data, beat, evidence, direction });
@@ -19,6 +22,40 @@ const encode = (data, options = {}) => encodeRecordedMidi({ snapshot: data, wind
 const errorFrom = async promise => { try { await promise; } catch (error) { return error; } throw Error('Expected an explicit export refusal.'); };
 
 describe('explicit recorded MIDI output plan', () => {
+  it('balances scheduled releases in receiver order and preserves equal-tick unisons in both layouts', async () => {
+    const event = (beat, data) => ({ beat, data, direction: 'output', evidence: 'api-accepted', outputId: 'A' });
+    const data = await snapshot([{ type: 'tempo', bpm: 120, beat: 0 },
+      event(3, [0x80, 60, 23]), event(1, [0x90, 60, 80]), event(1.0001, [0x90, 60, 90]), event(2, [0x90, 60, 0]),
+      event(4, [0x90, 61, 111]), event(0, [0x80, 61, 12]), { type: 'tempo', beat: 2, bpm: 90 }]);
+    for (const layout of ['smf0', 'smf1']) {
+      const result = await encode(data, { layout }), file = new JZZ.MIDI.SMF(result.bytes);
+      expect((await encode(data, { layout })).bytes).to.deep.equal(result.bytes);
+      expect(file.type).to.equal(layout === 'smf0' ? 0 : 1);
+      expect(file.length).to.equal(file.type + 1);
+      const notes = Array.from(file[file.type]).filter(row => row.length).map(row => [row.tt, ...row]);
+      expect(notes).to.deep.equal([[480, 144, 60, 80], [480, 144, 60, 90], [960, 144, 60, 0], [1440, 128, 60, 23]]);
+      expect(Array.from(file[0]).filter(row => row.ff === 81).map(row => row.tt)).to.deep.equal([0, 0, 960]);
+      const manifest = JSON.parse(Array.from(file[0]).find(row => row.ff === 1).getText());
+      expect(manifest).to.deep.equal(result.manifest);
+      expect(manifest).to.include({ complete: false, omittedOnsets: 1, omittedReleases: 1 });
+      expect(manifest.quantization).to.include({ quantizedEvents: 1, collapsedDistinctTimes: 1 });
+      expect(manifest.fileLayout).to.include({ format: layout, endTick: 1440, tracks: file.length });
+      for (let i = 0; i < file.length; i++) expect(file[i][file[i].length - 1].tt).to.equal(1440);
+    }
+    expect(await errorFrom(encode(data, { layout: 'smf2' }))).to.be.instanceOf(RangeError);
+  });
+  it('rejects invalid bytes before narrowing and keeps contradictory recording coverage partial', async () => {
+    for (const bytes of [[400, 60, 30], [144, 316, 30], [144, 60, 30.5], [192, -256], [144, 60]]) {
+      const records = take(); records[0].data = bytes;
+      expect((await errorFrom(snapshot(records))).message).to.include('before byte conversion');
+    }
+    const data = await snapshot(take());
+    for (const missing of [{ firstLostSequence: 0 }, { incompleteReasons: ['gap'] }, { droppedRecords: 1 }, { droppedCategories: { output: 1 } }]) {
+      const result = await encodeRecordedMidi({ snapshot: data, window: { ...windowState, ...missing }, options: { outputRouteIndex: 0 } },
+        { estimatedPeakBytes: recordingExportPeakBytes(data.count) });
+      expect(result.manifest.complete).to.equal(false);
+    }
+  });
   it('requires one endpoint before writing conflicting channels and distinguishes source layers from input copies', async () => {
     const data = await snapshot(take());
     expect(Array.from(data.routeCounts)).to.deep.equal([5, 0, 3, 0, 0, 2]);

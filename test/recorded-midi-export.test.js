@@ -23,9 +23,15 @@ const reference = (records, window, options) => {
   const firstTempo = output.filter(event => event.type === 'tempo').reduce((first, event) => !first || event.beat < first.beat ? event : first, null);
   const initialTempo = { source: firstTempo ? 'captured-boundary' : 'caller-declared', bpm: firstTempo?.bpm ?? options.bpm ?? 120,
     firstCapturedBeat: firstTempo?.beat ?? null, unobservedPrefixBeats: firstTempo?.beat ?? null };
-  const balanced = selectBalancedProcgenRecording(output.filter(event => event.type === 'tempo' || event.evidence === evidence && String(event.outputId ?? '') === selected));
+  const ppq = options.ppq ?? 480, tick = event => Math.round(event.beat * ppq);
+  const balanced = selectBalancedProcgenRecording(output.filter(event => event.type === 'tempo' || event.evidence === evidence && String(event.outputId ?? '') === selected)
+    .sort((a, b) => tick(a) - tick(b)));
+  const errors = balanced.events.map(event => Math.abs(event.beat - tick(event) / ppq));
+  const collisions = balanced.events.filter((event, i, rows) => i && tick(event) === tick(rows[i - 1]) && event.beat !== rows[i - 1].beat);
   const complete = window.recordingComplete && !balanced.omittedOnsets && !balanced.omittedReleases;
   const manifest = { schema: 'procgen-recording-window/v1', complete, reason: window.incompleteReason || (complete ? null : 'unpaired-note-boundary'), reasons: window.incompleteReasons,
+    fileLayout: { format: 'smf0', tracks: 1, tempoTrack: 0, performanceTrack: 0, endTick: balanced.events.length ? tick(balanced.events.at(-1)) : 0 },
+    quantization: { policy: 'nearest-tick', quantizedEvents: errors.filter(Boolean).length, maximumBeatError: Math.max(0, ...errors), collapsedDistinctTimes: collisions.length },
     evidence, retainedRange: window.retainedRange, firstLostSequence: window.firstLostSequence, droppedRecords: window.droppedRecords,
     droppedCategories: window.droppedCategories, omittedOnsets: balanced.omittedOnsets, omittedReleases: balanced.omittedReleases,
     exportPlan: { schema: 'procgen-recorded-midi-export-plan/v1', sourceLayer: evidence, timeDomain: 'recorded-score-beat', placement: 'retained-absolute-beat', originBeat: 0,

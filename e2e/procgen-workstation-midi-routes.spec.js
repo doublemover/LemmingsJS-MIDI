@@ -1,8 +1,11 @@
 import { expect, test } from '@playwright/test';
+import JZZ from 'jzz';
+import installSmf from 'jzz-midi-smf';
 import { readFile } from 'node:fs/promises';
 import { parseSmf } from '../test/support/smf.js';
 import { revealWorkstationControl } from './helpers/workstationChrome.js';
 
+installSmf(JZZ);
 const ready = async page => {
   await page.goto('/procgen.html?e2e=1&recipe=1&seed=42&lanes=8');
   await page.waitForFunction(() => window.__PROCGEN_STUDIO__ && window.__PROCGEN_LANES__?.world?.workstationEnabled);
@@ -48,7 +51,21 @@ test('native MIDI source and timing choices keep reused endpoint connections sep
   expect(parsed.filter(event => event.status === 0xc0).map(event => event.data[0])).toEqual([45]);
   expect(parsed.filter(event => event.status === 0x90 || event.status === 0x80).map(event => event.tick)).toEqual([480, 1440]);
   await expect(source).toBeEnabled(); await expect(timing).toBeEnabled();
-  const previous = await page.evaluate(() => window.__PROCGEN_STUDIO__.getExportState().artifact.artifactId);
+  expect(evidence.fileLayout.format).toBe('smf0');
+  const layout = page.getByRole('combobox', { name: 'Recorded MIDI file layout', includeHidden: true });
+  await revealWorkstationControl(page, layout); await layout.selectOption('smf1'); await midi.click();
+  await expect(field).toBeVisible(); await expect(layout).toBeDisabled();
+  const second = page.waitForEvent('download'); await field.getByRole('button', { name: /connection 8 · route 18/ }).click();
+  const split = new JZZ.MIDI.SMF(new Uint8Array(await readFile(await (await second).path())));
+  expect(split.type).toBe(1); expect(split.length).toBe(2);
+  expect(Array.from(split[1]).filter(row => row.length).map(row => row.tt)).toEqual([0, 480, 1440]);
+  const sidecar = JSON.parse(Array.from(split[0]).find(row => row.ff === 1).getText());
+  expect(sidecar.exportPlan).toEqual(evidence.exportPlan);
+  expect(sidecar.fileLayout).toMatchObject({ format: 'smf1', tracks: 2, endTick: 1440 });
+  await expect(layout).toBeEnabled();
+  const artifact = await page.evaluate(() => window.__PROCGEN_STUDIO__.getExportState().artifact);
+  expect(artifact.formatVersion).toBe('smf1/v1');
+  const previous = artifact.artifactId;
   await revealWorkstationControl(page, source); await source.selectOption('api-accepted'); await midi.click();
   await expect.poll(() => page.evaluate(() => window.__PROCGEN_STUDIO__.getExportState().preparation)).toBeNull();
   const after = await page.evaluate(() => ({ artifact: window.__PROCGEN_STUDIO__.getExportState().artifact.artifactId, count: window.__PROCGEN_STUDIO__.ports.getRecording().length, physics: window.__PROCGEN_LANES__.world.tickIndex }));

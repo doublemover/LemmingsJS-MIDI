@@ -2121,7 +2121,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     finally { try { computed?.release(); } finally { signal?.removeEventListener('abort', cancel); finishOperation(lease, preparedResult ? 'prepared' : lease.signal.aborted || generation !== documentGeneration || revision !== editRevision ? 'canceled' : 'failed', preparationFailure); persistenceHold.release(); } }
   };
   /** @param {import('./ProcgenBoundaryContracts.js').MidiExportRequest} options */
-  const prepareMidiExport = async ({ format = 'midi1', outputRouteId, outputRouteIndex, sourceLayer, placement = 'retained-absolute-beat', tempoSource = 'captured-transport' } = {}) => {
+  const prepareMidiExport = async ({ format = 'midi1', layout = 'smf0', outputRouteId, outputRouteIndex, sourceLayer, placement = 'retained-absolute-beat', tempoSource = 'captured-transport' } = {}) => {
     if (!['midi1', 'ump'].includes(format)) throw new RangeError('Choose original UMP Clip or compatible MIDI1.');
     const clip = format === 'ump';
     sourceLayer ??= clip ? 'authored-intent' : 'auto';
@@ -2135,7 +2135,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     let computed = null;
     try {
       const options = { bpm: transport.getState().bpm, beatsPerBar: project.transport?.timeSignature?.beats, beatUnit: project.transport?.timeSignature?.unit, sourceLayer, placement,
-        ...(clip ? { tempoSource, ppq: 960 } : {}),
+        ...(clip ? { tempoSource, ppq: 960 } : { layout }),
         ...(outputRouteId === undefined ? {} : { outputRouteId }), ...(outputRouteIndex === undefined ? {} : { outputRouteIndex }) };
       const window = { recordingId: source.id, recordingRevision: source.revision, recordingComplete: state.recordingComplete, originalComplete: state.originalUmp.complete, originalReason: state.originalUmp.reason, originalDropped: state.originalUmp.dropped, originalUnmappedTimes: state.originalUmp.unmappedTimes, incompleteReason: state.incompleteReason, incompleteReasons: state.incompleteReasons,
         retainedRange: state.retainedRange, firstLostSequence: state.firstLostSequence, droppedRecords: state.droppedRecords, droppedCategories: state.droppedCategories };
@@ -2168,7 +2168,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
       const routeSuffix = manifest.exportPlan.routeCount > 1 ? '-output-' + manifest.exportPlan.selectedRouteOrdinal : '';
       const artifact = prepareDownload({ bytes, filename: 'procgen-performance' + routeSuffix + (clip ? '-intent' : '') + (manifest.complete ? '' : '-partial') + (clip ? '.midi2' : '.mid'), type: clip ? 'application/octet-stream' : 'audio/midi', manifestBytes,
         sourceRef: `recording:${source.id}:${id ?? 'unsaved'}:${source.revision}:${source.count}:${state.retainedRange.firstSequence ?? 0}:${state.retainedRange.lastSequence ?? 0}`,
-        formatVersion: clip ? 'midi-clip-file/v1' : 'smf1/v1', lossRef: clip ? 'optional-original-ump-sidecar' : 'embedded-midi-manifest' });
+        formatVersion: clip ? 'midi-clip-file/v1' : manifest.fileLayout.format + '/v1', lossRef: clip ? 'optional-original-ump-sidecar' : 'embedded-midi-manifest' });
       lastMidiExportReceipt = Object.freeze({ artifactId: artifact.artifactId, receipt: computed.receipt });
       if (deliverPrepared()?.state === 'delivery-requested') {
         if (clip) { status(`${manifest.complete ? 'Original' : 'Partial original'} UMP intent Clip download requested. Note boundaries remain unverified. Save the optional manifest to retain attribution and coverage; it includes source identities.`); return artifact.metadata(); }

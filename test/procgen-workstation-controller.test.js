@@ -328,7 +328,7 @@ describe('ProcGen workstation orchestration', () => {
     const jobs = createTestBackgroundJobs();
     const f = setup({ backgroundJobs: { async compute(options) { if (options.kind === 'encode-recorded-midi') return jobs.compute(options); await gate; return { value: new Uint8Array([1]), release() { releases++; } }; } } });
     const pending = f.physicalOwner.prepareShareExport(f.physicalOwner.getShareExportDescriptor());
-    await f.studio.handlers.exportMidi(); const midi = f.studio.getExportState().artifact; expect(midi.formatVersion).to.equal('smf1/v1'); complete();
+    await f.studio.handlers.exportMidi(); const midi = f.studio.getExportState().artifact; expect(midi.formatVersion).to.equal('smf0/v1'); complete();
     expect(await pending).to.equal(null); expect(f.studio.getExportState().artifact.artifactId).to.equal(midi.artifactId); expect(releases).to.equal(1); await f.studio.dispose().completion; jobs.dispose();
   });
   for (const replacement of ['project', 'archive']) for (const rejected of [false, true]) it('keeps a newer ' + replacement + ' artifact after an older archive ' + (rejected ? 'rejects' : 'settles'), async () => {
@@ -788,7 +788,7 @@ describe('ProcGen workstation orchestration', () => {
     await f.studio.handlers.exportMidi();
     deliveryTimers.shift()();
     const shown = f.exportStates.at(-1);
-    expect(shown.artifact).to.include({ retained: true, formatVersion: 'smf1/v1' });
+    expect(shown.artifact).to.include({ retained: true, formatVersion: 'smf0/v1' });
     expect(shown.delivery).to.include({ state: 'delivery-requested', sinkKind: 'anchor' });
     expect(f.studio.handlers.discardExport()).to.equal(true);
     expect(f.studio.getExportState()).to.include({ artifact: null, delivery: null });

@@ -21,6 +21,12 @@ export async function snapshotMidiRecording({ records, count, signal, isCurrent,
       if (event.type === 'tempo') { timing[t + 1] = event.bpm; messages[m + 4] = 3; if (firstTempoBeat == null || timing[t] < firstTempoBeat) firstTempoBeat = timing[t]; }
       else {
         const data = event.data, outputId = String(event.outputId ?? '');
+        const family = data?.[0] & 0xf0;
+        if (!data || !Number.isInteger(data[0]) || data[0] < 0x80 || data[0] >= 0xf0 ||
+            data.length !== (family === 0xc0 || family === 0xd0 ? 2 : 3) ||
+            !Number.isInteger(data[1]) || data[1] < 0 || data[1] > 127 ||
+            data.length === 3 && (!Number.isInteger(data[2]) || data[2] < 0 || data[2] > 127))
+          throw new TypeError('Malformed recorded MIDI message before byte conversion.');
         const connectionEpoch = event.connectionEpoch ?? -1, routeRevision = event.routeRevision ?? -1;
         if (![connectionEpoch, routeRevision].every(value => Number.isSafeInteger(value) && value >= -1)) throw new RangeError('Recorded output epoch identities must be safe integers or explicitly unknown.');
         const routeKey = JSON.stringify([outputId, connectionEpoch, routeRevision]);

@@ -470,6 +470,14 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
     inMenu('Edit', button('Copy', () => handlers.copy?.())), inMenu('Edit', button('Paste', () => handlers.paste?.())), button('Undo', () => handlers.undo?.()), button('Redo', () => handlers.redo?.()));
   const records = button('● Record', () => handlers.record?.(!state.recording), 'Record MIDI input into the selected phrase'); records.id = 'studioRecord';
   const clearRecords = button('Clear MIDI recording', () => handlers.clearMidiRecording?.(), 'Clear the retained MIDI recording after stopping; prepared files and causal takes remain available'); clearRecords.id = 'studioClearRecording'; clearRecords.disabled = true;
+  const fileLayout = label => {
+    const select = node('select'); select.setAttribute('aria-label', label);
+    for (const [id, text] of [['smf0', 'SMF0 · one combined track'], ['smf1', 'SMF1 · conductor and performance tracks']]) {
+      const option = node('option', text); option.value = id; select.append(option);
+    }
+    return select;
+  };
+  const recordedLayout = fileLayout('Recorded MIDI file layout'), layoutLabel = node('label', 'MIDI layout '); layoutLabel.append(recordedLayout);
   const midiExportChoices = node('fieldset', null, 'studio-midi-export-choices'), midiExportSource = node('select'), midiExportPlacement = node('select');
   midiExportChoices.append(node('legend', 'Compatible MIDI1 file'));
   const exportSourceLabel = node('label', 'MIDI export source '); midiExportSource.setAttribute('aria-label', 'MIDI export source');
@@ -481,7 +489,7 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
     const option = node('option', text); option.value = value; midiExportPlacement.append(option);
   }
   exportSourceLabel.append(midiExportSource); exportPlacementLabel.append(midiExportPlacement);
-  midiExportChoices.append(exportSourceLabel, exportPlacementLabel, node('p', 'Choose source and timing for the next MIDI file. Submitted means accepted by the MIDI API; receiver playback is unverified. Intent renders authored messages. Files keep known output connection changes separate.'));
+  midiExportChoices.append(exportSourceLabel, exportPlacementLabel, layoutLabel, node('p', 'Choose source and timing for the next MIDI file. Submitted means accepted by the MIDI API; receiver playback is unverified. Intent renders authored messages. Files keep known output connection changes separate.'));
   const clipExportChoices = node('fieldset'), clipExportTempo = node('select'); clipExportChoices.append(node('legend', 'MIDI2 Clip file'));
   const clipTempoLabel = node('label', 'Clip tempo source '); clipExportTempo.setAttribute('aria-label', 'Clip tempo source');
   for (const [value, text] of [['captured-transport', 'Captured transport tempo'], ['original-flex', 'Original Flex tempo at file start']]) {
@@ -493,11 +501,7 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
   clipExportChoices.append(inspectClipInput);
   const physicalMidiChoices = node('fieldset'), physicalMidiProgram = node('input'); physicalMidiChoices.append(node('legend', 'Physical take MIDI1 revoice'));
   physicalMidiProgram.type = 'number'; physicalMidiProgram.min = '1'; physicalMidiProgram.max = '128'; physicalMidiProgram.step = '1'; physicalMidiProgram.value = '1'; physicalMidiProgram.setAttribute('aria-label', 'Physical take MIDI program');
-  const midiLayout = node('select');
-  midiLayout.setAttribute('aria-label', 'Physical take MIDI file layout');
-  for (const [id, label] of [['smf0', 'SMF0 · one combined track'], ['smf1', 'SMF1 · conductor and performance tracks']]) {
-    const option = node('option', label); option.value = id; midiLayout.append(option);
-  }
+  const midiLayout = fileLayout('Physical take MIDI file layout');
   const midiMode = node('select'); midiMode.setAttribute('aria-label', 'Physical take MIDI allocation');
   for (const [id, label] of [['independent', 'Independent channels · 15 voices'],
     ['legacy-mpe', 'Legacy MPE · lower zone, 15 members'], ['ci-mpe', 'Selected lane · negotiated MIDI1 MPE Profile']]) {
@@ -577,7 +581,7 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
   recoveredCopy = commandButton('Save recovered copy', 'saveRecoveredCopy'); recoveredCopy.hidden = true;
   footer.append(inMenu('Edit', records), inMenu('Edit', clearRecords), noticeView.element, projectBadge, storageStatus, recoveryStatus, recoveredCopy, commandButton('Save', 'save'), inMenu('Project', commandButton('Save As', 'saveAs')),
     button('Scenes', () => handlers.scenes?.(), 'Inspect and explicitly prepare a paused physical score'), inMenu('Project', button('Rename', () => handlers.rename?.())), inMenu('Project', commandButton('Load', 'load', () => handlers.load?.({ review: true }))), inMenu('Project', commandButton('New', 'new', () => handlers.new?.({ review: true }))),
-    inMenu('Project', commandButton('Export', 'export')), inMenu('Project', midiExportChoices), inMenu('Project', button('MIDI', () => handlers.exportMidi?.({ sourceLayer: midiExportSource.value, placement: midiExportPlacement.value }), 'Prepare a compatible MIDI1 file from the selected source and timing')),
+    inMenu('Project', commandButton('Export', 'export')), inMenu('Project', midiExportChoices), inMenu('Project', button('MIDI', () => handlers.exportMidi?.({ sourceLayer: midiExportSource.value, placement: midiExportPlacement.value, layout: recordedLayout.value }), 'Prepare a compatible MIDI1 file from the selected source and timing')),
     inMenu('Project', clipExportChoices), inMenu('Project', button('MIDI2 Clip', () => handlers.exportMidi?.({ format: 'ump', sourceLayer: 'authored-intent', placement: midiExportPlacement.value, tempoSource: clipExportTempo.value }), 'Export original authored UMP intent for one recorded output connection')),
     inMenu('Project', button('Inspect Clip', () => inspectClipInput.click(), 'Validate an imported Clip as data; setup and notes are never sent')),
     inMenu('Project', physicalMidiChoices), inMenu('Project', button('Physical take MIDI1', () => handlers.exportPhysicalTakeMidi?.({ format: midiLayout.value, program: Number(physicalMidiProgram.value) - 1, mode: midiMode.value,
@@ -2029,7 +2033,7 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
     exportState(artifact, delivery, preparation = null, manifest = null) {
       const ready = !!artifact?.retained && Date.now() < artifact.expiresAt;
       const writing = ['writing', 'selecting'].includes(delivery?.state);
-      midiExportSource.disabled = midiExportPlacement.disabled = clipExportTempo.disabled = midiLayout.disabled = midiMode.disabled = physicalMidiProgram.disabled = !!preparation;
+      midiExportSource.disabled = midiExportPlacement.disabled = recordedLayout.disabled = clipExportTempo.disabled = midiLayout.disabled = midiMode.disabled = physicalMidiProgram.disabled = !!preparation;
       syncMidiCrop(!!preparation);
       if (preparation) deriveMidiCrop.checked = false;
       saveClipManifest.disabled = !manifest?.retained || Date.now() >= manifest.expiresAt || !!preparation;
