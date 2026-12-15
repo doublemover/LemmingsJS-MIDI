@@ -78,6 +78,39 @@ describe('captured physical take MIDI1 projection', () => {
     await reject(encodePhysicalTakeMidi({ revoice, options: { mode: 'ci-mpe', profile: { ...profile, manager: 15 } } }, controls), 'single-group');
     await reject(encodePhysicalTakeMidi({ revoice, options: { mode: 'legacy-mpe', channels: [1] } }, controls), 'explicit');
   });
+  it('exports a synchronized SMF1 conductor and performance across full, derived and silent crops', async () => {
+    const { revoice, clock } = fixture(), epoch = clock.snapshot().timeline.currentEpoch;
+    const events = track => Array.from(track).filter(row => row[0] < 240).map(row => [row.tt, ...row]);
+    for (const crop of [{}, { origin: { epoch, simTick: 13 }, end: { epoch, simTick: 15 }, deriveBoundary: true },
+      { origin: { epoch, simTick: 19 }, end: { epoch, simTick: 27 } }]) {
+      const original = await encodePhysicalTakeMidi({ revoice, options: crop }, controls);
+      const options = { ...crop, format: 'smf1' };
+      const { bytes, manifest } = await encodePhysicalTakeMidi({ revoice, options }, controls);
+      expect((await encodePhysicalTakeMidi({ revoice, options }, controls)).bytes).to.deep.equal(bytes);
+      const file = new JZZ.MIDI.SMF(bytes), baseline = new JZZ.MIDI.SMF(original.bytes);
+      expect(file.type).to.equal(1); expect(file.length).to.equal(2);
+      expect(events(file[0])).to.be.empty;
+      expect(events(file[1])).to.deep.equal(events(baseline[0]));
+      expect(Array.from(file[0]).filter(row => row.ff === 81).map(row => row.tt))
+        .to.deep.equal(Array.from(baseline[0]).filter(row => row.ff === 81).map(row => row.tt));
+      expect(Array.from(file[1]).filter(row => row.ff === 81)).to.be.empty;
+      for (const track of [file[0], file[1]]) expect(track[track.length - 1].tt).to.equal(manifest.timing.endTick);
+      expect(file.player().durationMS()).to.be.closeTo(baseline.player().durationMS(), 0.001);
+      expect(manifest.fileLayout).to.deep.equal({ format: 'smf1', tracks: 2, tempoTrack: 0, performanceTrack: 1 });
+      expect(manifest.lowering).to.deep.equal(original.manifest.lowering);
+    }
+    await reject(encodePhysicalTakeMidi({ revoice, options: { format: 'ump' } }, controls), 'SMF0 or SMF1');
+  });
+  it('rejects mismatched onset ownership and a foreign generation even in an excluded prefix', async () => {
+    for (const index of [2, 3]) {
+      const f = multiEpoch(), epoch = physicalMidiEpochChoices(f.revoice)[1].epoch;
+      f.revoice.intents[index].onsetId = 'other';
+      await reject(encodePhysicalTakeMidi({ revoice: f.revoice, options: { epoch } }, controls), 'original onset');
+    }
+    const f = fixture();
+    for (const row of f.revoice.intents) row.generation = 7;
+    await reject(encodePhysicalTakeMidi({ revoice: f.revoice }, controls), 'generation differs');
+  });
   it('requires explicit epoch selection and preserves each independent origin without merging note/channel history', async () => {
     const f = multiEpoch(), choices = physicalMidiEpochChoices(f.revoice);
     const error = await reject(encodePhysicalTakeMidi({ revoice: f.revoice }, controls), 'Choose one captured clock epoch'); expect(error.code).to.equal('physical-midi-epoch-choice-required');

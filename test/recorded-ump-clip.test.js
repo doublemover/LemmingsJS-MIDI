@@ -68,6 +68,24 @@ describe('original recorded UMP Clip projection', () => {
     await rejects(encode(source, { tempoSource: 'original-flex', placement: 'retained-absolute-beat' }), 'at the selected Clip origin');
     await rejects(encode([packet([0x40903c00, 0x80000000], 0)], { placement: 'retained-absolute-beat' }), 'transport tempo is unavailable');
   });
+  it('does not promote a late or post-note Flex tempo to an origin declaration by rounding', async () => {
+    const flex = [0xd0100000, 50000000, 0, 0], note = [0x40903c00, 0x80000000];
+    await rejects(encode([tempo(), packet(flex, 8.0001), packet(note, 9)], { tempoSource: 'original-flex' }), 'at the selected Clip origin');
+    await rejects(encode([tempo(), packet(note, 8), packet(flex, 8)], { tempoSource: 'original-flex' }), 'at the selected Clip origin');
+    const { report } = await encode([tempo(), packet(note, 8), tempo(8.0001, 100), packet(note, 8.0002)]);
+    expect(report.quantization).to.include({ quantizedTempos: 1, quantizedEvents: 1, collapsedDistinctTimes: 2 });
+    expect(report.quantization.maximumTempoBeatError).to.be.closeTo(0.0001, 1e-12);
+  });
+  it('refuses lossy typed-array coercion and never upgrades explicit loss evidence to complete', async () => {
+    for (const value of [-1, 1.5, NaN, 0x100000000, '0']) {
+      await rejects(snapshot([packet([0x40903c00, value], 8)]), 'unsigned 32-bit');
+    }
+    await rejects(snapshot([packet([0x40903c00, 0], 8, { outputId: {} })]), 'output identity');
+    for (const coverage of [{ firstLostSequence: 0 }, { originalDropped: 1 }, { droppedRecords: 2 }, { originalUnmappedTimes: 1 }]) {
+      const { report } = await encode(records(), {}, { ...window, ...coverage });
+      expect(report.complete).to.equal(false);
+    }
+  });
   it('reports quantization and partial capture without inventing releases or a closed note lifecycle', async () => {
     const result = await encode([tempo(), packet([0x40903c00, 0x80000000], 8 + 1 / 2000, { sourceEventIds: ['source-1'], baselineRevision: 7 })], {},
       { ...window, originalComplete: false, originalReason: 'original-ump-record-capacity', originalDropped: 3 });

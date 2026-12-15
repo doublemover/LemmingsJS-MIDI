@@ -2207,15 +2207,15 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     } catch (error) { if (!isCurrent()) return null; throw error; }
     finally { computed?.release(); if (midiExportPreparation === pending) { midiExportPreparation = null; publishExportState(); } }
   };
-  const preparePhysicalTakeMidi = async ({ expected = null, deriveBoundary = false, program = 0, mode = 'independent', bendRangeSemitones = mode === 'independent' ? 2 : 48, epoch = null, originTick = null, endTick = null } = {}) => {
+  const preparePhysicalTakeMidi = async ({ expected = null, format = 'smf0', deriveBoundary = false, program = 0, mode = 'independent', bendRangeSemitones = mode === 'independent' ? 2 : 48, epoch = null, originTick = null, endTick = null } = {}) => {
     if (!Number.isInteger(program) || program < 0 || program > 127 || ![2, 12, 24, 48, 96].includes(bendRangeSemitones)) throw new RangeError('Choose a valid MIDI target program and pitch-bend range.');
-    if (!['independent', 'legacy-mpe', 'ci-mpe'].includes(mode)) throw new Error('Choose a supported MIDI file target.');
+    if (!['smf0', 'smf1'].includes(format) || !['independent', 'legacy-mpe', 'ci-mpe'].includes(mode)) throw new Error('Choose a supported MIDI file target.');
     const route = () => nativeMidiRoutes.resolve(selected()?.outputId, selected()?.id);
     const selectedRoute = mode === 'ci-mpe' ? route() : null;
     const mpe = selectedRoute?.mpe;
     if (mode === 'ci-mpe' && (!mpe || mpe.protocol !== 'midi1-in-ump' || mpe.pressureForm !== 'classic' ||
         mpe.thirdAxisForm !== 'classic' || !mpe.features.pitchBend || !mpe.features.pressure || !mpe.features.thirdAxis ||
-        mpe.members.some(address => address.group !== mpe.manager.group)))
+        mpe.members.some((address, index) => address.group !== mpe.manager.group || address.channel !== mpe.manager.channel + index + 1)))
       throw new Error('Bind a current single-group MIDI1 MPE Profile with classic pressure, bend and third axis on the selected lane.');
     const profile = mpe ? { group: mpe.manager.group, manager: mpe.manager.channel + 1,
       members: mpe.members.length, allocationRevision: mpe.allocationRevision } : null;
@@ -2252,16 +2252,16 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
       const intentCount = source.value.intents.length;
       computed = await backgroundJobs.compute({ kind: 'encode-physical-take-midi', ownerId: 'procgen-midi-export', ownerEpoch: generation, sourceRevision: source.value.sourceCanonicalHash,
         inputBytes: 4 * 1048576 + 65536, estimatedPeakBytes: 32 * 1048576 + intentCount * 8192, signal: controller.signal, budgetAdapter: resourceBudget, isCurrent,
-        prepareInput: () => ({ revoice: source.value, options: { program, bendRangeSemitones, ...(mode === 'independent' ? {} : { mode }), ...(profile ? { profile } : {}), ...(deriveBoundary ? { deriveBoundary } : {}), ...(epoch == null ? {} : { epoch }),
+        prepareInput: () => ({ revoice: source.value, options: { program, bendRangeSemitones, ...(format === 'smf1' ? { format } : {}), ...(mode === 'independent' ? {} : { mode }), ...(profile ? { profile } : {}), ...(deriveBoundary ? { deriveBoundary } : {}), ...(epoch == null ? {} : { epoch }),
           ...(cropped ? { origin: { epoch: selectedEpoch, simTick: originTick }, end: { epoch: selectedEpoch, simTick: endTick } } : {}) } }),
         onProgress: progress => { if (isCurrent()) { Object.assign(pending, progress); publishExportState(); } } });
       if (!isCurrent()) return null;
       const { bytes, manifest } = computed.value;
       if (selectedRoute && route() !== selectedRoute) throw new Error('MPE allocation changed before export. Review the current destination.');
-      const artifact = prepareDownload({ bytes, filename: 'physical-take-revoice' + (mode === 'independent' ? '' : '-' + mode) + (deriveBoundary ? '-derived' : '') + (manifest.epochSelection.available > 1 ? '-epoch-' + manifest.epochSelection.ordinal : '') + (cropped ? '-ticks-' + originTick + '-' + endTick : '') + (manifest.sourceComplete ? '' : '-partial') + '.mid', type: 'audio/midi',
+      const artifact = prepareDownload({ bytes, filename: 'physical-take-revoice' + (format === 'smf1' ? '-smf1' : '') + (mode === 'independent' ? '' : '-' + mode) + (deriveBoundary ? '-derived' : '') + (manifest.epochSelection.available > 1 ? '-epoch-' + manifest.epochSelection.ordinal : '') + (cropped ? '-ticks-' + originTick + '-' + endTick : '') + (manifest.sourceComplete ? '' : '-partial') + '.mid', type: 'audio/midi',
         sourceRef: `causal-take:${takeId}:${manifest.takeRevision}:${manifest.sourceCanonicalHash}`, formatVersion: 'physical-take-midi1/v1', lossRef: 'embedded-physical-midi-lowering-manifest' });
       lastMidiExportReceipt = Object.freeze({ artifactId: artifact.artifactId, receipt: computed.receipt });
-      if (deliverPrepared()?.state === 'delivery-requested') status((deriveBoundary ? 'Derived crop with ' + manifest.derivedBoundary.pickups + ' pickups and ' + manifest.derivedBoundary.releases + ' releases. ' : '') + 'Physical take MIDI1 revoice download requested. Captured timing is preserved; timbre is replaced by program' + (program + 1) + '. ' + manifest.lowering.protocol + ' · ' + manifest.lowering.capacity + ' voices. Receiver setup and playback remain unverified.');
+      if (deliverPrepared()?.state === 'delivery-requested') status((deriveBoundary ? 'Derived crop with ' + manifest.derivedBoundary.pickups + ' pickups and ' + manifest.derivedBoundary.releases + ' releases. ' : '') + 'Physical take MIDI1 revoice download requested. ' + format.toUpperCase() + ' · captured tempo and program ' + (program + 1) + '. ' + manifest.lowering.protocol + ' · ' + manifest.lowering.capacity + ' voices. Receiver setup and playback remain unverified.');
       return artifact.metadata();
     } catch (error) { if (!isCurrent()) return null; throw error; }
     finally { try { computed?.release(); } finally { try { retireCausalRead(source); } finally { if (midiExportPreparation === pending) { midiExportPreparation = null; publishExportState(); } } } }

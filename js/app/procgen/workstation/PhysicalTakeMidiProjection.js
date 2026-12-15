@@ -1,6 +1,6 @@
 import { selectPhysicalMidiEpoch, selectPhysicalMidiCrop } from './PhysicalTakeMidiEpochs.js';
 import { preparePhysicalMidiTiming } from './PhysicalMidiTiming.js';
-import { smfHeader, smfTempo, smfVariable, smfBeatTick } from './ProcgenSmfBytes.js';
+import { smfHeader, smfTrackHeader, smfTempo, smfVariable, smfBeatTick } from './ProcgenSmfBytes.js';
 
 const natural = value => Number.isSafeInteger(value) && value >= 0;
 const text = value => typeof value === 'string' && value.length > 0 && value.length <= 512;
@@ -16,11 +16,13 @@ const expressionFor = (value, expressive) => {
       value.pan01 != null && !bounded(value.pan01, -1, 1)) throw new Error('Choose a qualified lowering for unsupported physical note expression.');
   return value;
 };
-/** @typedef {{mode?: 'independent' | 'legacy-mpe' | 'ci-mpe', profile?: {group:number, manager:number, members:number, allocationRevision:number}, deriveBoundary?: boolean, channels?: number[], ppq?: number, bendRangeSemitones?: number, program?: number, epoch?: string, origin?: {epoch: string, simTick: number, subTick?: number}, end?: {epoch: string, simTick: number, subTick?: number}}} PhysicalMidiOptions */
+/** @typedef {{format?: 'smf0' | 'smf1', mode?: 'independent' | 'legacy-mpe' | 'ci-mpe', profile?: {group:number, manager:number, members:number, allocationRevision:number}, deriveBoundary?: boolean, channels?: number[], ppq?: number, bendRangeSemitones?: number, program?: number, epoch?: string, origin?: {epoch: string, simTick: number, subTick?: number}, end?: {epoch: string, simTick: number, subTick?: number}}} PhysicalMidiOptions */
 /** @param {{revoice?: Record<string, any>, options?: PhysicalMidiOptions}} input
  * @param {{signal?: AbortSignal, current?: () => boolean, estimatedPeakBytes?: number, onProgress?: (progress: any) => void, yieldControl?: () => Promise<unknown>}} [controls] */
 export async function encodePhysicalTakeMidi({ revoice, options = {} } = {}, { signal, current = () => true, estimatedPeakBytes,
   onProgress = () => {}, yieldControl = () => new Promise(resolve => setTimeout(resolve, 0)) } = {}) {
+  const format = options.format ?? 'smf0', separateConductor = format === 'smf1';
+  if (!['smf0', 'smf1'].includes(format)) throw new Error('Choose SMF0 or SMF1 for a physical MIDI revoice.');
   const mode = options.mode ?? 'independent', expressive = mode !== 'independent', profile = options.profile;
   if (!['independent', 'legacy-mpe', 'ci-mpe'].includes(mode) || expressive && (options.channels != null ||
       options.bendRangeSemitones != null && options.bendRangeSemitones !== 48) ||
@@ -34,7 +36,7 @@ export async function encodePhysicalTakeMidi({ revoice, options = {} } = {}, { s
   const intents = revoice?.intents, ppq = options.ppq ?? 960, bendRange = expressive ? 48 : options.bendRangeSemitones ?? 2, program = options.program ?? 0;
   if (revoice?.version !== 1 || revoice.operation !== 'sound-only-revoice' || !text(revoice.takeId) || !natural(revoice.takeRevision) || !/^[a-f0-9]{64}$/.test(revoice.sourceCanonicalHash) ||
       options.deriveBoundary != null && typeof options.deriveBoundary !== 'boolean' || options.deriveBoundary && (!options.origin || !options.end) ||
-      Object.keys(options).some(key => !['mode', 'profile', 'deriveBoundary', 'channels', 'ppq', 'bendRangeSemitones', 'program', 'epoch', 'origin', 'end'].includes(key)) || options.epoch != null && !text(options.epoch) || !Array.isArray(intents) || intents.length > 8192 || revoice.intentCount !== intents.length || revoice.nextSequence != null ||
+      Object.keys(options).some(key => !['format', 'mode', 'profile', 'deriveBoundary', 'channels', 'ppq', 'bendRangeSemitones', 'program', 'epoch', 'origin', 'end'].includes(key)) || options.epoch != null && !text(options.epoch) || !Array.isArray(intents) || intents.length > 8192 || revoice.intentCount !== intents.length || revoice.nextSequence != null ||
       revoice.coverage?.status !== 'known-covered' || revoice.boundary?.status !== 'captured-initial-state' || !Array.isArray(revoice.boundary.state?.voices) || revoice.boundary.state.voices.length ||
       !Array.isArray(revoice.finalBoundaryState?.voices) || revoice.finalBoundaryState.voices.length || !['finalized', 'partial'].includes(revoice.sourceState) ||
       !Array.isArray(channels) || !channels.length || channels.length > 15 || new Set(channels).size !== channels.length || channels.some(channel => !Number.isInteger(channel) || channel < 1 || channel > 16 || !expressive && channel === 10) ||
@@ -141,7 +143,8 @@ export async function encodePhysicalTakeMidi({ revoice, options = {} } = {}, { s
       axes: 'classic-member-pressure-and-cc74', memberPan: 'unavailable-counted-in-losses',
       ...(profile ? { sourceGroup: profile.group, allocationRevision: profile.allocationRevision, groupProjection: 'one-explicit-group-no-UMP-group-in-SMF' } : {}) } : {}),
     channels: [...channels], program, bendRangeSemitones: bendRange, capacity: channels.length, capacityPolicy: 'reject-no-steal-no-merge', peakVoices, begins, updates, ends, losses };
-  const manifest = { schema: 'procgen-physical-take-midi/v1', takeId: revoice.takeId, takeRevision: revoice.takeRevision, sourceCanonicalHash: revoice.sourceCanonicalHash,
+  const manifest = { schema: 'procgen-physical-take-midi/v1',
+    fileLayout: { format, tracks: separateConductor ? 2 : 1, tempoTrack: 0, performanceTrack: separateConductor ? 1 : 0 }, takeId: revoice.takeId, takeRevision: revoice.takeRevision, sourceCanonicalHash: revoice.sourceCanonicalHash,
     epochSelection: { epoch: epoch.epoch, ordinal: selection.choices.indexOf(epoch) + 1, available: selection.choices.length, selectedIntents: selection.sourceOrdinals.length, excludedIntents: intents.length - selection.sourceOrdinals.length, boundaryPolicy: 'retained-closed-no-crossing-notes' },
     cropSelection: { selectedIntents: sourceOrdinals.length, excludedIntents: crop.excludedIntents,
       boundaryPolicy: options.deriveBoundary ? 'inclusive-derived-playable' : 'inclusive-closed-no-crossing-notes' },
@@ -149,20 +152,37 @@ export async function encodePhysicalTakeMidi({ revoice, options = {} } = {}, { s
       state: 'captured-pitch-expression-and-velocity', loss: 'new-attacks-and-terminal-releases-no-original-envelope-or-receiver-state' } } : {}),
     sourceComplete: revoice.sourceComplete === true, noteBoundaries: options.deriveBoundary ? 'explicit-derived-playable-crop' : 'retained-closed-no-derived-pickups-or-releases', timing: timed.report, lowering };
   const payload = new TextEncoder().encode(JSON.stringify(manifest)); if (payload.length > 4096) throw new RangeError('Physical MIDI manifest exceeds4KiB.');
-  const rows = [{ tick: 0, data: smfTempo(timed.bpm) }, { tick: 0, data: [0xff, 1, ...smfVariable(payload.length), ...payload] }];
+  const conductor = [{ tick: 0, data: smfTempo(timed.bpm) }, { tick: 0, data: [0xff, 1, ...smfVariable(payload.length), ...payload] }];
+  const performance = separateConductor ? [] : conductor;
   for (let index = 0; index < timed.events.length; index++) {
-    const event = timed.events[index]; rows.push({ tick: smfBeatTick(event.beat, ppq), data: event.type === 'tempo' ? smfTempo(event.bpm) : event.data });
+    const event = timed.events[index], tempo = event.type === 'tempo';
+    const track = tempo ? conductor : performance;
+    track.push({ tick: smfBeatTick(event.beat, ppq), data: tempo ? smfTempo(event.bpm) : event.data });
     if (index % 4096 === 4095) await pulse(intents.length);
   }
-  rows.sort((a, b) => a.tick - b.tick);
-  let previous = 0, trackBytes = 0;
-  for (const row of rows) { trackBytes += smfVariable(row.tick - previous).length + row.data.length; previous = row.tick; }
-  const endDelta = smfVariable(timed.report.endTick - previous); trackBytes += endDelta.length + 3;
-  if (trackBytes > 64 * 1048576) throw new RangeError('Physical MIDI file exceeds64MiB.');
-  const bytes = new Uint8Array(22 + trackBytes); bytes.set(smfHeader(ppq, trackBytes)); let at = 22; previous = 0;
-  for (let index = 0; index < rows.length; index++) {
-    const row = rows[index], delta = smfVariable(row.tick - previous); bytes.set(delta, at); at += delta.length; bytes.set(row.data, at); at += row.data.length; previous = row.tick;
-    if (index % 4096 === 4095) await pulse(intents.length);
+  // Preserve the canonical order of channel messages on quantized ties.
+  // Both tracks include trailing crop silence, even for an empty selection.
+  const tracks = separateConductor ? [conductor, performance] : [conductor];
+  const lengths = tracks.map(track => {
+    track.sort((a, b) => a.tick - b.tick);
+    track.push({ tick: timed.report.endTick, data: [0xff, 0x2f, 0] });
+    let previous = 0, length = 0;
+    for (const row of track) { length += smfVariable(row.tick - previous).length + row.data.length; previous = row.tick; }
+    return length;
+  });
+  const size = lengths.reduce((total, length) => total + length + 8, 14);
+  if (size > 64 * 1048576) throw new RangeError('Physical MIDI file exceeds 64 MiB.');
+  const bytes = new Uint8Array(size); bytes.set(smfHeader(ppq, lengths[0], separateConductor));
+  let at = 22;
+  for (let trackIndex = 0; trackIndex < tracks.length; trackIndex++) {
+    if (trackIndex) { bytes.set(smfTrackHeader(lengths[trackIndex]), at); at += 8; }
+    let previous = 0;
+    const track = tracks[trackIndex];
+    for (let index = 0; index < track.length; index++) {
+      const row = track[index], delta = smfVariable(row.tick - previous);
+      bytes.set(delta, at); at += delta.length; bytes.set(row.data, at); at += row.data.length; previous = row.tick;
+      if (index % 4096 === 4095) await pulse(intents.length);
+    }
   }
-  bytes.set(endDelta, at); bytes.set([0xff, 0x2f, 0], at + endDelta.length); guard(); return { bytes, manifest };
+  guard(); return { bytes, manifest };
 }

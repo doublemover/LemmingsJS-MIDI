@@ -84,17 +84,30 @@ Physical source-score export uses the separate typed #986 contract.
 **Physical take MIDI1** reads the selected finished take through its verified
 owned semantic journal source, then projects it in an admitted worker. This is a
 new realization of captured musical intent, separate from the recorded submitted
-output. Select the new melodic target program1–128; source timbre is replaced.
+output. Choose a melodic target program from 1 to 128. This replaces the source timbre.
+
+The file layout defaults to **SMF0**, with one combined track. **SMF1** puts
+tempo and the embedded manifest on the conductor track and all channel events
+on a single performance track. Both tracks end at the same captured crop tick,
+including an empty or trailing silent interval. Keeping channel events together
+preserves their order when a release and the next attack share a tick.
 
 The bounded source must have covered semantic history, retained empty initial and
 final voice inventories and no remaining page. Select one captured physical-clock
 epoch per file.
 Open note histories, unsupported prepared-body output, missing onsets, unknown
-expression and insufficient channel capacity refuse preparation. No pickups,
-releases, voice stealing or channel merges are invented.
+expression and insufficient channel capacity refuse preparation. The default
+closed crop refuses notes crossing either cut. An explicit derived crop can
+restart a held voice at its last captured pitch and expression and end it at
+the other cut. The manifest reports each added attack and release as a count.
+The exporter never steals voices or merges channels.
 
-Each concurrent semantic voice owns one of fifteen melodic channels (channel10 is
-excluded). Initial RPN pitch range/program and per-onset expression state precede
+Independent allocation gives each concurrent semantic voice one of fifteen
+melodic channels, excluding channel 10. Legacy MPE uses a lower zone with
+channel 1 as manager and channels 2–16 as members. The negotiated MIDI1 MPE
+Profile option requires the selected lane's current single-group allocation,
+classic pressure and CC74. The receiver must already have that profile enabled.
+The file reports omitted member pan. Initial RPN pitch range/program and per-onset expression state precede
 the attack. The retained release and bend reset precede channel reuse, including
 same-tick reuse. Captured sounding pitch and reference frequency determine the
 note address plus bend. Pressure, pan, velocity and pitch precision reductions
@@ -118,9 +131,8 @@ validates the initial clock as a value-preserving prefix of its final history an
 replays captured voice lifetimes across the entire source. A note crossing either
 side of the selected epoch cut refuses export; no pickup or release is invented.
 The manifest reports selected/excluded intent counts and the epoch ordinal.
-Arbitrary mid-note crop/state reconstruction, MPE/CI Profile/UMP targets and the
-remaining pause/external-clock/suspension matrix stay separate work. Export/cancellation preserves the live world, project and previous
-prepared artifact.
+A derived crop cannot reconstruct an original envelope or receiver state.
+Cancellation preserves the live world, project and previous prepared artifact.
 
 ## Original UMP Clip File codec
 

@@ -61,7 +61,8 @@ export async function snapshotOriginalUmpRecording({ records, count, signal, isC
     const event = records[index];
     if (!event.cancelled && event.type === 'umpIntent') {
       if (!Number.isFinite(event.beat) || event.beat < 0 || event.timeDomain !== 'recorded-score-beat' || event.publication !== 'authored-not-submitted') throw new Error('Original UMP export requires explicitly mapped authored score beats.');
-      const outputId = String(event.outputId ?? ''), epoch = event.connectionEpoch ?? -1, revision = event.routeRevision ?? -1;
+      if (event.outputId != null && typeof event.outputId !== 'string') throw new TypeError('Invalid original output identity.');
+      const outputId = event.outputId ?? '', epoch = event.connectionEpoch ?? -1, revision = event.routeRevision ?? -1;
       if (![epoch, revision].every(value => Number.isSafeInteger(value) && value >= -1)) throw new TypeError('Invalid original output epoch.');
       const key = JSON.stringify([outputId, epoch, revision]);
       if (!ids.has(key)) {
@@ -71,7 +72,16 @@ export async function snapshotOriginalUmpRecording({ records, count, signal, isC
       const meta = originalUmpAttribution(event), size = encoder.encode(JSON.stringify(meta)).length;
       if (size > 4096 || (metadataBytes += size + 512) > ORIGINAL_UMP_METADATA_LIMIT) throw new RangeError('Original UMP attribution exceeds the bounded sidecar.');
       beats[at] = event.beat; routes[at] = ids.get(key); counts[routes[at] * 2 + 1]++; sourceIndices[at] = index; attribution.push(meta);
-      offsets[at] = word; for (const value of event.umpWords) words[word++] = value; offsets[++at] = word;
+      const length = event.umpWords?.length;
+      if (!Number.isInteger(length) || length < 1 || length > 4 || word + length > wordCount || at >= packets)
+        throw new TypeError('Original UMP packet inventory changed while snapshotting.');
+      offsets[at] = word;
+      for (let i = 0; i < length; i++) {
+        const value = event.umpWords[i];
+        if (!Number.isInteger(value) || value < 0 || value > 0xffffffff) throw new TypeError('Original UMP words must be unsigned 32-bit integers.');
+        words[word++] = value;
+      }
+      offsets[++at] = word;
     } else if (!event.cancelled && event.type === 'tempo') {
       if (!Number.isFinite(event.beat) || event.beat < 0 || !Number.isFinite(event.bpm) || event.bpm <= 0) throw new TypeError('Invalid captured transport tempo.');
       tempoBeats[tempo] = event.beat; tempoBpms[tempo] = event.bpm; tempoIndices[tempo++] = index;
@@ -79,7 +89,8 @@ export async function snapshotOriginalUmpRecording({ records, count, signal, isC
     }
     if (index % 4096 === 4095) await pulse(count + index + 1);
   }
-  guard(); onProgress({ phase: 'snapshotting-original-ump', completedUnits: count * 2, totalUnits: count * 2 });
+  if (at !== packets || tempo !== tempos || word !== wordCount) throw new TypeError('Original UMP recording changed while snapshotting.');
+  guard(); onProgress({ phase: 'snapshotting-original-ump', completedUnits: count * 2, totalUnits: count * 2 }); guard();
   return { schema: ORIGINAL_UMP_RECORDING_SCHEMA, count: packets, sourceCount: count, beats, offsets, words, routes, sourceIndices, attribution, metadataBytes,
     tempoBeats, tempoBpms, tempoIndices, outputIds, outputEpochs: new Float64Array(epochs), routeCounts: new Uint32Array(counts), firstTempoBeat };
 }

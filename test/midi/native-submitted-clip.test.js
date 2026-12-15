@@ -35,6 +35,22 @@ describe('native submitted output Clip attribution', () => {
     try { return await encodeNativeSubmittedClip(lease.snapshot, options); }
     finally { lease.release(); capture.clear(); }
   }
+  it('starts clean after an empty attempt that contained only an invalid observation', () => {
+    const { capture, record } = start();
+    try {
+      expect(record(on, 10, { endMonoUs: 9 })).to.equal(false); capture.stop();
+      expect(capture.state().dropped).to.equal(1);
+      capture.start({ session: 5, grant: 7, outputId: 'venue', groupMask: 3, initialOwnedNotes: empty, hostTimeMs: 1 });
+      expect(capture.state()).to.include({ dropped: 0, count: 0, unconfirmed: 0, latest: null });
+    } finally { capture.dispose(); }
+  });
+  it('preserves the selected group for the derived tempo and validates excluded call times', async () => {
+    const { bytes } = await project([[10, on], [5010, off]], { ...compatibility, format: 'clip' });
+    expect(events(bytes)[0][1]).to.equal(0xd1100000);
+    await assertError(project([[10, on], [1, [0x20934440]], [5010, off]]), /time regressed/);
+    await assertError(project([[10, on], [5010, off]], { ...compatibility, group: 2 }), /outside the captured native grant/);
+    await assertError(project([[10, on], [20, [0x22934440]], [5010, off]]), /outside the captured grant/);
+  });
   it('reads a deterministic single-group SMF1 through JZZ with explicit omissions and exact call-time seconds', async () => {
     const rows = [[0,tempo],[100,on],[100,[0x41633c00,0x87654321]],[200,[0x40933c00,0x80000000]],[500100,off]];
     const { bytes, manifestBytes, report } = await project(rows);

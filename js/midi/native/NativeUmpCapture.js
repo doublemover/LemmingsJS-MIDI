@@ -24,7 +24,10 @@ export function createNativeUmpCapture({ resourceBudget = null } = {}) {
     start({ session, grant, outputId, groupMask, initialOwnedNotes, hostTimeMs }) {
       if (disposed || accepting || retained || count || !safe(session) || !session || !safe(grant) || !grant || typeof outputId !== 'string' || !outputId || outputId.length > 256 ||
           !Number.isInteger(groupMask) || groupMask < 0 || groupMask > 65535 || !['empty-at-quiescent-boundary', 'unknown-at-capture-start'].includes(initialOwnedNotes) || !Number.isFinite(hostTimeMs)) throw new Error('Choose a current native output and clear the previous capture before starting');
-      reserve(4096); generation++; active = Object.freeze({ captureId: globalThis.crypto.randomUUID(), session, grant, outputId, groupMask, initialOwnedNotes, startedHostMs: hostTimeMs }); accepting = true; latest = null; lastSequence = null; emit(); return active;
+      // An empty stopped attempt may have lost observations. A new
+      // capture ID must never inherit that attempt's loss counters.
+      reserve(4096); dropped = unconfirmed = omittedSources = attributedBytes = 0;
+      sources.clear(); generation++; active = Object.freeze({ captureId: globalThis.crypto.randomUUID(), session, grant, outputId, groupMask, initialOwnedNotes, startedHostMs: hostTimeMs }); accepting = true; latest = null; lastSequence = null; emit(); return active;
     },
     record({ session, grant, execution, nativeBatchId, driverSequence, kind, words, accepted, beginMonoUs, endMonoUs }) {
       if (!accepting || disposed || session !== active.session || grant !== active.grant) return false;

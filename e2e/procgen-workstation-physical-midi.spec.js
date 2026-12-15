@@ -251,6 +251,20 @@ test('native physical take MIDI revoice uses recorded clocks and independent mel
   expect(legacyNotes.map(row => row.tt)).toEqual(notes.map(row => row.tick));
   expect(legacyNotes.every(row => (row[0] & 15) > 0)).toBe(true);
   expect(await page.evaluate(() => window.physicalMidiRequests)).toBe(0);
+  const layout = page.getByRole('combobox', { name: 'Physical take MIDI file layout', includeHidden: true });
+  await revealWorkstationControl(page, layout); await layout.selectOption('smf1');
+  await revealWorkstationControl(page, exportButton);
+  const separateDownload = page.waitForEvent('download'); await exportButton.click();
+  const separate = await separateDownload;
+  expect(separate.suggestedFilename()).toContain('smf1');
+  const tracks = new JZZ.MIDI.SMF(await readFile(await separate.path()));
+  expect(tracks.type).toBe(1); expect(tracks.length).toBe(2);
+  expect(Array.from(tracks[0]).some(row => row[0] < 240)).toBe(false);
+  expect(Array.from(tracks[0]).some(row => row.ff === 81)).toBe(true);
+  expect(Array.from(tracks[1]).filter(row => row[0] >> 4 === 9).map(row => [row.tt, ...row]))
+    .toEqual(legacyNotes.map(row => [row.tt, ...row]));
+  for (const track of [tracks[0], tracks[1]]) expect(track[track.length - 1].tt).toBe(legacyManifest.timing.endTick);
+  expect(await page.evaluate(() => window.physicalMidiRequests)).toBe(0);
   await testInfo.attach('actual-physical-take-midi-revoice', { body: JSON.stringify({ before, after, manifest, legacyManifest, independentReader: 'jzz-midi-smf@1.9.9/jzz@1.9.6',
     scope: 'Actual captured desktop physical phrase projected from verified semantic journal, captured clock, owned worker and MIDI1 revoice. Independent-channel and legacy MPE files only. No historical submitted trace, CI Profile receiver or physical playback qualification.' }), contentType: 'application/json' });
 });

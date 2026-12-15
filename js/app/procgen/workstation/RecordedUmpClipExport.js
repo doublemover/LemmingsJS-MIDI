@@ -70,24 +70,35 @@ export async function encodeRecordedUmpClip({ snapshot, window, options = {} } =
       const tick = ticks[index] = tickAt(snapshot.beats[index]), packet = decodeUmpPacket(snapshot.words.subarray(snapshot.offsets[index], snapshot.offsets[index + 1]));
       if (packet.kind === 'flex-data' && packet.bank === 0 && packet.status === 0) {
         if (transportTempo) throw Object.assign(new Error('Original Flex tempo is retained. Select original Flex tempo instead of overlaying captured transport tempo.'), { code: 'clip-tempo-source-conflict' });
-        if (tick === 0) originalTempoAtStart = true;
+        if (snapshot.beats[index] === plan.originBeat && !selected.length) originalTempoAtStart = true;
       }
       const error = Math.abs((snapshot.beats[index] - plan.originBeat) - tick / ppq); if (error) quantizedEvents++; maximumBeatError = Math.max(maximumBeatError, error);
       selected.push(index); wordCount += snapshot.offsets[index + 1] - snapshot.offsets[index];
     }
     if (index % 4096 === 4095) await pulse('projecting-original-ump', index + 1);
   }
-  if (!transportTempo && !originalTempoAtStart) throw new Error('Original Flex tempo requires a retained tempo packet at the selected Clip origin.');
-  if (transportTempo) for (let index = 0; index < t; index++) if (index !== firstTempoIndex) {
-    ticks[n + index] = tickAt(snapshot.tempoBeats[index]); tempos.push(n + index); wordCount += 4;
+  if (!transportTempo && !originalTempoAtStart) throw new Error('Original Flex tempo requires the first selected packet to be a tempo at the selected Clip origin.');
+  let quantizedTempos = 0, maximumTempoBeatError = 0;
+  if (transportTempo) for (let index = 0; index < t; index++) {
+    if (index !== firstTempoIndex) {
+      const tick = ticks[n + index] = tickAt(snapshot.tempoBeats[index]);
+      const error = Math.abs(snapshot.tempoBeats[index] - plan.originBeat - tick / ppq);
+      if (error) quantizedTempos++;
+      maximumTempoBeatError = Math.max(maximumTempoBeatError, error);
+      tempos.push(n + index); wordCount += 4;
+    }
+    if (index % 4096 === 4095) await pulse('projecting-captured-tempo', n + index + 1);
   }
   const order = new Uint32Array([...selected, ...tempos]);
   const sourceIndex = index => index < n ? snapshot.sourceIndices[index] : snapshot.tempoIndices[index - n];
   order.sort((a, b) => ticks[a] - ticks[b] || sourceIndex(a) - sourceIndex(b));
   const sequence = { ticks: new Float64Array(order.length), offsets: new Uint32Array(order.length + 1), words: new Uint32Array(wordCount) }, attribution = [];
-  let at = 0;
+  let at = 0, collapsedDistinctTimes = 0, previousBeatAtTick = null;
   for (let index = 0; index < order.length; index++) {
     const row = order[index]; sequence.ticks[index] = ticks[row]; sequence.offsets[index] = at;
+    const beat = row < n ? snapshot.beats[row] : snapshot.tempoBeats[row - n];
+    if (index && sequence.ticks[index - 1] === ticks[row] && previousBeatAtTick !== beat) collapsedDistinctTimes++;
+    previousBeatAtTick = beat;
     if (row < n) {
       const start = snapshot.offsets[row], end = snapshot.offsets[row + 1]; sequence.words.set(snapshot.words.subarray(start, end), at); at += end - start;
       attribution.push({ sequenceIndex: index, sourceRecordIndex: sourceIndex(row), sourceBeat: snapshot.beats[row], tick: ticks[row], attribution: snapshot.attribution[row] });
@@ -100,14 +111,15 @@ export async function encodeRecordedUmpClip({ snapshot, window, options = {} } =
   if (!crypto?.subtle) throw new Error('Clip attribution requires SHA-256 to bind its sidecar to the exact file.');
   onProgress({ phase: 'binding-clip-sidecar', completedUnits: n, totalUnits: n });
   const clipSha256 = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', result.bytes)), byte => byte.toString(16).padStart(2, '0')).join(''); guard();
-  const complete = window.recordingComplete && window.originalComplete;
+  const complete = window.recordingComplete && window.originalComplete && !window.droppedRecords && !window.originalDropped &&
+    !window.originalUnmappedTimes && window.firstLostSequence == null && !window.incompleteReasons?.length && !window.incompleteReason && !window.originalReason;
   const summary = { schema: 'procgen-original-ump-sidecar/v1', complete, clipSha256, clipBytes: result.bytes.byteLength, sourcePrefixRows: snapshot.sourceCount, sourceLayer: 'authored-intent', publication: 'not-submitted',
     noteBoundaryCoverage: 'unverified-original-packets-preserved-no-derived-releases', timeAuthority: 'explicit-authored-score-beats-not-physical-take-projection',
     exportPlan: { ...plan, ppq, initialTempo: transportTempo ? { source: 'captured-transport', bpm: snapshot.tempoBpms[firstTempoIndex], firstCapturedBeat: firstTempoBeat,
       unobservedPrefixBeats: plan.originBeat ? 0 : firstTempoBeat } : { source: 'original-flex-at-origin' } },
     outputIdentity: { outputId: snapshot.outputIds[plan.routeIndex], connectionEpoch: plan.connectionEpoch ?? null, routeRevision: plan.routeRevision ?? null },
     initialMeter: 'unobserved-unless-present-in-original-flex',
-    quantization: { policy: 'nearest-tick', quantizedEvents, maximumBeatError }, originalPackets: selected.length, derivedTempoPackets: tempos.length + (transportTempo ? 1 : 0),
+    quantization: { policy: 'nearest-tick', quantizedEvents, maximumBeatError, quantizedTempos, maximumTempoBeatError, collapsedDistinctTimes }, originalPackets: selected.length, derivedTempoPackets: tempos.length + (transportTempo ? 1 : 0),
     endPolicy: 'last-retained-event-no-inferred-trailing-duration', setupDisposition: 'data-only-never-submitted', recordingIncomplete: !window.recordingComplete, originalCaptureIncomplete: !window.originalComplete,
     coverage };
   const manifestBytes = encoder.encode(JSON.stringify({ ...summary, attribution }));

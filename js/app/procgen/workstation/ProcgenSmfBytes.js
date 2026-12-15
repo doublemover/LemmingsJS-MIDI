@@ -18,5 +18,6 @@ export const smfTempo = bpm => {
   if (!Number.isFinite(bpm) || bpm <= 0 || microseconds < 1 || microseconds > 0xffffff) throw new RangeError('Tempo is outside the representable SMF range; export was not retimed.');
   return [0xff, 0x51, 3, (microseconds >> 16) & 255, (microseconds >> 8) & 255, microseconds & 255];
 };
-export const smfHeader = (ppq, length) => [0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 0, 0, 1, (ppq >> 8) & 255, ppq & 255,
-  0x4d, 0x54, 0x72, 0x6b, (length >>> 24) & 255, (length >>> 16) & 255, (length >>> 8) & 255, length & 255];
+export const smfTrackHeader = length => [0x4d, 0x54, 0x72, 0x6b, (length >>> 24) & 255, (length >>> 16) & 255, (length >>> 8) & 255, length & 255];
+export const smfHeader = (ppq, length, separateConductor = false) => [0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6,
+  0, Number(separateConductor), 0, separateConductor ? 2 : 1, (ppq >> 8) & 255, ppq & 255, ...smfTrackHeader(length)];

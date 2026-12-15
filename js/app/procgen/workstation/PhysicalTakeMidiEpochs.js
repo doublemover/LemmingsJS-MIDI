@@ -31,8 +31,8 @@ export async function selectPhysicalMidiEpoch(revoice, requestedEpoch, { signal,
   if (requestedEpoch == null && choices.length > 1) throw Object.assign(new Error('Choose one captured clock epoch; independent score origins cannot be flattened into one file.'), { code: 'physical-midi-epoch-choice-required', epochs: choices });
   const selected = requestedEpoch == null ? choices[0] : choices.find(epoch => epoch.epoch === requestedEpoch);
   if (!selected) throw new Error('The selected MIDI clock epoch is outside this captured take.');
-  const byEpoch = new Map(saved.timeline.epochs.map((epoch, index) => [epoch.epoch, index])), active = new Set(), identities = new Set(), sourceOrdinals = [];
-  let previousEpoch = choices[0].index - 1, previousTime = -1;
+  const byEpoch = new Map(saved.timeline.epochs.map((epoch, index) => [epoch.epoch, index])), active = new Map(), identities = new Set(), sourceOrdinals = [];
+  let previousEpoch = choices[0].index - 1, previousTick = -1, previousFraction = 0;
   for (let index = 0; index < revoice.intents.length; index++) {
     const intent = revoice.intents[index], at = byEpoch.get(intent?.scoreTime?.epoch);
     if (!Number.isSafeInteger(at) || at < choices[0].index || at < previousEpoch || intent?.version !== 1 || !['begin', 'update', 'end'].includes(intent.kind) ||
@@ -43,16 +43,25 @@ export async function selectPhysicalMidiEpoch(revoice, requestedEpoch, { signal,
     const time = intent.scoreTime, limit = saved.timeline.epochs[at + 1]?.segments[0].simTickOrigin ?? saved.lastTick, fraction = time.subTick ?? 0;
     const firstTick = at === choices[0].index ? choices[0].originTick : saved.timeline.epochs[at].segments[0].simTickOrigin;
     if (!Number.isSafeInteger(time.simTick) || time.simTick < firstTick || time.simTick > limit || !Number.isFinite(fraction) || fraction < 0 || fraction >= 1 || time.simTick === limit && fraction > 0 ||
-        at === previousEpoch && time.simTick + fraction < previousTime) throw new Error('Captured semantic time is outside its clock epoch or reverses source order.');
+        at === previousEpoch && (time.simTick < previousTick || time.simTick === previousTick && fraction < previousFraction)) throw new Error('Captured semantic time is outside its clock epoch or reverses source order.');
     const mapped = clock.map(time);
     if (time.beat != null && (!Number.isFinite(time.beat) || Math.abs(time.beat - mapped.beat) > 1e-10 * Math.max(1, Math.abs(mapped.beat)))) throw new Error('Captured semantic score beat disagrees with its clock epoch.');
     if (at >= selected.index && previousEpoch < selected.index && active.size || at > selected.index && previousEpoch <= selected.index && active.size)
       throw new Error('A semantic note crosses the selected clock epoch boundary; no pickup or release was invented.');
+    if (!time.epoch.startsWith(intent.worldId + ':' + intent.generation + ':'))
+      throw new Error('Captured semantic generation differs from its clock epoch.');
     const key = JSON.stringify([intent.worldId, intent.generation, intent.voiceId]);
-    if (intent.kind === 'begin') { if (active.has(key)) throw new Error('Repeated captured semantic onset.'); active.add(key); }
-    else { if (!active.has(key)) throw new Error('Captured semantic update or release lacks its original onset.'); if (intent.kind === 'end') active.delete(key); }
+    if (intent.kind === 'begin') {
+      if (active.has(key)) throw new Error('Repeated captured semantic onset.');
+      active.set(key, intent.onsetId);
+    } else {
+      const onset = active.get(key);
+      if (!active.has(key) || onset != null && intent.onsetId != null && intent.onsetId !== onset)
+        throw new Error('Captured semantic update or release lacks its original onset.');
+      if (intent.kind === 'end') active.delete(key);
+    }
     if (at === selected.index) sourceOrdinals.push(index);
-    previousEpoch = at; previousTime = time.simTick + fraction;
+    previousEpoch = at; previousTick = time.simTick; previousFraction = fraction;
     if (index % 128 === 127) { guard(); await yieldControl(); guard(); }
   }
   if (active.size) throw new Error('Captured semantic history ends with open voices.');

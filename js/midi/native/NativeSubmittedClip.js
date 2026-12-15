@@ -21,6 +21,10 @@ export async function encodeNativeSubmittedClip(snapshot, options = {}, controls
       !Number.isInteger(ppq) || ppq < 24 || ppq > 65535 || !safe(snapshot.dropped) || !safe(snapshot.unconfirmed)) throw new Error('Choose one native submitted source, explicit SDK time projection, group scope and metadata policy');
   const captureOrigin = snapshot.pages[0]?.beginMonoUs?.[0];
   if (!safe(captureOrigin)) throw new Error('Missing native capture clock origin.');
+  if (!safe(snapshot.groupMask) || snapshot.groupMask > 65535 ||
+      scope === 'selected-group' && !(snapshot.groupMask & (1 << group)))
+    throw new Error('The selected group is outside the captured native grant.');
+  let priorCaptureUs = captureOrigin;
   const channelStates = new Map();
   const current = controls.current || (() => true), yieldControl = controls.yieldControl || (() => new Promise(resolve => setTimeout(resolve, 0)));
   const guard = () => { controls.signal?.throwIfAborted(); if (!current()) throw new Error('Native output export source was retired'); };
@@ -30,14 +34,23 @@ export async function encodeNativeSubmittedClip(snapshot, options = {}, controls
   let count = 0, words = 0, originUs = null, previousUs = null, previousSequence = -1, beat = 0, quarterUs = null, barStartBeat = 0, barLength = null;
   let renderedUs = 0, renderedQuarterUs = null, previousRenderedTick = 0, pinnedTextPackets = 0, maximumTextShiftUs = 0;
   let maximumTimingErrorUs = 0, collapsedDistinctTimes = 0, priorTime = null, priorTick = null, relativeControllers = 0, unmatchedReleases = 0, firstTempoWords = null;
-  if (metadataPolicy === 'fixed-seconds-omit-tempo-meter') { quarterUs = 1000000; firstTempoWords = encodeFlexScoreValue('tempo', { bpm: 60 }, { group: 0, address: 'group' }); }
+  if (metadataPolicy === 'fixed-seconds-omit-tempo-meter') {
+    quarterUs = 1000000;
+    firstTempoWords = encodeFlexScoreValue('tempo', { bpm: 60 }, { group: scope === 'selected-group' ? group : 0, address: 'group' });
+  }
   else if (initialTempoBpm != null) { firstTempoWords = encodeFlexScoreValue('tempo', { bpm: initialTempoBpm }, { group, address: 'group' }); quarterUs = firstTempoWords[1] / 100; }
   for (let index = 0; index < snapshot.count; index++) {
     if (index % 1024 === 1023) await pulse(index + 1);
     guard(); const { page, at } = rowAt(snapshot, index), length = page?.lengths?.[at], begin = page?.beginMonoUs?.[at], end = page?.endMonoUs?.[at], sequence = page?.sequences?.[at], flag = page?.flags?.[at];
     if (!Number.isInteger(length) || length < 1 || length > 4 || !safe(begin) || !safe(end) || end < begin || !safe(sequence) || sequence <= previousSequence || ![1, 2].includes(flag)) throw new Error('Malformed or reordered native capture columns');
+    if (begin < priorCaptureUs) throw new Error('Native SDK call time regressed; separate the capture epochs');
+    priorCaptureUs = begin;
+    if (!safe(page.executions?.[at]) || !safe(page.batchIds?.[at]) || !safe(page.kinds?.[at]) ||
+        !['batch-packet', 'owned-note-cleanup', 'owned-controller-cleanup', 'jr-clock', 'jr-timestamp'].includes(snapshot.kinds?.[page.kinds[at]]))
+      throw new Error('Malformed native execution or batch attribution.');
     previousSequence = sequence;
     const packet = decodeUmpPacket(Array.from(page.words.subarray(at * 4, at * 4 + length)));
+    if (packet.group != null && !(snapshot.groupMask & (1 << packet.group))) throw new Error('Native packet group is outside the captured grant.');
     if (flag === 2) { exclusions.unconfirmedPackets++; continue; }
     if (packet.kind === 'utility' || packet.kind === 'system') { exclusions.transportPackets++; continue; }
     if (!packet.known || !['midi1-channel-voice', 'midi2-channel-voice', 'flex-data'].includes(packet.kind)) { exclusions.setupOrUnsupportedPackets++; continue; }
@@ -50,7 +63,6 @@ export async function encodeNativeSubmittedClip(snapshot, options = {}, controls
       if (quarterUs == null && kind === 'tempo') { quarterUs = value.tenNanosecondsPerQuarter / 100; firstTempoWords = packet.words; }
       if (quarterUs == null) throw new Error('Retained context requires the captured initial Flex tempo or an explicitly supplied initial tempo');
     }
-    if (begin < previousUs) throw new Error('Native SDK call time regressed; separate the capture epochs');
     beat += (begin - previousUs) / quarterUs; previousUs = begin;
     const exact = beat * ppq; let tick = Math.round(exact);
     if (packet.kind === 'flex-data' && [1, 2].includes(packet.bank)) {
