@@ -85,13 +85,19 @@ class ProcgenActorEffectDisplay {
       if (sample?.scope === 'bus' || sample?.scope === 'output') this.aggregateSamples++; this.rejected++; return false;
     }
     const validUntilMs = correlation.presentationMs + (sample.validUntilFrame - correlation.audioFrame) / correlation.sampleRate * 1000 + offsetMs(correlation);
-    if (!natural(sample.appliedFrame) || sample.validUntilFrame < sample.appliedFrame || sample.validUntilFrame < (sample.windowEndFrame ?? sample.appliedFrame) || !Number.isFinite(validUntilMs)) { this.rejected++; return false; }
+    const scheduled = sample.evidenceClass === 'admitted-onset';
+    const frame = scheduled ? sample.targetFrame : sample.appliedFrame;
+    if (scheduled && (sample.nodeId !== 'native-sample.onset' || sample.appliedFrame !== null || sample.quantities.length !== 1 ||
+        sample.quantities[0]?.name !== 'onset-envelope' || sample.quantities[0].evidenceClass !== 'admitted-onset' ||
+        sample.quantities[0].unit !== 'normalized' || !natural(sample.observedContextFrame) ||
+        frame > sample.observedContextFrame || sample.observedContextFrame > sample.validUntilFrame)) { this.rejected++; return false; }
+    if (!natural(frame) || sample.validUntilFrame < frame || sample.validUntilFrame < (sample.windowEndFrame ?? frame) || !Number.isFinite(validUntilMs)) { this.rejected++; return false; }
     let accepted = false;
     for (const quantity of sample.quantities) {
       if (!quantity || typeof quantity !== 'object') { this.rejected++; continue; }
       accepted = this.ingest({ version: 1, ...epoch, ...sample, worldId: sample.worldId ?? epoch.worldId, owner: { kind: 'actor', actorId: sample.actorId }, effectId: sample.nodeId, effectRevision: sample.effectRevision ?? sample.graphRevision,
-        quantity: quantity.name, units: quantity.unit, value: quantity.value, evidenceClass: quantity.evidenceClass, appliedAudioFrame: sample.appliedFrame,
-        window: { firstFrame: sample.windowStartFrame ?? sample.appliedFrame, lastFrame: sample.windowEndFrame ?? sample.appliedFrame }, validUntilMs,
+        quantity: quantity.name, units: quantity.unit, value: quantity.value, evidenceClass: quantity.evidenceClass, appliedAudioFrame: sample.appliedFrame, targetFrame: scheduled ? frame : null,
+        window: { firstFrame: scheduled ? frame : sample.windowStartFrame ?? frame, lastFrame: scheduled ? frame : sample.windowEndFrame ?? frame }, validUntilMs,
         muted: typeof sample.routeState?.muted === 'boolean' ? sample.routeState.muted : null, bypassed: sample.processingState?.bypassed === true, tail: sample.processingState?.tail === true,
         pending: sample.processingState?.pending === true, rejected: sample.processingState?.faulted === true || sample.processingState?.unsupported === true,
         tap: quantity.tap ?? sample.detector?.tap, detectorDelayFrames: quantity.detectorDelayFrames ?? sample.detector?.detectorDelayFrames, tapId: quantity.tapId, sourcePosition: quantity.sourcePosition }, correlation) || accepted;
@@ -107,9 +113,10 @@ class ProcgenActorEffectDisplay {
     if (sample.owner?.kind === 'bus') { this.aggregateSamples++; this.skipped++; return false; }
     if (sample.owner?.kind !== 'actor' || !natural(sample.actorId) || sample.owner.actorId !== sample.actorId || !string(sample.voiceId) || !string(sample.onsetId)) { this.rejected++; return false; }
     const configured = sample.evidenceClass === 'configured-parameter';
+    const evidenceFrame = sample.evidenceClass === 'admitted-onset' && sample.appliedAudioFrame === null ? sample.targetFrame : sample.appliedAudioFrame;
     if (!configured && (!correlation || correlation.executionEpoch !== epoch.executionEpoch || !natural(correlation.audioFrame) || !Number.isFinite(correlation.presentationMs) ||
-        !Number.isFinite(correlation.sampleRate) || correlation.sampleRate <= 0 || !natural(sample.appliedAudioFrame) || !natural(sample.window?.firstFrame) || !natural(sample.window?.lastFrame) ||
-        sample.window.lastFrame < sample.window.firstFrame || sample.appliedAudioFrame > sample.window.lastFrame || sample.window.lastFrame - sample.window.firstFrame > correlation.sampleRate * 2 || Math.abs(sample.window.lastFrame - correlation.audioFrame) > correlation.sampleRate * 2)) { this.rejected++; return false; }
+        !Number.isFinite(correlation.sampleRate) || correlation.sampleRate <= 0 || !natural(evidenceFrame) || !natural(sample.window?.firstFrame) || !natural(sample.window?.lastFrame) ||
+        sample.window.lastFrame < sample.window.firstFrame || evidenceFrame > sample.window.lastFrame || sample.window.lastFrame - sample.window.firstFrame > correlation.sampleRate * 2 || Math.abs(sample.window.lastFrame - correlation.audioFrame) > correlation.sampleRate * 2)) { this.rejected++; return false; }
     const presentationMs = configured ? Number(sample.presentationMs) : correlation.presentationMs + (sample.window.lastFrame - correlation.audioFrame) / correlation.sampleRate * 1000 + offsetMs(correlation);
     if (!Number.isFinite(presentationMs) || !configured && (presentationMs > correlation.presentationMs + 250 || presentationMs < correlation.presentationMs - 2000)) { this.rejected++; return false; }
     const receipt = Object.freeze({ effectId: sample.effectId, effectRevision: sample.effectRevision, quantity: sample.quantity, value: sample.value, units: sample.units,
@@ -206,10 +213,10 @@ class ProcgenActorEffectDisplay {
       if (!source) continue;
       const configured = source.evidenceClass === 'configured-parameter';
       const moving = ['x', 'y', 'scale', 'trail'].includes(binding.channel), routeUnknown = source.muted == null;
-      const status = blocked ? source.rejected ? 'rejected' : source.pending ? 'pending' : source.muted ? 'muted' : source.bypassed ? 'bypassed' : 'unknown' : strength <= 0 ? 'stale' : routeUnknown ? 'route-unknown' : configured ? 'configured' : !qualified ? 'unqualified' : source.tail ? 'tail' : 'applied';
+      const status = blocked ? source.rejected ? 'rejected' : source.pending ? 'pending' : source.muted ? 'muted' : source.bypassed ? 'bypassed' : 'unknown' : strength <= 0 ? 'stale' : routeUnknown ? 'route-unknown' : configured ? 'configured' : !qualified ? 'unqualified' : source.tail ? 'tail' : source.evidenceClass === 'admitted-onset' ? 'scheduled' : 'applied';
       sources.push(Object.freeze({ voiceId: source.voiceId, onsetId: source.onsetId, reduction: 'maximum-magnitude-qualified-voice', contributors, effectId: source.effectId, quantity: source.quantity, channel: binding.channel, value: source.value, units: source.units, evidenceClass: source.evidenceClass, routeMuted: source.muted, sequence: source.sequence, tapId: source.tapId, effectRevision: source.effectRevision, tap: source.tap, windowFirstFrame: source.windowFirstFrame, windowLastFrame: source.windowLastFrame, detectorDelayFrames: source.detectorDelayFrames, state: status }));
       if (blocked || !qualified || strength <= 0 || (configured || routeUnknown) && moving) { if (state === 'unknown') state = status; continue; }
-      state = routeUnknown ? 'route-unknown' : configured ? 'configured' : source.tail ? 'tail' : 'applied';
+      state = status;
       if (still) {
         // Present a constant marker for a qualified binding, independent of
         // zero crossings, modulation polarity and the envelope's amplitude.

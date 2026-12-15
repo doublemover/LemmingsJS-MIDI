@@ -2,6 +2,7 @@ import { exercisePhysicalBackend } from '../helpers/physicalBackendConformance.j
 import { DECODER_VERSION } from '../../js/app/midi-ui/AudioAssetRef.js';
 import { WAVE_SOURCE_DECODER_VERSION } from '../../js/app/midi-ui/WaveSourceProfile.js';
 import { expect } from 'chai';
+import { ProcgenActorEffectDisplay } from '../../js/app/procgen/ProcgenActorEffectDisplay.js';
 import { BrowserNotePreview } from '../../js/app/midi-ui/browserNotePreview.js';
 import { createResourceBudget } from '../../js/app/resources/ResourceBudget.js';
 import { withFakeClock } from '../support/timers.js';
@@ -64,6 +65,38 @@ describe('Owned native sample regions', () => {
     expect(backend.renewExecutionLease(1, 'take', 480000).status).to.equal('accepted');
     return { preview, session, context, backend, asset, selections: () => selections };
   };
+  it('publishes a native onset only at its admitted clock boundary under the exact execution and actor', async () => withFakeClock(async clock => {
+    const { backend, context, preview, session } = await setup();
+    const { execution } = backend.registerExecution({ executionEpoch: 'take', generation: 1 });
+    backend.renewExecutionLease(1, execution, 480000);
+    const identity = { worldId: 'sample-world', generation: 1, executionEpoch: 'take', contextEpoch: preview._contextEpoch, graphRevision: 1, routeRevision: 1 };
+    const manager = new ProcgenActorEffectDisplay(), samples = [];
+    manager.setEpoch({ ...identity, owner: session.getState().ownerId });
+    manager.setProfile({ version: 1, enabled: true, smoothingMs: 0, intensity: 1,
+      bindings: [{ channel: 'scale', quantity: 'onset-envelope', effectId: 'native-sample.onset' }] });
+    backend.setDisplayContext(identity);
+    const stop = backend.observeDisplaySamples(sample => samples.push(sample), { execution, identity, actorIds: [7], maxVoices: 1 });
+    try {
+      for (const [id, actorId] of [['foreign', 9], ['first', 7], ['second', 7]])
+        expect(backend.begin(intent(id, { actorId }), 480, execution).status).to.equal('accepted');
+      clock.tick(10); expect(samples).to.be.empty;
+      context.currentTime = 0.01; clock.tick(10);
+      expect(samples).to.have.length(1);
+      expect(samples[0]).to.include({ actorId: 7, voiceId: 'first', targetFrame: 480, appliedFrame: null,
+        evidenceClass: 'admitted-onset', executionEpoch: 'take', acousticReceipt: false });
+      const correlation = { executionEpoch: 'take', contextEpoch: identity.contextEpoch, sampleRate: 48000, audioFrame: 480, presentationMs: 10, uncertaintyMs: 0 };
+      expect(manager.ingestAudioDisplaySample({ ...samples[0], observedContextFrame: 479 }, correlation)).to.equal(false);
+      // Device presentation can trail the host's already reached context frame.
+      expect(manager.ingestAudioDisplaySample(samples[0], { ...correlation, audioFrame: 432, presentationMs: 9 })).to.equal(true);
+      expect(manager.evaluate(7, 10)).to.include({ state: 'scheduled', scale: 1.064 });
+      expect(backend.renderDiagnostics().display).to.include({ published: 1, dropped: 1 });
+      expect(backend.begin(intent('canceled', { actorId: 7 }), 4800, execution).status).to.equal('accepted');
+      backend.cancelGeneration(1, execution);
+      context.currentTime = 0.2; clock.tick(200);
+      expect(samples).to.have.length(1);
+      expect(backend.renderDiagnostics().display).to.include({ observers: 0, pending: 0 });
+    } finally { stop(); manager.dispose(); await preview.dispose(); }
+  }));
   it('isolates release controls by onset and refuses unknown or continuous sample macros', async () => {
     const { backend, asset, selections } = await setup();
     const resolution = patch();

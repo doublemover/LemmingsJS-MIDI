@@ -23,6 +23,89 @@ const capabilities = Object.freeze({ macroPerformance: true, continuousMacroPerf
   renderAcknowledgment: false, offlineRender: true, maximumVoices: 64, latencyFrames: 0,
   supportedParameterIds: Object.freeze(['attackSeconds', 'decaySeconds', 'sustain01', 'releaseSeconds', 'gain01', 'pan01']) });
 
+// A native source exposes a start request, never a kernel receipt. One
+// timer serves all leases and reads the context clock before publishing.
+function createSampleOnsetDisplay(preview, owner, voices, realtime) {
+  const observers = new Set(), pending = new Map();
+  let stamp = null, timer = null, scheduled = Infinity, sequence = 0, errors = 0, dropped = 0, published = 0, storage = null;
+  const natural = value => Number.isSafeInteger(value) && value >= 0;
+  const matches = (row, voice, scope) => row.executionEpoch === voice.semanticEpoch && row.generation === voice.semanticGeneration &&
+    row.contextEpoch === scope.contextEpoch && row.worldId === scope.worldId && row.graphRevision === scope.graphRevision &&
+    row.routeRevision === scope.routeRevision && (!row.actors || row.actors.has(voice.playback.actorId)) &&
+    (!row.voices || row.voices.has(voice.playback.voiceId));
+  const arm = () => {
+    let next = Infinity;
+    for (const voice of pending.keys()) next = Math.min(next, voice.start);
+    if (next === scheduled) return;
+    if (timer !== null) clearTimeout(timer);
+    scheduled = next;
+    timer = next === Infinity ? null : setTimeout(deliver, Math.max(1, Math.min(1000, Math.ceil((next - preview._context.currentTime) * 1000))));
+  };
+  function deliver() {
+    timer = null; scheduled = Infinity;
+    const context = preview._context;
+    if (!context || !preview._ownerReady(owner)) { pending.clear(); return; }
+    const now = context.currentTime;
+    for (const [voice, entry] of pending) {
+      const { scope, frame, serial } = entry;
+      if (scope.contextEpoch !== preview._contextEpoch || scope !== stamp || now >= voice.end || voice.releaseAt <= voice.start ||
+          now - voice.start > 0.25 || voices.get(entry.key) !== voice) {
+        pending.delete(voice); dropped++; continue;
+      }
+      if (now < voice.start) continue;
+      pending.delete(voice);
+      const sample = Object.freeze({ ...scope, owner, executionEpoch: voice.semanticEpoch, generation: voice.semanticGeneration,
+        ...voice.playback, patchId: voice.patchId, patchRevision: voice.patchRevision, scope: 'actorVoice', sequence: serial,
+        nodeId: 'native-sample.onset', evidenceClass: 'admitted-onset', targetFrame: frame, observedContextFrame: Math.round(now * context.sampleRate), appliedFrame: null,
+        validUntilFrame: frame + Math.ceil(context.sampleRate / 4), coverage: 'complete', acousticReceipt: false,
+        routeState: Object.freeze({ muted: preview._masterVolume === 0 || voice.laneMix.gainAt(now) === 0,
+          scope: 'modeled-lane-and-master-route', outputAudibility: 'unknown' }),
+        quantities: Object.freeze([Object.freeze({ name: 'onset-envelope', value: voice.velocity / 127, unit: 'normalized', evidenceClass: 'admitted-onset' })]) });
+      for (const row of observers) {
+        if (serial <= row.since || !matches(row, voice, scope)) continue;
+        if (now >= row.nextTime) { row.nextTime = now + 1 / row.rateHz; row.remaining = row.maxVoices; }
+        if (!row.remaining) { dropped++; continue; }
+        row.remaining--; published++;
+        try { row.listener(sample); } catch { errors++; }
+      }
+    }
+    arm();
+  }
+  const stop = () => { pending.clear(); arm(); observers.clear(); stamp = null; storage?.release(); storage = null; };
+  return {
+    setDisplayContext({ worldId, graphRevision, routeRevision }) {
+      if (!text(worldId, 160) || !natural(graphRevision) || !natural(routeRevision)) throw new TypeError('Invalid native display context.');
+      if (stamp?.worldId === worldId && stamp.graphRevision === graphRevision && stamp.routeRevision === routeRevision && stamp.contextEpoch === preview._contextEpoch) return;
+      pending.clear(); arm(); stamp = Object.freeze({ worldId, graphRevision, routeRevision, contextEpoch: preview._contextEpoch });
+    },
+    observeDisplaySamples(listener, { identity, actorIds, voiceIds, maxVoices = 16, rateHz = 20 } = {}) {
+      if (!realtime || !text(owner, 160) || !text(identity?.worldId, 160) || !natural(identity.graphRevision) || !natural(identity.routeRevision) ||
+          identity.contextEpoch !== preview._contextEpoch || observers.size >= 8 || !integer(maxVoices, 1, 32) || !finite(rateHz, 4, 30) ||
+          actorIds != null && (!Array.isArray(actorIds) || actorIds.length > 64 || !actorIds.every(natural)) ||
+          voiceIds != null && (!Array.isArray(voiceIds) || voiceIds.length > 64 || !voiceIds.every(id => text(id, 160))))
+        throw new TypeError('Invalid native onset observer.');
+      if (!storage) storage = preview._audioResources?.reserve({ kind: 'native-sample-display', owner, estimateBytes: 192 * 1024 });
+      const row = { worldId: identity.worldId, contextEpoch: identity.contextEpoch, graphRevision: identity.graphRevision,
+        routeRevision: identity.routeRevision, generation: identity.generation, executionEpoch: identity.executionEpoch, listener, actors: actorIds && new Set(actorIds), voices: voiceIds && new Set(voiceIds),
+        maxVoices, rateHz, since: sequence, nextTime: 0, remaining: 0 };
+      observers.add(row);
+      return () => {
+        if (!observers.delete(row) || observers.size) return;
+        pending.clear(); arm(); storage?.release(); storage = null;
+      };
+    },
+    admit(voice, frame, key) {
+      if (!observers.size || !stamp || !natural(voice.playback.actorId) || !text(voice.playback.onsetId, 160) || !text(voice.playback.voiceId, 160)) return;
+      for (const row of observers) if (matches(row, voice, stamp)) {
+        if (pending.size >= 64) { dropped++; return; }
+        pending.set(voice, { frame, key, scope: stamp, serial: ++sequence }); arm(); break;
+      }
+    },
+    retire(voice) { if (pending.delete(voice)) arm(); }, stop,
+    diagnostics: () => Object.freeze({ observers: observers.size, pending: pending.size, published, dropped, errors, evidence: 'admitted-onset' })
+  };
+}
+
 // Region selection belongs to the content map. This renderer snapshots exactly
 // one resolved source-frame region at onset and never rerolls it at release.
 export function createSampleInstrumentBackend(preview, owner = null, { resolveRegion = null, gateMode = 'owned', clockMode = 'realtime',
@@ -31,6 +114,7 @@ export function createSampleInstrumentBackend(preview, owner = null, { resolveRe
   if (resolveRegion != null && typeof resolveRegion !== 'function' || !['owned', 'bounded'].includes(gateMode) || !['realtime', 'offline'].includes(clockMode) || !finite(smoothingSeconds, 0, 1) ||
       !integer(maxControlEvents, 1, 4096) || !integer(traceLimit, 0, 4096)) throw new TypeError('Invalid sample audio backend options.');
   const voices = new Map(), leases = new Map(), cancelled = new Set(), traces = [];
+  const display = createSampleOnsetDisplay(preview, owner, voices, clockMode === 'realtime');
   let publication = null;
   const publicationFor = () => { const context = preview.getAudioContext(); if (publication && publication.context !== context) { if (publication.context.state !== 'closed' && voices.size) throw new Error('Retire the prior renderer context before publication.'); const receipt = publication.dispose({ producerRetired: true }); if (receipt.outcome !== 'complete') throw Object.assign(new Error('Prior publication retirement is unresolved.'), { retirement: receipt }); publication = null; } return publication ||= createRendererPublicationOwner({ context, resources: preview._audioResources, owner, generation: preview._generation, initiallyMuted: publicationMuted, maxGates: 128 }); };
   const retirement = createProcgenRetirementScope();
@@ -303,7 +387,7 @@ export function createSampleInstrumentBackend(preview, owner = null, { resolveRe
           intentId: intent.intentId, sourceEventIds: intent.sourceEventIds?.slice(0, 32) }, owner),
         isFinished: now => voice.end <= now,
         onDestroy: reason => {
-          voices.delete(identity); if (preview._semanticVoiceOwners.get(sharedIdentity) === voice) preview._semanticVoiceOwners.delete(sharedIdentity);
+          display.retire(voice); voices.delete(identity); if (preview._semanticVoiceOwners.get(sharedIdentity) === voice) preview._semanticVoiceOwners.delete(sharedIdentity);
           let native;
           return createProcgenRetirementScope().retire([
             { name: 'native-sources', run: () => { native = createProcgenRetirementScope().retire([
@@ -328,6 +412,7 @@ export function createSampleInstrumentBackend(preview, owner = null, { resolveRe
       if (region.loop) main.source.start(start, offset); else main.source.start(start, offset, (region.endFrame - region.onsetFrame) / main.pin.ref.sourceSampleRate);
       main.started = true; scheduleHeldEnvelope(voice, hardEnd); armExpiry();
       if (region.chokeGroup) rebuildChokes(region.chokeGroup, region.chokeScope);
+      display.admit(voice, targetFrame, identity);
       return trace({ status: 'accepted', stage: 'scheduled', voiceId: intent.voiceId, generation: intent.generation, executionEpoch, targetFrame,
         assetHash: region.assetHash, selectionSeed: region.selectionSeed, region, rateRatio: rate, renderCost, patchId: prepared.id, patchRevision: prepared.revision,
         articulation: sampleRegionArticulation(region, main.pin.ref.sourceSampleRate, rate, values.releaseSeconds) });
@@ -510,7 +595,7 @@ export function createSampleInstrumentBackend(preview, owner = null, { resolveRe
     readiness: disposed ? 'disposed' : !prepared ? 'patch-unprepared' : !preview._ownerReady(owner) ? 'audio-not-ready' : 'ready',
     engineId: 'native-sample', engineVersion: 1, capabilities, gateMode, clockMode, smoothingSeconds, sampleMap: prepared?.mapResolver ? { mapId: prepared.mapResolver.map.mapId, revision: prepared.mapResolver.map.revision, zones: prepared.mapResolver.map.zones.length } : null, activeVoices: voices.size,
     reservedSources: [...voices.values()].reduce((sum, voice) => sum + voice.renderCost, 0), patchId: prepared?.id ?? null, patchRevision: prepared?.revision ?? null,
-    deliveryErrors: errors, cancelledGenerations: cancelled.size, cancellationHistoryFull, pendingPreparations, maximumPendingPreparations: 2,
+    display: display.diagnostics(), deliveryErrors: errors, cancelledGenerations: cancelled.size, cancellationHistoryFull, pendingPreparations, maximumPendingPreparations: 2,
     publication: publication?.diagnostics() || null, preparedResourceRetirement: retirementSummary(preparationFault), evidenceClass: 'native-scheduling-api', appliedFrame: null, acousticReceipt: false,
     ...(includeTraces ? { traces: Object.freeze([...traces]) } : {}),
     ...(includeVoices ? { voices: Object.freeze([...voices.values()].map(voice => Object.freeze({ voiceId: voice.playback.voiceId,
@@ -520,7 +605,7 @@ export function createSampleInstrumentBackend(preview, owner = null, { resolveRe
       rateRatio: voice.rateAutomation.valueAt(preview._context.currentTime), rateEvidence: 'modeled-native-k-rate', playheadFrame: null,
       state: voice.end <= preview._context.currentTime ? 'ended' : preview._context.currentTime < voice.start ? 'scheduled' : voice.releaseAt <= preview._context.currentTime ? 'release' : 'held',
       targetFrame: Math.round(voice.start * preview._context.sampleRate), endFrame: Math.ceil(voice.end * preview._context.sampleRate), renderCost: voice.renderCost }))) } : {}) });
-  const onOwnerStop = () => { revision++; leases.clear(); if (expiryTimer != null) clearTimeout(expiryTimer); expiryTimer = null; };
+  const onOwnerStop = () => { display.stop(); revision++; leases.clear(); if (expiryTimer != null) clearTimeout(expiryTimer); expiryTimer = null; };
   const dispose = () => {
     if (retirement.getReceipt()) return retirement.getReceipt();
     return retirement.retire([
@@ -532,7 +617,7 @@ export function createSampleInstrumentBackend(preview, owner = null, { resolveRe
       { name: 'patch', run: () => { prepared = null; } }
     ]);
   };
-  return createInstrumentExecutionLifecycle({ capabilities, prepare, begin, update, updateSpatial, updateLaneMix, end, renewExecutionLease, cancelGenerationWithReceipt,
+  return createInstrumentExecutionLifecycle({ capabilities, setDisplayContext: display.setDisplayContext, observeDisplaySamples: display.observeDisplaySamples, prepare, begin, update, updateSpatial, updateLaneMix, end, renewExecutionLease, cancelGenerationWithReceipt,
     cancelGeneration: (generation, executionEpoch = 'live') => cancelGenerationWithReceipt(generation, executionEpoch).count || 0,
     setRendererPublication: (gain01, frame) => { if (disposed) throw new Error('This renderer has retired.'); return publicationFor().schedule(gain01, frame); },
     sourceCaptureStatus: () => Object.freeze({ mode: 'unsupported-native-hidden-state', quiescent: voices.size === 0 }), renderDiagnostics, onOwnerStop, dispose }, {

@@ -142,7 +142,7 @@ test('sample cue and live replacement keep independent clocks and pins under res
         check(frame() >= target, 'The audio clock did not advance');
       };
       const intent = (voiceId, cents) => ({ version: 1, kind: 'begin', generation: 1, worldId: 'isolation',
-        laneId, voiceId, onsetId: 'onset-' + voiceId, actorId: voiceId, pitch: { cents, referenceHz: 440 }, velocity01: 0.6, expression: {} });
+        laneId, voiceId, onsetId: 'onset-' + voiceId, actorId: voiceId.charCodeAt(0), pitch: { cents, referenceHz: 440 }, velocity01: 0.6, expression: {} });
       const voices = backend => backend.renderDiagnostics({ includeVoices: true }).voices;
       const old = await prepare(live, 0, 1), fresh = await prepare(live, 0, 2);
       router = createRoutedInstrumentBackend({ defaultBackend: live.createInstrumentBackend(), getContext: () => context,
@@ -150,6 +150,13 @@ test('sample cue and live replacement keep independent clocks and pins under res
       router.assign(laneId, 'old', old);
       const epoch = accept(router.backend.registerExecution({ generation: 1, executionEpoch: 'isolated-live' })).execution;
       accept(router.backend.renewExecutionLease(1, epoch, frame() + rate * 20));
+      const support = { worldId: 'isolation', generation: 1, executionEpoch: 'isolated-live', contextEpoch: preview.getState().contextEpoch,
+        graphRevision: 1, routeRevision: router.routeRevision() };
+      const onsets = [];
+      router.backend.setDisplayContext(support);
+      const releaseDisplay = router.backend.observeDisplaySamples(sample => onsets.push(sample), {
+        execution: epoch, identity: support, actorIds: [97, 99], maxVoices: 2
+      });
       const chord = frame() + Math.floor(rate / 10);
       for (const [id, pitch] of [['a', 6000], ['b', 6400]]) accept(router.backend.begin(intent(id, pitch), chord, epoch));
       const cueBackend = await prepare(cue, Math.floor(rate * 0.75), 2);
@@ -173,6 +180,12 @@ test('sample cue and live replacement keep independent clocks and pins under res
       const stopped = preview.stopCue(); await stopped.completion;
       check(stopped.outcome === 'complete', 'Cue retirement was incomplete');
       await reach(committed + rate / 20);
+      releaseDisplay();
+      check(onsets.length === 2 && onsets[0].voiceId === 'a' && onsets[0].targetFrame === chord &&
+        onsets[1].voiceId === 'c' && onsets[1].targetFrame === committed &&
+        onsets.every(row => row.executionEpoch === support.executionEpoch && row.evidenceClass === 'admitted-onset' &&
+          row.appliedFrame === null && row.acousticReceipt === false), 'Missing or misattributed native onsets ' + JSON.stringify(onsets));
+      report.nativeSchedules = onsets;
       const held = voices(old), current = voices(fresh);
       check(held.length === 2 && held.every(v => v.state === 'held' && v.targetFrame === chord), 'Old chord changed');
       check(current.length === 1 && current[0].state === 'held' && current[0].targetFrame === committed &&
