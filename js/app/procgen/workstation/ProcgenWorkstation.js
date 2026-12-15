@@ -699,10 +699,21 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     foreignRecording: !!(midiState.recordedEvents && recordingOrigin && recordingOrigin.generation !== documentGeneration) });
   ports = createProcgenMidiPorts({ transport, now, resourceBudget, schedulerConfig: projectToMidiConfig(project),
     createOutputAdmission: () => legacy.local.createOutputAdmission?.(), canActivate: () => !stageSession?.active() && !worldBusy, canActivateInput: () => nativeMidiRoutes.allowsOrdinaryInput(),
-    onMonitor(event) { const endpoint = ports?.getState(); if (endpoint?.inputId) macroGestures.observeController(event, { endpointId: endpoint.inputId, endpointEpoch: endpoint.inputLiveness.connectionEpoch }); state.lastMidi = event.type === 'system' ? `MIDI ${event.data[0].toString(16).toUpperCase()}` : `${event.type} · ch ${event.channel} · ${event.note ?? event.controller ?? ''} ${event.velocity ?? event.value ?? ''}`; view?.midi?.(state.lastMidi); },
+    onInputSafety() { view?.disconnectMorphController?.(); },
+    onMonitor(event) {
+      const endpoint = ports?.getState();
+      if (endpoint?.inputId) {
+        macroGestures.observeController(event, { endpointId: endpoint.inputId, endpointEpoch: endpoint.inputLiveness.connectionEpoch });
+        if (event.type === 'cc' && !endpoint.thru && !endpoint.learning) {
+          if (macroGestures.diagnostics().active) view?.disconnectMorphController?.();
+          else view?.morphController?.(event);
+        }
+      }
+      state.lastMidi = event.type === 'system' ? `MIDI ${event.data[0].toString(16).toUpperCase()}` : `${event.type} · ch ${event.channel} · ${event.note ?? event.controller ?? ''} ${event.velocity ?? event.value ?? ''}`; view?.midi?.(state.lastMidi); },
     onState(midiState) {
       if (midiState.inputId || midiState.thru) nativeGestures?.disarm('MIDI input routing changed.');
       const endpoint = { id: midiState.inputId, epoch: midiState.inputLiveness.connectionEpoch }, prior = macroInputEndpoint; macroInputEndpoint = endpoint;
+      if (midiState.thru || midiState.learning || !midiState.inputPortConnected || prior?.id && (prior.id !== endpoint.id || prior.epoch !== endpoint.epoch)) view?.disconnectMorphController?.();
       if (prior?.id && (prior.id !== endpoint.id || prior.epoch !== endpoint.epoch)) { try { macroGestures.disconnect(prior.id, prior.epoch); } catch (error) { status('Controller disconnected; its final macro value was not committed: ' + error.message); } }
       if (inputLease && midiState.inputLiveness.connectionEpoch !== inputLease.inputEndpointEpoch) cancelInputEdits('input changed');
       const wasRecording = state.recording;
@@ -856,7 +867,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     midiConnectSerial++;
     toolGate.cancel();
     nativeGestures?.disarm('World or transport retired.');
-    macroGestures.cancelAll(); soundTransactions.cancel('The world or transport is being replaced.');
+    view?.disconnectMorphController?.(); macroGestures.cancelAll(); soundTransactions.cancel('The world or transport is being replaced.');
     physicalFeedback?.disarm();
     // Page suspension stops transport without replacing the source. Let a
     // pending recovery finish before deciding if another boundary is needed.
@@ -3250,6 +3261,12 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
       } catch (error) { status('The quality request was saved; its current renderer remains active. ' + error.message); throw error; }
     },
     canvasToolAuthorityChanged() { legacy.refreshCanvasToolAuthority?.(); },
+    morphInputSource() {
+      const midi = ports.getState();
+      if (!midi.inputId || !midi.inputPortConnected || midi.thru || midi.learning || inputLease || worldBusy || pendingHistory || stageSession?.active() ||
+          midi.inputLiveness.mode === 'expired' || macroGestures.diagnostics().active) return null;
+      return { id: midi.inputId, epoch: midi.inputLiveness.connectionEpoch };
+    },
     previewPatchMorph(laneId, id, position, signal) {
       const lane = selected();
       if (lane.id !== laneId || !resourceBudget || !window.fetch || lane.materialPalette || lane.timbreTuningSet)
@@ -3378,7 +3395,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
       } finally { stageTransferring = false; refreshSceneCue(); }
     }),
     stagePlay: () => play(), stagePause() { transport.pause(); },
-    panicOutput() { nativeGestures?.disarm('Panic'); stopPhysicalAudition(); stopScenePreview(); if (simulationWorkbench?.state().output !== undefined && simulationWorkbench.state().output !== 'off') void simulationWorkbench.close({ urgent: true }).then(() => status('Independent worker execution and output closure confirmed.'), error => status('Independent worker Panic: ' + error.message)); else if (nativeSimulationWorkbench) { const receipt = nativeSimulationWorkbench.dispose(); receipt.completion.then(() => { if (receipt.outcome !== 'complete') status('Native worker device cleanup remains unconfirmed.'); }); } midiConnectSerial++; soundSeedLab?.suspend(); shapeFoundry?.suspend(); physicalFeedback?.disarm(); ports.panic(); physicalPlayback?.stop(); physicalPlayback?.setEffectBypass?.('panic'); status('Owned output Panic requested; native device closure is reported separately.'); },
+    panicOutput() { view?.disconnectMorphController?.(); nativeGestures?.disarm('Panic'); stopPhysicalAudition(); stopScenePreview(); if (simulationWorkbench?.state().output !== undefined && simulationWorkbench.state().output !== 'off') void simulationWorkbench.close({ urgent: true }).then(() => status('Independent worker execution and output closure confirmed.'), error => status('Independent worker Panic: ' + error.message)); else if (nativeSimulationWorkbench) { const receipt = nativeSimulationWorkbench.dispose(); receipt.completion.then(() => { if (receipt.outcome !== 'complete') status('Native worker device cleanup remains unconfirmed.'); }); } midiConnectSerial++; soundSeedLab?.suspend(); shapeFoundry?.suspend(); physicalFeedback?.disarm(); ports.panic(); physicalPlayback?.stop(); physicalPlayback?.setEffectBypass?.('panic'); status('Owned output Panic requested; native device closure is reported separately.'); },
     lessonFromHelp: safe(async id => {
       const generation = documentGeneration;
       await openPerformanceScenes({ showBrowser: false });

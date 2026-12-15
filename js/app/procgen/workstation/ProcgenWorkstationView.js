@@ -847,7 +847,7 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
         nextFields.append(button('Clear actor locks for this sound', () => handlers.clearActorTimbreLocks?.(lane.id), 'One reversible edit; does not change world state or existing voices'));
       }
       if (handlers.previewPatchMorph) {
-        patchMorphView ||= createPatchMorphView({ document, window, preview: handlers.previewPatchMorph });
+        patchMorphView ||= createPatchMorphView({ document, window, preview: handlers.previewPatchMorph, inputSource: handlers.morphInputSource });
         patchMorphView.update(lane, getDocumentIdentity());
         patchMorphView.element.__ownedControl = true;
         nextFields.append(patchMorphView.element.isConnected ? controlTree.retain(patchMorphView.element) : patchMorphView.element);
@@ -2069,6 +2069,8 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
           : 'Record MIDI input into the selected phrase';
       records.dataset.state = foreign ? 'previous' : partial ? 'partial' : midiState?.recordingPressure >= 0.8 ? 'near-cap' : value ? 'recording' : 'idle';
     },
+    morphController(event) { patchMorphView?.observe(event); },
+    disconnectMorphController() { patchMorphView?.disconnect(); },
     midi(text) { state.lastMidi = text; midiSurface.invalidate(); },
     dispose() {
       audioSettings.dispose(); midiRouteView?.dispose(); midiRouteView = null;

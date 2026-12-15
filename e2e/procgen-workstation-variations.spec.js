@@ -234,7 +234,12 @@ test('twenty candidate auditions share one captured phrase and never write to th
 });
 
 test('authored lane morph previews roll back without history and commit one sound-only edit', { tag: ['@boundary', '@workstation-local-audio'] }, async ({ page }) => {
+  await installWebMidiStub(page, { trackOutput: true });
   await ready(page, 48000);
+  await page.evaluate(async () => {
+    const studio = window.__PROCGEN_STUDIO__;
+    await studio.handlers.connect(); studio.handlers.input('pw-input-1');
+  });
   const before = await snapshot(page);
   const dock = await inspectLane(page, 'Lane'), morph = dock.locator('.studio-patch-morph');
   await morph.locator('summary').click();
@@ -252,6 +257,25 @@ test('authored lane morph previews roll back without history and commit one soun
     await expect.poll(async () => (await state()).pendingOwners).toBe(0);
     expect(await snapshot(page)).toEqual(before);
   }
+  await action('Midpoint').click(); await action('Learn morph CC').click();
+  const pickup = morph.getByLabel('Morph controller pickup');
+  await page.evaluate(() => {
+    const input = window.__WEBMIDI_STUB__;
+    for (const data of [[0xb0, 74, 3], [0xb0, 74, 31], [0xb1, 74, 127], [0xb0, 73, 127]]) input.sendInput(data);
+  });
+  await expect(pickup).toContainText('move through 0.50');
+  expect((await state()).preview).toBe(false);
+  await page.evaluate(() => {
+    for (let i = 64; i <= 127; i++) window.__WEBMIDI_STUB__.sendInput([0xb0, 74, i]);
+  });
+  await expect(status).toContainText('Preview · 1.00', { timeout: 30000 });
+  await expect(action('Latch preview')).toHaveAttribute('aria-pressed', 'false');
+  await expect(action('Commit morph')).toBeEnabled();
+  expect(await snapshot(page)).toEqual(before);
+  await page.evaluate(() => window.__WEBMIDI_STUB__.disconnectInput());
+  await expect(action('Learn morph CC')).toBeVisible();
+  await expect.poll(async () => (await state()).pendingOwners).toBe(0);
+  expect(await snapshot(page)).toEqual(before);
   await action('Hold preview').focus(); await page.keyboard.down('Space'); await page.keyboard.up('Space');
   await expect.poll(async () => (await state()).pendingOwners).toBe(0);
   expect(await snapshot(page)).toEqual(before);

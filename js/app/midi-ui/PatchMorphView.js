@@ -2,7 +2,7 @@ import { PATCH_MORPHS } from '../../midi/content/PatchMorph.js';
 
 // This rail edits a draft until Preview or Hold is requested. The prepared
 // transaction alone can commit. The current project remains the baseline.
-export function createPatchMorphView({ document, window, preview }) {
+export function createPatchMorphView({ document, window, preview, inputSource = () => null }) {
   const listeners = [];
   const on = (target, event, handle) => {
     target.addEventListener(event, handle);
@@ -15,9 +15,11 @@ export function createPatchMorphView({ document, window, preview }) {
     return control;
   };
   let identity, laneId, draft = 0, operation = null, disposed = false, baseline = null;
+  let binding = null, pendingInput = null, preparingInput = false;
   const element = node('details'), select = node('select'), rail = node('div'), track = node('input'), number = node('input');
   const summary = node('summary', 'MORPH · new notes only'), labels = [node('span'), node('span')], actions = node('div');
-  const scope = node('p'), status = node('output');
+  const scope = node('p'), status = node('output'), pickup = node('output');
+  pickup.setAttribute('aria-label', 'Morph controller pickup');
   element.className = 'studio-patch-morph'; rail.className = 'studio-live-morph-rail'; actions.className = 'studio-morph-commands';
   select.setAttribute('aria-label', 'Authored sound morph');
   status.setAttribute('aria-label', 'Sound morph status'); status.setAttribute('role', 'status');
@@ -30,22 +32,28 @@ export function createPatchMorphView({ document, window, preview }) {
   const paint = () => {
     const pair = PATCH_MORPHS.find(row => row.id === select.value) || PATCH_MORPHS[0];
     track.value = number.value = String(draft);
+    learn.setAttribute('aria-pressed', String(!!binding));
+    learn.textContent = binding ? 'Release morph CC' : 'Learn morph CC';
+    pickup.textContent = !binding ? 'Controller off' : binding.controller == null ? 'Move one controller on the selected input.' :
+      'Ch ' + binding.channel + ' · CC ' + binding.controller + (binding.caught ? ' · picked up' :
+        ' · move through ' + draft.toFixed(2) + ' from ' + (binding.previous / 127).toFixed(2));
     labels.forEach((label, index) => { label.textContent = pair.endpoints[index] + ' r' + pair.revisions[index]; });
     scope.textContent = pair.boundary + ' Four macro defaults move together. Preview affects future events only. Held notes keep their sound.';
     hold.setAttribute('aria-pressed', String(operation?.gesture != null));
-    latch.setAttribute('aria-pressed', String(operation?.gesture === null && !!operation.lease));
-    commit.disabled = !operation?.lease || operation.gesture !== null;
+    latch.setAttribute('aria-pressed', String(operation?.gesture === null && !operation.controllerInput && !!operation.lease));
+    commit.disabled = !operation?.lease || operation.gesture !== null || pendingInput != null;
     restore.disabled = !operation;
     hold.disabled = !!operation && operation.gesture === null;
-    latch.disabled = !!operation && operation.gesture !== null;
+    latch.disabled = !!operation && (operation.gesture !== null || operation.controllerInput);
     if (operation?.lease) {
       const { morph, reference } = operation.lease;
-      status.textContent = 'Preview · ' + reference.definition.name + ' · r' + reference.revision + ' · ' +
+      status.textContent = 'Preview · ' + morph.position.toFixed(2) + ' · ' + reference.definition.name + ' · r' + reference.revision + ' · ' +
         Object.entries(morph.macros).map(([key, value]) => key + ' ' + value.toFixed(2)).join(' · ');
     } else if (operation) status.textContent = 'Preparing both endpoint definitions and the selected renderer…';
     else status.textContent = 'Draft ' + draft.toFixed(2) + ' · lane unchanged';
   };
-  const cancel = () => {
+  const cancel = (retainInput = false) => {
+    if (!retainInput) { binding = null; pendingInput = null; }
     const prior = operation; operation = null;
     prior?.controller.abort();
     if (!disposed) paint();
@@ -56,9 +64,10 @@ export function createPatchMorphView({ document, window, preview }) {
     }
     draft = value; cancel();
   };
-  const request = async gesture => {
+  const request = async (gesture, controllerInput = false) => {
     if (operation || disposed) return;
-    const pending = { controller: new AbortController(), gesture, lease: null };
+    if (!controllerInput) { binding = null; pendingInput = null; }
+    const pending = { controller: new AbortController(), gesture, lease: null, controllerInput };
     operation = pending; paint();
     try {
       const result = await preview(laneId, select.value, draft, pending.controller.signal);
@@ -71,6 +80,51 @@ export function createPatchMorphView({ document, window, preview }) {
       if (operation === pending) { cancel(); status.textContent = error.message; }
     }
   };
+  const learn = button('Learn morph CC', () => {
+    if (binding) { cancel(); return; }
+    const source = inputSource();
+    if (!source) { pickup.textContent = 'Select an input with Thru and other Learn actions off.'; return; }
+    cancel();
+    binding = { ...source, controller: null, caught: false, previous: null };
+    paint();
+  });
+  // Keep at most one preparation and the latest requested position. Each
+  // preview uses the same rollback and commit owner as the manual rail.
+  const drainInput = async () => {
+    if (preparingInput) return;
+    preparingInput = true;
+    try {
+      while (binding && pendingInput != null && !disposed) {
+        const position = pendingInput; pendingInput = null;
+        const owner = binding;
+        cancel(true);
+        if (disposed || binding !== owner) break;
+        draft = position;
+        await request(null, true);
+      }
+    } finally { preparingInput = false; }
+  };
+  const observe = event => {
+    if (!binding || disposed || !element.open || document.hidden || event.type !== 'cc' ||
+        !Number.isInteger(event.channel) || event.channel < 1 || event.channel > 16 ||
+        event.sourceRoute !== binding.id || event.connectionEpoch !== binding.epoch ||
+        !Number.isInteger(event.value) || event.value < 0 || event.value > 127 ||
+        !Number.isInteger(event.controller) || event.controller < 0 || event.controller >= 120) return;
+    if (binding.controller == null) {
+      binding.channel = event.channel; binding.controller = event.controller; binding.previous = event.value; paint(); return;
+    }
+    if (binding.controller !== event.controller || binding.channel !== event.channel) return;
+    const target = draft * 127;
+    binding.caught ||= Math.abs(event.value - target) <= 0.5 || (event.value - target) * (binding.previous - target) <= 0;
+    binding.previous = event.value;
+    if (!binding.caught) { paint(); return; }
+    const position = Math.round(event.value * 100 / 127) / 100;
+    if (position === (pendingInput ?? draft) && operation) return;
+    pendingInput = position;
+    if (preparingInput) { track.value = number.value = String(position); commit.disabled = true; }
+    else void drainInput();
+  };
+  const disconnect = () => { if (binding) cancel(); };
   const hold = button('Hold preview'), latch = button('Latch preview', () => operation ? cancel() : request(null));
   const restore = button('Recall lane sound', () => {
     if (baseline) { select.value = baseline.id; draft = baseline.position; }
@@ -78,8 +132,8 @@ export function createPatchMorphView({ document, window, preview }) {
   });
   const commit = button('Commit morph', () => {
     const current = operation;
-    if (!current?.lease || current.gesture !== null) return;
-    operation = null;
+    if (!current?.lease || current.gesture !== null || pendingInput != null) return;
+    operation = null; binding = null; pendingInput = null;
     try { current.lease.commit(); paint(); status.textContent = 'Morph committed · one sound edit'; }
     catch (error) { current.controller.abort(); paint(); status.textContent = error.message; }
   });
@@ -94,18 +148,18 @@ export function createPatchMorphView({ document, window, preview }) {
     if ([' ', 'Enter'].includes(event.key)) { event.preventDefault(); if (!event.repeat) request(event.key); }
   });
   on(hold, 'keyup', event => { if (event.key === operation?.gesture) release(); });
-  on(hold, 'blur', release); on(window, 'blur', release);
-  on(document, 'visibilitychange', () => { if (document.hidden) release(); });
+  on(hold, 'blur', release); on(window, 'blur', () => { release(); disconnect(); });
+  on(document, 'visibilitychange', () => { if (document.hidden) { release(); disconnect(); } });
   on(element, 'toggle', () => { if (!element.open) cancel(); });
   on(element, 'keydown', event => { if (event.key === 'Escape') cancel(); });
   on(track, 'input', () => change(track.valueAsNumber)); on(number, 'change', () => change(number.valueAsNumber));
   on(number, 'keydown', event => { if (event.key === 'Enter') { event.preventDefault(); number.blur(); } });
   on(select, 'change', () => change(0));
   actions.append(button('A', () => change(0)), button('Midpoint', () => change(0.5)), button('B', () => change(1)),
-    hold, latch, restore, commit);
-  rail.append(labels[0], track, labels[1], number, actions, status);
+    hold, latch, restore, commit, learn);
+  rail.append(labels[0], track, labels[1], number, actions, pickup, status);
   element.append(summary, select, scope, rail);
-  return { element, cancel, update(lane, documentId) {
+  return { element, cancel, observe, disconnect, update(lane, documentId) {
     const next = JSON.stringify([documentId, lane.id, lane.instrumentRef?.definitionHash, lane.patchMorph, lane.instrumentControls]);
     if (identity !== next) {
       identity = next; laneId = lane.id; baseline = lane.patchMorph;
