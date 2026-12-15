@@ -42,6 +42,35 @@ describe('authored sound realization profiles (runtime qualification deferred)',
     const foreign = structuredClone(inventory); foreign.find(entry => entry.definition.id === 'foundation.quieter-triangle').definition.parameters.maxBendCents = 200;
     await rejects(compileSoundRealizationGroups([group()], foreign), 'semantic input');
   });
+  it('refuses circular substitutions that change how the same physical movement drives the score', async () => {
+    const [descriptor] = await describeNativeInstrumentEngines([{ engineId: 'worklet-spectrum', engineVersion: 1, artifactHash: 'a'.repeat(64) }]);
+    const raw = JSON.parse(await fs.readFile(new URL('../../content/sounds/circular-travel.json', import.meta.url), 'utf8'));
+    const original = raw.recipes.find(recipe => recipe.id === 'circular.endless-stair');
+    const variant = structuredClone(original);
+    variant.id = 'circular.soft-stair';
+    variant.name = 'Softer stair';
+    variant.components[0].parameters.circularWeight01 = { value: 0.5, unit: 'ratio' };
+    variant.macros.find(macro => macro.id === 'weight').default01 = 0.5;
+    const authored = raw.realizationGroups[0];
+    authored.singleProfileLimit = null;
+    authored.profiles.push({ ...structuredClone(authored.profiles[0]), id: 'soft', recipeId: variant.id, changedAudibleProperties: ['Lower default level'] });
+    raw.recipes.push(variant);
+    const build = data => compileSoundContent(data, { targets: [{ descriptor }] });
+    const content = await build(raw);
+    expect(content.realizationGroups.find(row => row.id === authored.id).profiles).to.have.length(2);
+    for (const [parameter, value, unit] of [
+      ['circularControlMode', 1, 'enum'], ['circularAxis', 1, 'enum'], ['circularScope', 2, 'enum'],
+      ['circularRequireSegments', 1, 'enum'], ['circularOriginPixels', 20, 'world-pixel'],
+      ['circularPhaseOrigin', 0.25, 'cycles'], ['circularPixelsPerCycle', 256, 'world-pixel'], ['sourceMode', 1, 'enum']
+    ]) {
+      const altered = structuredClone(raw);
+      altered.recipes.at(-1).components[0].parameters[parameter] = { value, unit };
+      await rejects(build(altered), 'physical coordinate');
+    }
+    const climb = variant.macros.find(macro => macro.id === 'climb');
+    climb.targets[0].maximum.value = 768;
+    await rejects(build(raw), 'physical coordinate');
+  });
   it('requires the exact fallback pair even when profile IDs contain colons', async () => {
     const authored = group();
     authored.defaultProfileId = 'wood';

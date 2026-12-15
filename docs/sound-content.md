@@ -761,9 +761,18 @@ explicit changed audible properties, named fallback and allowed transition.
 The compiler binds actual definition/render/effective-input hashes, exact renderer
 and parameter schema, dimensions and declared structural cost. Alternatives must
 have the same macro input units, pitch-expression, causal-binding and sample
-articulation/frame/traversal interface. Smaller dimensions do not prove audible
-equivalence. Next-onset replacement must account for old tail and new source;
-unqualified mid-voice crossfades are rejected.
+articulation/frame/traversal interface. Next-onset replacement must account for
+both the old tail and the new source. The compiler rejects unqualified
+mid-voice crossfades.
+
+Compilation and archive import compare each alternative's physical inputs.
+Circular travel must use the same coordinate source, lifetime, axis, segment
+requirements, distance per cycle and phase origin. This includes the CLIMB
+macro's default and mapping. A quieter WEIGHT default can still be authored.
+Friction and texture alternatives retain their travel controls. A graft must
+keep its body and excitation path. Changing the number of body modes still
+requires separate listening and cost measurements. These checks use the saved
+definitions and preserve the v13 archive format.
 
 The original FM, struck-modal, granular-biome and circular-travel recipes publish
 honest single-profile limits. Generated shape instruments and seed grafts do the

@@ -26,6 +26,36 @@ export function soundRealizationSemanticInterface(patch) {
     sourceTiming: 'physical-semantic-source-unchanged;profile-prepares-only-sound', proofScope: 'structural-input-and-articulation-compatibility;not-perceptual-equivalence' });
 }
 
+// These comparisons also run when rebuilding archived groups. Keep the v13
+// serialized interface stable so compatible, previously saved packs reopen.
+const coordinateDefaults = {
+  sourceMode: 0, circularControlMode: 0, circularScope: 0, circularAxis: 0,
+  circularRequireSegments: 0, circularPeriodRatio: 2, circularPixelsPerCycle: 512,
+  circularOriginPixels: 0, circularPhaseOrigin: 0
+};
+const travelDefaults = {
+  'worklet-friction': { frictionScope: 0, frictionAxis: 0, frictionRequireSegments: 0 },
+  'worklet-texture': { textureScope: 0, textureAxis: 0, textureRequireSegments: 0 }
+};
+const performanceContract = patch => {
+  const parameters = patch.parameters;
+  const circular = patch.engineId === 'worklet-spectrum' && parameters.sourceMode === 2;
+  const body = parameters.graftModeCount > 0;
+  const travel = travelDefaults[patch.engineId];
+  if (!circular && !body && !travel) return null;
+  const defaults = circular ? coordinateDefaults : body ? { ...travel, graftExcitationMode: 0 } : travel;
+  const values = Object.fromEntries(Object.entries(defaults).map(([key, fallback]) => [key, parameters[key] ?? fallback]));
+  const macros = [];
+  for (const macro of patch.macros) {
+    const targets = macro.targets.filter(target => Object.hasOwn(defaults, target.parameter));
+    if (targets.length) macros.push({ id: macro.id, default01: macro.default01, smoothingMs: macro.smoothingMs, targets });
+  }
+  return canonicalDataText({
+    kind: circular ? 'circular' : body ? 'grafted-body' : 'travel', engine: patch.engineId, values, macros,
+    modulations: patch.modulations.filter(item => Object.hasOwn(defaults, item.target))
+  }, bounds).text;
+};
+
 // Imported content describes alternatives. Only the runtime admission/qualification
 // owners can make a measured alternative effective; content cannot certify itself.
 export async function compileSoundRealizationGroups(raw = [], inventory = []) {
@@ -37,7 +67,7 @@ export async function compileSoundRealizationGroups(raw = [], inventory = []) {
     if (!keys(group, ['schema', 'id', 'defaultProfileId', 'requiredInvariants', 'profiles', 'transitions', 'singleProfileLimit']) || group.schema !== SOUND_REALIZATION_SCHEMA || !id(group.id) || usedGroups.has(group.id) || !id(group.defaultProfileId) ||
         !list(group.requiredInvariants, 16, id) || !group.requiredInvariants.length || !Array.isArray(group.profiles) || !group.profiles.length || group.profiles.length > 8 || !Array.isArray(group.transitions) || group.transitions.length > 32 ||
         (group.profiles.length === 1 ? !text(group.singleProfileLimit) : group.singleProfileLimit !== null)) fail('Declare unique groups, musical invariants and an honest single-profile limit.');
-    usedGroups.add(group.id); const profiles = [], profileIds = new Set(); let interfaceText = null, semanticInterface = null;
+    usedGroups.add(group.id); const profiles = [], profileIds = new Set(); let interfaceText = null, semanticInterface = null, performance = null;
     for (const profile of group.profiles) {
       if (!keys(profile, ['id', 'recipeId', 'algorithmRevision', 'preservedInvariants', 'changedAudibleProperties', 'fallbackProfileId']) || !id(profile.id) || profileIds.has(profile.id) || !id(profile.recipeId) || usedRecipes.has(profile.recipeId) || !id(profile.algorithmRevision) ||
           !list(profile.preservedInvariants, 16, id) || group.requiredInvariants.some(invariant => !profile.preservedInvariants.includes(invariant)) || !list(profile.changedAudibleProperties, 16, text) ||
@@ -46,6 +76,9 @@ export async function compileSoundRealizationGroups(raw = [], inventory = []) {
       if (!entry?.artifact || entry.artifact.id !== entry.definition.id || !entry.engineRequirement) fail('An alternative is missing its actual compiled patch and renderer receipt.');
       const contract = soundRealizationSemanticInterface(entry.definition), currentText = canonicalDataText(contract, bounds).text;
       if (interfaceText !== null && currentText !== interfaceText) fail('Alternatives change the required semantic input, macro or sample articulation interface.');
+      const behavior = performanceContract(entry.definition);
+      if (interfaceText !== null && performance !== behavior) fail('Alternatives change the physical coordinate, travel mapping or grafted excitation contract.');
+      performance = behavior;
       interfaceText = currentText; semanticInterface = contract; profileIds.add(profile.id); usedRecipes.add(profile.recipeId);
       const structuralDimensions = Object.fromEntries(Object.entries(entry.definition.parameters).filter(([key]) => /(?:Count$|maximumGrainChildren$|densityHz$|grainMilliseconds$|graftExcitationMode$|sourceMode$|circularMode$|sampleInterpolation$)/.test(key)).sort(([a], [b]) => order(a, b)));
       if (entry.definition.engineId === 'native-fm') structuralDimensions.operatorSources = entry.definition.parameters.dualPair ? 4 : 2;

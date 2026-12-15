@@ -5,6 +5,7 @@ import { sampleTraversalBinding, sampleTravelGraph } from '../helpers/sampleTrav
 import { prepareSampleBodyProfile } from '../../js/midi/content/SampleBodyProfile.js';
 import { OwnedSampleBody } from '../../js/app/midi-ui/worklet/OwnedSampleBody.js';
 import { describeNativeInstrumentEngines } from '../../js/app/midi-ui/NativeInstrumentSchema.js';
+import { compileSoundRealizationGroups } from '../../js/midi/content/SoundRealizationProfiles.js';
 import { compileSoundContent } from '../../js/midi/content/SoundContentCompiler.js';
 import { OwnedSampleKernel } from '../../js/app/midi-ui/worklet/OwnedSampleProcessor.js';
 import { OWNED_SAMPLE_STATE_WIDTH } from '../../js/app/midi-ui/worklet/OwnedSampleSource.js';
@@ -129,6 +130,20 @@ describe('finite sample excitation into an owned modal body (runtime qualificati
     for (const graftBody of ['tin', 'wood']) {
       const recipe = await createSoundSeedGraftRecipe({ manifest, assetHash: hash, byteLength: 100000, pitch: { mode: 'pitched', rootCents: 6000 }, graftBody });
       const compiled = await compileSoundContent(recipe.source, { targets: descriptors.map(descriptor => ({ descriptor })) }), patch = compiled.prepared.patches[0].definition;
+      const group = structuredClone(recipe.source.realizationGroups[0]), alternateId = 'graft.alternate';
+      group.singleProfileLimit = null;
+      group.profiles.push({ ...group.profiles[0], id: 'alternate', recipeId: alternateId, changedAudibleProperties: ['Fewer resonator modes'] });
+      const original = { definition: patch, artifact: compiled.artifacts[0], engineRequirement: compiled.prepared.patches[0].engineRequirement };
+      const compare = parameters => compileSoundRealizationGroups([group], [original, {
+        ...original, definition: { ...patch, id: alternateId, parameters: { ...patch.parameters, ...parameters } },
+        artifact: { ...original.artifact, id: alternateId }
+      }]);
+      expect((await compare({ graftModeCount: 3 }))[0].profiles).to.have.length(2);
+      for (const parameters of [{ graftModeCount: 0 }, { graftExcitationMode: 1 }]) {
+        const result = await compare(parameters).catch(error => error);
+        expect(result).to.be.instanceOf(TypeError);
+        expect(result.message).to.include('grafted excitation');
+      }
       expect(patch.engineId).to.equal('worklet-sample'); expect(patch.sampleMap.zones[0].pitchTracking).to.equal('fixed'); expect(patch.parameters.graftModeCount).to.equal(graftBody === 'tin' ? 6 : 4);
       expect(patch.macros.map(macro => macro.name)).to.deep.equal(['EXCITE', 'BODY', 'DAMP', 'MIX'].sort()); expect(recipe.contract.graft.articulationPolicy).to.include('one-semantic-source');
       expect(() => prepareFeedforwardGraftDescriptor({ ...recipe.contract.graft, exciterRef: { port: 'detector-envelope', assetHash: hash } })).to.throw('detector envelopes');
