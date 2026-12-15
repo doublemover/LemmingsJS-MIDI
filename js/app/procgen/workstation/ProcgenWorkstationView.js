@@ -1809,7 +1809,8 @@ function createProcgenWorkstationView({ document, window, resourceBudget = null,
   const openPhysicalHelp = (topic = 'evidence') => {
     physicalHelp ||= createPhysicalHelpView({ document, dispatcher: commandDispatcher, displayScheduler, resourceBudget,
       readSources: () => handlers.selectedSoundSources?.(),
-      readSelected: () => readLaneDisplayValues().find(value => value.lane.id === state.laneId), onStatus: setStatus,
+      readSelected: () => ({ ...readLaneDisplayValues().find(value => value.lane.id === state.laneId), selectedActor: handlers.selectedSoundActor?.() || null }),
+      onStatus: setStatus,
       openLesson: id => handlers.lessonFromHelp?.(id),
       performAction: captured => {
         const current = explainPhysicalCause(readLaneDisplayValues().find(value => value.lane.id === state.laneId)).action;

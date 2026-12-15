@@ -1,5 +1,5 @@
 import { expect } from 'chai';
-import { createPhysicalSoundReport } from '../js/app/procgen/workstation/PhysicalCauseExplanation.js';
+import { createPhysicalSoundReport, explainPhysicalCause } from '../js/app/procgen/workstation/PhysicalCauseExplanation.js';
 import { createLaneDisplayEvidence } from '../js/app/procgen/workstation/LaneDisplayEvidence.js';
 import { createLaneDisplaySnapshot } from '../js/app/procgen/workstation/LaneDisplaySnapshot.js';
 import { createResourceBudget } from '../js/app/resources/ResourceBudget.js';
@@ -14,6 +14,41 @@ const snapshot = (store, options = {}) => createLaneDisplaySnapshot({ lane, evid
 const fixture = options => { const store = createLaneDisplayEvidence(options); store.setLanes([lane.id]); return store; };
 
 describe('bounded live lane display evidence', () => {
+  it('uses the selected actor’s own retained cause, including a shared command, without exposing other actors or worlds', () => {
+    const store = fixture(), value = input(), selectedActor = { worldId: 'world-a', generation: 1, actorId: 7 };
+    value.batch.worldId = 'world-a';
+    const receipt = { ...value.receipts[0], stage: 'body-strike-applied', applicationEvidence: 'processor-frame-acknowledged',
+      appliedFrame: 400, targetTimeDomain: 'audio-sample-frames', sampleRate: 48000, bodyInstanceId: 'a'.repeat(64),
+      graphDefinitionHash: 'b'.repeat(64), owner: 'owner', ownerGeneration: 0, ownerRouteRevision: 1, nodeId: 'skin' };
+    value.receipts = [receipt]; value.intents[0].actorId = null;
+    try {
+      store.observe(value);
+      const other = input(); other.batch.worldId = 'world-a'; other.batch.tick = 11;
+      other.batch.facts[0].actorId = 9; other.intents[0].actorId = 9; other.intents[0].intentId = 'other';
+      store.observe(other);
+      const source = { lane, selectedActor, evidence: read(store) };
+      const explanation = explainPhysicalCause(source), render = explanation.stages.find(row => row.id === 'render');
+      expect(explanation).to.include({ eventId: 'intent-1', sourceTick: 10, coverage: 'complete' });
+      expect(render.state).to.equal('applied'); expect(render.detail).to.include('shared return');
+      const report = createPhysicalSoundReport(source);
+      expect(report.events).to.have.length(1); expect(report.events[0].receipts[0].bodyAppliedFrame).to.equal(400);
+      expect(JSON.stringify(report)).not.to.match(/world-a|intent-1|other/);
+      for (const change of [{ worldId: 'world-b' }, { generation: 2 }, { actorId: 0 }]) {
+        const wrong = { ...source, selectedActor: { ...selectedActor, ...change } };
+        expect(explainPhysicalCause(wrong)).to.include({ eventId: null, sourceTick: null, coverage: 'unrecorded' });
+        expect(createPhysicalSoundReport(wrong).events).to.be.empty;
+      }
+    } finally { store.dispose(); }
+  });
+  it('does not label semantic-only, wrong-clock or canceled requests as rendered or submitted', () => {
+    for (const [patch, expected] of [[{ outputRequested: false }, 'unknown'], [{ stage: 'semantic-observation' }, 'unknown'],
+      [{ stage: 'submitted' }, 'unknown'], [{ stage: 'submitted', targetTimeDomain: 'performance-microseconds' }, 'submitted'],
+      [{ terminalState: 'cancelled' }, 'blocked'], [{ status: 'rejected' }, 'blocked']]) {
+      const event = { ...input().intents[0], sources: [], receipts: [{ ...input().receipts[0], ...patch }] };
+      const explanation = explainPhysicalCause({ lane, evidence: { record: { events: [event] } } });
+      expect(explanation.stages.find(row => row.id === 'render').state).to.equal(expected);
+    }
+  });
   it('joins only an exact owner, frame, generation and voice and keeps private fields out of the sound report', () => {
     const store = fixture(), value = input();
     const receipt = value.receipts[0];

@@ -2669,6 +2669,11 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
     laneMeterAvailable: laneId => procgenLane(project.procgen.lanes, laneId)?.mode !== 'pattern' && physicalPlayback?.operationalState().audioEnabled === true,
     readLaneMeter: laneId => physicalPlayback?.readLaneMeter(laneId),
     closeLaneMeter: () => physicalPlayback?.closeLaneMeter(),
+    selectedSoundActor: () => {
+      const selection = worldInspector?.getState().selection, world = runtime()?.world;
+      return selection?.actorId != null && world && selection.worldId === world.worldId && selection.generation === world.generation
+        ? { actorId: selection.actorId, worldId: world.worldId, generation: world.generation } : null;
+    },
     selectedSoundSources: () => ({ buildId: operationalExecution.buildId,
       sampleRate: legacy.local.audio?.getAudioContext?.()?.sampleRate, renderers: physicalPlayback?.soundReportSources() || [] }),
     laneDisplayState(laneIds) {

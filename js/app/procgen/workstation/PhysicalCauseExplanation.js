@@ -1,33 +1,51 @@
 import { causalIntentOutcome, isCausalBodyApplication } from './CausalVisualProjection.js';
 
-export function explainPhysicalCause({ lane, evidence, operational, mix } = {}) {
-  const record = evidence?.record, event = record?.events.find(value => value.kind === 'begin') || record?.events.at(-1), receipts = event?.receipts || [];
+const belongsToActor = (event, selection) => selection.actorId != null && selection.worldId != null &&
+  Number.isSafeInteger(selection.generation) && event.worldId === selection.worldId && event.generation === selection.generation &&
+  (event.actorId === selection.actorId || event.sources?.some(source => source.recorded && source.actorId === selection.actorId));
+const retained = evidence => evidence?.history?.length ? evidence.history : evidence?.record?.events || [];
+
+export function explainPhysicalCause({ lane, evidence, operational, mix, selectedActor = null } = {}) {
+  const record = evidence?.record;
+  const event = selectedActor ? retained(evidence).findLast(value => belongsToActor(value, selectedActor)) :
+    record?.events.find(value => value.kind === 'begin') || record?.events.at(-1);
+  const receipts = event?.receipts || [];
   const sources = event?.sources?.filter(value => value.recorded) || [], outcome = event ? causalIntentOutcome(event) : null;
   const stage = (id, label, state, detail) => Object.freeze({ id, label, state, detail });
   const output = mix?.outputState, muted = lane?.mute || ['self-muted', 'solo-suppressed', 'zero-gain'].includes(output) || lane?.gain === 0;
   const rejected = receipts.find(value => value.status === 'rejected'), applied = receipts.find(isCausalBodyApplication);
-  const submitted = receipts.find(value => value.status === 'accepted' && value.stage === 'submitted'), admitted = receipts.find(value => value.status === 'accepted');
+  const submitted = receipts.find(value => value.status === 'accepted' && value.stage === 'submitted' &&
+    value.targetTimeDomain === 'performance-microseconds' && value.outputRequested !== false);
+  const admitted = receipts.find(value => value.status === 'accepted' && value.outputRequested !== false &&
+    ['queued', 'scheduled'].includes(value.stage));
+  const blocked = outcome === 'rejected' || outcome === 'cancelled';
   const stages = Object.freeze([
     stage('cause', 'Observed physical cause', sources.length ? 'observed' : 'unknown', sources.length ? sources.slice(0, 8).map(value => value.eventId + ' · actor ' + value.actorId).join('; ') :
-      lane?.mode === 'pattern' ? 'This is a complementary pattern lane; a physical cause is not asserted.' : 'No eligible event observed in this retained window. A missing cause is not zero input.'),
+      selectedActor ? 'No recorded physical cause for this actor in the selected lane and retained window.' :
+        lane?.mode === 'pattern' ? 'This is a complementary pattern lane; a physical cause is not asserted.' : 'No eligible event observed in this retained window. A missing cause is not zero input.'),
     stage('mapping', 'Mapping and eligibility', muted ? 'blocked' : event?.mappingId ? 'observed' : 'unknown', muted ? 'The selected lane is muted, solo-suppressed or at zero gain.' :
       event?.mappingId ? event.mappingId + ' · graph ' + event.graphRevision + ' · ' + (event.mappingEvidence || 'historical mapping coverage unreported') : 'No matching historical mapping decision is retained.'),
-    stage('intent', 'Intent and admission', event ? outcome === 'rejected' || outcome === 'cancelled' ? 'blocked' : 'observed' : 'not-reached', event ? event.intentId + ' · ' + outcome + (rejected ? ' · ' + rejected.reason : '') : 'No retained musical intent. The UI does not manufacture a test note.'),
-    stage('render', 'Local render or driver submission', applied ? 'applied' : submitted ? 'submitted' : admitted ? 'admitted' : 'unknown', applied ? 'Owned body command applied at frame ' + applied.appliedFrame + '; shared-body output remains separate.' :
-      submitted ? 'Driver API submission observed; receiver and acoustics unverified.' : admitted ? 'Sink ' + admitted.stage + '; applied output is unobserved.' : 'No qualified render or submission receipt is retained.'),
+    stage('intent', 'Intent and admission', event ? blocked ? 'blocked' : 'observed' : 'not-reached', event ? event.intentId + ' · ' + outcome + (rejected ? ' · ' + rejected.reason : '') : 'No retained musical intent. The UI does not manufacture a test note.'),
+    stage('render', 'Local render or driver submission', applied ? 'applied' : submitted ? 'submitted' : blocked ? 'blocked' : admitted ? 'admitted' : 'unknown',
+      applied ? 'The processor applied a body command at frame ' + applied.appliedFrame + '. This does not isolate the actor in the shared return.' :
+        submitted ? 'The driver accepted a submission. Receiver playback is unverified.' :
+          blocked ? 'The retained request was rejected or canceled. No applied output is confirmed.' :
+            admitted ? 'Sink ' + admitted.stage + '. Applied output is unobserved.' : 'No qualified render or submission receipt is retained.'),
     stage('monitor', 'Selected monitor and output', operational?.noteOutput ? 'observed' : 'unknown', (operational?.noteOutput?.label || 'No output observation') + '. ' + (operational?.audioContext?.label || '') + ' Hearing is unverified.')
   ]);
   const recover = operational?.recoveryAction;
   const action = muted ? Object.freeze({ id: 'inspect-mix', label: 'Review selected lane mix', identity: operational?.identity, laneId: lane?.id }) :
     recover?.enabled ? Object.freeze({ ...recover, identity: operational.identity, laneId: lane?.id }) : null;
-  return Object.freeze({ laneId: lane?.id ?? null, eventId: event?.intentId ?? null, sourceTick: record?.sourceTick ?? null,
-    evidenceRevision: evidence?.revision ?? null, coverage: record?.completeness || 'unrecorded', stages, action,
+  return Object.freeze({ laneId: lane?.id ?? null, eventId: event?.intentId ?? null, sourceTick: event?.tick ?? (selectedActor ? null : record?.sourceTick ?? null),
+    evidenceRevision: evidence?.revision ?? null, coverage: selectedActor ? !event ? 'unrecorded' :
+      event.batchComplete && !event.omittedSources && !event.omittedReceipts && !evidence.omitted && !evidence.historyExpired &&
+        !evidence.historyOmitted && event.sources.every(value => value.recorded) ? 'complete' : 'partial' : record?.completeness || 'unrecorded', stages, action,
     evidence: 'frozen-causal-lineage-and-current-owner-reports;no-acoustic-inference' });
 }
 
 // The export contains local ordinals, approved codes and numeric observations.
 // Project labels, hardware addresses and free-form errors never enter the file.
-export function createPhysicalSoundReport({ lane, evidence, revision, mix } = {}, { renderers = [], sampleRate, buildId } = {}) {
+export function createPhysicalSoundReport({ lane, evidence, revision, mix, selectedActor = null } = {}, { renderers = [], sampleRate, buildId } = {}) {
   const integer = value => Number.isSafeInteger(value) && value >= 0 ? value : null;
   const hash = value => /^[a-f0-9]{64}$/.test(value || '') ? value : null;
   const code = (value, allowed) => allowed.includes(value) ? value : null;
@@ -37,7 +55,7 @@ export function createPhysicalSoundReport({ lane, evidence, revision, mix } = {}
     if (!ids.has(value)) ids.set(value, ids.size + 1);
     return ids.get(value);
   };
-  const history = evidence?.history?.length ? evidence.history : evidence?.record?.events || [];
+  const history = selectedActor ? retained(evidence).filter(event => belongsToActor(event, selectedActor)) : retained(evidence);
   const omittedEvents = Math.max(0, history.length - 16);
   let partial = !!(omittedEvents || evidence?.omitted || evidence?.historyExpired || evidence?.historyOmitted ||
     evidence?.record?.completeness !== 'complete' || renderers.length > 17);
@@ -60,7 +78,7 @@ export function createPhysicalSoundReport({ lane, evidence, revision, mix } = {}
       truncated: integer(renderer.truncatedTraces), faults: integer(renderer.counters?.faults), late: integer(renderer.counters?.late) };
   });
   const events = history.slice(-16).map(event => {
-    if (event.omittedSources || event.omittedReceipts || event.sources.some(source => !source.recorded)) partial = true;
+    if (event.batchComplete === false || event.omittedSources || event.omittedReceipts || event.sources.some(source => !source.recorded)) partial = true;
     return { tick: integer(event.tick), generation: integer(event.generation), graphRevision: integer(event.graphRevision),
       mappingRevision: integer(event.mappingRevision), mapping: ordinal(event.mappingId), actor: ordinal(event.actorId),
       voice: ordinal(event.voiceId), kind: code(event.kind, ['begin', 'update', 'end', 'one-shot']),
@@ -76,7 +94,7 @@ export function createPhysicalSoundReport({ lane, evidence, revision, mix } = {}
             'source-sample-rate-unavailable', 'kernel-stop-pending', 'kernel-acknowledgment-pressure', 'processor-error',
             'reserved-interval-capacity', 'workload-source-reservations', 'late', 'muted', 'output-unavailable']),
           targetFrame: local ? integer(receipt.targetFrame) : null,
-          kernel: local && event.kind === 'begin' && receipt.status === 'accepted' ? matches.get(key) || null : null,
+          kernel: local && event.kind === 'begin' && receipt.status === 'accepted' && receipt.outputRequested !== false && ['queued', 'scheduled'].includes(receipt.stage) ? matches.get(key) || null : null,
           bodyAppliedFrame: isCausalBodyApplication(receipt) ? receipt.appliedFrame : null };
       }) };
   });
@@ -86,5 +104,5 @@ export function createPhysicalSoundReport({ lane, evidence, revision, mix } = {}
     soloSuppressed: mix?.outputState === 'solo-suppressed', engines, events, omittedEvents,
     historyExpired: integer(evidence?.historyExpired), historyOmitted: integer(evidence?.historyOmitted),
     coverage: events.length ? partial ? 'partial' : 'complete' : 'unrecorded',
-    scope: 'selected-lane-retained-intents;missing-kernel-evidence-is-unknown', acousticReceipt: false, pcmIncluded: false };
+    scope: selectedActor ? 'selected-actor-in-lane;shared-return-unattributed' : 'selected-lane-retained-intents;missing-kernel-evidence-is-unknown', acousticReceipt: false, pcmIncluded: false };
 }

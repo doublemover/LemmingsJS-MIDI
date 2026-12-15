@@ -21,7 +21,7 @@ export function createPhysicalHelpView({ document, dispatcher, displayScheduler,
   const render = () => {
     if (disposed || !dialog.open) return;
     const commands = dispatcher.list(), source = readSelected(), explanation = explainPhysicalCause(source), query = search.value.trim().toLowerCase();
-    const key = JSON.stringify([mode, query, source?.lane?.id, source?.revision, source?.mix?.outputState, explanation.evidenceRevision, source?.operational?.identity, dispatcher.bindingState(), commands.map(row => row.enabled)]);
+    const key = JSON.stringify([mode, query, source?.lane?.id, source?.selectedActor, source?.revision, source?.mix?.outputState, explanation.evidenceRevision, source?.operational?.identity, dispatcher.bindingState(), commands.map(row => row.enabled)]);
     if (key === lastKey) return; lastKey = key;
     const registered = new Map(commands.map(command => [command.id, command]));
     const matching = HELP_TOPICS.filter(value => [value.concept, value.shortHint, value.parameterId,
@@ -48,8 +48,9 @@ export function createPhysicalHelpView({ document, dispatcher, displayScheduler,
       }));
       if (activeLesson) [...topics.querySelectorAll('button')].find(button => button.dataset.lessonId === activeLesson)?.focus({ preventScroll: true });
     }
-    diagnosis.replaceChildren(node('h3', 'Selected cause · ' + (source?.lane?.name || 'unavailable')),
-      node('p', (explanation.sourceTick == null ? 'No recorded tick' : 'Tick ' + explanation.sourceTick) + ' · coverage ' + explanation.coverage + '. This is a retained observation, not a live signal meter.'),
+    const actor = source?.selectedActor;
+    diagnosis.replaceChildren(node('h3', 'Selected cause · ' + (source?.lane?.name || 'unavailable') + (actor ? ' · Actor ' + actor.actorId : '')),
+      node('p', (explanation.sourceTick == null ? 'No recorded tick' : 'Tick ' + explanation.sourceTick) + ' · coverage ' + explanation.coverage + '. This observation comes from retained history.'),
       ...explanation.stages.map(value => { const row = node('p'); row.append(node('strong', value.label + ' · ' + value.state + ': '), document.createTextNode(value.detail)); return row; }));
     action = explanation.action; remedy.hidden = !action; remedy.textContent = action?.label || '';
     shortcutRows.replaceChildren(...commands.slice(0, 96).flatMap(value => [node('dt', value.label + (value.enabled ? '' : ' · currently unavailable')), node('dd', value.shortcut || 'No shortcut assigned')]));

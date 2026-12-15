@@ -235,7 +235,16 @@ test('Stage retires old readiness on filtering and keeps only the final prepared
 test('physical help resolves every example to an installed lesson without starting audio or replacing the project @boundary', async ({ page }) => {
   test.setTimeout(100000);
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await ready(page); await source(page);
+  await ready(page);
+  const actorId = await page.evaluate(() => {
+    const lanes = window.__PROCGEN_LANES__, studio = window.__PROCGEN_STUDIO__;
+    for (let step = 0; step < 64 && !lanes.world.actors.length; step++) lanes.step();
+    lanes.renderer.render(true);
+    const actor = lanes.renderer.presentation.getSnapshot()?.entities.find(value => value.kind === 'actor');
+    if (!actor || !studio.getWorldInspector().select(actor.id)) throw new Error('A presented actor is required for selected help.');
+    return studio.getWorldInspector().getState().selection.actorId;
+  });
+  await source(page);
   const menu = page.locator('.studio-transport-overflow');
   const help = page.getByRole('dialog', { name: 'Physical music help and selected cause' });
   const lesson = page.getByRole('region', { name: 'Learn physical music' });
@@ -246,13 +255,14 @@ test('physical help resolves every example to an installed lesson without starti
   };
   await open();
   await expect(help).toContainText('Observed physical cause');
+  await expect(help.getByRole('heading', { name: /Selected cause/ })).toContainText('Actor ' + actorId);
   await expect(help).toContainText('Hearing is unverified');
   const saving = page.waitForEvent('download');
   await help.getByRole('button', { name: 'Download selected sound report' }).press('Enter');
   const file = await saving;
   expect(file.suggestedFilename()).toBe('selected-sound.json');
   const report = JSON.parse(await readFile(await file.path(), 'utf8'));
-  expect(report).toMatchObject({ schema: 'lemmings-selected-sound/v1', acousticReceipt: false, pcmIncluded: false });
+  expect(report).toMatchObject({ schema: 'lemmings-selected-sound/v1', scope: 'selected-actor-in-lane;shared-return-unattributed', acousticReceipt: false, pcmIncluded: false });
   expect(report.events.length).toBeLessThanOrEqual(16);
   expect(await file.failure()).toBeNull();
   await expect(help).not.toContainText('Command unavailable in this view');
