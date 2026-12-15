@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { writeFile } from 'node:fs/promises';
 import { withBoundaryServer } from './run-browser-boundaries.js';
 import { buildBrowserRuntime } from './BrowserRuntimeBuild.js';
+import { pauseWorkstationWhenReady } from '../e2e/helpers/workstationReady.js';
 import { MIN_DESKTOP_VIEWPORT } from '../e2e/helpers/desktopViewports.js';
 
 const args={};
@@ -53,6 +54,10 @@ async function measure({laneCount,isolated=false}) {
     } else host=await studio.stageAuthoritativeSimulation({resourceProfile:result.profile,consume});
     result.prepareMs=performance.now()-started; result.preparation=host.diagnostics().preparation;
     const count=32;
+    const state=host.state();
+    const retry={sequence:1,documentRevision:state.documentRevision,generation:state.generation,intendedTick:before+count+1,
+      command:{id:'delivery-retry',kind:'set-release-policy',target:{generation:state.generation},applyAtTick:before+count+1,
+        parameters:{spawnBeatTicks:10,spawnSpreadTicks:2}}};
     for (let i=0;i<count;i++) {
       const start=performance.now(), prior=host.diagnostics().mainConsumer.bytesReceived;
       const work=host.advance(1);
@@ -68,6 +73,14 @@ async function measure({laneCount,isolated=false}) {
           consumer.bytesReceived<=prior || initial.world.tickIndex!==before) throw new Error('Unacknowledged, missing or double-stepped boundary.');
       result.steps.push({tick:state.tick,responseMs,stallMs,deliveryAgeMs:state.deliveryAgeMs,bytes:consumer.bytesReceived-prior});
     }
+    // Submit after timing so the replay remains comparable to prior runs.
+    const admitted=await host.submit(retry);
+    const conflict=structuredClone(retry); conflict.command.parameters.spawnBeatTicks++;
+    const refusal=await host.submit(conflict).then(()=>null,error=>error.code);
+    const duplicate=await host.submit(structuredClone(retry));
+    if (admitted.status!=='queued' || refusal!=='command-retry-conflict' || JSON.stringify(admitted)!==JSON.stringify(duplicate) ||
+        host.state().failure) throw new Error('A command conflict corrupted the authoritative retry boundary.');
+    result.retry={admitted:admitted.status,refusal,duplicateMatched:true};
     const ordinary=result.steps.filter(s=>!s.stallMs).map(s=>s.responseMs).sort((a,b)=>a-b);
     result.roundTripMs=Object.fromEntries([50,95,99].map(p=>['p'+p,ordinary[Math.ceil(ordinary.length*p/100)-1]]));
     result.consumer=host.diagnostics().mainConsumer; result.worker=host.state();
@@ -88,7 +101,7 @@ await withBoundaryServer(async origin=>{
       const page=await browser.newPage({viewport:MIN_DESKTOP_VIEWPORT,permissions:[]});
       try {
         await page.goto(origin+'/dist/browser/'+build.buildId+'/procgen.html?e2e=1&startup=recipe&seed=42&lanes='+count);
-        await page.waitForFunction(()=>window.__PROCGEN_STUDIO__ && window.__PROCGEN_LANES__?.world?.workstationEnabled,null,{timeout:180000});
+        await pauseWorkstationWhenReady(page,{timeout:180000,retryLoading:true});
         const row=await page.evaluate(measure,{laneCount:count}); report.cases.push(row);
         if (count===1024 && row.failure && row.mainPreserved) {
           report.isolated=await page.evaluate(measure,{laneCount:count,isolated:true});

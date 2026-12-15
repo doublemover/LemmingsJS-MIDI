@@ -2,6 +2,7 @@ import { expect } from 'chai';
 import { createHash } from 'node:crypto';
 import { EventHandler } from '../js/util/EventHandler.js';
 import { ProcgenLaneWorld } from '../js/app/procgen/ProcgenLaneWorld.js';
+import { encodeSimulationPacket, decodeSimulationPacket, SIMULATION_PACKET_BYTES } from '../js/app/procgen/ProcgenSimulationProtocol.js';
 import { createProcgenSimulationCore } from '../js/app/procgen/ProcgenSimulationCore.js';
 import { prepareProcgenSimulationRealm } from '../js/app/procgen/ProcgenSimulationRealm.js';
 import { createProcgenRetirementScope } from '../js/app/procgen/ProcgenRetirement.js';
@@ -30,6 +31,42 @@ const retirement = world => {
 const retired = async core => { const receipt = core.dispose(); await receipt.completion; expect(receipt.outcome).to.equal('complete'); };
 
 describe('authoritative simulation generation delivery', () => {
+  it('replays only an identical command after its intended tick and refuses retired or altered requests', async () => {
+    let commits = 0;
+    const world = boundaryWorld();
+    world.prepareIntervention = command => ({ outcome: { status: 'queued', commandId: command.id }, commit: () => { commits++; } });
+    const core = createProcgenSimulationCore({ world });
+    const request = { sequence: 1, documentRevision: 0, generation: 1, intendedTick: 11,
+      command: { id: 'release', kind: 'set-release-policy', applyAtTick: 11, target: { generation: 1 },
+        parameters: { spawnBeatTicks: 10, spawnSpreadTicks: 2 } } };
+    try {
+      const receipt = core.submit(request);
+      world.tickIndex = 12;
+      const replay = structuredClone(request);
+      replay.command.parameters = { spawnSpreadTicks: 2, spawnBeatTicks: 10 };
+      expect(core.submit(replay)).to.equal(receipt);
+      request.command.parameters.spawnBeatTicks = 5;
+      expect(() => core.submit(request)).to.throw('different simulation command');
+      expect(() => core.submit({ ...replay, sequence: 2 })).to.throw('future tick');
+      expect(() => core.submit({ ...replay, intendedTick: 13, command: { ...replay.command, applyAtTick: 13 } })).to.throw('different simulation command');
+      expect(commits).to.equal(1);
+      for (let sequence = 2; sequence <= 257; sequence++) core.submit({ ...replay, sequence, intendedTick: 13,
+        command: { ...replay.command, id: 'next-' + sequence, applyAtTick: 13 } });
+      expect(() => core.submit(replay)).to.throw('already consumed');
+      expect(core.state()).to.include({ commandReceipts: 256, commandFrontier: 257, failure: null });
+      expect(commits).to.equal(257);
+    } finally { await retired(core); }
+  });
+  it('does not resume a two-generation delivery after disposal during its first acknowledgement', async () => {
+    const received = []; let acknowledge;
+    const core = createProcgenSimulationCore({ world: boundaryWorld(), requiredConsumer(packet) {
+      received.push(packet.sequence); return new Promise(resolve => { acknowledge = resolve; });
+    } });
+    const pending = core.step(), receipt = core.dispose(); acknowledge(true);
+    expect((await pending.catch(error => error)).code).to.equal('host-retired');
+    await receipt.completion;
+    expect(receipt.outcome).to.equal('complete'); expect(received).to.deep.equal([1]);
+  });
   it('admits the sealed predecessor after the real world has advanced generation and keeps the clock ordered (#1267)', async () => {
     const world = { worldId: 'sealed-generation', generation: 1, tickIndex: 10, timer: { speedFactor: 1 }, soundEvents: { onBatch: new EventHandler() },
         step() {
@@ -100,6 +137,31 @@ describe('authoritative simulation generation delivery', () => {
 describe('real-world authoritative realm continuation', function() {
   this.timeout(120000); let masks;
   before(async () => { masks = await loadProcgenMasks(); });
+  it('round trips dense completed snapshots without losing actor, lane or cohort fields', () => {
+    const world = new ProcgenLaneWorld({ masks, laneCount: 128, seed: 42, cohorts: true, assists: false });
+    const buffer = new ArrayBuffer(SIMULATION_PACKET_BYTES);
+    let batch, previous;
+    world.soundEvents.onBatch.on(value => { batch = value; });
+    try {
+      let saved = 0, reused = 0;
+      for (let tick = 1; tick <= 24; tick++) {
+        world.step(tick * 20);
+        const packet = { sequence: tick, documentRevision: 1, batch, intents: [] };
+        const count = encodeSimulationPacket(packet, buffer), value = decodeSimulationPacket(buffer, count);
+        const original = JSON.stringify(packet);
+        expect(JSON.stringify(value)).to.equal(original);
+        expect(Object.isFrozen(value.batch.snapshot.lanes[0].crew)).to.equal(true);
+        saved += Buffer.byteLength(original) - count;
+        if (previous) reused += batch.snapshot.lanes.filter((lane, i) => lane === previous.lanes[i]).length;
+        previous = batch.snapshot;
+      }
+      expect(saved).to.be.greaterThan(0); expect(reused).to.be.greaterThan(0);
+      const other = structuredClone(batch);
+      other.snapshot.lanes[0].futureField = 'preserved';
+      const size = encodeSimulationPacket({ sequence: 25, batch: other, intents: [] }, buffer);
+      expect(decodeSimulationPacket(buffer, size).batch.snapshot.lanes[0].futureField).to.equal('preserved');
+    } finally { world.dispose(); }
+  });
   for (const seed of [42, 1701]) it('matches 10,000 physical ticks and intents from a paused checkpoint, seed ' + seed, async () => {
     const make = () => new ProcgenLaneWorld({ masks, worldId: 'authoritative-parity-' + seed, seed, laneCount: 2, assists: false, cohorts: true,
       stallPolicy: { secondsWithoutProgress: 2, baseSpawnAllowance: 0, maxSpawnAllowance: 0, transitSafetyFactor: 0, workGraceSeconds: 0, pendingWorkGraceSeconds: 0, cascadeMinTicks: 1, cascadeMaxTicks: 1 } });
@@ -119,7 +181,10 @@ describe('real-world authoritative realm continuation', function() {
       resourceProfile: 'compact-v1', checkpoint: captureProcgenCheckpoint(original), semantic: engine.snapshot(), performance: performance.snapshot(),
       graph: original.physicalAuthoring.graph, rootPath: '/', timeline: clock.snapshot(), nominalSpeed: 1.5, bpm: 123, playing: true, scoreTimeline: true };
     const hashes = [createHash('sha256'), createHash('sha256')], counts = [0, 0], intentCounts = [0, 0];
-    const consume = index => packet => { hashes[index].update(JSON.stringify(packet)); counts[index]++; intentCounts[index] += packet.intents.length; return { accepted: true }; };
+    const buffer = new ArrayBuffer(SIMULATION_PACKET_BYTES);
+    const consume = index => packet => {
+      const received = index ? decodeSimulationPacket(buffer, encodeSimulationPacket(packet, buffer)) : packet;
+      hashes[index].update(JSON.stringify(received)); counts[index]++; intentCounts[index] += packet.intents.length; return { accepted: true }; };
     let reference, candidate;
     try {
       candidate = (await prepareProcgenSimulationRealm({ manifest, requiredConsumer: consume(1), createWorld: async () => {

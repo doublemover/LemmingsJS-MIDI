@@ -18,6 +18,14 @@ const motionFields = ['kind', 'contactSpanId', 'actorId', 'laneId', 'actionPhase
 // fields and the optional parent are charged exactly as in the generic copier.
 const motionBytes = motionFields.reduce((bytes, key) => bytes + key.length * 2 + 8, 5 * 32 + 9 * 8);
 const stringCost = value => value === null ? 8 : typeof value === 'string' && value.length <= 4096 ? 16 + value.length * 2 : Infinity;
+// The most common support observation is over unedited terrain. Its
+// fixed fields use the same container, key and value charges as copyFact.
+const supportFields = ['kind', 'spanId', 'actorId', 'laneId', 'action', 'actionInstanceId', 'causeKind', 'contactRole', 'positionAfter',
+  'anchor', 'surfaceRevision', 'observedTick', 'precision', 'physicalPayload', 'x', 'y', 'x', 'y', 'evidence', 'contactContinuity',
+  'terrainProvenance', 'surfaceCell', 'terrainFeatureId', 'pressure', 'normal', 'x', 'y', 'status', 'tag', 'materialId', 'editId', 'revision'];
+const supportBytes = supportFields.reduce((bytes, key) => bytes + key.length * 2 + 8, 6 * 32 + 17 * 8) +
+  stringCost('support') + stringCost('supported-body') + stringCost('tick') + stringCost('completed-support-cell') +
+  stringCost('consecutive-discrete-observations') + stringCost('complete');
 const copyFact = source => {
   const seen = new Set(), extended = ['CommandApplied', 'CommandRejected', 'CommandWaiting', 'TerrainWorkCommitted'].includes(source?.kind), budget = { remaining: extended ? 4096 : 512, bytes: 0, maximumBytes: extended ? 131072 : 32768 };
   const account = bytes => { budget.bytes += bytes; if (budget.bytes > budget.maximumBytes) throw new Error('Physical fact byte budget exceeded.'); };
@@ -114,6 +122,23 @@ class ProcgenSoundEventBus extends SoundEventBus {
   emitPhysicalFact(event) {
     if (!this._tick || !this.onBatch.handlers.size) return null;
     return this._stage(event, false);
+  }
+  emitSupport(kind, spanId, actorId, laneId, action, instance, x, y, supportY, revision, observedTick, terrain) {
+    const tick = this._tick;
+    if (!tick || !this.onBatch.handlers.size) return null;
+    const bytes = supportBytes + stringCost(kind) + stringCost(spanId) + stringCost(action) + stringCost(instance);
+    const plain = terrain?.status === 'complete' && terrain.tag === null && terrain.materialId === null && terrain.editId === null &&
+      terrain.revision === revision && Object.keys(terrain).length === 5;
+    const fast = plain && bytes <= 32768 && Number.isFinite(actorId) && (laneId === null || Number.isFinite(laneId)) &&
+      Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(supportY) && Number.isFinite(revision) && Number.isFinite(observedTick);
+    if (fast && (tick.facts.length >= this._maxFacts || tick.factBytes + bytes + 256 > this._maxFactBytes)) { tick.dropped++; return null; }
+    const terrainProvenance = fast ? Object.freeze({ status: 'complete', tag: null, materialId: null, editId: null, revision }) : terrain;
+    const fact = { kind, spanId, actorId, laneId, action, actionInstanceId: instance, causeKind: 'support', contactRole: 'supported-body',
+      positionAfter: Object.freeze({ x, y }), anchor: Object.freeze({ x, y: supportY }), surfaceRevision: revision, observedTick, precision: 'tick',
+      physicalPayload: Object.freeze({ evidence: 'completed-support-cell', contactContinuity: 'consecutive-discrete-observations',
+        terrainProvenance, surfaceCell: Object.freeze({ x, y: supportY }), terrainFeatureId: null, pressure: null, normal: null }) };
+    if (!fast) return this.emitPhysicalFact(fact);
+    return this._admit(tick, fact, bytes + 256, false, true);
   }
   emitMotion(actorId, laneId, phase, action, instance, parent, x0, y0, x1, y1, contactSpanId) {
     const tick = this._tick;

@@ -27,12 +27,19 @@ const observePhysicalSupport = (level, actor) => {
   actor._physicalContactSpan = span;
   // Preserve the physical span even after the observation window fills.
   if (actor.runtime.physicalFacts.admitSupport?.() === false) return;
-  actor.runtime.physicalFacts.emit({ kind: prior ? 'ContactSpanUpdated' : 'ContactSpanBegan', spanId,
+  const kind = prior ? 'ContactSpanUpdated' : 'ContactSpanBegan';
+  const terrainProvenance = level.terrainContactProvenance?.(anchor.x, anchor.y) ?? { status: 'unknown' };
+  if (actor.runtime.physicalFacts.support) {
+    actor.runtime.physicalFacts.support(kind, spanId, actor.id, actor.laneIndex ?? null, actor.action?.actionName || null,
+      actor._physicalActionInstanceId, actor.x, actor.y, anchor.y, level.terrainRevision, level.tickIndex, terrainProvenance);
+    return;
+  }
+  actor.runtime.physicalFacts.emit({ kind, spanId,
     actorId: actor.id, laneId: actor.laneIndex ?? null, action: actor.action?.actionName || null,
     actionInstanceId: actor._physicalActionInstanceId, causeKind: 'support', contactRole: 'supported-body',
     positionAfter: { x: actor.x, y: actor.y }, anchor, surfaceRevision: level.terrainRevision,
     observedTick: level.tickIndex, precision: 'tick', physicalPayload: { evidence: 'completed-support-cell',
-      contactContinuity: 'consecutive-discrete-observations', terrainProvenance: level.terrainContactProvenance?.(anchor.x, anchor.y) ?? { status: 'unknown' }, surfaceCell: { ...anchor }, terrainFeatureId: null, pressure: null, normal: null } });
+      contactContinuity: 'consecutive-discrete-observations', terrainProvenance, surfaceCell: { ...anchor }, terrainFeatureId: null, pressure: null, normal: null } });
 };
 
 export { observePhysicalSupport };

@@ -321,3 +321,39 @@ The [12-case actor replay](validation/workstation-actor-tails.json) in Chromium 
 Scheduler p95 was 0.5–0.9 ms, measured after fixture setup. These intervals exclude startup and differ from the earlier whole-session distributions. Canvas submission p95 was 3.1–19.5 ms, with the slowest case on delayed 1,024-lane presentation. Reproduce with `node scripts/profile-actor-display.mjs --name=rook --out=.tmp/actor-tails.json`. The actor source samples are synthetic and the sink is in memory.
 
 The separate [native convolution case](validation/workstation-room-tails.json) measures each graph's input and wet output through its own analyser at 48 kHz. After 180 ms of replacement the previous graph had zero input and a wet peak of 0.000539. The active graph had input 0.100 and wet peak 0.000350. Both wet outputs were zero 200 ms after Panic. Neither shared room return identifies an individual actor.
+
+### Worker transfer and exact command retries
+
+The worker accepts a command once per sequence. A retained retry must match
+the original command, tick, generation and document revision, even after
+the requested tick has passed. A conflicting retry refuses only that request.
+The bounded receipt history holds at most 256 entries and 4 MiB of command
+identity estimates. A retired sequence cannot execute again. A failed required
+consumer still pauses the simulation.
+
+Packets with at least 64 lanes can encode the fixed fields of completed lane,
+crew, actor and birth cohort rows by position. The general encoding remains
+available for other shapes. The decoder restores all property names and order,
+then validates and freezes the complete packet. No worker or reader needs a
+prior frame to decode the next packet.
+
+The [desktop run](validation/authoritative-worker-delivery-dec15.json) used
+32 steps and one deliberate 100 ms main-thread stall. The 8- and 128-lane
+workstation runs had 0 and 5 missed step deadlines. At 1,024 lanes, the
+512 MiB budget refused admission and preserved the source. A separate 1 GiB
+run transferred 47,356,415 bytes instead of 59,859,711 in the
+[earlier run](validation/authoritative-worker-delivery-dec14.json), retaining
+59,812 facts and 2,058 intents. It missed all 32 step deadlines and retired
+to zero residual bytes. This result does not qualify default worker playback.
+
+The [paired comparison](validation/simulation-packet-comparison.json) uses
+the later fixed-field decoder. It alternates plain and packed transfers of
+the same snapshots and checks their exact decoded JSON. Across 40 measured
+1,024-lane snapshots, packed bytes fell from 86,316,518 to 68,705,660.
+Encode plus decode p95 fell from 152.9 to 135.9 ms, while p99 increased from
+158.1 to 165.4 ms. The 8-lane control uses identical encoding in both modes.
+Those timings illustrate host variability. Use
+`node scripts/bench-simulation-packets.mjs --name=rook --out=.tmp/paired.json`
+and `node scripts/profile-authoritative-delivery.mjs --name=rook --output=.tmp/delivery.json`
+with new file paths. The browser command reports a nonzero exit when the
+default ledger cannot admit every case.

@@ -1,4 +1,5 @@
 import { expect } from 'chai';
+import { recordBirthCohortSlot, completedBirthCohorts } from '../js/app/procgen/ProcgenBirthCohorts.js';
 import { observePhysicalSupport } from '../js/actions/PhysicalContactFacts.js';
 import { ProcgenLaneWorld } from '../js/app/procgen/ProcgenLaneWorld.js';
 import { ProcgenSoundEventBus } from '../js/app/procgen/ProcgenSoundEventBus.js';
@@ -55,6 +56,47 @@ describe('completed physical event batches', () => {
     for (const limit of [0, 4000, 32768]) expect(run(true, limit)).to.deep.equal(run(false, limit));
   });
 
+  it('keeps support facts and byte limits identical for bare and edited terrain', () => {
+    const run = (fast, limit) => {
+      const bus = new ProcgenSoundEventBus({ getGameTime: () => 0 }, 2);
+      bus.onBatch.on(() => {}); bus._maxFactBytes = limit;
+      const level = { worldId: 'score', generation: 1, tickIndex: 3, terrainRevision: 4, hasGroundAt: () => true };
+      const physicalFacts = { enabled: () => true, emit: value => bus.emitPhysicalFact(value), admitSupport: () => bus.admitSupportObservation() };
+      if (fast) physicalFacts.support = (...args) => bus.emitSupport(...args);
+      bus.beginTick({ ...level, tick: 3, terrainRevisionBefore: 4 });
+      try {
+        for (let id = 0; id < 12; id++) {
+          const terrain = { status: 'complete', tag: null, materialId: null, editId: null, revision: 4 };
+          if (id % 3 === 2) Object.assign(terrain, { tag: 'excavated-surface', sourceCell: { x: 5, y: 12 } });
+          level.terrainContactProvenance = () => terrain;
+          observePhysicalSupport(level, { id, x: 5, y: 11, laneIndex: id % 2, action: { actionName: 'walk' },
+            _physicalActionInstanceId: 'walk:' + id, runtime: { physicalFacts } });
+          terrain.revision = 9;
+        }
+        const [batch] = bus.commitTick({ revision: 3 }, 4);
+        for (const fact of batch.facts) {
+          expect(fact.physicalPayload.terrainProvenance.revision).to.equal(4);
+          expect(Object.isFrozen(fact.physicalPayload.terrainProvenance)).to.equal(true);
+        }
+        return { batch, budget: bus.factBudget() };
+      } finally { bus.dispose(); }
+    };
+    for (const limit of [0, 3600, 32768]) expect(run(true, limit)).to.deep.equal(run(false, limit));
+  });
+  it('orders staggered births once and reuses only immutable completed cohorts', () => {
+    const world = { cohorts: true, worldId: 'world', laneCount: 4, generation: 1, tickIndex: 1, population: { cohortStartTick: 1 } };
+    for (const id of [2, 0, 3, 1, 2]) recordBirthCohortSlot(world, id, { id });
+    const first = completedBirthCohorts(world);
+    expect(first[0].slots.map(row => row.laneId)).to.deep.equal([0, 1, 2, 3]);
+    world.population.cohortStartTick = 2;
+    recordBirthCohortSlot(world, 3);
+    const second = completedBirthCohorts(world);
+    recordBirthCohortSlot(world, 0);
+    const third = completedBirthCohorts(world);
+    expect(second[0]).to.equal(first[0]); expect(third[0]).to.equal(first[0]);
+    expect(second[1].slots).to.have.length(1); expect(third[1].slots).to.have.length(2);
+    expect(Object.isFrozen(second[1].slots[0])).to.equal(true);
+  });
   it('advances support identity without an extra terrain read when the observation window is full', () => {
     const bus = new ProcgenSoundEventBus({ getGameTime: () => 0 }, 1);
     bus.onBatch.on(() => {}); bus._maxFacts = 0;

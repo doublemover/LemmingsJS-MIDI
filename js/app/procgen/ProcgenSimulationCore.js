@@ -1,5 +1,5 @@
 import { procgenSimulationExecutionPolicy } from './ProcgenSimulationExecutionPolicy.js';
-import { cloneData } from '../../core/CanonicalData.js';
+import { canonicalDataText, cloneData } from '../../core/CanonicalData.js';
 import { captureProcgenPausedProjection } from './ProcgenPausedProjection.js';
 import { captureProcgenCheckpointCooperative } from './workstation/ProcgenCheckpoint.js';
 import { simulationFailure, simulationInteger } from './ProcgenSimulationProtocol.js';
@@ -15,7 +15,9 @@ export function createProcgenSimulationCore({ world, engine = null, clock = null
   world.timer.speedFactor = nominalSpeed;
   const scope = createProcgenRetirementScope(), producers = createProcgenRetirementScope(), storage = createOwnedResourceReservation({ budget: resourceBudget, owner: 'authoritative-simulation',
     kind: 'command-receipts-and-causal-admission', category: 'live', bytes: 8 * 1048576 });
-  const commands = new Map(); let commandFrontier = 0, sequence = 0, paused = true, disposed = false, failed = null, pending = null, capturing = false,
+  // Retain exact retry identities within the existing 8 MiB metadata
+  // reservation. Large requests can retire earlier than the count limit.
+  const commands = new Map(); let commandBytes = 0, commandFrontier = 0, sequence = 0, paused = true, disposed = false, failed = null, pending = null, capturing = false,
     projecting = false, collecting = null, listenerError = null, latest = null, ticks = 0, deadlineMisses = 0, maximumStepMs = 0, maximumConsumerMs = 0, deliveryAgeMs = 0, remainingDeliveries = 0;
   const state = () => Object.freeze({ mode: 'authoritative', phase: disposed ? 'retiring' : failed ? 'failed-paused' : projecting ? 'projecting' : capturing ? 'checkpointing' : pending ? 'causal-backpressure' : paused ? 'paused' : 'running',
     paused, failure: failed ? Object.freeze({ code: failed.code || 'simulation-failed', message: failed.message }) : null,
@@ -50,6 +52,7 @@ export function createProcgenSimulationCore({ world, engine = null, clock = null
       const deliver = index => {
         const packet = packets[index], delivering = now(), accepted = requiredConsumer(packet);
         const validate = receipt => {
+          if (disposed || failed) throw failed || simulationFailure('host-retired', 'The owner retired before the completed boundary was acknowledged.');
           maximumConsumerMs = Math.max(maximumConsumerMs, Math.max(0, now() - delivering)); deliveryAgeMs = Math.max(0, now() - started);
           if (receipt === false || receipt?.accepted === false) throw simulationFailure('causal-consumer-refused', 'A required consumer refused the completed generation boundary. Resume requires explicit recovery.');
           remainingDeliveries--; return index + 1 < packets.length ? deliver(index + 1) : packet;
@@ -68,19 +71,37 @@ export function createProcgenSimulationCore({ world, engine = null, clock = null
   const submit = request => {
     check();
     if (!request || !simulationInteger(request.sequence, 1) || request.documentRevision !== documentRevision || request.generation !== world.generation ||
-        !simulationInteger(request.intendedTick, world.tickIndex + 1, world.tickIndex + 10000) || request.command?.applyAtTick !== request.intendedTick ||
+        !simulationInteger(request.intendedTick, 1) || request.command?.applyAtTick !== request.intendedTick ||
+        request.command?.target?.generation !== request.generation ||
         typeof request.command?.id !== 'string' || request.command.id.length > 256) throw simulationFailure('command-invalid', 'A world command must name its current document, generation, ID and future tick.');
+    let fingerprint;
+    try { fingerprint = canonicalDataText(request.command, { maxBytes: 8 * 1048576, maxNodes: 262144, domain: 'Simulation command' }).text; }
+    catch { throw simulationFailure('command-invalid', 'A simulation command requires bounded canonical data.'); }
     if (request.sequence <= commandFrontier) {
       const prior = commands.get(request.sequence);
-      if (!prior || prior.commandId !== request.command.id) throw simulationFailure('command-sequence-retired', 'This command sequence is already consumed; it cannot execute again.');
-      return prior;
+      if (!prior) throw simulationFailure('command-sequence-retired', 'This command sequence is already consumed; it cannot execute again.');
+      if (prior.fingerprint !== fingerprint || prior.receipt.generation !== request.generation ||
+          prior.receipt.documentRevision !== documentRevision || prior.receipt.intendedTick !== request.intendedTick)
+        throw simulationFailure('command-retry-conflict', 'The sequence already names a different simulation command.');
+      return prior.receipt;
     }
+    if (!simulationInteger(request.intendedTick, world.tickIndex + 1, world.tickIndex + 10000))
+      throw simulationFailure('command-invalid', 'A new simulation command must name a future tick.');
     if (request.sequence !== commandFrontier + 1) throw simulationFailure('command-out-of-order', 'Submit commands in their declared monotonic order.');
-    const proposal = world.prepareIntervention(request.command);
+    let proposal;
+    try { proposal = world.prepareIntervention(request.command); }
+    catch (error) { throw simulationFailure('command-invalid', String(error?.message || error).slice(0, 512)); }
     if (proposal.outcome.status === 'queued') proposal.commit();
     const receipt = Object.freeze({ sequence: request.sequence, commandId: request.command.id, intendedTick: request.intendedTick,
       generation: request.generation, documentRevision, ...proposal.outcome, evidence: 'world-command-admission;application-is-a-later-physical-fact' });
-    commandFrontier = request.sequence; commands.set(request.sequence, receipt); if (commands.size > 256) commands.delete(commands.keys().next().value); publish(); return receipt;
+    commandFrontier = request.sequence;
+    const bytes = fingerprint.length * 2 + 1024;
+    while (bytes <= 4 * 1048576 && commands.size && (commands.size >= 256 || commandBytes + bytes > 4 * 1048576)) {
+      const oldest = commands.keys().next().value;
+      commandBytes -= commands.get(oldest).bytes; commands.delete(oldest);
+    }
+    if (bytes <= 4 * 1048576) { commands.set(request.sequence, { fingerprint, receipt, bytes }); commandBytes += bytes; }
+    publish(); return receipt;
   };
   return Object.freeze({ step, submit, state,
     async advance({ steps = 1, timestamp = now(), signal } = {}) {

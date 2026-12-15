@@ -273,10 +273,15 @@ class ProcgenCrewProjects {
         ...(project.chain ? { chainStages: project.chain.stages.map(stage => stage.kind), lostWorkers: project.chain.lostOwners.length } : {}), ...project.scene });
     }
   }
-  signals(lane) {
+  signals(lane, previous = null) {
     const state = this.lanes[lane];
-    return state ? { active: state.projects.filter(project => project.phase === 'working' || project.phase === 'connected').length,
-      completed: state.completed, failed: state.failed, deferred: state.deferred, retiredOwnerOnly: state.retiredOwnerOnly, observedCrew: state.live.size } : null;
+    if (!state) return null;
+    let active = 0;
+    for (const project of state.projects) if (project.phase === 'working' || project.phase === 'connected') active++;
+    if (previous && previous.active === active && previous.completed === state.completed && previous.failed === state.failed &&
+        previous.deferred === state.deferred && previous.retiredOwnerOnly === state.retiredOwnerOnly && previous.observedCrew === state.live.size) return previous;
+    return { active, completed: state.completed, failed: state.failed, deferred: state.deferred,
+      retiredOwnerOnly: state.retiredOwnerOnly, observedCrew: state.live.size };
   }
   dispose() { this.lanes.length = 0; this.world = null; this.credit = null; }
 }

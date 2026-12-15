@@ -34,7 +34,8 @@ export async function prepareWorkerProcgenSimulationHost({ manifest: input, reso
   const check = () => { controller.signal.throwIfAborted(); if (disposed || failure) throw failure || simulationFailure('worker-retired', 'The simulation owner retired.'); };
   const publish = state => { latestState = state; try { onState(state); } catch {} };
   const fail = error => {
-    failure ||= error; controller.abort(error); readyReject(error); inputAck?.reject(error); inputAck = null;
+    if (failure || disposed) return;
+    failure = error; controller.abort(error); readyReject(error); inputAck?.reject(error); inputAck = null;
     for (const pending of requests.values()) { timers.clearTimeout(pending.timer); pending.reject(error); } requests.clear();
     checkpointReceiver?.dispose(); checkpointReceiver = null; checkpointRequestId = null;
     publish(Object.freeze({ ...latestState, phase: 'failed-paused', paused: true, failure: { code: error.code || 'worker-failed', message: error.message },
@@ -97,6 +98,7 @@ export async function prepareWorkerProcgenSimulationHost({ manifest: input, reso
     if (retired || !isSimulationEnvelope(message, manifest)) return;
     try {
       if (message.type === 'retired') { confirmed = message.outcome === 'complete'; retiredResolve(message); return; }
+      if (failure) return;
       if (message.type === 'viewport-frame') { consumeViewport(message); return; }
       if (message.type === 'viewport-unavailable') { if (liveViewport?.id === message.watchId) { liveViewport.failure = viewportFailure = message.reason; liveViewport.phase = 'unavailable'; Promise.resolve().then(stopViewport).catch(() => {}); try { onViewport(); } catch {} } return; }
       if (disposed) return;
@@ -111,6 +113,14 @@ export async function prepareWorkerProcgenSimulationHost({ manifest: input, reso
       }
       const pending = requests.get(message.requestId);
       if (!pending) throw simulationFailure('response-stale', 'The worker response no longer has a current request owner.');
+      if (message.type === 'request-refused') {
+        const code = message.error?.code;
+        if (code !== 'host-command-busy' && (pending.kind !== 'command' ||
+            !['command-retry-conflict', 'command-invalid', 'command-sequence-retired', 'command-out-of-order'].includes(code)))
+          throw simulationFailure('response-invalid', 'Unexpected simulation request refusal.');
+        requests.delete(message.requestId); timers.clearTimeout(pending.timer);
+        pending.reject(simulationFailure(code, message.error.message)); return;
+      }
       if (message.type === 'projection') {
         const value = message.value, view = value?.viewport;
         if (pending.kind !== 'project' || value?.schema !== 'lemmings-paused-world-projection/v1' || !(value.cells instanceof Uint8Array) || value.cells.byteOffset || value.cells.byteLength !== value.cells.buffer.byteLength ||

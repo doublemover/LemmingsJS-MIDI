@@ -1,0 +1,917 @@
+{
+  "schema": "procgen-authoritative-delivery/v1",
+  "agent": "rook",
+  "buildId": "0f90b28b34a7b217a2eeb5fa02e2e21af6e21f38a6ab6abf5e6fdd4ad4a79bdd",
+  "timestamp": "2026-12-15T07:53:34.461Z",
+  "viewport": {
+    "width": 1920,
+    "height": 1080
+  },
+  "scope": "Worker stepping with a required UI consumer, synthetic 100 ms main-thread stall, no playback or external output.",
+  "cases": [
+    {
+      "laneCount": 8,
+      "initialTick": 0,
+      "profile": "ensemble-v1",
+      "steps": [
+        {
+          "tick": 1,
+          "responseMs": 13.300000011920929,
+          "stallMs": 0,
+          "deliveryAgeMs": 11.199999988079071,
+          "bytes": 2444
+        },
+        {
+          "tick": 2,
+          "responseMs": 4.799999952316284,
+          "stallMs": 0,
+          "deliveryAgeMs": 4.799999952316284,
+          "bytes": 5846
+        },
+        {
+          "tick": 3,
+          "responseMs": 2,
+          "stallMs": 0,
+          "deliveryAgeMs": 1.899999976158142,
+          "bytes": 4068
+        },
+        {
+          "tick": 4,
+          "responseMs": 2.300000011920929,
+          "stallMs": 0,
+          "deliveryAgeMs": 2.199999988079071,
+          "bytes": 10996
+        },
+        {
+          "tick": 5,
+          "responseMs": 1.300000011920929,
+          "stallMs": 0,
+          "deliveryAgeMs": 1.199999988079071,
+          "bytes": 7126
+        },
+        {
+          "tick": 6,
+          "responseMs": 1.899999976158142,
+          "stallMs": 0,
+          "deliveryAgeMs": 1.800000011920929,
+          "bytes": 10424
+        },
+        {
+          "tick": 7,
+          "responseMs": 0.800000011920929,
+          "stallMs": 0,
+          "deliveryAgeMs": 0.800000011920929,
+          "bytes": 8651
+        },
+        {
+          "tick": 8,
+          "responseMs": 1.5,
+          "stallMs": 0,
+          "deliveryAgeMs": 1.4000000357627869,
+          "bytes": 11963
+        },
+        {
+          "tick": 9,
+          "responseMs": 100.80000001192093,
+          "stallMs": 100,
+          "deliveryAgeMs": 100.59999996423721,
+          "bytes": 10182
+        },
+        {
+          "tick": 10,
+          "responseMs": 2.199999988079071,
+          "stallMs": 0,
+          "deliveryAgeMs": 2.100000023841858,
+          "bytes": 16908
+        },
+        {
+          "tick": 11,
+          "responseMs": 0.699999988079071,
+          "stallMs": 0,
+          "deliveryAgeMs": 0.6000000238418579,
+          "bytes": 13320
+        },
+        {
+          "tick": 12,
+          "responseMs": 1.199999988079071,
+          "stallMs": 0,
+          "deliveryAgeMs": 1.0999999642372131,
+          "bytes": 15246
+        },
+        {
+          "tick": 13,
+          "responseMs": 3.699999988079071,
+          "stallMs": 0,
+          "deliveryAgeMs": 3.699999988079071,
+          "bytes": 17008
+        },
+        {
+          "tick": 14,
+          "responseMs": 1.5,
+          "stallMs": 0,
+          "deliveryAgeMs": 1.5,
+          "bytes": 19028
+        },
+        {
+          "tick": 15,
+          "responseMs": 1,
+          "stallMs": 0,
+          "deliveryAgeMs": 0.800000011920929,
+          "bytes": 15835
+        },
+        {
+          "tick": 16,
+          "responseMs": 2.900000035762787,
+          "stallMs": 0,
+          "deliveryAgeMs": 2.800000011920929,
+          "bytes": 20392
+        },
+        {
+          "tick": 17,
+          "responseMs": 1.800000011920929,
+          "stallMs": 0,
+          "deliveryAgeMs": 1.600000023841858,
+          "bytes": 16162
+        },
+        {
+          "tick": 18,
+          "responseMs": 1.5,
+          "stallMs": 0,
+          "deliveryAgeMs": 1.2999999523162842,
+          "bytes": 23369
+        },
+        {
+          "tick": 19,
+          "responseMs": 5.399999976158142,
+          "stallMs": 0,
+          "deliveryAgeMs": 5.199999988079071,
+          "bytes": 16484
+        },
+        {
+          "tick": 20,
+          "responseMs": 1.199999988079071,
+          "stallMs": 0,
+          "deliveryAgeMs": 1.199999988079071,
+          "bytes": 22969
+        },
+        {
+          "tick": 21,
+          "responseMs": 1.300000011920929,
+          "stallMs": 0,
+          "deliveryAgeMs": 1.199999988079071,
+          "bytes": 17117
+        },
+        {
+          "tick": 22,
+          "responseMs": 0.8999999761581421,
+          "stallMs": 0,
+          "deliveryAgeMs": 0.7999999523162842,
+          "bytes": 19765
+        },
+        {
+          "tick": 23,
+          "responseMs": 3.400000035762787,
+          "stallMs": 0,
+          "deliveryAgeMs": 3.300000011920929,
+          "bytes": 19037
+        },
+        {
+          "tick": 24,
+          "responseMs": 0.9000000357627869,
+          "stallMs": 0,
+          "deliveryAgeMs": 0.800000011920929,
+          "bytes": 22731
+        },
+        {
+          "tick": 25,
+          "responseMs": 5.699999988079071,
+          "stallMs": 0,
+          "deliveryAgeMs": 5.600000023841858,
+          "bytes": 17436
+        },
+        {
+          "tick": 26,
+          "responseMs": 1,
+          "stallMs": 0,
+          "deliveryAgeMs": 1,
+          "bytes": 17440
+        },
+        {
+          "tick": 27,
+          "responseMs": 1,
+          "stallMs": 0,
+          "deliveryAgeMs": 1,
+          "bytes": 20085
+        },
+        {
+          "tick": 28,
+          "responseMs": 3.699999988079071,
+          "stallMs": 0,
+          "deliveryAgeMs": 3.600000023841858,
+          "bytes": 17441
+        },
+        {
+          "tick": 29,
+          "responseMs": 1.100000023841858,
+          "stallMs": 0,
+          "deliveryAgeMs": 0.800000011920929,
+          "bytes": 17441
+        },
+        {
+          "tick": 30,
+          "responseMs": 1,
+          "stallMs": 0,
+          "deliveryAgeMs": 1,
+          "bytes": 17442
+        },
+        {
+          "tick": 31,
+          "responseMs": 0.699999988079071,
+          "stallMs": 0,
+          "deliveryAgeMs": 0.699999988079071,
+          "bytes": 17443
+        },
+        {
+          "tick": 32,
+          "responseMs": 1.100000023841858,
+          "stallMs": 0,
+          "deliveryAgeMs": 0.8999999761581421,
+          "bytes": 17443
+        }
+      ],
+      "batches": 32,
+      "intents": 16,
+      "facts": 478,
+      "beforeBytes": 153927270,
+      "scope": "workstation-shared-budget",
+      "mainLimitBytes": 536870912,
+      "prepareMs": 1613.9000000357628,
+      "preparation": {
+        "inputPackets": 25,
+        "receivedBytes": 532140,
+        "restoreBytes": 9452888,
+        "peakAccountedBytes": 119076914,
+        "workerLimitBytes": 201326592
+      },
+      "retry": {
+        "admitted": "queued",
+        "refusal": "command-retry-conflict",
+        "duplicateMatched": true
+      },
+      "roundTripMs": {
+        "p50": 1.5,
+        "p95": 5.699999988079071,
+        "p99": 13.300000011920929
+      },
+      "consumer": {
+        "frontier": 32,
+        "pending": false,
+        "failed": null,
+        "bytesReceived": 489242,
+        "maximumConsumeMs": 0.3999999761581421,
+        "evidence": "required-consumer-admission;not-render-or-acoustic-confirmation"
+      },
+      "worker": {
+        "mode": "authoritative",
+        "phase": "paused",
+        "paused": true,
+        "failure": null,
+        "worldId": "procgen:42",
+        "laneCount": 8,
+        "laneHeight": 144,
+        "worldWidth": 1073741823,
+        "generation": 1,
+        "tick": 32,
+        "sequence": 32,
+        "documentRevision": 0,
+        "commandFrontier": 1,
+        "tickDurationMs": 20,
+        "nominalSpeed": 3,
+        "effectiveSpeed": 0,
+        "commandReceipts": 1,
+        "pendingCausalBatches": 0,
+        "ticks": 32,
+        "deadlineMisses": 0,
+        "maximumStepMs": 9.799999952316284,
+        "maximumConsumerMs": 100.19999998807907,
+        "deliveryAgeMs": 0.8999999761581421,
+        "evidence": "completed-authoritative-ticks;output-consumer-acceptance-is-not-acoustic-evidence"
+      },
+      "retirement": "complete",
+      "elapsedMs": 1793.9000000357628,
+      "mainPreserved": true,
+      "budget": 485801574
+    },
+    {
+      "laneCount": 128,
+      "initialTick": 0,
+      "profile": "ensemble-v1",
+      "steps": [
+        {
+          "tick": 1,
+          "responseMs": 81.5,
+          "stallMs": 0,
+          "deliveryAgeMs": 52.90000003576279,
+          "bytes": 4934
+        },
+        {
+          "tick": 2,
+          "responseMs": 32,
+          "stallMs": 0,
+          "deliveryAgeMs": 31.80000001192093,
+          "bytes": 43276
+        },
+        {
+          "tick": 3,
+          "responseMs": 3.600000023841858,
+          "stallMs": 0,
+          "deliveryAgeMs": 3.399999976158142,
+          "bytes": 20685
+        },
+        {
+          "tick": 4,
+          "responseMs": 25.100000023841858,
+          "stallMs": 0,
+          "deliveryAgeMs": 24.899999976158142,
+          "bytes": 93592
+        },
+        {
+          "tick": 5,
+          "responseMs": 8.400000035762787,
+          "stallMs": 0,
+          "deliveryAgeMs": 8.300000011920929,
+          "bytes": 50898
+        },
+        {
+          "tick": 6,
+          "responseMs": 37.39999997615814,
+          "stallMs": 0,
+          "deliveryAgeMs": 37.19999998807907,
+          "bytes": 120964
+        },
+        {
+          "tick": 7,
+          "responseMs": 20,
+          "stallMs": 0,
+          "deliveryAgeMs": 19.5,
+          "bytes": 79796
+        },
+        {
+          "tick": 8,
+          "responseMs": 9.100000023841858,
+          "stallMs": 0,
+          "deliveryAgeMs": 8.800000011920929,
+          "bytes": 149005
+        },
+        {
+          "tick": 9,
+          "responseMs": 105,
+          "stallMs": 100,
+          "deliveryAgeMs": 101.90000003576279,
+          "bytes": 108818
+        },
+        {
+          "tick": 10,
+          "responseMs": 13.100000023841858,
+          "stallMs": 0,
+          "deliveryAgeMs": 12.899999976158142,
+          "bytes": 179849
+        },
+        {
+          "tick": 11,
+          "responseMs": 26.69999998807907,
+          "stallMs": 0,
+          "deliveryAgeMs": 26.600000023841858,
+          "bytes": 138766
+        },
+        {
+          "tick": 12,
+          "responseMs": 7.100000023841858,
+          "stallMs": 0,
+          "deliveryAgeMs": 7.100000023841858,
+          "bytes": 162132
+        },
+        {
+          "tick": 13,
+          "responseMs": 21.69999998807907,
+          "stallMs": 0,
+          "deliveryAgeMs": 21.5,
+          "bytes": 229030
+        },
+        {
+          "tick": 14,
+          "responseMs": 20.099999964237213,
+          "stallMs": 0,
+          "deliveryAgeMs": 19,
+          "bytes": 223570
+        },
+        {
+          "tick": 15,
+          "responseMs": 25.900000035762787,
+          "stallMs": 0,
+          "deliveryAgeMs": 25.80000001192093,
+          "bytes": 186126
+        },
+        {
+          "tick": 16,
+          "responseMs": 8.199999988079071,
+          "stallMs": 0,
+          "deliveryAgeMs": 8.199999988079071,
+          "bytes": 261093
+        },
+        {
+          "tick": 17,
+          "responseMs": 19.100000023841858,
+          "stallMs": 0,
+          "deliveryAgeMs": 18.899999976158142,
+          "bytes": 193309
+        },
+        {
+          "tick": 18,
+          "responseMs": 18.19999998807907,
+          "stallMs": 0,
+          "deliveryAgeMs": 18,
+          "bytes": 297633
+        },
+        {
+          "tick": 19,
+          "responseMs": 20.5,
+          "stallMs": 0,
+          "deliveryAgeMs": 20.30000001192093,
+          "bytes": 200408
+        },
+        {
+          "tick": 20,
+          "responseMs": 34.5,
+          "stallMs": 0,
+          "deliveryAgeMs": 34.39999997615814,
+          "bytes": 302072
+        },
+        {
+          "tick": 21,
+          "responseMs": 15.099999964237213,
+          "stallMs": 0,
+          "deliveryAgeMs": 14.900000035762787,
+          "bytes": 207439
+        },
+        {
+          "tick": 22,
+          "responseMs": 20.600000023841858,
+          "stallMs": 0,
+          "deliveryAgeMs": 20.600000023841858,
+          "bytes": 266218
+        },
+        {
+          "tick": 23,
+          "responseMs": 19.19999998807907,
+          "stallMs": 0,
+          "deliveryAgeMs": 19.099999964237213,
+          "bytes": 260553
+        },
+        {
+          "tick": 24,
+          "responseMs": 12.699999988079071,
+          "stallMs": 0,
+          "deliveryAgeMs": 12.600000023841858,
+          "bytes": 274900
+        },
+        {
+          "tick": 25,
+          "responseMs": 4.5,
+          "stallMs": 0,
+          "deliveryAgeMs": 4.399999976158142,
+          "bytes": 216180
+        },
+        {
+          "tick": 26,
+          "responseMs": 3.699999988079071,
+          "stallMs": 0,
+          "deliveryAgeMs": 3.600000023841858,
+          "bytes": 216205
+        },
+        {
+          "tick": 27,
+          "responseMs": 6.800000011920929,
+          "stallMs": 0,
+          "deliveryAgeMs": 6.800000011920929,
+          "bytes": 288373
+        },
+        {
+          "tick": 28,
+          "responseMs": 10.699999988079071,
+          "stallMs": 0,
+          "deliveryAgeMs": 10.699999988079071,
+          "bytes": 216227
+        },
+        {
+          "tick": 29,
+          "responseMs": 12.800000011920929,
+          "stallMs": 0,
+          "deliveryAgeMs": 12.699999988079071,
+          "bytes": 216227
+        },
+        {
+          "tick": 30,
+          "responseMs": 5.399999976158142,
+          "stallMs": 0,
+          "deliveryAgeMs": 5.399999976158142,
+          "bytes": 216762
+        },
+        {
+          "tick": 31,
+          "responseMs": 6.699999988079071,
+          "stallMs": 0,
+          "deliveryAgeMs": 6.5,
+          "bytes": 216764
+        },
+        {
+          "tick": 32,
+          "responseMs": 17,
+          "stallMs": 0,
+          "deliveryAgeMs": 17,
+          "bytes": 216764
+        }
+      ],
+      "batches": 32,
+      "intents": 256,
+      "facts": 7482,
+      "beforeBytes": 173718950,
+      "scope": "workstation-shared-budget",
+      "mainLimitBytes": 536870912,
+      "prepareMs": 4323.5,
+      "preparation": {
+        "inputPackets": 253,
+        "receivedBytes": 5694012,
+        "restoreBytes": 19776632,
+        "peakAccountedBytes": 150106394,
+        "workerLimitBytes": 201326592
+      },
+      "retry": {
+        "admitted": "queued",
+        "refusal": "command-retry-conflict",
+        "duplicateMatched": true
+      },
+      "roundTripMs": {
+        "p50": 17,
+        "p95": 37.39999997615814,
+        "p99": 81.5
+      },
+      "consumer": {
+        "frontier": 32,
+        "pending": false,
+        "failed": null,
+        "bytesReceived": 5858568,
+        "maximumConsumeMs": 3.699999988079071,
+        "evidence": "required-consumer-admission;not-render-or-acoustic-confirmation"
+      },
+      "worker": {
+        "mode": "authoritative",
+        "phase": "paused",
+        "paused": true,
+        "failure": null,
+        "worldId": "procgen:42",
+        "laneCount": 128,
+        "laneHeight": 144,
+        "worldWidth": 1073741823,
+        "generation": 1,
+        "tick": 32,
+        "sequence": 32,
+        "documentRevision": 0,
+        "commandFrontier": 1,
+        "tickDurationMs": 20,
+        "nominalSpeed": 3,
+        "effectiveSpeed": 0,
+        "commandReceipts": 1,
+        "pendingCausalBatches": 0,
+        "ticks": 32,
+        "deadlineMisses": 5,
+        "maximumStepMs": 37.90000003576279,
+        "maximumConsumerMs": 98.60000002384186,
+        "deliveryAgeMs": 17,
+        "evidence": "completed-authoritative-ticks;output-consumer-acceptance-is-not-acoustic-evidence"
+      },
+      "retirement": "complete",
+      "elapsedMs": 5008.099999964237,
+      "mainPreserved": true,
+      "budget": 513457574
+    },
+    {
+      "laneCount": 1024,
+      "initialTick": 0,
+      "profile": "balanced-v1",
+      "steps": [],
+      "batches": 0,
+      "intents": 0,
+      "facts": 0,
+      "beforeBytes": 320885158,
+      "scope": "workstation-shared-budget",
+      "mainLimitBytes": 536870912,
+      "failure": {
+        "message": "candidate needs 461373440 accounted bytes; 199422965 are available."
+      },
+      "elapsedMs": 536.1999999880791,
+      "mainPreserved": true,
+      "budget": 405819814
+    }
+  ],
+  "browser": "153.0.8010.12",
+  "isolated": {
+    "laneCount": 1024,
+    "initialTick": 0,
+    "profile": "dense-v1",
+    "steps": [
+      {
+        "tick": 1,
+        "responseMs": 61.30000001192093,
+        "stallMs": 0,
+        "deliveryAgeMs": 57.30000001192093,
+        "bytes": 35425
+      },
+      {
+        "tick": 2,
+        "responseMs": 139.0999999642372,
+        "stallMs": 0,
+        "deliveryAgeMs": 138.10000002384186,
+        "bytes": 342343
+      },
+      {
+        "tick": 3,
+        "responseMs": 28.19999998807907,
+        "stallMs": 0,
+        "deliveryAgeMs": 27.900000035762787,
+        "bytes": 162451
+      },
+      {
+        "tick": 4,
+        "responseMs": 128.5,
+        "stallMs": 0,
+        "deliveryAgeMs": 126.40000003576279,
+        "bytes": 738905
+      },
+      {
+        "tick": 5,
+        "responseMs": 47.60000002384186,
+        "stallMs": 0,
+        "deliveryAgeMs": 47.39999997615814,
+        "bytes": 402926
+      },
+      {
+        "tick": 6,
+        "responseMs": 178.5,
+        "stallMs": 0,
+        "deliveryAgeMs": 175.80000001192093,
+        "bytes": 975378
+      },
+      {
+        "tick": 7,
+        "responseMs": 52.09999996423721,
+        "stallMs": 0,
+        "deliveryAgeMs": 50.30000001192093,
+        "bytes": 639271
+      },
+      {
+        "tick": 8,
+        "responseMs": 149.10000002384186,
+        "stallMs": 0,
+        "deliveryAgeMs": 149,
+        "bytes": 1215815
+      },
+      {
+        "tick": 9,
+        "responseMs": 108.59999996423721,
+        "stallMs": 100,
+        "deliveryAgeMs": 108.40000003576279,
+        "bytes": 880346
+      },
+      {
+        "tick": 10,
+        "responseMs": 154.9000000357628,
+        "stallMs": 0,
+        "deliveryAgeMs": 153.80000001192093,
+        "bytes": 1458432
+      },
+      {
+        "tick": 11,
+        "responseMs": 91.60000002384186,
+        "stallMs": 0,
+        "deliveryAgeMs": 91.10000002384186,
+        "bytes": 1124437
+      },
+      {
+        "tick": 12,
+        "responseMs": 84.69999998807907,
+        "stallMs": 0,
+        "deliveryAgeMs": 84.60000002384186,
+        "bytes": 1316471
+      },
+      {
+        "tick": 13,
+        "responseMs": 133.10000002384186,
+        "stallMs": 0,
+        "deliveryAgeMs": 132.80000001192093,
+        "bytes": 1858095
+      },
+      {
+        "tick": 14,
+        "responseMs": 138.0999999642372,
+        "stallMs": 0,
+        "deliveryAgeMs": 136.30000001192093,
+        "bytes": 1794541
+      },
+      {
+        "tick": 15,
+        "responseMs": 77.80000001192093,
+        "stallMs": 0,
+        "deliveryAgeMs": 77.69999998807907,
+        "bytes": 1504554
+      },
+      {
+        "tick": 16,
+        "responseMs": 116.89999997615814,
+        "stallMs": 0,
+        "deliveryAgeMs": 114.80000001192093,
+        "bytes": 2115694
+      },
+      {
+        "tick": 17,
+        "responseMs": 129.19999998807907,
+        "stallMs": 0,
+        "deliveryAgeMs": 129,
+        "bytes": 1565197
+      },
+      {
+        "tick": 18,
+        "responseMs": 115.90000003576279,
+        "stallMs": 0,
+        "deliveryAgeMs": 115.30000001192093,
+        "bytes": 2390447
+      },
+      {
+        "tick": 19,
+        "responseMs": 121.20000004768372,
+        "stallMs": 0,
+        "deliveryAgeMs": 120.5,
+        "bytes": 1621537
+      },
+      {
+        "tick": 20,
+        "responseMs": 124,
+        "stallMs": 0,
+        "deliveryAgeMs": 123.90000003576279,
+        "bytes": 2453131
+      },
+      {
+        "tick": 21,
+        "responseMs": 70.30000001192093,
+        "stallMs": 0,
+        "deliveryAgeMs": 69.80000001192093,
+        "bytes": 1681655
+      },
+      {
+        "tick": 22,
+        "responseMs": 88.39999997615814,
+        "stallMs": 0,
+        "deliveryAgeMs": 88,
+        "bytes": 2158357
+      },
+      {
+        "tick": 23,
+        "responseMs": 73.80000001192093,
+        "stallMs": 0,
+        "deliveryAgeMs": 73.39999997615814,
+        "bytes": 2109760
+      },
+      {
+        "tick": 24,
+        "responseMs": 93.39999997615814,
+        "stallMs": 0,
+        "deliveryAgeMs": 92.69999998807907,
+        "bytes": 2227892
+      },
+      {
+        "tick": 25,
+        "responseMs": 80.89999997615814,
+        "stallMs": 0,
+        "deliveryAgeMs": 79.80000001192093,
+        "bytes": 1752243
+      },
+      {
+        "tick": 26,
+        "responseMs": 76.09999996423721,
+        "stallMs": 0,
+        "deliveryAgeMs": 65.19999998807907,
+        "bytes": 1749284
+      },
+      {
+        "tick": 27,
+        "responseMs": 87.40000003576279,
+        "stallMs": 0,
+        "deliveryAgeMs": 85.30000001192093,
+        "bytes": 2330933
+      },
+      {
+        "tick": 28,
+        "responseMs": 63.69999998807907,
+        "stallMs": 0,
+        "deliveryAgeMs": 63.200000047683716,
+        "bytes": 1749428
+      },
+      {
+        "tick": 29,
+        "responseMs": 61.69999998807907,
+        "stallMs": 0,
+        "deliveryAgeMs": 60.39999997615814,
+        "bytes": 1752619
+      },
+      {
+        "tick": 30,
+        "responseMs": 53.90000003576279,
+        "stallMs": 0,
+        "deliveryAgeMs": 53.90000003576279,
+        "bytes": 1749604
+      },
+      {
+        "tick": 31,
+        "responseMs": 81.90000003576279,
+        "stallMs": 0,
+        "deliveryAgeMs": 80.60000002384186,
+        "bytes": 1749639
+      },
+      {
+        "tick": 32,
+        "responseMs": 58.799999952316284,
+        "stallMs": 0,
+        "deliveryAgeMs": 58.39999997615814,
+        "bytes": 1749605
+      }
+    ],
+    "batches": 32,
+    "intents": 2058,
+    "facts": 59812,
+    "beforeBytes": 320670731,
+    "scope": "isolated-worker-benchmark",
+    "mainLimitBytes": 536870912,
+    "overlapBytes": 387779595,
+    "workerLedgerLimitBytes": 1073741824,
+    "prepareMs": 10915.600000023842,
+    "preparation": {
+      "inputPackets": 1952,
+      "receivedBytes": 44228672,
+      "restoreBytes": 96845952,
+      "peakAccountedBytes": 416822681,
+      "workerLimitBytes": 427819008
+    },
+    "retry": {
+      "admitted": "queued",
+      "refusal": "command-retry-conflict",
+      "duplicateMatched": true
+    },
+    "roundTripMs": {
+      "p50": 87.40000003576279,
+      "p95": 154.9000000357628,
+      "p99": 178.5
+    },
+    "consumer": {
+      "frontier": 32,
+      "pending": false,
+      "failed": null,
+      "bytesReceived": 47356415,
+      "maximumConsumeMs": 24.400000035762787,
+      "evidence": "required-consumer-admission;not-render-or-acoustic-confirmation"
+    },
+    "worker": {
+      "mode": "authoritative",
+      "phase": "paused",
+      "paused": true,
+      "failure": null,
+      "worldId": "procgen:42",
+      "laneCount": 1024,
+      "laneHeight": 144,
+      "worldWidth": 1073741823,
+      "generation": 1,
+      "tick": 32,
+      "sequence": 32,
+      "documentRevision": 1,
+      "commandFrontier": 1,
+      "tickDurationMs": 20,
+      "nominalSpeed": 3,
+      "effectiveSpeed": 0,
+      "commandReceipts": 1,
+      "pendingCausalBatches": 0,
+      "ticks": 32,
+      "deadlineMisses": 32,
+      "maximumStepMs": 137.19999998807907,
+      "maximumConsumerMs": 70.90000003576279,
+      "deliveryAgeMs": 58.39999997615814,
+      "evidence": "completed-authoritative-ticks;output-consumer-acceptance-is-not-acoustic-evidence"
+    },
+    "retirement": "complete",
+    "elapsedMs": 14007.700000047684,
+    "mainPreserved": true,
+    "budget": 405819814,
+    "isolatedPeakBytes": 1019022347,
+    "isolatedResidualBytes": 0
+  },
+  "complete": false,
+  "isolatedComplete": true
+}

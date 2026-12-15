@@ -170,6 +170,8 @@ class ProcgenLaneWorld {
       observing: actor => this.soundEvents.onBatch.handlers.size > 0 && this._authoritativeActors.has(actor),
       canMutate: actor => !this._authoritativeActors.has(actor) || !this._stepping || !!this.soundEvents._tick,
       admitSupport: () => this.soundEvents.admitSupportObservation(),
+      support: (kind, span, actorId, lane, action, instance, x, y, supportY, revision, tick, terrain) =>
+        this.soundEvents.emitSupport(kind, span, actorId, lane, action, instance, x, y, supportY, revision, tick, terrain),
       motion: (actorId, lane, phase, action, instance, parent, x0, y0, x1, y1, span) =>
         this.soundEvents.emitMotion(actorId, lane, phase, action, instance, parent, x0, y0, x1, y1, span),
       emit: fact => this.soundEvents.emitPhysicalFact(fact)
@@ -396,10 +398,16 @@ class ProcgenLaneWorld {
       }));
     }
     Object.freeze(actors);
-    const lanes = Object.freeze(this.stall.lanes.map((lane, index) => Object.freeze({ laneId: index,
-      alive: lane.alive, buildingCount: lane.buildingCount, bashingCount: lane.bashingCount,
-      diggingCount: lane.diggingCount, miningCount: lane.miningCount, blockingCount: lane.blockingCount,
-      floatingCount: lane.floatingCount, crew: Object.freeze(this.lanePolicy.projects.signals(index) || {}) })));
+    const previous = this._completedPhysicalSnapshot?.generation === this.generation ? this._completedPhysicalSnapshot.lanes : null;
+    const lanes = Object.freeze(this.stall.lanes.map((lane, index) => {
+      const prior = previous?.[index], crew = this.lanePolicy.projects.signals(index, prior?.crew);
+      if (prior && prior.crew === crew && prior.alive === lane.alive && prior.buildingCount === lane.buildingCount &&
+          prior.bashingCount === lane.bashingCount && prior.diggingCount === lane.diggingCount && prior.miningCount === lane.miningCount &&
+          prior.blockingCount === lane.blockingCount && prior.floatingCount === lane.floatingCount) return prior;
+      return Object.freeze({ laneId: index, alive: lane.alive, buildingCount: lane.buildingCount, bashingCount: lane.bashingCount,
+        diggingCount: lane.diggingCount, miningCount: lane.miningCount, blockingCount: lane.blockingCount,
+        floatingCount: lane.floatingCount, crew: Object.freeze(crew || {}) });
+    }));
     return Object.freeze({ revision: `${this.generation}:${this.tickIndex}`, generation: this.generation,
       tick: this.tickIndex, terrainRevision: this.terrainRevision, actors, lanes, cohorts: completedBirthCohorts(this), ...(this.terrainTopology.profiles.length ? { topology: terrainTopologySnapshot(this) } : {}) });
   }

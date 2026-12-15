@@ -8,7 +8,7 @@ export function attachProcgenSimulationConsumer({ port, manifest, consume, resou
   const storage = createOwnedResourceReservation({ budget: resourceBudget, owner: 'simulation-consumer:' + manifest.ownerId,
     kind: 'decoded-canonical-batch-and-transfer-lease', category: 'live', bytes: 4 * packetBytes });
   let disposed = false, failed = null, frontier = 0, pending = null, bytesReceived = 0, maximumConsumeMs = 0;
-  const fail = error => { failed ||= error; try { onFailure(error); } catch {} };
+  const fail = error => { if (failed || disposed) return; failed = error; try { onFailure(error); } catch {} };
   const receive = event => {
     const message = event.data;
     if (disposed || failed || !isSimulationEnvelope(message, manifest)) return;
@@ -21,12 +21,13 @@ export function attachProcgenSimulationConsumer({ port, manifest, consume, resou
           packet.batch.tick !== message.tick || packet.batch.worldId !== message.worldId) throw simulationFailure('consumer-boundary', 'The transferred causal packet differs from its completed boundary.');
       const receipt = await consume(packet);
       if (receipt === false || receipt?.accepted === false || disposed || failed) throw simulationFailure('consumer-refused', 'The required consumer did not accept this exact completed batch.');
-      port.postMessage(simulationEnvelope(manifest, 'causal-ack', { sequence: packet.sequence, generation: message.generation, tick: message.tick, worldId: message.worldId, accepted: true, buffer }), [buffer]);
+      const sent = port.postMessage(simulationEnvelope(manifest, 'causal-ack', { sequence: packet.sequence, generation: message.generation, tick: message.tick, worldId: message.worldId, accepted: true, buffer }), [buffer]);
+      if (sent === false) throw simulationFailure('consumer-ack-refused', 'The completed causal acknowledgement was refused.');
       frontier = packet.sequence; bytesReceived += message.bytes; maximumConsumeMs = Math.max(maximumConsumeMs, Math.max(0, now() - started));
     }).catch(error => {
       fail(error);
       try { if (buffer instanceof ArrayBuffer && buffer.byteLength === packetBytes) port.postMessage(simulationEnvelope(manifest, 'causal-ack', {
-        sequence: message.sequence, generation: message.generation, tick: message.tick, worldId: message.worldId, accepted: false, reason: String(error.message).slice(0, 256), buffer }), [buffer]); } catch {}
+        sequence: message.sequence, generation: message.generation, tick: message.tick, worldId: message.worldId, accepted: false, reason: String(error?.message || error).slice(0, 256), buffer }), [buffer]); } catch {}
     }).finally(() => { pending = null; });
   };
   port.addEventListener('message', receive); port.addEventListener('messageerror', fail); port.start?.();

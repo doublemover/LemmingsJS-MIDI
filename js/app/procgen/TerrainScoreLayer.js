@@ -66,7 +66,7 @@ const commitTerrainScore = (world, metadata = {}, suppliedCells = null) => {
 const terrainScoreAt = (world, x, y, revision = world.terrainRevision, tick = world.tickIndex) => {
   const state = world.terrainScoreState;
   if (!state || !Number.isSafeInteger(x) || !Number.isSafeInteger(y) || !Number.isSafeInteger(revision) || !Number.isSafeInteger(tick) || x < 0 || y < 0 || x >= world.width || y >= world.height || revision > world.terrainRevision || revision < state.coverageRevision) return { status: 'unknown', reason: 'terrain-coverage' };
-  const versions = state.chunks.get(keyFor(x, y))?.get(indexFor(x, y));
+  const versions = state.chunks.size ? state.chunks.get(keyFor(x, y))?.get(indexFor(x, y)) : null;
   if (!versions) return state.retiredChunks ? { status: 'unknown', reason: 'provenance-retired' } : { status: 'complete', tag: null, materialId: null, editId: null, revision };
   const record = versions.findLast(value => value.revision <= revision);
   if (!record) return { status: 'unknown', reason: 'historical-provenance-unavailable' };

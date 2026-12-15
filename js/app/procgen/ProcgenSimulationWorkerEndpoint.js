@@ -165,13 +165,23 @@ export function createProcgenSimulationWorkerEndpoint({ postMessage, close, time
       }
       if (phase !== 'ready' && phase !== 'failed-paused') throw simulationFailure('host-not-ready', 'The authoritative simulation is still preparing.');
       if (request.type === 'pause') { pauseTimer(); const state = host.pause(); send('response', { requestId: request.requestId, value: state }); return; }
-      if (activeRequest || phase !== 'ready') throw simulationFailure('host-command-busy', 'Finish the active host operation before another mutation.');
+      if (phase !== 'ready') throw simulationFailure('host-command-busy', 'Finish the active host operation before another mutation.');
+      if (activeRequest || pumping && ['advance', 'resume', 'command'].includes(request.type)) {
+        send('request-refused', { requestId: request.requestId, error: { code: 'host-command-busy', message: 'Wait for the current completed boundary and retry.' } });
+        return;
+      }
       activeRequest = true;
       activeWork = (async () => {
         let value;
         if (request.type === 'resume') { value = host.resume(); lastTime = null; elapsed = 0; schedule(); }
         else if (request.type === 'advance') { if (!host.state().paused) throw simulationFailure('step-needs-pause', 'Manual stepping requires a paused host.'); const packet = await host.advance({ steps: request.steps, timestamp: now(), signal: controller.signal }); await maybeProject(); value = { state: host.state(), sequence: packet.sequence }; }
-        else if (request.type === 'command') value = host.submit(request.command);
+        else if (request.type === 'command') {
+          try { value = host.submit(request.command); }
+          catch (error) {
+            if (!['command-retry-conflict', 'command-invalid', 'command-sequence-retired', 'command-out-of-order'].includes(error.code)) throw error;
+            send('request-refused', { requestId: request.requestId, error: { code: error.code, message: error.message } }); return;
+          }
+        }
         else if (request.type === 'watch-viewport') {
           if (visual || !simulationInteger(request.watchId, 1) || request.watchId <= visualSerial) throw simulationFailure('viewport-owner', 'Retire the prior live viewport owner before starting another.');
           let storage; try { const viewport = normalizeProcgenViewport(request.viewport, host.state().laneCount, true); storage = createOwnedResourceReservation({ budget, owner: 'worker-live-viewport', kind: 'exclusive-visual-frame-pool', category: 'checkpoint', bytes: 4 * 1048576 });
