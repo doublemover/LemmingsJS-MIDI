@@ -54,6 +54,64 @@ describe('bounded MIDI output capture', function() {
     expect(fields.captureScope).to.equal('forged'); scheduler.dispose();
   });
 
+  it('reports field loss independently from ring eviction in every export and resets between sessions', () => {
+    const capture = createMidiOutputCapture({ capacity: 64, nowMs: () => 1 });
+    capture.start();
+    const fields = { pitch: { cents: 6012.125 }, expression: { pressure01: 0.53125 },
+      sourceEventIds: Array.from({ length: 40 }, (_, i) => 'cause-' + i),
+      points: [{ frame: 128, value: 0.7 }], message: 'x'.repeat(200) };
+    capture.record('intent', fields);
+    const snapshot = capture.snapshot(), [row] = snapshot.records;
+    expect(row.pitch).to.equal(null);
+    expect(row.expression).to.equal(null);
+    expect(row.sourceEventIds).to.have.length(32);
+    expect(row.points).to.deep.equal([null]);
+    expect(row.projection).to.include({ omittedArrayItems: 8, replacedValues: 3, shortenedStrings: 1 });
+    expect(snapshot.state.truncated).to.equal(0);
+    expect(snapshot.state.projection.records).to.equal(1);
+    expect(analyzeMidiOutputCapture(snapshot).partialLifecycle).to.equal(false);
+    expect(formatMidiCaptureSummary(snapshot)).to.include('omitted array items 8');
+    expect(renderMidiCaptureReport(snapshot)).to.include('replaced values 3');
+    expect(capture.toCSV()).to.include('omittedArrayItems');
+    expect(JSON.parse(capture.toJSONL().split('\n')[1]).projection).to.deep.equal(row.projection);
+    row.projection.omittedArrayItems = 99;
+    row.sourceEventIds[0] = 'changed';
+    expect(capture.snapshot().records[0].projection.omittedArrayItems).to.equal(8);
+    expect(capture.snapshot().records[0].sourceEventIds[0]).to.equal('cause-0');
+    for (let i = 0; i < 64; i++) capture.record('request', { note: 64 });
+    expect(capture.getState().truncated).to.equal(1);
+    expect(capture.getState().projection.records).to.equal(1);
+    expect(capture.start().projection.records).to.equal(0);
+  });
+  it('leaves repeated lifecycle identifiers unresolved instead of attributing an old synth end to the latest note', () => {
+    const capture = createMidiOutputCapture({ nowMs: () => 10 });
+    const fields = { outputScope: 'A', captureScope: 'B', token: 7, requestId: 32, note: 60, channel: 1 };
+    capture.start();
+    capture.record('api-dispatch', { ...fields, type: 'noteOn', scheduledMs: 20 });
+    capture.record('api-dispatch', { ...fields, type: 'noteOff', scheduledMs: 30 });
+    capture.record('api-dispatch', { ...fields, type: 'noteOn', scheduledMs: 40 });
+    capture.record('synth-end', { ...fields, reason: 'canceled' });
+    const report = analyzeMidiOutputCapture(capture.snapshot());
+    expect(report.partialLifecycle).to.equal(true);
+    expect(report.notes.every(note => note.synthEndReason == null)).to.equal(true);
+  });
+  it('never matches clipped identities, delimiter collisions or a mismatched voice on the same token', () => {
+    const capture = createMidiOutputCapture({ nowMs: () => 1 });
+    capture.start();
+    const dispatch = (type, values) => capture.record('api-dispatch', { type, note: 61, channel: 2, token: 2,
+      captureScope: 'a/b', outputScope: 'c', voiceId: 'one', ...values });
+    dispatch('noteOn');
+    dispatch('noteOff', { captureScope: 'a', outputScope: 'b/c' });
+    dispatch('noteOff', { voiceId: 'two' });
+    dispatch('noteOn', { voiceId: 'x'.repeat(129) });
+    dispatch('noteOff', { voiceId: 'x'.repeat(128) + 'y' });
+    expect(capture.getState().observedOpenGates).to.equal(1);
+    const report = analyzeMidiOutputCapture(capture.snapshot());
+    expect(report).to.include({ partialLifecycle: true, openGateCount: 1, orphanReleaseCount: 2 });
+    expect(capture.snapshot().records.some(row => row.matchedDurationMs != null)).to.equal(false);
+    dispatch('noteOff');
+    expect(capture.getState().observedOpenGates).to.equal(0);
+  });
   it('bounds memory, clones settings and snapshots, exports CSV/JSONL and stops by duration', function() {
     let now = 0;
     const capture = createMidiOutputCapture({ capacity: 64, maxDurationMs: 100, nowMs: () => now });

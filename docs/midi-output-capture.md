@@ -14,6 +14,27 @@ The existing MIDI Expert and procgen Details panels can start and stop a finite 
 
 Records include host monotonic dispatch time, intended and scheduled times where available, musical tick/beat, channel/program/pitch/velocity, note ownership IDs, matched release duration, controller values, and lane/lemming/event origin. `beatClock=simulation-base-ticks` uses the same base-tick/base-BPM domain as the bar transport; it remains stable across speed changes. Phrase cells use their actual dispatch tick. `audioTime` is seconds on the local AudioContext clock, not the host clock. Missing authored procgen level identity is left absent. Seed, generation, lane seed, recipe/theme, scale and bounded settings references qualify reproducibility without copying full projects.
 
+## Record detail and history limits
+
+A capture is a bounded diagnostic view. Record a causal take when you need
+complete nested pitch, expression, source and automation data for replay.
+The JSONL header stores session totals in `state.projection`. Each affected
+record carries its own `projection` counts, also available in the CSV
+projection column. These count discarded fields and excess array entries,
+values replaced with null, and shortened strings or keys. CSV itself uses a
+fixed subset of fields. Ring overwrites and gate-tracking limits have their
+own counters. A record may have reduced fields even before the ring fills.
+When a lifecycle identity is shortened or omitted, the inspector marks
+lifecycle coverage partial and skips the affected match.
+
+**Why no sound?** in the physical workstation shows the selected local
+onset's processor result on demand. Refresh the reading after a new event.
+The downloaded selected sound report uses local identifiers, separates
+outcome and application frames and includes a matching terminal frame when
+available. Browser underruns are cumulative for the audio context. A
+missing, hidden or stale reading stays unknown. These counters do not
+identify which note caused an underrun or establish that a user heard it.
+
 ## Limits and lifecycle
 
 `createMidiOutputCapture({ capacity, maxDurationMs, nowMs })` exposes `start(metadata)`, `stop(reason)`, `isActive()`, `record(stage, fields)`, `getState()`, `snapshot()`, `toJSONL()` and `toCSV()`. Defaults are 4,096 records and two minutes; ceilings are 32,768 records and five minutes. Capture uses a fixed ring, at most 64 flat fields and 2,048 serialized field characters per record, 32 scalar array entries, and bounded metadata with at most 256 nodes and structural depth 5. Note-gate bookkeeping is capped at 512. `getState()` reports active status, counts, overwritten records, duration/stop reason and observed open gates. A dropped prefix makes lifecycle analysis explicitly partial. Starting mid-note can also produce unmatched releases whose note-on preceded the session; the summary qualifies this boundary. Stop freezes observation; it does not release musical notes. Use the existing Panic control to inspect note cleanup.

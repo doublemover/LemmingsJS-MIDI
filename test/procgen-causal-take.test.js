@@ -1,4 +1,5 @@
 import { expect } from 'chai';
+import { createMidiOutputCapture } from '../js/midi/capture/MidiOutputCapture.js';
 import { createProcgenCausalJournal } from '../js/app/procgen/workstation/ProcgenCausalJournal.js';
 import { createCausalTakeRecorder, planCausalReinterpretation, querySoundOnlyRevoice, querySoundOnlyRevoiceOwned, compareCausalRecords } from '../js/app/procgen/workstation/CausalTake.js';
 import { createCausalMusicEngine } from '../js/app/procgen/workstation/CausalMusicEngine.js';
@@ -69,6 +70,28 @@ describe('semantic causal take capture and reinterpretation', function() {
     } finally { world.dispose(); }
   });
 
+  it('keeps a full fractional intent in the journal while its diagnostic projection reports field loss', async () => {
+    const { journal } = setup(), mapping = graph(), engine = createCausalMusicEngine({ getGraph: () => mapping });
+    const takeId = 'take:projection', recorder = await createCausalTakeRecorder({ ...metadata(takeId, mapping), journal });
+    const batch = physical(40), [begin] = engine.processBatch(batch);
+    batch.facts = Array.from({ length: 40 }, (_, index) => ({ ...batch.facts[0], eventId: 'cause:' + index, causalSequence: 40 + index }));
+    const intent = { ...begin, sourceEventIds: batch.facts.map(fact => fact.eventId), expression: { pressure01: 0.7123456 },
+      controlPoints: [{ frame: 441, value: 0.1234567 }, { frame: 480, value: 0.93 }] };
+    const capture = createMidiOutputCapture();
+    capture.start();
+    capture.record('intent', intent);
+    recorder.recordCommittedBatch({ batch, intents: [intent] });
+    await recorder.stop();
+    const reopened = await querySoundOnlyRevoice({ journal, takeId, soundPatch: { id: 'bells' }, executionEpoch: 'projection:1' });
+    expect(reopened.intents).to.deep.equal([intent]);
+    expect(reopened.intents[0].pitch.cents).to.equal(6012.3456789);
+    const snapshot = capture.snapshot();
+    expect(snapshot.records[0].sourceEventIds).to.have.length(32);
+    expect(snapshot.records[0].controlPoints).to.deep.equal([null, null]);
+    expect(snapshot.state.truncated).to.equal(0);
+    expect(snapshot.state.projection.omittedArrayItems).to.equal(8);
+    expect(snapshot.state.projection.replacedValues).to.be.at.least(4);
+  });
   it('preserves immutable intent identities and source times across two sound-only patches', async () => {
     const { journal } = setup(), mapping = graph(), engine = createCausalMusicEngine({ getGraph: () => mapping });
     const recorder = await createCausalTakeRecorder({ ...metadata('take:revoice', mapping), journal });

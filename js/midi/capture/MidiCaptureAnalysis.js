@@ -1,9 +1,9 @@
+import { captureGateKey as keyOf, captureReleaseMatches } from './MidiOutputCapture.js';
 import { resolveScale } from '../midi-mapping/MidiMappingDomain.js';
 
 const timeOf = record => Number.isFinite(record.scheduledMs) ? record.scheduledMs : record.dispatchMs;
-const keyOf = record => `${record.captureScope || ''}/${record.outputScope || record.outputId || record.backend || 'output'}/${record.channel}/${record.note}`;
-const lifecycleKey = record => String(record.captureScope || '') + '/' + String(record.outputScope || record.outputId || record.backend || '') + '/' + record.channel + '/' + record.note + '/' +
-  (record.token != null ? 't' + record.token + '/' + record.requestId : 'v' + record.voiceId);
+const lifecycleKey = record => JSON.stringify([keyOf(record), record.token ?? null, record.requestId ?? null,
+  record.token == null ? record.voiceId ?? null : null]);
 const round = value => Math.round(value * 1000) / 1000;
 const increment = (map, key) => map.set(key, (map.get(key) || 0) + 1);
 const histogram = map => [...map].map(([value, count]) => ({ value, count })).sort((a, b) => b.count - a.count || Number(a.value) - Number(b.value));
@@ -15,7 +15,8 @@ const analyzeMidiOutputCapture = snapshot => {
   const lanes = new Map(), gates = new Map(), notes = [], collisions = [], orphanOffs = [], drops = new Map();
   const byLifecycle = new Map();
   let outsideScale = 0;
-  let analysisTruncated = false;
+  let analysisTruncated = (snapshot?.records?.length || 0) > records.length;
+  const projection = snapshot?.state?.projection || null;
   const apiTypes = new Map(), classes = new Map(), intervals = new Map(), rhythms = new Map(), coalescing = new Map();
   const scale = resolveScale(snapshot?.metadata?.scale || { name: 'chromatic', root: 0 });
   const laneFor = record => {
@@ -39,6 +40,7 @@ const analyzeMidiOutputCapture = snapshot => {
     }
     if (record.stage === 'coalesced') coalescing.set(record.reason || 'coalesced', (coalescing.get(record.reason || 'coalesced') || 0) + (record.count || 1));
     if (record.stage !== 'api-dispatch' || record.accepted === false) continue;
+    if (record.projection?.lifecycleIncomplete) { analysisTruncated = true; continue; }
     increment(apiTypes, record.type);
     const channelNotes = () => [...gates.values()].flat().filter(note => note.outputScope === record.outputScope && note.outputId === record.outputId && (record.channel == null || note.channel === record.channel));
     if (record.type === 'clear' || record.type === 'sendAllNotesOff' || (record.type === 'controlChange' && (record.cc === 120 || record.cc === 123))) {
@@ -57,7 +59,13 @@ const analyzeMidiOutputCapture = snapshot => {
     if (record.type === 'noteOn') {
       const note = { ...record, startMs: timeOf(record), endMs: null, durationMs: null, gateKey: keyOf(record) };
       const gate = gates.get(note.gateKey) || []; gate.push(note); gates.set(note.gateKey, gate); notes.push(note);
-      byLifecycle.set(lifecycleKey(note), note);
+      if (note.token != null || note.voiceId != null) {
+        const identity = lifecycleKey(note);
+        if (byLifecycle.has(identity)) {
+          byLifecycle.set(identity, null);
+          analysisTruncated = true;
+        } else byLifecycle.set(identity, note);
+      }
       if (gates.size > 512) { gates.delete(gates.keys().next().value); analysisTruncated = true; }
       if (gate.length > 32) { gate.shift(); analysisTruncated = true; }
       const lane = laneFor(record); lane.noteOns += 1; lane.notes.push(note);
@@ -73,8 +81,7 @@ const analyzeMidiOutputCapture = snapshot => {
     }
     if (record.type === 'noteOff') {
       const gate = gates.get(keyOf(record)) || [];
-      const index = record.token != null ? gate.findIndex(note => note.token === record.token && (record.requestId == null || note.requestId === record.requestId))
-        : record.voiceId != null ? gate.findIndex(note => note.voiceId === record.voiceId) : 0;
+      const index = gate.findIndex(note => captureReleaseMatches(note, record));
       if (index >= 0 && gate[index]) {
         const [note] = gate.splice(index, 1); close(note, record);
         if (!gate.length) gates.delete(keyOf(record));
@@ -83,8 +90,9 @@ const analyzeMidiOutputCapture = snapshot => {
   }
   // Local cancellation/end evidence qualifies future API schedules without asserting audibility.
   for (const record of records.filter(entry => entry.stage === 'synth-end')) {
+    if (record.projection?.lifecycleIncomplete) continue;
     const note = byLifecycle.get(lifecycleKey(record));
-    if (note) { note.synthEndReason = record.reason; note.cancelledBeforeStart = record.reason !== 'source-ended' && record.dispatchMs < note.startMs; }
+    if (note && captureReleaseMatches(note, record)) { note.synthEndReason = record.reason; note.cancelledBeforeStart = record.reason !== 'source-ended' && record.dispatchMs < note.startMs; }
   }
   const timeline = [];
   for (const note of notes) {
@@ -117,7 +125,7 @@ const analyzeMidiOutputCapture = snapshot => {
   const openNotes = [...gates.values()].flat().map(note => ({ channel: note.channel, note: note.note, token: note.token,
     requestId: note.requestId, held: note.held === true, laneIndex: note.laneIndex }));
   return { schemaVersion: 1, evidence: snapshot?.evidence, truncated: snapshot?.state?.truncated || 0,
-    partialLifecycle: (snapshot?.state?.truncated || 0) > 0 || (snapshot?.state?.lifecycleTruncated || 0) > 0 || analysisTruncated, elapsedSeconds: round(elapsedSeconds), records: records.length,
+    projection, partialLifecycle: !!projection?.lifecycleIncomplete || (snapshot?.state?.truncated || 0) > 0 || (snapshot?.state?.lifecycleTruncated || 0) > 0 || analysisTruncated, elapsedSeconds: round(elapsedSeconds), records: records.length,
     requests: records.filter(record => record.stage === 'request').length, scheduled: records.filter(record => record.stage === 'scheduled').length,
     apiMessages: histogram(apiTypes), noteOns: notes.length, synthSchedules: records.filter(record => record.stage === 'synth-scheduled').length,
     synthEnds: records.filter(record => record.stage === 'synth-end').length, renderSamples: records.filter(record => record.stage === 'synth-render-sample'),
@@ -132,7 +140,12 @@ const analyzeMidiOutputCapture = snapshot => {
 
 const formatMidiCaptureSummary = snapshot => {
   const report = analyzeMidiOutputCapture(snapshot);
+  const loss = report.projection;
   const lines = ['MIDI output capture', snapshot?.evidence || '',
+    loss ? 'Diagnostic projection across the session · affected records ' + loss.records + ', omitted fields ' + loss.omittedFields +
+      ', omitted array items ' + loss.omittedArrayItems + ', replaced values ' + loss.replacedValues +
+      ', shortened strings ' + loss.shortenedStrings + ', shortened keys ' + loss.shortenedKeys + '.' :
+      'Field-level loss was not recorded by this capture.',
     `${report.records} retained records; ${report.truncated} overwritten. ${report.partialLifecycle ? 'Lifecycle checks are partial because capture or analysis limits were reached.' : 'No retained records were overwritten.'}`,
     `${report.requests} requests; ${report.scheduled} scheduled notes; ${report.noteOns} accepted note-on API calls; ${report.synthSchedules} local synth schedules; ${report.synthEnds} synth end callbacks.`,
     `Observed maximum scheduled polyphony: ${report.maxPolyphony}. Melodic notes outside selected scale: ${report.outsideScale}.`,
