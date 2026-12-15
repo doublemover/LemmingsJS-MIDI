@@ -6,7 +6,10 @@ import { buildBrowserRuntime } from '../scripts/BrowserRuntimeBuild.js';
 
 test.use({ permissions: [] });
 test.setTimeout(180000);
-test.beforeAll(async () => { await buildBrowserRuntime({ rootDir: fileURLToPath(new URL('../', import.meta.url)) }); });
+test.beforeAll(async () => {
+  test.setTimeout(150000);
+  await buildBrowserRuntime({ rootDir: fileURLToPath(new URL('../', import.meta.url)) });
+});
 const ready = async page => {
   await page.goto('/dist/browser/procgen.html?e2e=1&workstation=1&seed=42&lanes=1');
   const startup = await pauseWorkstationWhenReady(page, { timeout: 90000, retryLoading: true });

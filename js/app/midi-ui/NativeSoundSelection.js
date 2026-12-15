@@ -1,4 +1,4 @@
-import { PATCH_MORPHS, resolvePatchMorph } from '../../midi/content/PatchMorph.js';
+import { PATCH_MORPHS, preparePatchMorph } from '../../midi/content/PatchMorph.js';
 import { nativeSoundCollection } from '../procgen/workstation/NativeSoundCollections.js';
 import { getNativeInstrumentCatalog } from './NativeInstrumentSchema.js';
 import { prepareSoundContentPack } from '../../midi/content/SoundContentPack.js';
@@ -68,8 +68,8 @@ export function createNativeSoundSelection({ fetch: fetchSource, jobs = backgrou
       const target = validateSoundContentReference({ schema: 'lemmings-sound-reference/v1', packHash: owner.prepared.contentHash,
         patchId: patch.definition.id, revision: patch.definition.revision, definitionHash: patch.definitionHash,
         engineRequirement: patch.engineRequirement, assetHashes: [], definition: patch.archivedDefinition });
-      const resolved = resolvePatchMorph(id, position, [owner.reference, target]);
-      return Object.freeze({ ...resolved, release: owner.release });
+      const plan = preparePatchMorph(id, [owner.reference, target]);
+      return Object.freeze({ ...plan.at(position), morphPlan: plan, release: owner.release });
     } catch (error) { await owner.release().completion; throw error; }
   };
   return Object.freeze({ prepare, prepareMorph, diagnostics: () => Object.freeze({ pending: operations.size, unknownRetirement: unknown, disposed }),

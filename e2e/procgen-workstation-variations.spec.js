@@ -2,15 +2,20 @@ import { expect, test } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 import { buildBrowserRuntime } from '../scripts/BrowserRuntimeBuild.js';
 import { installWebMidiStub } from './helpers/webmidiStub.js';
+import { pauseWorkstationWhenReady } from './helpers/workstationReady.js';
 import { inspectLane } from './helpers/workstationDock.js';
 
 test.use({ permissions: [] });
 test.setTimeout(180000);
-test.beforeAll(async () => { await buildBrowserRuntime({ rootDir: fileURLToPath(new URL('../', import.meta.url)) }); });
+test.beforeAll(async () => {
+  test.setTimeout(150000);
+  await buildBrowserRuntime({ rootDir: fileURLToPath(new URL('../', import.meta.url)) });
+});
 const ready = async (page, sampleRate = null) => {
   await page.goto('/dist/browser/procgen.html?e2e=1&workstation=1&seed=42&lanes=1');
-  await page.waitForFunction(() => window.__PROCGEN_STUDIO__ && window.__PROCGEN_LANES__, null, { timeout: 90000 });
-  await page.evaluate(() => { window.__PROCGEN_STUDIO__.transport.pause(); window.__PROCGEN_LANES__.pause(); window.__variationWorld = window.__PROCGEN_LANES__.world; });
+  const startup = await pauseWorkstationWhenReady(page, { timeout: 90000, retryLoading: true });
+  if (startup.retried) await test.info().attach('startup-recovery.json', { body: JSON.stringify(startup), contentType: 'application/json' });
+  await page.evaluate(() => { window.__variationWorld = window.__PROCGEN_LANES__.world; });
   if (sampleRate) await page.evaluate(rate => window.__PROCGEN_STUDIO__.handlers.configureAudioRuntime({ preferredSampleRate: rate }), sampleRate);
   await page.locator('#procgenListen').click();
   if (sampleRate) await expect.poll(() => page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.audioRuntimeState().observation.actualSampleRate)).toBe(sampleRate);
@@ -257,6 +262,16 @@ test('authored lane morph previews roll back without history and commit one soun
     await action('Latch preview').click();
     await expect(status).toContainText('Preview ·', { timeout: 30000 });
     expect((await state()).preview).toBe(true);
+    const position = morph.getByRole('slider', { name: 'Sound morph position' });
+    const ownership = morph.getByLabel('Morph endpoint ownership');
+    await expect(ownership).toContainText('New onsets use B at 0.50');
+    await position.press('ArrowRight');
+    await expect(ownership).toContainText('New onsets use B at 0.51');
+    await expect(action('Latch preview')).toHaveAttribute('aria-pressed', 'true');
+    await expect(morph.getByRole('group', { name: 'Morph macro contributions' }).locator('span')).toHaveCount(4);
+    await position.press('Home'); await position.press('End'); await position.press('Home');
+    await expect(ownership).toContainText('New onsets use A at 0.00', { timeout: 30000 });
+    await expect(action('Commit morph')).toBeEnabled();
     expect(await snapshot(page)).toEqual(before);
     await action('Recall lane sound').click();
     await expect.poll(async () => (await state()).pendingOwners).toBe(0);
@@ -287,9 +302,11 @@ test('authored lane morph previews roll back without history and commit one soun
   await morph.getByLabel('Numeric sound morph position').fill('0.65');
   await morph.getByLabel('Numeric sound morph position').press('Enter');
   await action('Latch preview').click(); await expect(action('Commit morph')).toBeEnabled({ timeout: 30000 });
+  await morph.getByRole('slider', { name: 'Sound morph position' }).press('ArrowRight');
+  await expect(status).toContainText('Preview · 0.66');
   await action('Commit morph').click();
   const lane = await page.evaluate(() => window.__PROCGEN_STUDIO__.getProject().procgen.lanes[0]);
-  expect(lane.patchMorph).toMatchObject({ id: 'breath-choir', position: 0.65 });
+  expect(lane.patchMorph).toMatchObject({ id: 'breath-choir', position: 0.66 });
   expect(lane.instrumentControls.macros).toEqual(lane.patchMorph.macros);
   expect((await snapshot(page)).physics).toBe(before.physics);
   await page.evaluate(() => window.__PROCGEN_STUDIO__.handlers.undo());

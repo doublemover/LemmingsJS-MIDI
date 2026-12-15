@@ -102,7 +102,19 @@ export function createLaneSoundTransaction({ getSource, prepare, publish, resour
       operation.prepared.commit(); preview = operation;
       if (!hold) return commit(operation);
       report('preview', operation);
-      return Object.freeze({ reference: operation.reference, morph: operation.patch.patchMorph, commit: () => commit(operation), cancel: () => cancelOperation(operation), isCurrent: () => current(operation) });
+      const plan = operation.sourceCandidate?.morphPlan;
+      return Object.freeze({ reference: operation.reference, get morph() { return operation.patch.patchMorph; },
+        endpointNames: plan?.names,
+        retarget(position) {
+          check(operation);
+          if (!plan || preview !== operation || publishing) return false;
+          const next = plan.at(position), prior = operation.patch.patchMorph;
+          if (next.reference.definitionHash !== operation.reference.definitionHash || next.reference.packHash !== operation.reference.packHash ||
+              next.morph.id !== prior.id || next.morph.hashes.some((hash, index) => hash !== prior.hashes[index])) return false;
+          operation.patch = Object.freeze({ ...operation.patch, patchMorph: next.morph, instrumentControls: next.instrumentControls });
+          return true;
+        },
+        commit: () => commit(operation), cancel: () => cancelOperation(operation), isCurrent: () => current(operation) });
     } catch (error) { operation.preparing = false; operation.preparationFailure = error.retirement; finish(operation); report('rejected', operation, error.message); throw error; }
   };
   return Object.freeze({ select,

@@ -2248,3 +2248,20 @@ reading the destination. [Nine marked-source cases](validation/marked-sample-tra
 compare two actors sharing one PCM plane at 44.1, 48 and 96 kHz. The source
 marker crosses in both directions. No new semantic attack comes from a
 transient already inside the recording.
+
+### Performing an authored lane morph
+
+Open the Lane inspector and choose Wood → Glass, Bubble → Acid or Breath → Choir.
+The rail changes a draft until Hold or Latch starts a preview. During a latched
+preview the rail, keyboard and numeric position control change the sound of
+future events. The endpoint label identifies the renderer for new notes and
+the four readouts show the interpolated macro defaults. Existing voices keep
+the renderer they started with.
+
+Moving within the same endpoint reuses its verified definitions, renderer and
+rollback transaction. Crossing the midpoint restores the lane baseline while
+the other renderer prepares. Reversing during preparation retains the newest
+requested position. Commit is unavailable while that position is pending.
+Recall cancels the preview. Commit creates one sound edit, which Undo can
+reverse without changing the physical world. This mode never crossfades
+held voices or claims that a preview position was heard.

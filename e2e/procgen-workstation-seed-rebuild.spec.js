@@ -8,7 +8,10 @@ import { inspectLane } from './helpers/workstationDock.js';
 
 test.use({ permissions: [] });
 test.setTimeout(180000);
-test.beforeAll(async () => { await buildBrowserRuntime({ rootDir: fileURLToPath(new URL('../', import.meta.url)) }); });
+test.beforeAll(async () => {
+  test.setTimeout(150000);
+  await buildBrowserRuntime({ rootDir: fileURLToPath(new URL('../', import.meta.url)) });
+});
 test.afterEach(async ({ page }, testInfo) => { if (testInfo.status !== testInfo.expectedStatus && !page.isClosed()) {
   const diagnostic = await page.evaluate(() => {
     const studio = window.__PROCGEN_STUDIO__, status = studio?.getPhysicalOutputDiagnostics({ includeSourceTraces: true });
