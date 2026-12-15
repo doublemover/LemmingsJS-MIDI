@@ -82,6 +82,28 @@ describe('pooled owned sample source and logical release children (runtime quali
     expect(receipts(kernel).filter(item => item[0] === APPLIED)).to.have.length(1); expect(value(kernel, F.heads)).to.be.at.most(2);
   });
 
+  it('measures seam gain on correlated, opposing and independent stereo edges', async () => {
+    for (const gainLaw of ['linear', 'equal-power']) {
+      const definition = patch();
+      definition.sampleMap.zones[0].loop.gainLaw = gainLaw;
+      for (const [kind, head, tail, linear, equalPower] of [
+        ['correlated', [1, 0], [1, 0], 1, Math.SQRT2],
+        ['opposing', [1, 0], [-1, 0], 0, 0],
+        ['orthogonal', [1, 0], [0, 1], Math.SQRT1_2, 1]
+      ]) {
+        const banks = pcm.banks.map(bank => {
+          const planes = head.map((start, channel) => new Float32Array(8000).fill(start, 0, 4000).fill(tail[channel], 4000));
+          return { descriptor: { ...bank.descriptor, channels: 2, bytes: 64000, peak: 1 }, planes };
+        });
+        const descriptor = await createOwnedPcmSetDescriptor(banks.map(bank => bank.descriptor));
+        const kernel = new OwnedSampleKernel(48000, { descriptor, banks }, definition, 2, sourceBank);
+        const source = kernel.source, entry = source.plan.entries[0].attack;
+        source.readLoop(entry, entry.loop.first, 1, 0, entry.loop, true);
+        expect(Math.hypot(source.readLeft, source.readRight), kind + ' ' + gainLaw)
+          .to.be.closeTo(gainLaw === 'linear' ? linear : equalPower, 1e-6);
+      }
+    }
+  });
   it('keeps the release child audible after its parent envelope reaches zero and retires at the admitted deadline', () => {
     const kernel = create(); submit(kernel, [row(BEGIN, 0, 1), row(END, 512, 2, { 13: 64, 16: 1200, 7: 0.7, 8: 1 })]);
     render(kernel, 800); expect(kernel.voice[4]).to.equal(0); expect(kernel.active[0]).to.equal(1); expect(value(kernel, F.attackDone)).to.equal(1); expect(value(kernel, F.childActive)).to.equal(1);

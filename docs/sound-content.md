@@ -1236,6 +1236,28 @@ can outlive the cache owner with their own reservation; their worker consumer
 must still retire its own source lease. A material/build check is independent
 from actual warp rendering, onset mapping, device cost or listening qualification.
 
+### Owned sampler measurements
+
+The [source-rate matrix](validation/sample-loop-matrix.json) uses 44.1,
+48 and 96 kHz PCM at every combination of those output rates. All 36 cases
+cover forward and reverse sustain loops and both gain laws. The left channel
+starts as a 400 Hz sine at 1.25× speed. The right channel marks the loop
+period with one impulse. Every measured interval matched the expected
+80 ms period to the output frame. The largest measured pitch error was
+0.00002 Hz. After a glide to 0.75×, the largest playhead error was under
+0.000001 source frame. Two releases inside the seam produced one terminal
+event and settled to silence. Twelve high-frequency reader cases at ±2×
+and ±4× measured below −60 dB relative to the source tone.
+
+Correlated endpoints add at the seam. Linear gain preserves their amplitude,
+while equal-power gain can produce a √2 peak. Orthogonal stereo edges preserve
+vector magnitude under equal-power gain and dip under linear gain. Opposing
+edges can cancel under either law. The checks measure digital behavior and
+leave the choice of seam and listening quality to the author.
+
+Reproduce with `node scripts/qualify-sample-loops.mjs --name=rook --out=.tmp/sample-loops.json`
+using a new output path.
+
 ### Performing a frozen seed
 
 Hammer Seed and Route Relic now expose **SEED POSITION** alongside BODY,
