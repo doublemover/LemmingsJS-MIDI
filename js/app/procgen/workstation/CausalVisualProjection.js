@@ -2,8 +2,17 @@ import { procgenWorldToScreen } from '../ProcgenPresentationSnapshot.js';
 import { explainCausalIntentLineage, causalSourceSuppression } from './CausalIntentLineage.js';
 
 const freeze = Object.freeze;
-export const isCausalMidiRelease = receipt => receipt.status === 'accepted' && receipt.terminalState === 'release-submitted' && receipt.targetTimeDomain === 'performance-microseconds';
-export const isCausalBodyApplication = receipt => receipt.status === 'accepted' && receipt.stage === 'body-strike-applied' && receipt.targetTimeDomain === 'audio-sample-frames' &&
+export const isCausalCancellation = receipt => receipt.terminalState === 'cancelled' || receipt.status === 'cancelled';
+const stopsOutput = receipt => isCausalCancellation(receipt) || receipt.status === 'rejected';
+// Keep the original receipts for history. A late refusal supersedes the earlier
+// offer on that sink and execution only. A sibling output can still succeed.
+export const causalOutputReceipts = receipts => {
+  if (!receipts.some(stopsOutput)) return receipts;
+  return receipts.filter(receipt => !receipts.some(other => stopsOutput(other) &&
+    (receipt.sinkId ?? null) === (other.sinkId ?? null) && (receipt.executionEpoch ?? null) === (other.executionEpoch ?? null)));
+};
+export const isCausalMidiRelease = receipt => receipt.outputRequested !== false && receipt.status === 'accepted' && receipt.terminalState === 'release-submitted' && receipt.targetTimeDomain === 'performance-microseconds';
+export const isCausalBodyApplication = receipt => receipt.outputRequested !== false && receipt.status === 'accepted' && receipt.stage === 'body-strike-applied' && receipt.targetTimeDomain === 'audio-sample-frames' &&
   receipt.applicationEvidence === 'processor-frame-acknowledged' && Number.isSafeInteger(receipt.appliedFrame) && receipt.appliedFrame >= 0 && receipt.appliedFrame === receipt.targetFrame &&
   Number.isSafeInteger(receipt.sampleRate) && receipt.sampleRate > 0 && /^[a-f0-9]{64}$/.test(receipt.bodyInstanceId || '') && /^[a-f0-9]{64}$/.test(receipt.graphDefinitionHash || '') &&
   typeof receipt.executionEpoch === 'string' && receipt.executionEpoch.length > 0 && typeof receipt.owner === 'string' && receipt.owner.length > 0 && typeof receipt.nodeId === 'string' && receipt.nodeId.length > 0 &&
@@ -12,12 +21,12 @@ export const causalIntentOutcome = event => {
   const sinks = new Map();
   for (const receipt of event.receipts || []) { const key = JSON.stringify([receipt.sinkId ?? null, receipt.executionEpoch ?? null]); if (!sinks.has(key)) sinks.set(key, []); sinks.get(key).push(receipt); }
   const outcomes = new Set([...sinks.values()].map(receipts => {
-    if (receipts.some(value => value.terminalState === 'cancelled')) return 'cancelled';
+    if (receipts.some(isCausalCancellation)) return 'cancelled';
     if (receipts.some(value => value.status === 'rejected')) return 'rejected';
     if (receipts.some(value => value.status === 'degraded')) return 'degraded';
     if (receipts.some(isCausalBodyApplication)) return 'processor-applied';
     if (receipts.some(isCausalMidiRelease)) return 'api-release-submitted';
-    if (receipts.some(value => value.status === 'accepted' && value.stage === 'submitted' && value.targetTimeDomain === 'performance-microseconds')) return 'api-submitted';
+    if (receipts.some(value => value.status === 'accepted' && value.outputRequested !== false && value.stage === 'submitted' && value.targetTimeDomain === 'performance-microseconds')) return 'api-submitted';
     if (receipts.some(value => value.status === 'accepted' && ['queued', 'scheduled'].includes(value.stage) && value.outputRequested)) return 'scheduled';
     return 'unconfirmed';
   }));
@@ -90,7 +99,7 @@ export function projectCausalHistory({ displays = [], presentation = null, maxim
 export function explainCausalVisual(cause, intentIndex = 0) {
   const event = cause?.intents[intentIndex];
   if (!cause || !event) return 'This cause or intent is no longer retained. It cannot be rebound to a current actor.';
-  const mix = cause.mixes?.[intentIndex], applied = event.receipts.filter(isCausalBodyApplication);
+  const mix = cause.mixes?.[intentIndex], applied = causalOutputReceipts(event.receipts).filter(isCausalBodyApplication);
   const stages = [cause.referenceKind === 'intent-only' ? 'Physical fact: no source event ID retained. This is an unrooted intent reference; no physical event is invented.' : `Physical fact: ${cause.eventId}; ${cause.recorded ? 'observed source retained' : 'reference only; fact not retained'}; ${cause.action || cause.kind || 'unrecorded action'}; source tick ${cause.tick ?? 'unknown'}; actor ${cause.actorId ?? 'shared/unknown'} (${cause.actorState}).`,
     ...(cause.identityConflict ? ['Conflicting retained source copies: physical attribution and projection are unavailable; no actor is substituted.'] : []),
     `Source binding: ${cause.sourceKey || 'unrecorded'}; world ${cause.worldId}; generation ${cause.generation}.`,

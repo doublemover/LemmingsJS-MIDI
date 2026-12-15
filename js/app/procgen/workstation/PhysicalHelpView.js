@@ -18,6 +18,8 @@ export function createPhysicalHelpView({ document, dispatcher, displayScheduler,
   let disposed = false, previousFocus = null, mode = 'evidence', lastKey = null, action = null, topicKey = null;
   const practiceIds = new Set(HELP_TOPICS.map(row => row.exampleFixture).filter(Boolean));
   const listeners = [], listen = (el, event, run) => { el.addEventListener(event, run); listeners.push(() => el.removeEventListener(event, run)); };
+  const selectionKey = source => JSON.stringify([source?.lane?.id, source?.selectedActor ?? null]);
+  let displayedSelection = null;
   const render = () => {
     if (disposed || !dialog.open) return;
     const commands = dispatcher.list(), source = readSelected(), explanation = explainPhysicalCause(source), query = search.value.trim().toLowerCase();
@@ -48,6 +50,7 @@ export function createPhysicalHelpView({ document, dispatcher, displayScheduler,
       }));
       if (activeLesson) [...topics.querySelectorAll('button')].find(button => button.dataset.lessonId === activeLesson)?.focus({ preventScroll: true });
     }
+    displayedSelection = selectionKey(source);
     const actor = source?.selectedActor;
     diagnosis.replaceChildren(node('h3', 'Selected cause · ' + (source?.lane?.name || 'unavailable') + (actor ? ' · Actor ' + actor.actorId : '')),
       node('p', (explanation.sourceTick == null ? 'No recorded tick' : 'Tick ' + explanation.sourceTick) + ' · coverage ' + explanation.coverage + '. This observation comes from retained history.'),
@@ -63,6 +66,10 @@ export function createPhysicalHelpView({ document, dispatcher, displayScheduler,
     let lease, url;
     try {
       const source = readSelected();
+      if (selectionKey(source) !== displayedSelection) {
+        render();
+        throw new Error('The selected lane or actor changed. Review the updated cause before downloading.');
+      }
       if (!source?.lane) throw new Error('Select a lane before saving a report.');
       lease = createOwnedResourceReservation({ budget: resourceBudget, owner: 'selected-sound-report-' + serial,
         kind: 'selected-sound-report', category: 'candidate', bytes: 2 * 1048576 });
@@ -90,7 +97,21 @@ export function createPhysicalHelpView({ document, dispatcher, displayScheduler,
     dialog.close();
     Promise.resolve().then(() => !disposed && openLesson('lesson.' + id)).catch(error => onStatus(error.message));
   });
-  listen(remedy, 'click', () => { if (!action) return; const captured = action; dialog.close(); Promise.resolve().then(() => performAction(captured)).catch(error => onStatus(error.message)); });
+  listen(remedy, 'click', () => {
+    if (!action || disposed || !dialog.open) return;
+    const captured = action, selection = displayedSelection;
+    if (selectionKey(readSelected()) !== selection) {
+      render();
+      resultCount.textContent = 'The selected lane or actor changed. Review the updated cause before continuing.';
+      return;
+    }
+    dialog.close();
+    Promise.resolve().then(() => {
+      if (disposed || dialog.open) return;
+      if (selectionKey(readSelected()) !== selection) return onStatus('The selected lane or actor changed. Review Why no sound again.');
+      return performAction(captured);
+    }).catch(error => onStatus(error.message));
+  });
   const unwatch = dispatcher.watchBindings(invalidate);
   return Object.freeze({ open(topicId = 'evidence') { if (disposed) return false; mode = topicId; previousFocus = document.activeElement; search.value = ''; lastKey = null;
     if (!dialog.open) dialog.showModal(); render(); search.focus(); return true; }, invalidate,

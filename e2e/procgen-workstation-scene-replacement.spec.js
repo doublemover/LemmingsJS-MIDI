@@ -3,7 +3,10 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { buildBrowserRuntime } from '../scripts/BrowserRuntimeBuild.js';
 import { useWorkstationControl } from './helpers/workstationChrome.js';
-test.beforeAll(async () => { await buildBrowserRuntime({ rootDir: fileURLToPath(new URL('../', import.meta.url)) }); });
+test.beforeAll(async () => {
+  test.setTimeout(120000);
+  await buildBrowserRuntime({ rootDir: fileURLToPath(new URL('../', import.meta.url)) });
+});
 const ready = async page => { await page.goto('/dist/browser/procgen.html?e2e=1&recipe=1&seed=42&lanes=2'); await page.waitForURL(/\/dist\/browser\/[a-f0-9]{64}\/procgen\.html\?/); await page.waitForFunction(() => window.__PROCGEN_STUDIO__ && window.__PROCGEN_LANES__?.world?.terrain); await page.evaluate(() => { window.__PROCGEN_STUDIO__.transport.pause(); window.__PROCGEN_LANES__.pause(); }); };
 const command = (page, name) => useWorkstationControl(page, page.locator('#procgenStudioFooter').getByRole('button', { name, exact: true }), { button: name }, 'click');
 const review = page => page.getByRole('region', { name: 'Review project replacement', exact: true });
@@ -238,7 +241,7 @@ test('physical help resolves every example to an installed lesson without starti
   await ready(page);
   const actorId = await page.evaluate(() => {
     const lanes = window.__PROCGEN_LANES__, studio = window.__PROCGEN_STUDIO__;
-    for (let step = 0; step < 64 && !lanes.world.actors.length; step++) lanes.step();
+    for (let step = 0; step < 64 && lanes.world.actors.length < 2; step++) lanes.step();
     lanes.renderer.render(true);
     const actor = lanes.renderer.presentation.getSnapshot()?.entities.find(value => value.kind === 'actor');
     if (!actor || !studio.getWorldInspector().select(actor.id)) throw new Error('A presented actor is required for selected help.');
@@ -257,13 +260,34 @@ test('physical help resolves every example to an installed lesson without starti
   await expect(help).toContainText('Observed physical cause');
   await expect(help.getByRole('heading', { name: /Selected cause/ })).toContainText('Actor ' + actorId);
   await expect(help).toContainText('Hearing is unverified');
+  const downloads = [];
+  page.on('download', file => downloads.push(file));
+  const download = help.getByRole('button', { name: 'Download selected sound report' });
+  const nextActorId = await download.evaluate(button => {
+    const inspector = window.__PROCGEN_STUDIO__.getWorldInspector();
+    const selected = inspector.getState().selection.actorId;
+    const actors = window.__PROCGEN_LANES__.renderer.presentation.getSnapshot().entities.filter(entity => entity.kind === 'actor');
+    for (const actor of actors) {
+      if (inspector.select(actor.id) && inspector.getState().selection.actorId !== selected) {
+        // Change the selection and request a download in the same frame,
+        // before the scheduled help refresh can catch up.
+        button.click();
+        return inspector.getState().selection.actorId;
+      }
+    }
+    throw new Error('Expected two distinct presented actors.');
+  });
+  expect(nextActorId).not.toBe(actorId);
+  await expect(help).toContainText('Review the updated cause before downloading');
+  await expect(help.getByRole('heading', { name: /Selected cause/ })).toContainText('Actor ' + nextActorId);
   const saving = page.waitForEvent('download');
-  await help.getByRole('button', { name: 'Download selected sound report' }).press('Enter');
+  await download.press('Enter');
   const file = await saving;
   expect(file.suggestedFilename()).toBe('selected-sound.json');
   const report = JSON.parse(await readFile(await file.path(), 'utf8'));
   expect(report).toMatchObject({ schema: 'lemmings-selected-sound/v1', scope: 'selected-actor-in-lane;shared-return-unattributed', acousticReceipt: false, pcmIncluded: false });
   expect(report.events.length).toBeLessThanOrEqual(16);
+  expect(downloads).toHaveLength(1);
   expect(await file.failure()).toBeNull();
   await expect(help).not.toContainText('Command unavailable in this view');
   await help.locator('summary').press('Enter');

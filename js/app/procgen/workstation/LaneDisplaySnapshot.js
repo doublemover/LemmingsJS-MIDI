@@ -1,5 +1,5 @@
 import { formatLaneGain } from './LaneMixState.js';
-import { causalIntentOutcome, isCausalBodyApplication, isCausalMidiRelease } from './CausalVisualProjection.js';
+import { causalIntentOutcome, causalOutputReceipts, isCausalCancellation, isCausalBodyApplication, isCausalMidiRelease } from './CausalVisualProjection.js';
 import { explainCausalIntentLineage, causalSourceSuppression } from './CausalIntentLineage.js';
 import { explainPhysicalCause } from './PhysicalCauseExplanation.js';
 
@@ -12,12 +12,13 @@ export function createLaneDisplaySnapshot({ lane, revision = 0, page = 'identity
   const stale = ageTicks !== null && ageTicks > 30;
   const receipts = event?.receipts || [], rejected = receipts.find(value => value.status === 'rejected'), degraded = receipts.find(value => value.status === 'degraded');
   const outcome = event ? causalIntentOutcome(event) : 'unconfirmed', fullyRejected = outcome === 'rejected' || outcome === 'cancelled';
-  const submitted = receipts.find(value => value.status === 'accepted' && value.stage === 'submitted' && value.targetTimeDomain === 'performance-microseconds');
-  const admitted = receipts.find(value => value.status === 'accepted' && value.outputRequested && ['queued', 'scheduled'].includes(value.stage));
-  const applied = receipts.find(isCausalBodyApplication);
-  const cancelled = receipts.find(value => value.terminalState === 'cancelled');
+  const outputs = causalOutputReceipts(receipts);
+  const submitted = outputs.find(value => value.outputRequested !== false && value.status === 'accepted' && value.stage === 'submitted' && value.targetTimeDomain === 'performance-microseconds');
+  const admitted = outputs.find(value => value.status === 'accepted' && value.outputRequested && ['queued', 'scheduled'].includes(value.stage));
+  const applied = outputs.find(isCausalBodyApplication);
+  const cancelled = receipts.find(isCausalCancellation);
   const suppression = event ? causalSourceSuppression(event) : null;
-  const releaseSubmitted = receipts.find(isCausalMidiRelease);
+  const releaseSubmitted = outputs.find(isCausalMidiRelease);
   let outputState = !evidence?.available ? 'unavailable' : mix?.outputState || 'unreported';
   if (outputState === 'output-disconnected' && operational) {
     const route = operational.noteOutput?.state, local = operational.localBackend;

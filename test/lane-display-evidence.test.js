@@ -33,11 +33,54 @@ describe('bounded live lane display evidence', () => {
       const report = createPhysicalSoundReport(source);
       expect(report.events).to.have.length(1); expect(report.events[0].receipts[0].bodyAppliedFrame).to.equal(400);
       expect(JSON.stringify(report)).not.to.match(/world-a|intent-1|other/);
+      store.receipt(value.sourceKey, { ...receipt, stage: 'voice-terminal', terminal: { state: 'cancelled' } });
+      const after = { ...source, evidence: read(store) };
+      expect(explainPhysicalCause(after).stages.find(row => row.id === 'render').state).to.equal('blocked');
+      expect(createPhysicalSoundReport(after).events[0].receipts[0].bodyAppliedFrame).to.equal(null);
       for (const change of [{ worldId: 'world-b' }, { generation: 2 }, { actorId: 0 }]) {
         const wrong = { ...source, selectedActor: { ...selectedActor, ...change } };
         expect(explainPhysicalCause(wrong)).to.include({ eventId: null, sourceTick: null, coverage: 'unrecorded' });
         expect(createPhysicalSoundReport(wrong).events).to.be.empty;
       }
+    } finally { store.dispose(); }
+  });
+  it('does not resurrect an actor or export the last display record once all retained history expires', () => {
+    const store = fixture({ historyTicks: 2 }), value = input();
+    value.batch.worldId = 'world-a';
+    try {
+      store.observe(value);
+      const selectedActor = { worldId: 'world-a', generation: 1, actorId: 7 };
+      expect(explainPhysicalCause({ lane, evidence: read(store), selectedActor }).eventId).to.equal('intent-1');
+      store.observe(input({ batch: { ...value.batch, tick: 13, facts: [] }, intents: [], receipts: [] }));
+      const evidence = read(store);
+      expect(evidence.history).to.be.empty;
+      expect(snapshot(store).recentCause.intentId).to.equal('intent-1');
+      expect(explainPhysicalCause({ lane, evidence, selectedActor })).to.include({ eventId: null, coverage: 'unrecorded' });
+      for (const actor of [selectedActor, null]) {
+        const report = createPhysicalSoundReport({ lane, evidence, selectedActor: actor });
+        expect(report).to.include({ coverage: 'unrecorded', historyExpired: 1 });
+        expect(report.events).to.be.empty;
+      }
+    } finally { store.dispose(); }
+  });
+  it('retains cancellation across a stale retry while independently reporting a second sink', () => {
+    const store = fixture(), value = input(), offer = value.receipts[0];
+    Object.assign(offer, { sinkId: 'midi', stage: 'submitted', targetTimeDomain: 'performance-microseconds' });
+    const state = () => explainPhysicalCause({ lane, evidence: read(store) }).stages.find(row => row.id === 'render').state;
+    try {
+      store.observe(value);
+      expect(state()).to.equal('submitted');
+      expect(store.receipt(value.sourceKey, { ...offer, terminal: { state: 'cancelled' } })).to.equal(true);
+      store.receipt(value.sourceKey, offer);
+      expect(state()).to.equal('blocked');
+      expect(snapshot(store).detail).not.to.include('MIDI API submitted');
+      expect(createPhysicalSoundReport({ lane, evidence: read(store) }).events[0].receipts[0].cancelled).to.equal(true);
+      const other = { ...offer, sinkId: 'local', stage: 'queued', targetTimeDomain: 'audio-sample-frames' };
+      store.observe({ ...value, receipts: [offer, other] });
+      store.receipt(value.sourceKey, { ...offer, stage: 'voice-terminal', status: 'cancelled' });
+      expect(state()).to.equal('admitted');
+      expect(snapshot(store).evidenceClass).to.equal('mixed');
+      expect(snapshot(store).detail).not.to.include('MIDI API submitted');
     } finally { store.dispose(); }
   });
   it('does not label semantic-only, wrong-clock or canceled requests as rendered or submitted', () => {
@@ -168,6 +211,19 @@ describe('bounded live lane display evidence', () => {
     try { expect(() => store.setLanes(['lane-1', 'lane-2'])).to.throw(); store.observe(value);
       expect(read(store).record.events).to.have.length(4); expect(read(store).record.events[0].sources).to.have.length(4); expect(read(store).record.events[0].omittedSources).to.equal(16);
       expect(read(store).omitted).to.equal(596); expect(read(store).record.completeness).to.equal('partial'); store.setLanes(['lane-2']); expect(store.diagnostics().lanes).to.equal(0);
+    } finally { store.dispose(); }
+  });
+  it('retains a fifth terminal outcome by replacing only the earlier offer for that execution', () => {
+    const store = fixture(), value = input();
+    value.receipts = Array.from({ length: 4 }, (_, i) => ({ ...value.receipts[0], executionEpoch: 'audio:' + i }));
+    try {
+      store.observe(value);
+      store.receipt(value.sourceKey, { ...value.receipts[2], stage: 'voice-terminal', terminal: { state: 'cancelled' } });
+      const event = read(store).history[0];
+      expect(event.receipts.map(receipt => receipt.executionEpoch)).to.deep.equal(value.receipts.map(receipt => receipt.executionEpoch));
+      expect(event.receipts.map(receipt => receipt.terminalState)).to.deep.equal([null, null, 'cancelled', null]);
+      expect(event.omittedReceipts).to.equal(1);
+      expect(snapshot(store).evidenceClass).to.equal('mixed');
     } finally { store.dispose(); }
   });
   it('records receipt overflow without claiming complete coverage', () => {

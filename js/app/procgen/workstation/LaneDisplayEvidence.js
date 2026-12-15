@@ -19,6 +19,7 @@ const copyReceipt = receipt => freeze({ intentId: id(receipt.intentId), batchId:
   ...(receipt.status === 'accepted' && receipt.selectedSource ? { sample: sampleEvidence(receipt.selectedSource) } : {}),
   appliedFrame: integer(receipt.appliedFrame), applicationEvidence: label(receipt.applicationEvidence), sampleRate: integer(receipt.sampleRate), bodyInstanceId: id(receipt.bodyInstanceId),
   graphDefinitionHash: id(receipt.graphDefinitionHash), nodeId: id(receipt.nodeId), owner: id(receipt.owner), ownerGeneration: integer(receipt.ownerGeneration), ownerRouteRevision: integer(receipt.ownerRouteRevision) });
+const cancelled = receipt => receipt.terminalState === 'cancelled' || receipt.status === 'cancelled';
 const factPoint = fact => {
   for (const [key, evidence] of [['anchor', 'observed-contact-anchor'], ['positionAfter', 'observed-endpoint'], ['positionBefore', 'observed-startpoint']]) {
     const value = fact?.[key]; if (Number.isFinite(value?.x) && Number.isFinite(value?.y)) return freeze({ x: value.x, y: value.y, evidence });
@@ -44,9 +45,20 @@ export function createLaneDisplayEvidence({ resourceBudget = null, maximumLanes 
     for (const receipt of receipts) {
       if (!receiptFor(record, receipt)) continue;
       const copied = copyReceipt(receipt), index = next.findIndex(value => value.sinkId === copied.sinkId && value.stage === copied.stage && value.executionEpoch === copied.executionEpoch);
-      if (index >= 0) next[index] = copied;
-      else if (next.length < 4) next.push(copied);
-      else losses++;
+      if (index >= 0) {
+        // An idempotent retry of a scheduled receipt must not erase a later
+        // cancellation for the same intent, execution and stage.
+        if (!cancelled(next[index])) next[index] = copied;
+      } else if (next.length < 4) next.push(copied);
+      else {
+        // Keep the terminal result even when it arrives as a fifth stage.
+        // Only displace an earlier offer for this exact output execution.
+        if (cancelled(copied) || copied.status === 'rejected') {
+          const offer = next.findIndex(value => value.sinkId === copied.sinkId && value.executionEpoch === copied.executionEpoch && !cancelled(value));
+          if (offer >= 0) next[offer] = copied;
+        }
+        losses++;
+      }
     }
     return freeze({ ...record, receipts: freeze(next), omittedReceipts: losses });
   };

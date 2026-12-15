@@ -1,9 +1,10 @@
-import { causalIntentOutcome, isCausalBodyApplication } from './CausalVisualProjection.js';
+import { causalIntentOutcome, causalOutputReceipts, isCausalCancellation, isCausalBodyApplication } from './CausalVisualProjection.js';
 
 const belongsToActor = (event, selection) => selection.actorId != null && selection.worldId != null &&
   Number.isSafeInteger(selection.generation) && event.worldId === selection.worldId && event.generation === selection.generation &&
   (event.actorId === selection.actorId || event.sources?.some(source => source.recorded && source.actorId === selection.actorId));
-const retained = evidence => evidence?.history?.length ? evidence.history : evidence?.record?.events || [];
+// The lane display deliberately keeps its last record after history expires.
+const retained = evidence => evidence?.history ?? evidence?.record?.events ?? [];
 
 export function explainPhysicalCause({ lane, evidence, operational, mix, selectedActor = null } = {}) {
   const record = evidence?.record;
@@ -13,10 +14,11 @@ export function explainPhysicalCause({ lane, evidence, operational, mix, selecte
   const sources = event?.sources?.filter(value => value.recorded) || [], outcome = event ? causalIntentOutcome(event) : null;
   const stage = (id, label, state, detail) => Object.freeze({ id, label, state, detail });
   const output = mix?.outputState, muted = lane?.mute || ['self-muted', 'solo-suppressed', 'zero-gain'].includes(output) || lane?.gain === 0;
-  const rejected = receipts.find(value => value.status === 'rejected'), applied = receipts.find(isCausalBodyApplication);
-  const submitted = receipts.find(value => value.status === 'accepted' && value.stage === 'submitted' &&
+  const outputs = causalOutputReceipts(receipts);
+  const rejected = receipts.find(value => value.status === 'rejected'), applied = outputs.find(isCausalBodyApplication);
+  const submitted = outputs.find(value => value.status === 'accepted' && value.stage === 'submitted' &&
     value.targetTimeDomain === 'performance-microseconds' && value.outputRequested !== false);
-  const admitted = receipts.find(value => value.status === 'accepted' && value.outputRequested !== false &&
+  const admitted = outputs.find(value => value.status === 'accepted' && value.outputRequested !== false &&
     ['queued', 'scheduled'].includes(value.stage));
   const blocked = outcome === 'rejected' || outcome === 'cancelled';
   const stages = Object.freeze([
@@ -58,7 +60,7 @@ export function createPhysicalSoundReport({ lane, evidence, revision, mix, selec
   const history = selectedActor ? retained(evidence).filter(event => belongsToActor(event, selectedActor)) : retained(evidence);
   const omittedEvents = Math.max(0, history.length - 16);
   let partial = !!(omittedEvents || evidence?.omitted || evidence?.historyExpired || evidence?.historyOmitted ||
-    evidence?.record?.completeness !== 'complete' || renderers.length > 17);
+    (!selectedActor && evidence?.record?.completeness !== 'complete') || renderers.length > 17);
   const matches = new Map();
   const engines = renderers.slice(0, 17).map((renderer, index) => {
     const traces = renderer.traces || [];
@@ -78,7 +80,8 @@ export function createPhysicalSoundReport({ lane, evidence, revision, mix, selec
       truncated: integer(renderer.truncatedTraces), faults: integer(renderer.counters?.faults), late: integer(renderer.counters?.late) };
   });
   const events = history.slice(-16).map(event => {
-    if (event.batchComplete === false || event.omittedSources || event.omittedReceipts || event.sources.some(source => !source.recorded)) partial = true;
+    if (event.batchComplete === false || (selectedActor && !event.batchComplete) || event.sources.length > 4 || event.receipts.length > 4 || event.omittedSources || event.omittedReceipts || event.sources.some(source => !source.recorded)) partial = true;
+    const outputs = causalOutputReceipts(event.receipts);
     return { tick: integer(event.tick), generation: integer(event.generation), graphRevision: integer(event.graphRevision),
       mappingRevision: integer(event.mappingRevision), mapping: ordinal(event.mappingId), actor: ordinal(event.actorId),
       voice: ordinal(event.voiceId), kind: code(event.kind, ['begin', 'update', 'end', 'one-shot']),
@@ -94,8 +97,9 @@ export function createPhysicalSoundReport({ lane, evidence, revision, mix, selec
             'source-sample-rate-unavailable', 'kernel-stop-pending', 'kernel-acknowledgment-pressure', 'processor-error',
             'reserved-interval-capacity', 'workload-source-reservations', 'late', 'muted', 'output-unavailable']),
           targetFrame: local ? integer(receipt.targetFrame) : null,
-          kernel: local && event.kind === 'begin' && receipt.status === 'accepted' && receipt.outputRequested !== false && ['queued', 'scheduled'].includes(receipt.stage) ? matches.get(key) || null : null,
-          bodyAppliedFrame: isCausalBodyApplication(receipt) ? receipt.appliedFrame : null };
+          cancelled: isCausalCancellation(receipt),
+          kernel: local && outputs.includes(receipt) && event.kind === 'begin' && receipt.status === 'accepted' && receipt.outputRequested !== false && ['queued', 'scheduled'].includes(receipt.stage) ? matches.get(key) || null : null,
+          bodyAppliedFrame: outputs.includes(receipt) && isCausalBodyApplication(receipt) ? receipt.appliedFrame : null };
       }) };
   });
   return { schema: 'lemmings-selected-sound/v1', buildId: hash(buildId), projectRevision: integer(revision),
