@@ -1,5 +1,5 @@
 import { expect } from 'chai';
-import { createPhysicalSoundReport, explainPhysicalCause } from '../js/app/procgen/workstation/PhysicalCauseExplanation.js';
+import { createPhysicalSoundReport, describeSelectedProcessor, explainPhysicalCause } from '../js/app/procgen/workstation/PhysicalCauseExplanation.js';
 import { createLaneDisplayEvidence } from '../js/app/procgen/workstation/LaneDisplayEvidence.js';
 import { createLaneDisplaySnapshot } from '../js/app/procgen/workstation/LaneDisplaySnapshot.js';
 import { createResourceBudget } from '../js/app/resources/ResourceBudget.js';
@@ -113,6 +113,52 @@ describe('bounded live lane display evidence', () => {
       expect(report([renderer, renderer]).events[0].receipts[0].kernel).to.equal(null);
       expect(report([{ ...renderer, truncatedTraces: 3 }]).coverage).to.equal('partial');
       expect(report([]).events[0].receipts[0].kernel).to.equal(null);
+    } finally { store.dispose(); }
+  });
+  it('joins the exact retained attack through a later update and keeps digital and context failures separate', () => {
+    const store = fixture(), value = input(), selectedActor = { worldId: 'world', generation: 1, actorId: 7 };
+    value.batch.worldId = 'world';
+    Object.assign(value.intents[0], { onsetId: 'private-onset', scoreTime: { sourceTimeMs: 123.25 } });
+    Object.assign(value.receipts[0], { sinkId: 'physical-browser-audio', targetTimeDomain: 'audio-sample-frames' });
+    const trace = { operation: 'begin', stage: 'render-kernel-applied', status: 'accepted', voiceId: 'voice-1', generation: 1,
+      executionEpoch: 'audio:1', intentId: 'intent-1', onsetId: 'private-onset', sequence: 19, targetFrame: 400, appliedFrame: 404 };
+    const end = { ...trace, operation: 'voice-terminal', stage: 'render-kernel-outcome', status: 'faulted',
+      reason: 'nonfinite-dsp', appliedFrame: 550, endFrame: 550 };
+    const context = { contextState: 'running', contextEpoch: 4, series: 2, visibility: 'visible',
+      playbackStats: { freshness: 'observed-no-browser-timestamp', metrics: { underrunEvents: 3 } }, sinkId: 'private-device' };
+    const renderer = { engineId: 'worklet-sine', traces: [trace, end] }, sources = { renderers: [renderer], context };
+    try {
+      store.observe(value);
+      const update = { ...value.intents[0], kind: 'update', intentId: 'intent-2' };
+      store.observe({ ...value, batch: { ...value.batch, tick: 11 }, intents: [update], receipts: [] });
+      const source = { lane, selectedActor, evidence: read(store) };
+      const summary = describeSelectedProcessor(source, sources);
+      expect(summary).to.include('applied the onset at frame 404').and.include('faulted at frame 550').and.include('nonfinite-dsp');
+      expect(summary).to.include('3 cumulative playback underruns').and.include('Individual causes are unknown');
+      const report = createPhysicalSoundReport(source, sources);
+      expect(report.events[0].receipts[0].kernel).to.include({ appliedFrame: 404, endFrame: 550, endReason: 'nonfinite-dsp' });
+      expect(report.events[0].requestedSourceTimeMs).to.equal(123.25);
+      expect(report.events[0].onset).to.equal(report.events[1].onset);
+      expect(report.playout).to.include({ contextEpoch: 4, series: 2, underrunEvents: 3 });
+      expect(JSON.stringify(report)).not.to.match(/private-device|private-onset|intent-1/);
+      context.visibility = 'unknown-or-hidden';
+      expect(createPhysicalSoundReport(source, sources).playout.underrunEvents).to.equal(null);
+      for (const change of [{ sequence: 18 }, { executionEpoch: 'cue' }, { generation: 2 }, { voiceId: 'other' }, { endFrame: 200 }]) {
+        renderer.traces = [trace, { ...end, ...change }];
+        expect(createPhysicalSoundReport(source, sources).events[0].receipts[0].kernel.endFrame).to.equal(null);
+      }
+      for (const change of [{ intentId: 'another' }, { onsetId: 'different' }, { status: 'rejected' }]) {
+        renderer.traces = [{ ...trace, ...change }];
+        expect(describeSelectedProcessor(source, sources)).to.include('No unique local processor outcome');
+      }
+      for (const reason of ['late-command', 'kernel-queue-full', 'kernel-voice-budget-or-range', 'pending-onset-cancelled']) {
+        renderer.traces = [{ ...trace, stage: 'render-kernel-outcome', reason, status: 'rejected' }];
+        expect(describeSelectedProcessor(source, sources)).to.include(reason);
+        expect(createPhysicalSoundReport(source, sources).events[0].receipts[0].kernel).to.include({ reason, appliedFrame: null, outcomeFrame: 404 });
+      }
+      renderer.traces = [{ ...trace, stage: 'render-kernel-outcome', status: 'faulted', reason: 'private-path' }];
+      expect(JSON.stringify(createPhysicalSoundReport(source, sources))).not.to.include('private-path');
+      expect(describeSelectedProcessor(source, { renderers: [renderer, renderer] })).to.include('Trace coverage is partial');
     } finally { store.dispose(); }
   });
   it('limits selected sound reports to sixteen recent intents and declares discarded history', () => {

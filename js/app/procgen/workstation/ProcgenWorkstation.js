@@ -2675,6 +2675,7 @@ export function createProcgenWorkstation({ document, window, legacy, getRuntime,
         ? { actorId: selection.actorId, worldId: world.worldId, generation: world.generation } : null;
     },
     selectedSoundSources: () => ({ buildId: operationalExecution.buildId,
+      context: legacy.local.audio?.getAudioRuntimeObservation?.(),
       sampleRate: legacy.local.audio?.getAudioContext?.()?.sampleRate, renderers: physicalPlayback?.soundReportSources() || [] }),
     laneDisplayState(laneIds) {
       laneDisplayEvidence.setLanes(laneIds);

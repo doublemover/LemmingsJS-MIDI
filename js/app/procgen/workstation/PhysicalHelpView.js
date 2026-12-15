@@ -1,5 +1,5 @@
 import { HELP_TOPICS, helpTopic } from '../../controls/HelpTopics.js';
-import { createPhysicalSoundReport, explainPhysicalCause } from './PhysicalCauseExplanation.js';
+import { createPhysicalSoundReport, describeSelectedProcessor, explainPhysicalCause } from './PhysicalCauseExplanation.js';
 import { createOwnedResourceReservation } from '../../resources/OwnedResourceReservation.js';
 
 let serial = 0;
@@ -20,6 +20,21 @@ export function createPhysicalHelpView({ document, dispatcher, displayScheduler,
   const listeners = [], listen = (el, event, run) => { el.addEventListener(event, run); listeners.push(() => el.removeEventListener(event, run)); };
   const selectionKey = source => JSON.stringify([source?.lane?.id, source?.selectedActor ?? null]);
   let displayedSelection = null;
+  const processor = node('p');
+  processor.setAttribute('aria-label', 'Local processor evidence');
+  processor.style.overflowWrap = 'anywhere';
+  diagnosis.after(processor);
+  let processorKey = null;
+  const refreshProcessor = source => {
+    let lease;
+    try {
+      lease = createOwnedResourceReservation({ budget: resourceBudget, owner: 'selected-processor-' + serial,
+        kind: 'selected-processor-inspection', category: 'candidate', bytes: 2 * 1048576 });
+      processor.textContent = describeSelectedProcessor(source, readSources()) + ' Use Refresh selected cause for a new reading.';
+    } catch {
+      processor.textContent = 'Processor evidence unavailable. Refresh the selected cause after output preparation.';
+    } finally { lease?.release(); }
+  };
   const render = () => {
     if (disposed || !dialog.open) return;
     const commands = dispatcher.list(), source = readSelected(), explanation = explainPhysicalCause(source), query = search.value.trim().toLowerCase();
@@ -51,6 +66,14 @@ export function createPhysicalHelpView({ document, dispatcher, displayScheduler,
       if (activeLesson) [...topics.querySelectorAll('button')].find(button => button.dataset.lessonId === activeLesson)?.focus({ preventScroll: true });
     }
     displayedSelection = selectionKey(source);
+    const nextProcessorKey = JSON.stringify([displayedSelection, source?.revision, explanation.eventId, explanation.sourceTick]);
+    if (processorKey == null) {
+      processorKey = nextProcessorKey;
+      refreshProcessor(source);
+    } else if (nextProcessorKey !== processorKey) {
+      processor.textContent = 'The selected event changed. Refresh selected cause to inspect the current processor evidence.';
+      processorKey = 'stale';
+    }
     const actor = source?.selectedActor;
     diagnosis.replaceChildren(node('h3', 'Selected cause · ' + (source?.lane?.name || 'unavailable') + (actor ? ' · Actor ' + actor.actorId : '')),
       node('p', (explanation.sourceTick == null ? 'No recorded tick' : 'Tick ' + explanation.sourceTick) + ' · coverage ' + explanation.coverage + '. This observation comes from retained history.'),
@@ -60,7 +83,7 @@ export function createPhysicalHelpView({ document, dispatcher, displayScheduler,
   };
   const surface = displayScheduler.register({ id: 'physical-context-help-' + serial, element: dialog, intervalMs: 250, write: render });
   const invalidate = () => { lastKey = null; surface.invalidate(); };
-  listen(search, 'input', invalidate); listen(refresh, 'click', invalidate); listen(close, 'click', () => dialog.close());
+  listen(search, 'input', invalidate); listen(refresh, 'click', () => { processorKey = null; invalidate(); }); listen(close, 'click', () => dialog.close());
   listen(download, 'click', () => {
     if (disposed || !dialog.open) return;
     let lease, url;
@@ -87,7 +110,8 @@ export function createPhysicalHelpView({ document, dispatcher, displayScheduler,
   });
   listen(dialog, 'close', () => {
     if (dialog.open) return;
-    lastKey = null;
+    lastKey = processorKey = null;
+    processor.textContent = '';
     if (previousFocus?.isConnected && (!document.activeElement || document.activeElement === document.body))
       previousFocus.focus?.({ preventScroll: true });
   });
@@ -113,7 +137,7 @@ export function createPhysicalHelpView({ document, dispatcher, displayScheduler,
     }).catch(error => onStatus(error.message));
   });
   const unwatch = dispatcher.watchBindings(invalidate);
-  return Object.freeze({ open(topicId = 'evidence') { if (disposed) return false; mode = topicId; previousFocus = document.activeElement; search.value = ''; lastKey = null;
+  return Object.freeze({ open(topicId = 'evidence') { if (disposed) return false; mode = topicId; previousFocus = document.activeElement; search.value = ''; lastKey = processorKey = null;
     if (!dialog.open) dialog.showModal(); render(); search.focus(); return true; }, invalidate,
   dispose() { if (disposed) return; disposed = true; unwatch(); surface.dispose(); for (const unlisten of listeners) unlisten(); dialog.remove(); storage.release(); } });
 }

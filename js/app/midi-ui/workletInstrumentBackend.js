@@ -295,7 +295,8 @@ export function createWorkletInstrumentBackend(preview, owner = null, { leadSeco
         voiceId: voice?.voiceId ?? original?.voiceId ?? null, executionEpoch: voice?.semanticEpoch ?? original?.epoch ?? null,
         generation: voice?.semanticGeneration ?? original?.generation ?? null, sequence: serial, appliedFrame: frame,
         targetFrame: original?.frame ?? null,
-        ...(original?.opcode === BEGIN ? { operation: 'begin' } : {}),
+        ...(original?.opcode === BEGIN ? { operation: 'begin', onsetId: voice?.captureMeta?.onsetId ?? null, intentId: voice?.captureMeta?.intentId ?? null } : {}),
+        ...(code === ENDED || code === FAULTED ? { operation: 'voice-terminal', endFrame: frame } : {}),
         ...(original?.opcode === UPDATE && voice?.circularTravel && original.data[15] & 64 ? { operation: source.travelDomain + '-travel' } : {}),
         ...(original?.opcode === LEASE ? { operation: 'execution-lease', requestedLeaseEndFrame: original.data[16],
           effectiveLeaseEndFrame: voice?.effectiveLeaseEndFrame ?? null, renewalSemantics: 'per-voice' } : {}), reason: reasonName });

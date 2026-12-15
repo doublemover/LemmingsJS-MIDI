@@ -221,12 +221,22 @@ test('a pinned worklet lane sends actual voice measurements through physical pla
     }
     return false;
   }, null, { timeout: 30000 });
-  const receipt = await page.evaluate(() => {
+  const receipt = await page.evaluate(async () => {
     const renderer = window.__PROCGEN_LANES__.renderer, found = window.realWorkletDisplayReceipt;
+    const studio = window.__PROCGEN_STUDIO__, root = new URL('./', location.href);
+    const { describeSelectedProcessor, createPhysicalSoundReport } = await import(new URL('js/app/procgen/workstation/PhysicalCauseExplanation.js', root));
+    const selectedActor = { actorId: found.actorId, worldId: renderer.world.worldId, generation: renderer.world.generation };
+    const [lane] = studio.handlers.laneDisplayState(studio.getProject().procgen.lanes.map(row => row.id));
+    const selected = { ...lane, selectedActor }, sources = studio.handlers.selectedSoundSources();
+    const report = createPhysicalSoundReport(selected, sources);
+    const processor = describeSelectedProcessor(selected, sources);
     const visual = renderer.actorEffects.evaluate(found.actorId, performance.now());
     window.__PROCGEN_STUDIO__.transport.pause();
-    return { ...found, visual, observationClosed: !renderer.actorEffects.subscription };
+    return { ...found, visual, processor, report, observationClosed: !renderer.actorEffects.subscription };
   });
+  expect(receipt.processor).toContain('worklet-sine applied the onset at frame');
+  expect(receipt.report.events.some(event => event.receipts.some(row => row.kernel?.stage === 'render-kernel-applied'))).toBe(true);
+  expect(receipt.report).toMatchObject({ acousticReceipt: false, pcmIncluded: false });
   expect(receipt.epoch.executionEpoch).not.toContain('@owned-execution:'); expect(receipt.source.muted).toBe(false);
   expect(receipt.source.tap).toBe('voice-pre-pan-pre-owner-bus'); expect(receipt.source.detectorDelayFrames).toBeGreaterThan(0);
   expect(receipt.visual.scale).toBeGreaterThan(1); expect(receipt.observationClosed).toBe(true);

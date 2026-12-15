@@ -45,12 +45,128 @@ export function explainPhysicalCause({ lane, evidence, operational, mix, selecte
     evidence: 'frozen-causal-lineage-and-current-owner-reports;no-acoustic-inference' });
 }
 
+const processorReasons = new Map([
+  ['invalid-command', 'Review the renderer and command format.'],
+  ['kernel-queue-full', 'Reduce simultaneous changes or wait for the queue to drain.'],
+  ['generation-cancelled', 'The previous playback generation stopped.'],
+  ['late-command', 'The onset missed its target. Review the output latency and workload.'],
+  ['kernel-voice-budget-or-range', 'Check the patch range and available voices.'],
+  ['stale-voice-slot', 'The original voice slot has been reused.'],
+  ['owner-lease-expired', 'The playback owner stopped renewing this voice.'],
+  ['nonfinite-dsp', 'The processor stopped an invalid signal. Review the patch before retrying.'],
+  ['pending-onset-cancelled', 'The voice was released before its queued attack.'],
+  ['kernel-excitation-budget', 'Reduce overlapping excitation or choose another body.'],
+  ['processor-error', 'Re-enable the instrument after checking processor support.'],
+  ['source-forced-release', 'The source requested a forced release.'],
+  ['release-complete', 'The release completed.'],
+  ['worklet-source-ended', 'The source finished.'],
+  ['panic', 'Panic stopped the voice.']
+]);
+const integer = value => Number.isSafeInteger(value) && value >= 0 ? value : null;
+const code = (value, allowed) => allowed.includes(value) ? value : null;
+const traceKey = (epoch, generation, voice, target) => JSON.stringify([epoch, generation, voice, target]);
+const traceReason = value => processorReasons.has(value) ? value : null;
+
+function traceIndex(renderers) {
+  const matches = new Map();
+  let partial = renderers.length > 17;
+  const engines = renderers.slice(0, 17).map((renderer, index) => {
+    const traces = renderer.traces || [], starts = new Map();
+    if (renderer.truncatedTraces || traces.length > 128) partial = true;
+    for (let i = Math.max(0, traces.length - 128); i < traces.length; i++) {
+      const trace = traces[i];
+      if (!trace.executionEpoch || !trace.voiceId || integer(trace.generation) == null || integer(trace.appliedFrame) == null) continue;
+      if (trace.operation === 'voice-terminal') {
+        const start = starts.get(trace.sequence);
+        if (start && trace.executionEpoch === start.executionEpoch && trace.generation === start.generation &&
+            trace.voiceId === start.voiceId && trace.appliedFrame >= start.appliedFrame && trace.endFrame === trace.appliedFrame &&
+            (trace.stage === 'render-kernel-ended' && trace.status === 'accepted' || trace.stage === 'render-kernel-outcome' && trace.status === 'faulted')) {
+          start.kernel.endFrame = trace.endFrame;
+          start.kernel.endStatus = trace.status;
+          start.kernel.endReason = traceReason(trace.reason);
+          starts.delete(trace.sequence);
+        }
+        continue;
+      }
+      if (trace.operation !== 'begin' || integer(trace.targetFrame) == null ||
+          !(trace.stage === 'render-kernel-applied' && trace.status === 'accepted' ||
+            trace.stage === 'render-kernel-outcome' && ['rejected', 'cancelled', 'faulted'].includes(trace.status))) continue;
+      const key = traceKey(trace.executionEpoch, trace.generation, trace.voiceId, trace.targetFrame);
+      if (matches.has(key)) { partial = true; matches.set(key, null); continue; }
+      const kernel = { engine: index, stage: trace.stage, appliedFrame: trace.status === 'accepted' ? trace.appliedFrame : null,
+        outcomeFrame: trace.appliedFrame, status: trace.status, reason: traceReason(trace.reason), endFrame: null, endStatus: null, endReason: null };
+      const match = { executionEpoch: trace.executionEpoch, voiceId: trace.voiceId, generation: trace.generation,
+        appliedFrame: trace.appliedFrame, onsetId: trace.onsetId, intentId: trace.intentId, kernel };
+      matches.set(key, match);
+      if (trace.status === 'accepted' && integer(trace.sequence) > 0) {
+        if (starts.has(trace.sequence)) { partial = true; starts.set(trace.sequence, null); }
+        else starts.set(trace.sequence, match);
+      }
+    }
+    return { engineId: /^(native|worklet)-[a-z0-9-]{1,48}$/.test(renderer.engineId) ? renderer.engineId : null,
+      version: integer(renderer.runtime?.engineVersion), maxVoices: integer(renderer.capabilities?.maximumVoices),
+      renderAcknowledgment: renderer.capabilities?.renderAcknowledgment === true,
+      truncated: integer(renderer.truncatedTraces), faults: integer(renderer.counters?.faults), late: integer(renderer.counters?.late) };
+  });
+  const lookup = (event, receipt) => {
+    if (event.kind !== 'begin' || receipt.sinkId !== 'physical-browser-audio' || receipt.targetTimeDomain !== 'audio-sample-frames' ||
+        receipt.status !== 'accepted' || receipt.outputRequested === false || !['queued', 'scheduled'].includes(receipt.stage)) return null;
+    const match = matches.get(traceKey(receipt.executionEpoch, event.generation, event.voiceId, receipt.targetFrame));
+    if (!match || match.onsetId != null && match.onsetId !== event.onsetId || match.intentId != null && match.intentId !== event.intentId) return null;
+    return match.kernel;
+  };
+  return { engines, lookup, partial };
+}
+
+function playout(context) {
+  if (!context) return null;
+  const stats = context.playbackStats, freshness = code(stats?.freshness, [
+    'observed-no-browser-timestamp', 'unchanged-no-browser-timestamp', 'waiting-collection-interval',
+    'stale-context-not-running', 'stale-hidden-or-unknown', 'invalid-observation-clock', 'stale-observation-clock-regressed', 'not-observed'
+  ]);
+  const current = context.contextState === 'running' && context.visibility === 'visible' &&
+    ['observed-no-browser-timestamp', 'unchanged-no-browser-timestamp'].includes(freshness);
+  return { contextEpoch: integer(context.contextEpoch), series: integer(context.series), freshness,
+    visibility: code(context.visibility, ['visible', 'unknown-or-hidden']),
+    underrunEvents: current ? integer(stats.metrics?.underrunEvents) : null, scope: 'context-lifetime;individual-cause-unknown' };
+}
+
+export function describeSelectedProcessor({ selectedActor, evidence } = {}, { renderers = [], context } = {}) {
+  const history = retained(evidence);
+  const record = evidence?.record;
+  const latest = selectedActor ? history.findLast(value => belongsToActor(value, selectedActor)) :
+    record?.events.find(value => value.kind === 'begin') || record?.events.at(-1);
+  const begin = latest?.voiceId != null && history.findLast(value => value.kind === 'begin' && value.generation === latest.generation &&
+    value.worldId === latest.worldId && value.voiceId === latest.voiceId && value.onsetId === latest.onsetId &&
+    (!selectedActor || belongsToActor(value, selectedActor)));
+  const health = playout(context);
+  const contextText = health?.underrunEvents != null
+    ? 'Context ' + health.contextEpoch + ' · ' + health.underrunEvents + ' cumulative playback underruns. Individual causes are unknown.'
+    : 'Playback underruns unavailable' + (health?.freshness ? ' · ' + health.freshness : '') + '.';
+  if (!begin) return 'No retained onset for the latest event. ' + contextText;
+  const index = traceIndex(renderers);
+  const results = [];
+  const outputs = causalOutputReceipts(begin.receipts);
+  for (const receipt of outputs) {
+    const result = index.lookup(begin, receipt);
+    if (!result) continue;
+    const engine = index.engines[result.engine].engineId || 'Processor';
+    const message = result.status === 'accepted'
+      ? 'applied the onset at frame ' + result.appliedFrame + ' (target ' + receipt.targetFrame + ').'
+      : 'reported a ' + result.status + ' onset at frame ' + result.outcomeFrame + '.';
+    const reason = result.endReason || result.reason;
+    results.push(engine + ' ' + message + (result.endFrame == null ? '' :
+      ' Voice ' + (result.endStatus === 'faulted' ? 'faulted' : 'ended') + ' at frame ' + result.endFrame + '.') +
+      (reason ? ' ' + reason + ' · ' + processorReasons.get(reason) : ''));
+  }
+  const detail = results.length ? results.join(' ') : 'No unique local processor outcome is retained for this onset.';
+  return detail + (index.partial ? ' Trace coverage is partial.' : '') + ' PCM and audibility are unverified. ' + contextText;
+}
+
 // The export contains local ordinals, approved codes and numeric observations.
 // Project labels, hardware addresses and free-form errors never enter the file.
-export function createPhysicalSoundReport({ lane, evidence, revision, mix, selectedActor = null } = {}, { renderers = [], sampleRate, buildId } = {}) {
-  const integer = value => Number.isSafeInteger(value) && value >= 0 ? value : null;
+export function createPhysicalSoundReport({ lane, evidence, revision, mix, selectedActor = null } = {}, { renderers = [], sampleRate, buildId, context } = {}) {
   const hash = value => /^[a-f0-9]{64}$/.test(value || '') ? value : null;
-  const code = (value, allowed) => allowed.includes(value) ? value : null;
   const ids = new Map();
   const ordinal = value => {
     if (value == null) return null;
@@ -61,35 +177,20 @@ export function createPhysicalSoundReport({ lane, evidence, revision, mix, selec
   const omittedEvents = Math.max(0, history.length - 16);
   let partial = !!(omittedEvents || evidence?.omitted || evidence?.historyExpired || evidence?.historyOmitted ||
     (!selectedActor && evidence?.record?.completeness !== 'complete') || renderers.length > 17);
-  const matches = new Map();
-  const engines = renderers.slice(0, 17).map((renderer, index) => {
-    const traces = renderer.traces || [];
-    if (renderer.truncatedTraces || traces.length > 128) partial = true;
-    for (const trace of traces.slice(-128)) {
-      if (trace.operation !== 'begin' || !trace.executionEpoch || !trace.voiceId || integer(trace.targetFrame) == null ||
-          integer(trace.generation) == null || integer(trace.appliedFrame) == null ||
-          !['render-kernel-applied', 'render-kernel-outcome'].includes(trace.stage)) continue;
-      const key = JSON.stringify([trace.executionEpoch, trace.generation, trace.voiceId, trace.targetFrame]);
-      if (matches.has(key)) { partial = true; matches.set(key, null); continue; }
-      matches.set(key, { engine: index, stage: trace.stage, appliedFrame: trace.appliedFrame,
-        status: code(trace.status, ['accepted', 'rejected', 'cancelled', 'faulted']) });
-    }
-    return { engineId: /^(native|worklet)-[a-z-]{1,32}$/.test(renderer.engineId) ? renderer.engineId : null,
-      version: integer(renderer.runtime?.engineVersion), maxVoices: integer(renderer.capabilities?.maximumVoices),
-      renderAcknowledgment: renderer.capabilities?.renderAcknowledgment === true,
-      truncated: integer(renderer.truncatedTraces), faults: integer(renderer.counters?.faults), late: integer(renderer.counters?.late) };
-  });
+  const { engines, lookup, partial: truncated } = traceIndex(renderers);
+  partial ||= truncated;
   const events = history.slice(-16).map(event => {
     if (event.batchComplete === false || (selectedActor && !event.batchComplete) || event.sources.length > 4 || event.receipts.length > 4 || event.omittedSources || event.omittedReceipts || event.sources.some(source => !source.recorded)) partial = true;
     const outputs = causalOutputReceipts(event.receipts);
     return { tick: integer(event.tick), generation: integer(event.generation), graphRevision: integer(event.graphRevision),
       mappingRevision: integer(event.mappingRevision), mapping: ordinal(event.mappingId), actor: ordinal(event.actorId),
+      intent: ordinal(event.intentId), onset: ordinal(event.onsetId),
+      requestedSourceTimeMs: Number.isFinite(event.scoreTime?.sourceTimeMs) ? event.scoreTime.sourceTimeMs : null,
       voice: ordinal(event.voiceId), kind: code(event.kind, ['begin', 'update', 'end', 'one-shot']),
       causes: event.sources.slice(0, 4).map(source => ({ id: ordinal(source.eventId), actor: ordinal(source.actorId),
         kind: /^[A-Z][A-Za-z]{1,63}$/.test(source.kind) ? source.kind : null, observed: source.recorded === true })),
       receipts: event.receipts.slice(0, 4).map(receipt => {
         const local = receipt.sinkId === 'physical-browser-audio' && receipt.targetTimeDomain === 'audio-sample-frames';
-        const key = JSON.stringify([receipt.executionEpoch, event.generation, event.voiceId, receipt.targetFrame]);
         return { execution: ordinal(receipt.executionEpoch), sink: ordinal(receipt.sinkId),
           stage: code(receipt.stage, ['queued', 'scheduled', 'submitted', 'none', 'body-strike-applied', 'rejected']),
           status: code(receipt.status, ['accepted', 'rejected', 'degraded', 'cancelled', 'deferred']),
@@ -98,12 +199,12 @@ export function createPhysicalSoundReport({ lane, evidence, revision, mix, selec
             'reserved-interval-capacity', 'workload-source-reservations', 'late', 'muted', 'output-unavailable']),
           targetFrame: local ? integer(receipt.targetFrame) : null,
           cancelled: isCausalCancellation(receipt),
-          kernel: local && outputs.includes(receipt) && event.kind === 'begin' && receipt.status === 'accepted' && receipt.outputRequested !== false && ['queued', 'scheduled'].includes(receipt.stage) ? matches.get(key) || null : null,
+          kernel: outputs.includes(receipt) ? lookup(event, receipt) : null,
           bodyAppliedFrame: outputs.includes(receipt) && isCausalBodyApplication(receipt) ? receipt.appliedFrame : null };
       }) };
   });
   return { schema: 'lemmings-selected-sound/v1', buildId: hash(buildId), projectRevision: integer(revision),
-    patchDefinitionHash: hash(lane?.instrumentRef?.definitionHash), sampleRate: integer(sampleRate),
+    playout: playout(context), patchDefinitionHash: hash(lane?.instrumentRef?.definitionHash), sampleRate: integer(sampleRate),
     mode: code(lane?.mode, ['physical', 'pattern']), muted: lane?.mute === true, zeroGain: lane?.gain === 0,
     soloSuppressed: mix?.outputState === 'solo-suppressed', engines, events, omittedEvents,
     historyExpired: integer(evidence?.historyExpired), historyOmitted: integer(evidence?.historyOmitted),

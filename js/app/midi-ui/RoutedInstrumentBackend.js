@@ -310,14 +310,18 @@ export function createRoutedInstrumentBackend({ defaultBackend, getContext, getG
         if (child.retirementScope || !child.backend.captureExecutionBindings) continue;
         const bindings = new Map(child.backend.captureExecutionBindings().map(binding => [binding.epoch, binding]));
         const diagnostics = child.backend.renderDiagnostics({ includeTraces: true }), traces = [];
-        for (const trace of diagnostics.traces || []) {
-          if (trace.operation !== 'begin') continue;
+        const recent = diagnostics.traces || [];
+        const first = Math.max(0, recent.length - 128);
+        for (let i = first; i < recent.length; i++) {
+          const trace = recent[i];
+          if (trace.operation !== 'begin' && trace.operation !== 'voice-terminal') continue;
           const source = bindings.get(trace.executionEpoch), root = roots.get(source?.executionEpoch);
           if (!root || root.generation !== source.generation || root.generation !== trace.generation) continue;
           traces.push({ ...trace, executionEpoch: root.executionEpoch });
         }
         sources.push({ engineId: diagnostics.engineId, runtime: diagnostics.runtime, capabilities: diagnostics.capabilities,
-          counters: diagnostics.counters, truncatedTraces: diagnostics.truncatedTraces, traces });
+          counters: diagnostics.counters, readiness: diagnostics.readiness,
+          truncatedTraces: (diagnostics.truncatedTraces || 0) + first, traces });
       }
       return sources;
     },
