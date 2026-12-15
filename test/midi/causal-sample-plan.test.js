@@ -1,4 +1,5 @@
 import { expect } from 'chai';
+import { createCausalOnsetCoverage } from '../../js/midi/content/CausalOnsetCoverage.js';
 import { singleSampleMap } from '../helpers/sampleMap.js';
 import { describeNativeInstrumentEngines } from '../../js/app/midi-ui/NativeInstrumentSchema.js';
 import { planCausalSourceRender } from '../../js/app/midi-ui/CausalOwnedRender.js';
@@ -18,12 +19,21 @@ const request = async intents => ({ descriptor: (await describeNativeInstrumentE
     finalBoundaryState: { sourceTimeMs: 1000 }, intents }, sampleRate: 48000, endSeconds: 1 });
 
 describe('mapped native sample causal planning (not PCM qualification)', () => {
-  it('does not allocate a slot to a same-frame choke loser in reverse captured order', async () => {
-    const input = await request([intent('begin', 100, 'voice-z'), intent('begin', 100, 'voice-a'), intent('end', 700, 'voice-z'), intent('end', 800, 'voice-a')]);
+  for (const order of [['voice-z', 'voice-a'], ['voice-a', 'voice-z']]) it('excludes the silent choke loser from audio and cause ancestry when ' + order[0] + ' arrives first', async () => {
+    const input = await request([...order.map(id => intent('begin', 100, id, { sourceEventIds: ['source:' + id] })),
+      intent('end', 700, 'voice-z'), intent('end', 800, 'voice-a')]);
     const plan = await planCausalSourceRender(input);
     expect(plan.peakVoices).to.equal(1);
     const silent = [...plan.voices.values()].filter(voice => voice.silentChoke); expect(silent).to.have.length(1);
     expect(plan.events.some(event => event.voice === silent[0])).to.equal(false);
+    const inventory = createCausalOnsetCoverage({ voices: plan.voices.values(), firstFrame: 0, frames: 48000, sampleRate: 48000,
+      takeId: input.revoice.takeId, takeRevision: 1, sourceCanonicalHash: input.revoice.sourceCanonicalHash });
+    expect(inventory).to.include({ complete: true, total: 1, omitted: 0 });
+    expect(inventory.entries[0].intentId).to.equal('voice-z:begin');
+    expect(plan.capturedBegins).to.equal(2);
+    input.revoice.intents[1].sampleKitId = 'other';
+    const error = await planCausalSourceRender(input).catch(value => value);
+    expect(error.code).to.equal('intent-voice-capacity');
   });
 
   it('uses source frames and the selected onset ratio for one-shot hold across output rates', async () => {

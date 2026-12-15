@@ -1,3 +1,4 @@
+import { createCausalOnsetCoverage } from '../../js/midi/content/CausalOnsetCoverage.js';
 import { expect } from 'chai';
 import { encodeNativeOfflineRender } from '../../js/app/resources/NativeOfflineEncoding.js';
 import { createQuarryEcho } from '../../js/midi/content/DubQuarryRack.js';
@@ -26,8 +27,23 @@ describe('native simultaneous graph PCM encoding', () => {
     const input = { mode: 'causal-take', firstFrame: 5, endFrame: 32, stemLaneIds: ['actor-a'], planes: Array.from({ length: 4 }, () => new Float32Array(64)),
       manifest: { ...manifest(27), effectGraph: { definition: plan.definition, hash: await effectGraphHash(plan), processingRevisions: plan.processingRevisions,
         latencyFrames: plan.latencyFrames, maximumTailFrames: plan.maximumTailFrames, controls: 'explicit-authored-defaults-not-replayed-live-gestures', scope: 'one-full-shared-owner-sum' }, stems: { sharedReturns: ['return'] } } };
+    const origin = { takeId: 'take:scope', takeRevision: 2, sourceCanonicalHash: 'c'.repeat(64) };
+    const coverage = laneId => createCausalOnsetCoverage({ ...origin, laneId, sampleRate: 48000, firstFrame: 5, frames: 27,
+      voices: ['actor-a', 'actor-b'].map((id, n) => ({ laneId: id, start: n + 6, begin: { intentId: 'strike-' + id,
+        worldId: 'world', generation: 1, sourceEventIds: ['cause-' + id] } })) });
+    Object.assign(input.manifest, origin, { causalOnsets: coverage(null) });
+    input.laneOnsets = [{ laneId: 'actor-a', coverage: coverage('actor-a') }];
     input.planes[0][0] = 1; input.planes[1][7] = -1; input.planes[2][6] = 0.25; const original = input.planes.map(plane => plane.slice());
     const result = await encodeNativeOfflineRender(input, { yieldControl: immediate }); expect(result.files).to.have.length(3);
+    expect(result.files.map(file => file.manifest.causalOnsets?.total ?? null)).to.deep.equal([2, 1, null]);
+    expect(result.files[1].manifest.causalOnsets.entries[0].intentId).to.equal('strike-actor-a');
+    const legacy = await encodeNativeOfflineRender({ ...input, laneOnsets: null }, { yieldControl: immediate });
+    expect(legacy.files.map(file => file.manifest.causalOnsets?.total ?? null)).to.deep.equal([2, null, null]);
+    for (const row of [{ ...input.laneOnsets[0], laneId: 'actor-b' },
+      { laneId: 'actor-a', coverage: { ...coverage('actor-a'), takeRevision: 3 } }]) {
+      const error = await encodeNativeOfflineRender({ ...input, laneOnsets: [row] }, { yieldControl: immediate }).catch(value => value);
+      expect(error.message).to.include('Native onset coverage');
+    }
     const main = new DataView(result.files[0].bytes.buffer), lane = new DataView(result.files[1].bytes.buffer), shared = new DataView(result.files[2].bytes.buffer);
     expect(main.getFloat32(56 + 5 * 8, true)).to.be.closeTo(0.1, 1e-7); expect(shared.getFloat32(56 + 5 * 8, true)).to.be.closeTo(0.1, 1e-7);
     expect(main.getFloat32(56 + 2 * 8 + 4, true)).to.equal(-1); expect(shared.getFloat32(56 + 12 * 8 + 4, true)).to.be.closeTo(-0.1, 1e-7);

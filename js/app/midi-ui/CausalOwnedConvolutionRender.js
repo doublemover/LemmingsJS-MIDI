@@ -45,7 +45,7 @@ export async function prepareCausalOwnedConvolutionInput(source, workerReceipt, 
         scope: 'same-owned-source-kernel-full-history-before-native-body-and-crop' } };
     validateOwnedConvolutionSourceReceipt(completed);
     const planes = Array.from({ length: native.channels }, (_, channel) => native.buffer.getChannelData(channel));
-    let payload = { mode: 'causal-take', manifest: completed, planes, firstFrame: manifest.timelineZeroSourceFrame, endFrame: source.frames, stemLaneIds: manifest.stems.laneIds };
+    let payload = { mode: 'causal-take', manifest: completed, planes, firstFrame: manifest.timelineZeroSourceFrame, endFrame: source.frames, stemLaneIds: manifest.stems.laneIds, laneOnsets: source.laneOnsets };
     source = null;
     return Object.freeze({ get input() { return payload; }, bytes: nativeBytes, estimatedPeakBytes,
       release() { const released = native.release(); payload = null; return released; } });

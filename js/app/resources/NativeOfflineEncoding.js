@@ -10,7 +10,7 @@ import { effectGraphHash } from '../../midi/content/EffectGraphRevision.js';
 
 const failure = message => Object.assign(new Error(message), { name: 'NativeOfflineEncodingError' });
 const digest = async bytes => [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(byte => byte.toString(16).padStart(2, '0')).join('');
-export async function encodeNativeOfflineRender({ mode, manifest, planes, firstFrame = 0, endFrame, stemLaneIds = [] } = {},
+export async function encodeNativeOfflineRender({ mode, manifest, planes, firstFrame = 0, endFrame, stemLaneIds = [], laneOnsets = null } = {},
   { signal, yieldControl = () => new Promise(resolve => setTimeout(resolve, 0)), onProgress = () => {}, maxWorkingBytes = 512 * 1048576 } = {}) {
   if (mode === 'scene-native-spatial') { const { encodeSceneSpatial } = await import('../procgen/workstation/SceneSpatialEncoding.js'); return encodeSceneSpatial({ manifest, planes, firstFrame, endFrame, stemLaneIds }, { signal, yieldControl, maxWorkingBytes }); }
   if (mode === 'scene-native-rack') { const { encodeSceneNativeRack } = await import('../procgen/workstation/SceneNativeRackEncoding.js'); return encodeSceneNativeRack({ manifest, planes, firstFrame, endFrame, stemLaneIds }, { signal, yieldControl, maxWorkingBytes }); }
@@ -43,6 +43,21 @@ export async function encodeNativeOfflineRender({ mode, manifest, planes, firstF
       mode === 'controls' && (firstFrame !== 0 || endFrame !== nativeFrames || stemLaneIds.length || manifest.effectGraph != null)) throw failure('Native PCM, frame interval or stereo tap inventory differs from its admitted manifest.');
   if (nativeEffects && manifest.nativeScheduling.frames !== nativeFrames) throw failure('Native effect completion covers a different complete PCM history.');
   canonicalDataText(manifest, { maxBytes: 262144, maxNodes: 32768 });
+  const checkCoverage = coverage => {
+    if (!coverage || coverage.takeId !== manifest.takeId || coverage.takeRevision !== manifest.takeRevision ||
+        coverage.sourceCanonicalHash !== manifest.sourceCanonicalHash || coverage.sampleRate !== manifest.sampleRate || coverage.frames !== frames)
+      throw failure('Native onset coverage differs from the selected take or output range.');
+    return cropCausalOnsetCoverage(coverage, 0, frames);
+  };
+  if (manifest.causalOnsets) checkCoverage(manifest.causalOnsets);
+  if (laneOnsets != null) {
+    if (mode !== 'causal-take' || !manifest.causalOnsets || !Array.isArray(laneOnsets) || laneOnsets.length !== stemLaneIds.length)
+      throw failure('Native onset coverage differs from the requested stem inventory.');
+    for (let i = 0; i < laneOnsets.length; i++) {
+      if (laneOnsets[i]?.laneId !== stemLaneIds[i]) throw failure('Native onset coverage belongs to another lane.');
+      checkCoverage(laneOnsets[i].coverage);
+    }
+  }
   const tapCount = stemLaneIds.length + returns.length + 1, outputBytes = frames * 8 * tapCount;
   const workingBytes = nativeFrames * planes.length * 16 + outputBytes * 4 + 16 * 1048576 + (effectPlan ? effectPlan.stateBytes + 4 * 1048576 : 0);
   if (!Number.isSafeInteger(outputBytes) || outputBytes + 262208 * tapCount > 64 * 1048576 || !Number.isSafeInteger(maxWorkingBytes) || workingBytes > maxWorkingBytes)
@@ -104,7 +119,10 @@ export async function encodeNativeOfflineRender({ mode, manifest, planes, firstF
       }
       onProgress({ phase: 'encoding-native-pcm', completedUnits: tap * publishedFrames + end, totalUnits: publishedFrames * tapCount }); await yieldControl();
     }
-    const result = { ...renderedManifest, ...(mode === 'causal-take' ? { tap: lane ? 'captured-lane-dry' : returnNodeId ? 'shared-effect-node-output' : effects || nativeEffects ? 'complete-owned-effect-graph-pre-master' : 'complete-native-source-graph-pre-master', laneId: lane ? stemLaneIds[tap - 1] : null, returnNodeId } : {}),
+    // Shared returns have no individual actor attribution. Older inputs that
+    // carry only a master list cannot establish a dry lane's causes.
+    const onsets = returnNodeId ? null : lane ? cropCausalOnsetCoverage(laneOnsets?.[tap - 1]?.coverage, 0, publishedFrames) : renderedManifest.causalOnsets;
+    const result = { ...renderedManifest, ...(mode === 'causal-take' && manifest.causalOnsets ? { causalOnsets: onsets } : {}), ...(mode === 'causal-take' ? { tap: lane ? 'captured-lane-dry' : returnNodeId ? 'shared-effect-node-output' : effects || nativeEffects ? 'complete-owned-effect-graph-pre-master' : 'complete-native-source-graph-pre-master', laneId: lane ? stemLaneIds[tap - 1] : null, returnNodeId } : {}),
       pcmHash: await digest(pcm), statistics: { peak, rms: Math.sqrt(squares / (publishedFrames * 2)), overFullScaleSamples } };
     signal?.throwIfAborted(); const bytes = encodeCausalRenderWave(pcm, result.frames, result.sampleRate, result); totalBytes += bytes.byteLength;
     if (totalBytes > 64 * 1048576) throw failure('Native encoded files exceed their combined admitted bound.');

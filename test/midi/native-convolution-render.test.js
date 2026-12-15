@@ -178,6 +178,7 @@ describe('native shared convolution rendering (API/codec fixtures, no acoustic q
     for(const plane of quiet.planes) plane.fill(0,80);
     const trimmed=await encodeNativeOfflineRender(quiet,{yieldControl:immediate});
     expect(trimmed.manifest.frames).to.equal(52);
+    expect(trimmed.files.map(file => file.manifest.causalOnsets?.frames ?? null)).to.deep.equal([52, 52, null]);
     expect(trimmed.manifest.tail.threshold.trimmedFrames).to.equal(48);
     expect(validateOwnedConvolutionSourceReceipt(trimmed.manifest).frames).to.equal(128);
     const forged=structuredClone(trimmed.manifest);

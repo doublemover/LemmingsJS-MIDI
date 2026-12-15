@@ -100,6 +100,12 @@ test('a captured phrase durably branches a fitted body, preserves a shared froze
   const downloadPromise = page.waitForEvent('download'); await dialog.getByRole('button', { name: 'Download selected WAV', exact: true }).click();
   const download = await downloadPromise, file = testInfo.outputPath('original-phrase.wav'); await download.saveAs(file);
   const bytes = await readFile(file), frames = bytes.readUInt32LE(44); let onset = 0;
+  const metadataAt = 56 + frames * 8;
+  expect(bytes.toString('ascii', metadataAt, metadataAt + 4)).toBe('lmjs');
+  const origin = JSON.parse(bytes.toString('utf8', metadataAt + 8, metadataAt + 8 + bytes.readUInt32LE(metadataAt + 4)));
+  expect(origin.causalOnsets).toMatchObject({ takeId: origin.takeId, takeRevision: origin.takeRevision,
+    sourceCanonicalHash: origin.sourceCanonicalHash, frames, sampleRate: origin.sampleRate });
+  expect(origin.causalOnsets.entries.length).toBeGreaterThan(0);
   while (onset < frames && Math.max(Math.abs(bytes.readFloatLE(56 + onset * 8)), Math.abs(bytes.readFloatLE(60 + onset * 8))) < 0.0001) onset++;
   expect(onset).toBeLessThan(frames - 8192); const first = Math.max(0, onset - 32), end = Math.min(frames, first + 24000);
   await dialog.getByRole('button', { name: 'Harvest selected file as seed', exact: true }).click();

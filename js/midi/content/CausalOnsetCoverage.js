@@ -14,7 +14,7 @@ export function createCausalOnsetCoverage({ voices, firstFrame, frames, sampleRa
   for (const voice of voices) {
     if (++visited > 32768) fail();
     if (!integer(voice.start)) fail();
-    if (voice.start < firstFrame || voice.start >= firstFrame + frames || laneId != null && voice.laneId !== laneId || panicFrame != null && voice.start >= panicFrame) continue;
+    if (voice.silentChoke || voice.start < firstFrame || voice.start >= firstFrame + frames || laneId != null && voice.laneId !== laneId || panicFrame != null && voice.start >= panicFrame) continue;
     total++;
     const intent = voice.begin;
     if (!text(intent?.intentId) || !text(intent.worldId) || !integer(intent.generation) || !Array.isArray(intent.sourceEventIds) ||

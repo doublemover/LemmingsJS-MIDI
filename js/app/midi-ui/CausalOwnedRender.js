@@ -489,11 +489,14 @@ export async function renderCausalOwnedTake(input, { signal, yieldControl = () =
       sharedReturns: plan.effectPlan ? plan.effectReturnNodeIds : 'none-in-selected-graph', recombination: plan.effectPlan ? 'dry-lanes-and-shared-node-taps-from-one-render-not-isolated-nonlinear-lane-renders' : 'linear-dry-sum-with-float32-rounding', nonlinearMaster: plan.effectPlan ? 'creative-graph-included-final-protection-excluded' : 'excluded' },
     acousticReceipt: false, qualification: 'rendered-pcm-not-listening-or-cross-browser-qualified', originalRecordMutated: false };
   if (sourcePhase) {
+    const laneOnsets = stemLaneIds.map(laneId => ({ laneId, coverage: createCausalOnsetCoverage({
+      voices: plan.voices.values(), firstFrame, frames: publishedFrames, sampleRate, takeId: plan.source.takeId,
+      takeRevision: plan.source.takeRevision, sourceCanonicalHash: plan.source.sourceCanonicalHash, laneId }) }));
     const planeByteHashes = [];
     for (const [index, plane] of planes.entries()) { signal?.throwIfAborted(); planeByteHashes.push(await digest(new Uint8Array(plane.buffer)));
       onProgress({ phase: 'hashing-causal-source-pcm', completedUnits: index + 1, totalUnits: planes.length }); await yieldControl(); }
     const endian = new Uint32Array([0x01020304]);
-    return { schema: 'lemmings-causal-source-pcm/v1', manifest: common, frames: outputEnd, channels: planes.length, sampleRate, planes, laneIds: captureLaneIds, sourceLaneIds: Object.freeze([...plan.lanes].sort()),
+    return { schema: 'lemmings-causal-source-pcm/v1', manifest: common, laneOnsets, frames: outputEnd, channels: planes.length, sampleRate, planes, laneIds: captureLaneIds, sourceLaneIds: Object.freeze([...plan.lanes].sort()),
       planeByteHashes, planeHashByteOrder: new Uint8Array(endian.buffer)[0] === 4 ? 'little-endian' : 'big-endian',
       scope: 'complete-dry-owned-source-history-awaiting-native-body-not-a-final-render' };
   }

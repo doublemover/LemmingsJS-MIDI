@@ -1,6 +1,7 @@
 import { isPrivateSpatialReadout } from './PrivateSpatialReadout.js';
 import { prepareCapturedSpatialReadout } from './CapturedSpatialReadout.js';
 import { prepareCapturedMaterialReadout } from './CapturedMaterialReadout.js';
+import { createCausalOnsetCoverage } from '../../midi/content/CausalOnsetCoverage.js';
 import { planCausalSourceRender } from './CausalOwnedRender.js';
 import { renderNativeOfflineGraph, NATIVE_OFFLINE_SOURCE_IDS } from './NativeOfflineDriver.js';
 
@@ -49,7 +50,10 @@ export async function prepareCausalNativeRenderInput(input, { resources, signal,
     ...(nativeEffects ? { effectGraph: plan.effectPlan.definition, effectReturnNodeIds: plan.effectReturnNodeIds } : {}) },
   { resources, signal, onProgress, OfflineAudioContext, resourceBudget, admission, getMaterialProvider, jobs, isCurrent });
   try {
-    const manifest = { schema: 'lemmings-causal-audio-render/v1', mode: 'intent-render', operation: 'sound-only-revoice', takeId: plan.source.takeId,
+    const coverage = laneId => createCausalOnsetCoverage({ voices: plan.voices.values(), firstFrame, frames: outputFrames,
+      sampleRate, takeId: plan.source.takeId, takeRevision: plan.source.takeRevision, sourceCanonicalHash: plan.source.sourceCanonicalHash,
+      laneId, panicFrame: input.panicFrame ?? null });
+    const manifest = { causalOnsets: coverage(null), schema: 'lemmings-causal-audio-render/v1', mode: 'intent-render', operation: 'sound-only-revoice', takeId: plan.source.takeId,
       takeRevision: plan.source.takeRevision, sourceState: plan.source.sourceState, sourceCanonicalHash: plan.source.sourceCanonicalHash, ...(plan.laneRoutingReceipt ? { sourceLaneRouting: plan.laneRoutingReceipt } : {}), sourceVersions: plan.source.sourceVersions, intentHash: spatialReadout?.receipt.semanticIntentHash || plan.intentHash, ...(spatialReadout ? { realizationIntentHash: plan.intentHash, [privateSpatialReadout ? 'privateSpatial' : 'capturedSpatial']: { ...spatialReadout.receipt, clippedSpatialUpdates } } : {}),
       sourceEvidence: privateSpatialReadout ? 'actual-independent-private-world-prefix;not-historical-performance' : 'provided-covered-semantic-snapshot', sourceOriginMs: plan.sourceOriginMs, timeDomain: 'captured-source-time', inputRange: { startSeconds: plan.startSeconds, endSeconds: plan.endSeconds },
       timing: plan.timing, sampleRate, channels: 2, sampleFormat: 'ieee-float32-le', frames: outputFrames, timelineZeroSourceFrame: firstFrame,
@@ -76,7 +80,8 @@ export async function prepareCausalNativeRenderInput(input, { resources, signal,
         sharedReturns: spatialReadout ? 'captured-zone-returns-in-master;selected-creative-return-taps-separate' : plan.effectPlan ? plan.effectReturnNodeIds : 'none-in-selected-graph', recombination: spatialReadout ? 'dry-lane-taps-exclude-shared-zone-returns;master-is-one-complete-render' : plan.effectPlan ? 'dry-lanes-and-shared-node-taps-from-one-render-not-isolated-nonlinear-lane-renders' : 'linear-dry-sum-with-float32-rounding', nonlinearMaster: plan.effectPlan ? 'creative-graph-included-final-protection-excluded' : 'excluded' },
       acousticReceipt: false, qualification: 'native-pcm-not-listening-or-cross-browser-qualified', originalRecordMutated: false };
     const planes = Array.from({ length: native.channels }, (_, index) => native.buffer.getChannelData(index));
-    let payload = { mode: 'causal-take', manifest, planes, firstFrame, endFrame: outputEnd, stemLaneIds };
+    let payload = { mode: 'causal-take', manifest, planes, firstFrame, endFrame: outputEnd, stemLaneIds,
+      laneOnsets: stemLaneIds.map(laneId => ({ laneId, coverage: coverage(laneId) })) };
     return Object.freeze({ get input() { return payload; }, bytes: nativeBytes, estimatedPeakBytes, release() { const released = native.release(); payload = null; return released; } });
   } catch (error) { native.release(); throw error; }
 }
