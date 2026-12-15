@@ -592,8 +592,16 @@ Unmeasured native latency is null. Such graphs require the explicit
 Predelay is an authored creative delay. Native internal copy/algorithm storage
 remains an estimate separate from decoded PCM, with at most four bodies and
 64 MiB decoded IR per graph before shared-budget admission. Replacement overlap
-uses the same two-revision owner. Convolution PCM/latency/listening acceptance,
-offline convolution output and authored original body selection remain pending.
+uses the same two-revision owner. The [offline load matrix](validation/native-convolution-matrix.json)
+records cost estimates for one, four and eight bodies (two graphs for eight).
+The [live routing matrix](validation/convolution-live-parity.json) compares a
+silent live capture with offline PCM and independent tap predictions at 44.1,
+48 and 96 kHz. All three layouts run with and without RMS normalization.
+The first tap must land at the authored 10 ms delay. The maximum absolute
+channel and mono fold-down errors must stay below 1e-5. The observed zero
+additional frames apply only to these fixtures. Device latency and room
+listening remain unmeasured. Reproduce with
+`node scripts/qualify-live-convolution.mjs --name=rook --out=live-ir.json`.
 
 ### Original reflection bodies
 

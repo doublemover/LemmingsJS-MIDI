@@ -23,7 +23,7 @@ export function createAcousticZoneAudioOwner({ context, resources, owner, genera
     } }]); group.retirement = retirement;
     retirement.completion.then(receipt => { if (receipt.outcome === 'complete') groups.delete(group.hash); else fault ||= new Error('Acoustic return retirement remains unresolved.'); report(); }); return retirement;
   };
-  const collect = () => { if (offline) return; for (const group of groups.values()) if (group !== current && !group.references && context.currentTime >= group.retainUntil) retire(group); };
+  const collect = () => { if (offline) return; for (const group of groups.values()) if (group !== pending?.group && group !== current && !group.references && context.currentTime >= group.retainUntil) retire(group); };
   const guard = (signal, check) => { signal?.throwIfAborted(); if (disposed || fault || !isCurrent() || (offline ? context.state !== 'suspended' : context.state !== 'running') || check && !check()) throw new Error('The acoustic-map request changed before source publication.'); };
   return Object.freeze({ state, collect,
     matches(raw) { return !!current && !disposed && !fault && (raw === current.raw || canonicalDataText(raw, { maxBytes: 131072, maxNodes: 16384 }).text === current.signature); },
@@ -33,7 +33,7 @@ export function createAcousticZoneAudioOwner({ context, resources, owner, genera
       if (current?.signature === signature) return state();
       const controller = new AbortController(), signal = controller.signal, abort = () => controller.abort(externalSignal.reason);
       externalSignal?.addEventListener('abort', abort, { once: true }); if (externalSignal?.aborted) abort();
-      let settle; const token = { controller, completion: new Promise(resolve => { settle = resolve; }) }; pending = token; let group = null;
+      let settle; const token = { controller, group: null, completion: new Promise(resolve => { settle = resolve; }) }; pending = token; let group = null;
       try {
         const hash = await hashData(map, { maxBytes: 131072, maxNodes: 16384 }); guard(signal, check);
         const retained = groups.get(hash);
@@ -43,7 +43,8 @@ export function createAcousticZoneAudioOwner({ context, resources, owner, genera
         }
         if (groups.size >= 3) throw new Error('Three acoustic-map revisions still own sources or bounded return tails. Retire them before another replacement.');
         group = { map, raw, signature, hash, references: 0, retainUntil: 0, returns: [], lease: resources.reserve({ kind: 'acoustic-map-routing', owner, generation, estimateBytes: 262144, consumerOwned: true }), retirement: null };
-        groups.set(hash, group);
+        // A voice can release its old pin while this group awaits its first impulse.
+        token.group = group; groups.set(hash, group);
         const requestedReturns = new Set(map.controls.chamber01 > 0 ? map.zones.filter(zone => zone.enabled).flatMap(zone => zone.zoneSends.filter(send => send.amount01 > 0).map(send => send.returnId)) : []);
         for (const response of map.materialResponses) {
           guard(signal, check); const recipe = createAcousticZoneRecipe(response.effectRecipe.id, context.sampleRate, map.controls.absorb01), row = { id: response.id, recipe, graph: null, input: null, nodes: [] }; group.returns.push(row);

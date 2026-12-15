@@ -213,3 +213,71 @@ test('Quarry spring separates the wet return from the dry arrival and shares one
     expect(row.peak).toBeLessThan(1);
   }
 });
+
+test('acoustic map collection protects a preparing glass return and retires a removed zone after its final voice @boundary', async ({ page }) => {
+  test.setTimeout(90000);
+  const build = await buildBrowserRuntime({ rootDir: fileURLToPath(new URL('../', import.meta.url)) });
+  await page.goto('/dist/browser/' + build.buildId + '/procgen.html?e2e=1&startup=recipe&seed=42&lanes=1');
+  await pauseWorkstationWhenReady(page, { timeout: 60000 });
+  const result = await page.evaluate(async () => {
+    const root = new URL('./js/', location.href);
+    const [{ createAcousticZoneAudioOwner }, { createAudioResourceLeases }, { createOriginalAcousticMap, createOriginalAcousticZone },
+      { generateProceduralImpulseSource }, { createProcgenRetirementScope }] = await Promise.all([
+      'app/midi-ui/AcousticZoneAudioOwner','app/midi-ui/AudioResourceLeases','midi/content/OriginalAcousticMap',
+      'midi/content/ProceduralImpulseSources','app/procgen/ProcgenRetirement'].map(name => import(new URL(name + '.js',root))));
+    const sampleRate = 48000, context = new window.AudioContext({ sampleRate, sinkId: { type: 'none' } }), resources = createAudioResourceLeases();
+    let pins = 0, acquisitions = 0;
+    const owner = createAcousticZoneAudioOwner({ context, resources, owner: 'zone-removal', generation: 1,
+      destination: context.destination, getMaterialProvider: () => provider });
+    const zone = createOriginalAcousticZone({ zoneId: 'glass', materialResponseId: 'glass',
+      worldRegion: { kind: 'rectangle', bounds: { x1: 0, y1: 0, x2: 64, y2: 64 } } });
+    const map = createOriginalAcousticMap({ zones: [zone] });
+    const provider = { async acquireImpulse(ref) {
+      acquisitions++; owner.collect();
+      const buffer = await context.decodeAudioData(generateProceduralImpulseSource('quarry-hollow-spring').buffer);
+      const retain = () => {
+        pins++; let active = true;
+        return { ref, buffer, variant: { decoderVersion: ref.decodeVersion, targetSampleRate: sampleRate },
+          retain, isActive: () => active, release() { if (active) { active = false; pins--; } } };
+      };
+      const base = retain(), scope = createProcgenRetirementScope();
+      return { assets: [base], release: () => scope.retire([{ name: 'spring', run: () => base.release() }]) };
+    } };
+
+    let summary;
+    try {
+      await context.resume();
+      const ready = await owner.prepare(map), first = owner.pin(ready), second = owner.pin(ready);
+      const glass = pin => pin.returns.find(row => row.id === 'glass').node;
+      const shared = !!glass(first) && glass(first) === glass(second);
+      first.release();
+      const next = await owner.prepare(createOriginalAcousticMap({ revision: 2 }));
+      const fresh = owner.pin(next), removed = glass(fresh) === null;
+      fresh.release();
+      const waitSeconds = async seconds => {
+        const deadline = performance.now() + 8000, target = context.currentTime + seconds;
+        while (context.currentTime < target) {
+          if (performance.now() > deadline) throw new Error('Silent context stalled');
+          await new Promise(resolve => setTimeout(resolve, 50));
+        }
+        owner.collect();
+      };
+      await waitSeconds(3.05);
+      const held = owner.state().retainedMaps, heldPins = pins;
+      second.release(); second.release();
+      const draining = owner.state().retainedMaps;
+      await waitSeconds(3.05);
+      const deadline = performance.now() + 3000;
+      while (owner.state().retainedMaps > 1 && performance.now() < deadline) await new Promise(resolve => setTimeout(resolve, 10));
+      summary = { shared, acquisitions, removed, held, heldPins, draining, remaining: owner.state().retainedMaps, pins, fault: owner.state().fault };
+    } finally {
+      const retired = owner.dispose(); await retired.completion;
+      await context.close();
+      const reservations = resources.diagnostics().reservations;
+      await resources.dispose().completion;
+      if (retired.outcome !== 'complete' || reservations) throw new Error('Zone resources did not retire');
+    }
+    return summary;
+  });
+  expect(result).toEqual({ shared: true, acquisitions: 1, removed: true, held: 2, heldPins: 2, draining: 2, remaining: 1, pins: 0, fault: null });
+});
