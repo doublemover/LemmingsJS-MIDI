@@ -41,11 +41,17 @@ export function createProcgenSimulationWorkerEndpoint({ postMessage, close, time
   };
   const deliver = async packet => {
     if (phase === 'retiring' || phase === 'closed') throw simulationFailure('worker-retired', 'The simulation generation retired before causal delivery.');
+    for (const consumer of consumers) {
+      if (consumer.pending || !consumer.buffer) throw simulationFailure('consumer-backpressure', 'The previous causal buffer is still leased.');
+    }
+    const bytes = encodeSimulationPacket(packet, consumers[0].buffer, profile.packetBytes);
+    if (consumers.length > 1) {
+      const encoded = new Uint8Array(consumers[0].buffer, 0, bytes);
+      for (let i = 1; i < consumers.length; i++) new Uint8Array(consumers[i].buffer, 0, bytes).set(encoded);
+    }
     await Promise.all(consumers.map(consumer => new Promise((resolve, reject) => {
-      if (consumer.pending || !consumer.buffer) { reject(simulationFailure('consumer-backpressure', 'The previous causal buffer is still leased.')); return; }
       const buffer = consumer.buffer;
       try {
-        const bytes = encodeSimulationPacket(packet, buffer, profile.packetBytes);
         const pending = { sequence: packet.sequence, generation: packet.batch.generation, tick: packet.batch.tick, worldId: packet.batch.worldId, resolve, reject, timer: null };
         consumer.pending = pending; pending.timer = timers.setTimeout(() => { if (consumer.pending === pending) { consumer.pending = null; reject(simulationFailure('consumer-timeout', 'A required consumer did not acknowledge its causal lease; the authoritative world is paused.')); } }, 3000);
         consumer.port.postMessage(simulationEnvelope(manifest, 'causal-batch', { sequence: packet.sequence, generation: packet.batch.generation,

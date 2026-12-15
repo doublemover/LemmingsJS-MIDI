@@ -1,6 +1,7 @@
 import { expect } from 'chai';
 import { procgenSimulationProfile } from '../js/app/procgen/ProcgenSimulationProfiles.js';
-import { validateSimulationManifest, encodeSimulationPacket, decodeSimulationPacket } from '../js/app/procgen/ProcgenSimulationProtocol.js';
+import { attachProcgenSimulationConsumer } from '../js/app/procgen/ProcgenSimulationConsumer.js';
+import { simulationEnvelope, validateSimulationManifest, encodeSimulationPacket, decodeSimulationPacket } from '../js/app/procgen/ProcgenSimulationProtocol.js';
 import { createResourceBudget } from '../js/app/resources/ResourceBudget.js';
 import { encodeBackgroundSnapshotPages } from '../js/app/resources/BackgroundSnapshotPages.js';
 
@@ -27,6 +28,41 @@ describe('bounded single-lane independent simulation profile (#1291)', () => {
     expect(() => decodeSimulationPacket(buffer, bytes)).to.throw('transfer lease');
     expect(() => encodeSimulationPacket(packet, new ArrayBuffer(8 * 1048576), profile.packetBytes)).to.throw('pool buffer');
     expect(() => encodeSimulationPacket({ ...packet, text: 'é'.repeat(profile.packetBytes) }, buffer, profile.packetBytes)).to.throw('transfer capacity');
+  });
+  it('freezes decoded snapshots and enforces structural limits without a second serialization', () => {
+    const size = procgenSimulationProfile('ensemble-v1').packetBytes, buffer = new ArrayBuffer(size);
+    const packet = { sequence: 1, intents: [], batch: { version: 1, tick: 2, generation: 1, facts: [{ actor: 2 }], snapshot: { tick: 2, generation: 1 } } };
+    const decode = extra => {
+      const text = JSON.stringify(packet).slice(0, -1) + ',"more":' + extra + '}';
+      const { written } = new TextEncoder().encodeInto(text, new Uint8Array(buffer));
+      return decodeSimulationPacket(buffer, written, size);
+    };
+    const result = decode('[true,null,"音"]');
+    expect(Object.isFrozen(result.batch.facts[0])).to.equal(true);
+    expect(() => result.more.push(2)).to.throw(TypeError);
+    for (const key of ['constructor', '__proto__', 'prototype']) expect(() => decode('{"' + key + '":0}')).to.throw('Unsafe');
+    expect(() => decode('1e999')).to.throw('finite');
+    expect(() => decode('['.repeat(48) + '0' + ']'.repeat(48))).to.throw('structural budget');
+    expect(() => decode('[' + '0,'.repeat(499999) + '0]')).to.throw('structural budget');
+  });
+  for (const reason of ['dispose', 'overlap', 'post failed']) it('keeps the consumer frontier unacknowledged on ' + reason, async () => {
+    const manifest = { resourceProfile: 'ensemble-v1', ownerId: 'score', ownerEpoch: 2, documentRevision: 3 };
+    const packet = { sequence: 1, documentRevision: 3, intents: [], batch: { version: 1, worldId: 'w', tick: 2, generation: 1, facts: [], snapshot: { tick: 2, generation: 1 } } };
+    const size = procgenSimulationProfile(manifest.resourceProfile).packetBytes, buffer = new ArrayBuffer(size);
+    const bytes = encodeSimulationPacket(packet, buffer, size);
+    const data = simulationEnvelope(manifest, 'causal-batch', { sequence: 1, generation: 1, tick: 2, worldId: 'w', bytes, buffer });
+    const port = new globalThis.EventTarget(), replies = [];
+    port.close = () => {};
+    port.postMessage = message => { if (message.accepted && reason === 'post failed') throw new Error(reason); replies.push(message); };
+    let calls = 0;
+    const consumer = attachProcgenSimulationConsumer({ manifest, port, consume() { calls++; return true; } });
+    port.dispatchEvent(new globalThis.MessageEvent('message', { data }));
+    if (reason === 'overlap') port.dispatchEvent(new globalThis.MessageEvent('message', { data }));
+    if (reason === 'post failed') await new Promise(resolve => setImmediate(resolve));
+    await consumer.dispose();
+    expect(calls).to.equal(reason === 'post failed' ? 1 : 0);
+    expect(consumer.state()).to.include({ frontier: 0, pending: false, bytesReceived: 0 });
+    expect(replies.map(row => row.accepted)).to.deep.equal([false]);
   });
   it('keeps dense standalone measurements outside default workstation admission', () => {
     const profile=procgenSimulationProfile('dense-v1'), budget=createResourceBudget();
