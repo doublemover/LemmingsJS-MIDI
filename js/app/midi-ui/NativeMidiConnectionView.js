@@ -374,7 +374,8 @@ export function createNativeMidiConnectionView({ connectPhysicalInput = null, do
     switchBackend.disabled ||= backend.disabled || !backend.value;
     if (state.inventory?.inventoryEpoch !== inventoryEpoch) { inventoryEpoch = state.inventory?.inventoryEpoch ?? null; options(endpoint, (state.inventory?.endpoints || []).map(row => [row.endpointToken, row.name + (inspectNativeEndpointTransport(row).kind === 'os-managed-network-midi2' ? ' · Network MIDI 2 (OS)' : '') + ' · device #' + row.endpointToken + ' · ' + row.direction + (row.groupMask == null ? ' · group support unknown' : ' · groups ' + Array.from({ length: 16 }, (_, i) => row.groupMask & 1 << i ? i + 1 : null).filter(Boolean).join(','))]), 'Choose a native device'); }
     const selectedEndpoint = state.inventory?.endpoints.find(row => row.endpointToken === Number(endpoint.value)), transport = inspectNativeEndpointTransport(selectedEndpoint), network = transport.kind === 'os-managed-network-midi2';
-    const reviewKey = String(state.connectionEpoch) + ':' + state.inventory?.inventoryEpoch + ':' + endpoint.value;
+    const reviewKey = JSON.stringify([state.connectionEpoch, state.inventory?.inventoryEpoch, endpoint.value,
+      transport.kind, transport.id, transport.code, selectedEndpoint?.direction, groups.value, permissions()]);
     if (networkReviewKey !== reviewKey) { networkReview.checked = false; networkReviewKey = reviewKey; }
     networkReview.parentElement.hidden = !network; networkReview.disabled = busy || !connected;
     const portable = transport.evidence === 'matched-ump-port-api';
@@ -397,6 +398,7 @@ export function createNativeMidiConnectionView({ connectPhysicalInput = null, do
   bindEvent(root, 'toggle', () => { if (root.open) render(); else gestures?.disarm('Panel closed.'); });
   bindEvent(backend, 'change', render);
   bindEvent(endpoint, 'change', render); bindEvent(networkReview, 'change', render);
+  for (const field of [groups, sysex, timing, sensing, control]) bindEvent(field, 'input', render);
   bindEvent(active, 'change', () => { gestures?.disarm('Input selection changed.'); selectedGrant = Number(active.value) || null; reconnectPlan = null; reconnectPage = 0; render(); });
   for (const picker of [lane, group, channel, protocol, ciInput, ciPeer]) bindEvent(picker, 'change', render);
   let pressureTimer=null;

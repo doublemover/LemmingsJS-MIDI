@@ -17,6 +17,10 @@ export function inspectNativeEndpointTransport(endpoint) {
 }
 export function assertNativeTransportGrant(endpoint, options = {}) {
   const transport = inspectNativeEndpointTransport(endpoint);
+  const raw = endpoint?.transport;
+  if (raw?.source === 'windows-midi-services' && (transport.kind === 'unidentified-native-transport' ||
+      transport.kind !== 'os-managed-network-midi2' && (transport.id === NETWORK_ID || transport.code?.toUpperCase() === 'NET2UDP')))
+    throw new Error('Refresh devices. The Windows transport identity is incomplete or contradictory.');
   if (endpoint?.transport?.source === 'libremidi-ump' && transport.kind !== 'os-managed-native-transport')
     throw new Error('Choose an endpoint from the selected native UMP backend.');
   if (transport.kind === 'os-managed-network-midi2' && (options.networkConsent !== OS_NETWORK_MIDI2_CONSENT || options.requiresAuthentication === true)) throw new Error('Review and approve this OS-managed Network MIDI 2 session explicitly. This pinned endpoint adapter cannot verify password authentication or encryption; an authentication-required route is unavailable.');

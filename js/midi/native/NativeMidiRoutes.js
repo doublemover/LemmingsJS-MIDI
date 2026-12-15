@@ -214,7 +214,7 @@ export function createNativeMidiRoutes({ client = new NativeMidiBridgeClient(), 
     recordSubmission: row => api.recordSubmission(row), quarantineDeviceState: (grant, reason) => api.quarantineDeviceState(grant, reason)
   }, onChange: notify });
   const pendingGrants = new Set();
-  const acquireGrant = async (request, endpoint = null) => {
+  const acquireGrant = async (request, endpoint = null, review = null) => {
     const session = client.session, selected = inventory;
     let complete;
     const retirement = new Promise(resolve => { complete = resolve; });
@@ -230,6 +230,16 @@ export function createNativeMidiRoutes({ client = new NativeMidiBridgeClient(), 
       try {
         if (disposed) throw new Error('Native route owner retired');
         if (endpoint && selected !== inventory) throw new Error('Endpoint inventory changed while opening. Refresh the current devices.');
+        if (review) {
+          const opened = inspectNativeEndpointTransport(receipt);
+          if (review.direction && review.direction !== receipt.direction ||
+              receipt.endpointToken !== review.endpointToken ||
+              receipt.groupMask !== review.groupMask || receipt.originalGroupMask != null && receipt.originalGroupMask !== review.groupMask ||
+              (receipt.permissions ?? 0) !== review.permissions || receipt.virtual === true ||
+              opened.kind !== review.transport.kind || opened.id !== review.transport.id || opened.code !== review.transport.code ||
+              opened.evidence !== review.transport.evidence)
+            throw new Error('The opened native endpoint differs from the reviewed device or routing scope. Refresh devices and review again.');
+        }
         const grant = descriptor(receipt, endpoint);
         if (receipt.direction === 'input') ingress.register(receipt);
         grants.set(receipt.grant, grant); notify(); return grant;
@@ -451,8 +461,9 @@ export function createNativeMidiRoutes({ client = new NativeMidiBridgeClient(), 
       if (disposed || !inventory || inventory.inventoryEpoch !== options.inventoryEpoch) throw new Error('Refresh and select a current native endpoint');
       const endpoint = inventory.endpoints.find(row => row.endpointToken === options.endpointToken);
       if (!endpoint) throw new Error('Select a native endpoint');
-      assertNativeTransportGrant(endpoint, options);
-      return acquireGrant(() => client.open(options), endpoint);
+      const transport = assertNativeTransportGrant(endpoint, options);
+      return acquireGrant(() => client.open(options), endpoint, { transport, direction: endpoint.direction,
+        endpointToken: endpoint.endpointToken, groupMask: options.groupMask, permissions: options.permissions ?? 0 });
     },
     async revalidateGroups(grant, groupMask) {
       const owner = grants.get(grant); if (disposed || client.capabilities?.groupRetirementVersion !== 1 || !inventory || !owner || owner.virtual || !Number.isInteger(groupMask) || groupMask < 0 || groupMask > 65535 || groupMask & ~owner.originalGroupMask) throw new Error('Refresh devices and select a subset of the original owned groups');

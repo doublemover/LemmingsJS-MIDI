@@ -120,7 +120,7 @@ describe('native endpoint inventory and reconnect transactions', () => {
     const endpoints = [1,2].map(endpointToken => ({ endpointToken, reconnectKey: 'stable-' + endpointToken, name: 'Twin' }));
     const client = { session: 1, state: 'connected', capabilities: {}, clockStatus: () => ({ status: 'synchronized' }), now: () => 100, subscribe: () => () => {},
       enumerate: async () => ({ inventoryEpoch: 1, endpoints }),
-      open: async () => ({ grant: ++opens, direction: 'output', permissions: 0, connectionEpoch: 1, groupMask: 0x2004 }),
+      open: async ({ endpointToken }) => ({ grant: ++opens, endpointToken, direction: 'output', permissions: 0, connectionEpoch: 1, groupMask: 0x2004 }),
       closeGrant: async grant => ({ grant, kind: 'closed', nativeCloseConfirmed: true }), disconnect() {} };
     const routes = createNativeMidiRoutes({ client });
     try {

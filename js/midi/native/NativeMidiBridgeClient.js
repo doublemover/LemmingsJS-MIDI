@@ -183,7 +183,7 @@ export class NativeMidiBridgeClient {
       }
       endpoints.push(...row.endpoints); cursor = row.nextCursor;
     } while (cursor !== null);
-    return Object.freeze({ inventoryEpoch, endpoints: Object.freeze(endpoints.map(row => Object.freeze({ ...row, connectionEpoch: this.#session }))) });
+    return Object.freeze({ inventoryEpoch, endpoints: Object.freeze(endpoints.map(row => Object.freeze({ ...row, ...(row.transport ? { transport: Object.freeze({ ...row.transport }) } : {}), connectionEpoch: this.#session }))) });
   }
   revalidateGroups(grant, { inventoryEpoch, groupMask }) { return this.#request('revalidateGroups', { grant, inventoryEpoch, groupMask }); }
   registerControllerPolicy(grant, resetWords) {

@@ -19,11 +19,38 @@ describe('OS-managed Network MIDI 2 route admission', () => {
     expect(inspectNativeEndpointTransport({ name: 'Network MIDI 2', transport: { code: 'NETWORK_UMP' } }).kind).to.equal('unidentified-native-transport');
     expect(inspectNativeEndpointTransport({ ...endpoint, transport: { ...endpoint.transport, id: 'different-transport', code: 'OSC' } }).kind).to.equal('os-managed-native-transport');
   });
+  it('rejects a partial network transport identity before opening the device', () => {
+    for (const change of [{ id: 'not-the-reviewed-id' }, { code: 'OTHER' }, { sessionOwner: 'unknown' }]) {
+      expect(() => assertNativeTransportGrant({ transport: { ...endpoint.transport, ...change } })).to.throw('Windows transport identity');
+    }
+  });
+  it('retires a native grant when the opened transport or scope differs from the reviewed endpoint', async () => {
+    let change, sequence = 0;
+    const closed = [];
+    const client = { session: 4, state: 'connected', capabilities: {}, clockStatus: () => ({}), now: () => 0, subscribe: () => () => {},
+      enumerate: async () => ({ inventoryEpoch: 2, endpoints: [endpoint] }),
+      open: async () => ({ grant: ++sequence, session: 4, endpointToken: 11, direction: 'output', groupMask: 1,
+        transport: endpoint.transport, permissions: 0, ...change }),
+      closeGrant: async grant => { closed.push(grant); return { grant, nativeCloseConfirmed: true }; }, disconnect() {} };
+    const routes = createNativeMidiRoutes({ client });
+    try {
+      await routes.enumerate();
+      for (change of [{ transport: null }, { transport: { ...endpoint.transport, code: 'OTHER' } }, { permissions: 8 },
+        { direction: 'input' }, { endpointToken: 12 }, { groupMask: 2 }, { originalGroupMask: 3 }, { virtual: true }]) {
+        let refused;
+        try { await routes.open({ inventoryEpoch: 2, endpointToken: 11, groupMask: 1, networkConsent: OS_NETWORK_MIDI2_CONSENT }); }
+        catch (error) { refused = error; }
+        expect(refused?.message).to.include('differs from the reviewed device');
+        expect(routes.state().grants).to.have.length(0);
+      }
+      expect(closed).to.deep.equal([1, 2, 3, 4, 5, 6, 7, 8]);
+    } finally { await routes.dispose(); }
+  });
   it('refuses an unreviewed or authentication-required grant before opening the bridge device, then binds the reviewed OS evidence', async () => {
     let opens = 0;
     const client = { session: 7, state: 'connected', capabilities: {}, now: () => 0, subscribe: () => () => {},
       enumerate: async () => ({ inventoryEpoch: 9, endpoints: [endpoint] }),
-      open: async () => { opens++; return { grant: 3, session: 7, connectionEpoch: 7, direction: 'output', groupMask: 1, permissions: 0, transport: endpoint.transport }; },
+      open: async () => { opens++; return { grant: 3, session: 7, connectionEpoch: 7, endpointToken: 11, direction: 'output', groupMask: 1, permissions: 0, transport: endpoint.transport }; },
       closeGrant: async () => ({ kind: 'closed', grant: 3, session: 7, cleanupUnconfirmedNotes: 0, cleanupUnconfirmedControls: 0, nativeCloseConfirmed: true }),
       disconnect: async () => { client.state = 'disconnected'; } };
     const routes = createNativeMidiRoutes({ client });

@@ -20,7 +20,7 @@ test('native gesture learning queues one exact physical command and drawer closu
         if (action==='authorize') this.reply({...receipt,event:'authorized',capabilities:{protocol,backendReady:true,compiledApis:[],selectedApi:0}});
         else if (action==='enumerate') this.reply({...receipt,kind:'endpoints',inventoryEpoch:1,nextCursor:null,
           endpoints:[{endpointToken:7,direction:'input',name:'Fixture keys',groupMask:1}]});
-        else if (action==='open') this.reply({...receipt,kind:'opened',grant:5,direction:'input',groupMask:1,permissions:0});
+        else if (action==='open') this.reply({...receipt,kind:'opened',grant:5,endpointToken:7,direction:'input',groupMask:1,permissions:0});
         else if (action==='clock') this.reply({...receipt,kind:'clock',domain:'companion-steady-microseconds',nativeMonoUs:Math.round(performance.now()*1000)});
         else this.reply({...receipt,kind:action});
       }
